@@ -23,3 +23,7 @@ Pending manual addition of this folder. The project-list connector has no add-pr
 ## AI-native extension, 2026-10-12
 
 `AI-NATIVE-BRIEF.md` preserves the later AI-native request verbatim. `docs/AI-NATIVE.md` maps its implementation and retained extension scope. The existing app now has a Learning studio with capability routing, explicit context, durable reviewed artifacts and validated generated study/course objects. Use the current verification records for exact evidence; fixture transport is not model quality. No remote provider, credential, commit or publication was enabled.
+
+## Git delivery
+
+Under the later explicit commit/push authorization, the source and synthetic verification artifacts were committed and pushed to the private repository `https://github.com/onionviolet/lument`. `origin` uses that repository and `main` tracks `origin/main`. The initial implementation commit is `67df8a5`. Dependencies, generated builds, test profiles, caches, credentials and learner data remain ignored. Git delivery does not imply deployment or human acceptance.
