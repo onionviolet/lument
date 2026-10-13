@@ -1,0 +1,522 @@
+import { useState } from "react";
+import {
+  Plus,
+  ArrowUp,
+  ArrowDown,
+  Copy,
+  Trash2,
+  Star,
+  ArrowLeft,
+  ImagePlus,
+} from "lucide-react";
+import { newCard, id, type SetData, type Workspace, type Card } from "./model";
+import { Rich, Modal } from "./ui";
+import { importCards, csv } from "./imports";
+import { backup, download } from "./storage";
+export function Importer({
+  add,
+  close,
+}: {
+  add: (cards: Card[]) => void;
+  close: () => void;
+}) {
+  const [text, setText] = useState(""),
+    [separator, setSeparator] = useState("\t"),
+    [header, setHeader] = useState(false),
+    [cards, setCards] = useState<Card[]>([]),
+    [error, setError] = useState("");
+  return (
+    <Modal title="Import cards" close={close}>
+      <p>
+        Paste two columns, or open CSV / TSV. Quoted separators and multiline
+        fields are supported. Review before adding.
+      </p>
+      <label className="file">
+        Open CSV / TSV
+        <input
+          type="file"
+          accept=".csv,.tsv,.txt"
+          onChange={async (e) => {
+            const f = e.target.files?.[0];
+            if (f) {
+              setText(await f.text());
+              setSeparator(f.name.endsWith(".csv") ? "," : "\t");
+              setCards([]);
+            }
+          }}
+        />
+      </label>
+      <div className="row">
+        <label>
+          Separator
+          <select
+            aria-label="Separator"
+            value={separator}
+            onChange={(e) => {
+              setSeparator(e.target.value);
+              setCards([]);
+            }}
+          >
+            <option value={"\t"}>Tab</option>
+            <option value=",">Comma</option>
+            <option value=";">Semicolon</option>
+            <option value=" | ">Spaced pipe |</option>
+          </select>
+        </label>
+        <label>
+          Custom separator
+          <input
+            value={separator}
+            onChange={(e) => {
+              setSeparator(e.target.value);
+              setCards([]);
+            }}
+          />
+        </label>
+      </div>
+      <textarea
+        aria-label="Import text"
+        className="import-text"
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          setCards([]);
+        }}
+        placeholder={"Term\tDefinition\n你好\tHello"}
+      />
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={header}
+          onChange={(e) => {
+            setHeader(e.target.checked);
+            setCards([]);
+          }}
+        />
+        First row is a header
+      </label>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+      <button
+        onClick={() => {
+          try {
+            setCards(importCards(text, separator, header));
+            setError("");
+          } catch (e) {
+            setError((e as Error).message);
+          }
+        }}
+      >
+        Preview import
+      </button>
+      {cards.length > 0 && (
+        <>
+          <p>
+            {cards.length} cards ready. Edit the text above to fix formatting.
+          </p>
+          <div className="preview-list">
+            {cards.slice(0, 50).map((c, i) => (
+              <div key={c.id}>
+                <b>
+                  {i + 1}. {c.term}
+                </b>
+                <span>{c.definition}</span>
+              </div>
+            ))}
+          </div>
+          <button
+            className="primary"
+            onClick={() => {
+              add(cards);
+              close();
+            }}
+          >
+            Add {cards.length} cards
+          </button>
+        </>
+      )}
+    </Modal>
+  );
+}
+export default function Editor({
+  set,
+  w,
+  update,
+  back,
+  study,
+  notify,
+}: {
+  set: SetData;
+  w: Workspace;
+  update: (s: SetData) => void;
+  back: () => void;
+  study: () => void;
+  notify: (s: string) => void;
+}) {
+  const [importing, setImporting] = useState(false),
+    [preview, setPreview] = useState(false),
+    [page, setPage] = useState(0);
+  const put = (patch: Partial<SetData>) =>
+    update({ ...set, ...patch, updated: Date.now() });
+  const change = (c: Card, patch: Partial<Card>) =>
+    put({
+      cards: set.cards.map((x) =>
+        x.id === c.id ? { ...x, ...patch, revision: x.revision + 1 } : x,
+      ),
+    });
+  const move = (index: number, delta: number) => {
+    const cards = [...set.cards];
+    [cards[index], cards[index + delta]] = [cards[index + delta], cards[index]];
+    put({ cards });
+  };
+  async function image(
+    c: Card,
+    side: "termImage" | "definitionImage",
+    f?: File,
+  ) {
+    if (!f) return;
+    try {
+      if (
+        !["image/png", "image/jpeg", "image/gif", "image/webp"].includes(f.type)
+      )
+        throw new Error("Use PNG, JPEG, GIF or WebP.");
+      if (f.size > 10 * 1024 * 1024)
+        throw new Error("Use an image under 10 MB.");
+      const value = await new Promise<string>((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(String(r.result));
+        r.onerror = () => reject(r.error);
+        r.readAsDataURL(f);
+      });
+      change(c, { [side]: value });
+    } catch (e) {
+      notify((e as Error).message);
+    }
+  }
+  return (
+    <>
+      <div className="page-top row between">
+        <button className="quiet" onClick={back}>
+          <ArrowLeft size={18} />
+          Back to set
+        </button>
+        <div className="row">
+          <button onClick={() => setImporting(true)}>Import</button>
+          <button
+            onClick={() =>
+              download(set.title + ".csv", csv(set.cards), "text/csv")
+            }
+          >
+            Export CSV
+          </button>
+          <button
+            onClick={() => {
+              const x = {
+                ...w,
+                sets: [set],
+                folders: [],
+                reviews: w.reviews.filter((r) =>
+                  set.cards.some((c) => c.id === r.cardId),
+                ),
+                sessions: w.sessions.filter(
+                  (s) => s.setIds.length === 1 && s.setIds[0] === set.id,
+                ),
+                courses: [],
+                sources: w.sources.filter((s) =>
+                  set.cards.some((c) => c.sourceId === s.id),
+                ),
+                notes: [],
+                evidence: [],
+              };
+              download(set.title + ".json", JSON.stringify(backup(x), null, 2));
+            }}
+          >
+            Export JSON
+          </button>
+          <button className="primary" onClick={study}>
+            Study set
+          </button>
+        </div>
+      </div>
+      <div className="editor-heading">
+        <span className="eyebrow">SET EDITOR · {set.cards.length} CARDS</span>
+        <label>
+          Title
+          <input
+            className="title-input"
+            value={set.title}
+            onChange={(e) => put({ title: e.target.value })}
+          />
+        </label>
+        <label>
+          Description
+          <textarea
+            value={set.description}
+            onChange={(e) => put({ description: e.target.value })}
+            placeholder="What are you learning?"
+          />
+        </label>
+        <div className="row between">
+          <label>
+            Folder
+            <select
+              value={set.folderId || ""}
+              onChange={(e) => put({ folderId: e.target.value || undefined })}
+            >
+              <option value="">No folder</option>
+              {w.folders.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.title}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={preview}
+              onChange={(e) => setPreview(e.target.checked)}
+            />
+            Preview Markdown, math and code
+          </label>
+        </div>
+        <p className="muted">
+          Use **bold**, fenced code blocks, and $math$. Changing a card starts a
+          new review record. Previous answers and active sessions keep their
+          original wording.
+        </p>
+      </div>
+      <div className="card-editors">
+        {set.cards.slice(page * 30, (page + 1) * 30).map((c, j) => {
+          const i = page * 30 + j;
+          return (
+            <article className="edit-card" key={c.id}>
+              <div className="row between edit-toolbar">
+                <span>
+                  {i + 1} · {c.authorship || "learner"}
+                  {c.noteId ? " · from a saved note" : ""}
+                </span>
+                <div className="row">
+                  <button
+                    aria-label={`Star card ${i + 1}`}
+                    aria-pressed={c.starred}
+                    onClick={() =>
+                      put({
+                        cards: set.cards.map((x) =>
+                          x.id === c.id ? { ...x, starred: !x.starred } : x,
+                        ),
+                      })
+                    }
+                  >
+                    <Star
+                      size={16}
+                      fill={c.starred ? "currentColor" : "none"}
+                    />
+                  </button>
+                  <button
+                    aria-label={`Move card ${i + 1} up`}
+                    disabled={i === 0}
+                    onClick={() => move(i, -1)}
+                  >
+                    <ArrowUp size={16} />
+                  </button>
+                  <button
+                    aria-label={`Move card ${i + 1} down`}
+                    disabled={i === set.cards.length - 1}
+                    onClick={() => move(i, 1)}
+                  >
+                    <ArrowDown size={16} />
+                  </button>
+                  <button
+                    aria-label={`Duplicate card ${i + 1}`}
+                    onClick={() => {
+                      const cards = [...set.cards];
+                      cards.splice(i + 1, 0, {
+                        ...structuredClone(c),
+                        id: id(),
+                        revision: 1,
+                      });
+                      put({ cards });
+                    }}
+                  >
+                    <Copy size={16} />
+                  </button>
+                  <button
+                    aria-label={`Delete card ${i + 1}`}
+                    onClick={() => {
+                      if (
+                        confirm(
+                          "Delete this card? Past responses will be kept.",
+                        )
+                      ) {
+                        put({ cards: set.cards.filter((x) => x.id !== c.id) });
+                        notify(
+                          "Card deleted. Use Undo in the save bar to restore it.",
+                        );
+                      }
+                    }}
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+              </div>
+              <div className="edit-sides">
+                {(["term", "definition"] as const).map((side) => (
+                  <div key={side}>
+                    <label>
+                      {side === "term"
+                        ? "Term / prompt"
+                        : "Definition / answer"}
+                      <textarea
+                        aria-label={`${side} ${i + 1}`}
+                        value={c[side]}
+                        onChange={(e) => change(c, { [side]: e.target.value })}
+                      />
+                    </label>
+                    {preview && (
+                      <Rich
+                        text={c[side]}
+                        image={c[(side + "Image") as "termImage"]}
+                      />
+                    )}
+                    <label className="file small">
+                      <ImagePlus size={16} />
+                      {c[(side + "Image") as "termImage"]
+                        ? "Replace image"
+                        : "Add image"}
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/gif,image/webp"
+                        onChange={(e) =>
+                          image(
+                            c,
+                            (side + "Image") as "termImage" | "definitionImage",
+                            e.target.files?.[0],
+                          )
+                        }
+                      />
+                    </label>
+                    {c[(side + "Image") as "termImage"] && (
+                      <>
+                        <img
+                          className="editor-thumb"
+                          src={c[(side + "Image") as "termImage"]}
+                          alt={`${side} attachment`}
+                        />
+                        <button
+                          className="quiet small"
+                          onClick={() =>
+                            change(c, { [side + "Image"]: undefined })
+                          }
+                        >
+                          Remove image
+                        </button>
+                      </>
+                    )}
+                  </div>
+                ))}
+              </div>
+              <details>
+                <summary>Accepted answers, explanations and notes</summary>
+                <div className="edit-sides">
+                  <label>
+                    Alternate answers (one per line, definition side)
+                    <textarea
+                      value={c.alternatives.join("\n")}
+                      onChange={(e) =>
+                        change(c, { alternatives: e.target.value.split("\n") })
+                      }
+                    />
+                  </label>
+                  <label>
+                    Explanation
+                    <textarea
+                      value={c.explanation}
+                      onChange={(e) =>
+                        change(c, { explanation: e.target.value })
+                      }
+                    />
+                  </label>
+                  <label>
+                    Personal notes
+                    <textarea
+                      value={c.notes}
+                      onChange={(e) => change(c, { notes: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Tags
+                    <input
+                      value={c.tags}
+                      onChange={(e) => change(c, { tags: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Source
+                    <select
+                      value={c.sourceId || ""}
+                      onChange={(e) =>
+                        change(c, { sourceId: e.target.value || undefined })
+                      }
+                    >
+                      <option value="">No source</option>
+                      {w.sources.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.title}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              </details>
+            </article>
+          );
+        })}
+      </div>
+      {set.cards.length > 30 && (
+        <div className="row">
+          <button disabled={page === 0} onClick={() => setPage((p) => p - 1)}>
+            Previous 30
+          </button>
+          <span>
+            Page {page + 1} / {Math.ceil(set.cards.length / 30)}
+          </span>
+          <button
+            disabled={(page + 1) * 30 >= set.cards.length}
+            onClick={() => setPage((p) => p + 1)}
+          >
+            Next 30
+          </button>
+        </div>
+      )}
+      <button
+        className="add-card"
+        onClick={() => {
+          put({ cards: [...set.cards, newCard()] });
+          setPage(Math.floor(set.cards.length / 30));
+        }}
+      >
+        <Plus size={20} />
+        Add a card
+      </button>
+      {importing && (
+        <Importer
+          close={() => setImporting(false)}
+          add={(cards) =>
+            put({
+              cards: [
+                ...set.cards.filter(
+                  (c) => c.term.trim() || c.definition.trim(),
+                ),
+                ...cards,
+              ],
+            })
+          }
+        />
+      )}
+    </>
+  );
+}

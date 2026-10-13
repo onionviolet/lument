@@ -1,0 +1,266 @@
+import { describe, it, expect, vi, afterEach } from "vitest";
+import {
+  acceptArtifact,
+  buildPayload,
+  configuration,
+  makeArtifact,
+  parseDraft,
+  requestGeneration,
+  retrieve,
+  route,
+} from "./ai";
+import { backup, merge, validate } from "./storage";
+import { blank, type AIProvider } from "./model";
+import { demo } from "./demo";
+const p: AIProvider = {
+  id: "device",
+  name: "Device model",
+  adapter: "openai",
+  endpoint: "http://127.0.0.1:8080/v1/chat/completions",
+  model: "fixture",
+  locality: "device",
+  capabilities: ["text", "structured", "offline"],
+  permitted: true,
+  enabled: true,
+  contextChars: 24000,
+  quality: 3,
+  cost: 0,
+  latency: 3,
+};
+const external: AIProvider = {
+  ...p,
+  id: "external",
+  name: "Gateway",
+  endpoint: "http://127.0.0.1:11435/api/chat",
+  adapter: "gateway",
+  locality: "external",
+  quality: 10,
+};
+const w = demo(),
+  s = w.sources[0],
+  r = s.revisions[0];
+const context = [
+  {
+    kind: "source" as const,
+    id: s.id,
+    title: s.title,
+    text: r.text,
+    revision: r.id,
+  },
+];
+const practice = JSON.stringify({
+  title: "Source practice",
+  cards: [
+    {
+      term: "Question",
+      definition: "Answer",
+      explanation: "Supported excerpt",
+      sourceId: s.id,
+    },
+  ],
+});
+afterEach(() => vi.unstubAllGlobals());
+describe("AI authority and privacy boundaries", () => {
+  it("routes by capability and privacy; no remote fallback under local only or offline", () => {
+    const c = { ...configuration(blank()), providers: [external, p] };
+    expect(route(c, "practice", 100).provider.id).toBe("device");
+    expect(
+      route({ ...c, policy: "best-available" }, "practice", 100).provider.id,
+    ).toBe("external");
+    expect(
+      route({ ...c, policy: "best-available" }, "practice", 100, true).provider
+        .id,
+    ).toBe("device");
+    expect(
+      route({ ...c, policy: "best-available" }, "practice", 100, false, false)
+        .provider.id,
+    ).toBe("device");
+    expect(() =>
+      route({ ...c, providers: [external] }, "explain", 100),
+    ).toThrow();
+    expect(() =>
+      route(
+        { ...c, providers: [{ ...p, capabilities: ["text"] }] },
+        "practice",
+        100,
+      ),
+    ).toThrow();
+    expect(() =>
+      route({ ...c, routes: { practice: "external" } }, "practice", 100),
+    ).toThrow();
+    expect(() => route(c, "practice", 25000)).toThrow();
+  });
+  it("sends only selected context and restricts assessment disclosure", () => {
+    const payload = buildPayload(
+      p,
+      "explain",
+      context,
+      "Explain this",
+      "socratic",
+    );
+    expect(payload.messages[1].content).not.toContain(
+      w.notes[0]?.body || "private-secret",
+    );
+    expect(JSON.parse(payload.messages[1].content).context).toEqual(context);
+    expect(() =>
+      buildPayload(p, "hint", context, "", "guided", "assessment"),
+    ).toThrow();
+  });
+  it("preserves original output and context; acceptance requires review and never creates evidence", () => {
+    const a = makeArtifact(p, "practice", context, "Make practice", practice);
+    expect(() => acceptArtifact({ ...w, artifacts: [a] }, a)).toThrow();
+    const reviewed = { ...a, status: "reviewed" as const };
+    const next = acceptArtifact({ ...w, artifacts: [reviewed] }, reviewed);
+    expect(next.sets.at(-1)?.cards[0].sourceRevision).toBe(r.id);
+    expect(next.sets.at(-1)?.cards[0].artifactId).toBe(a.id);
+    expect(next.sessions).toEqual(w.sessions);
+    expect(next.reviews).toEqual(w.reviews);
+    expect(next.evidence).toEqual(w.evidence);
+    expect(() => acceptArtifact(next, next.artifacts![0])).toThrow();
+    expect(next.artifacts![0].original).toBe(practice);
+  });
+  it("refuses fabricated citations, unknown activity code and invalid numbers before any mutation", () => {
+    const a = makeArtifact(p, "practice", context, "", practice);
+    expect(() =>
+      parseDraft({ ...a, body: practice.replace(s.id, "invented") }),
+    ).toThrow();
+    const course = {
+      title: "Path",
+      subject: "Math",
+      description: "Source grounded",
+      objectives: [
+        {
+          title: "Objective",
+          sourceId: s.id,
+          reuseSetId: "",
+          cards: JSON.parse(practice).cards,
+          activity: {
+            title: "Calculate",
+            kind: "number",
+            prompt: "2+2?",
+            answer: "4",
+            explanation: "2+2=4",
+            hint: "Add",
+            sourceId: s.id,
+            tolerance: 0,
+          },
+        },
+      ],
+    };
+    const draft = makeArtifact(
+      p,
+      "course",
+      context,
+      "",
+      JSON.stringify(course),
+    );
+    expect(parseDraft(draft).type).toBe("course");
+    course.objectives[0].activity.answer = "NaN";
+    expect(() =>
+      parseDraft({ ...draft, body: JSON.stringify(course) }),
+    ).toThrow();
+    course.objectives[0].activity.answer = "4";
+    (course.objectives[0].activity as any).execute = "fetch(secret)";
+    expect(() =>
+      parseDraft({ ...draft, body: JSON.stringify(course) }),
+    ).toThrow();
+  });
+  it("round trips legacy data and extensions and rejects malformed metadata or credentials", () => {
+    expect(validate(backup(w))).toEqual(w);
+    const a = makeArtifact(p, "explain", context, "", "Draft");
+    const next = {
+      ...w,
+      ai: { ...configuration(w), providers: [p] },
+      artifacts: [a],
+    };
+    expect(validate(backup(next))).toEqual(next);
+    expect(merge(blank(), next)).toEqual(next);
+    expect(() =>
+      validate(
+        backup({
+          ...next,
+          ai: { ...next.ai, providers: [{ ...p, apiKey: "secret" } as any] },
+        }),
+      ),
+    ).toThrow();
+    expect(() =>
+      validate(
+        backup({
+          ...next,
+          artifacts: [{ ...a, context: [{ ...context[0], text: 22 } as any] }],
+        }),
+      ),
+    ).toThrow();
+    expect(() => merge(next, { ...blank(), artifacts: [a] })).toThrow();
+  });
+  it("accepts selected learner notes as card provenance without inventing a source", () => {
+    const note = {
+      id: "learner-note",
+      title: "Private notation",
+      body: "A derivative measures local change.",
+      created: 1,
+      updated: 1,
+      authorship: "learner" as const,
+      reviewed: true,
+    };
+    const body = JSON.stringify({
+      title: "From my notes",
+      cards: [
+        {
+          term: "Derivative",
+          definition: "Local change",
+          explanation: "From the selected note",
+          noteId: note.id,
+        },
+      ],
+    });
+    const a = {
+      ...makeArtifact(
+        p,
+        "practice",
+        [{ kind: "note", id: note.id, title: note.title, text: note.body }],
+        "",
+        body,
+      ),
+      status: "reviewed" as const,
+    };
+    const before = { ...blank(), notes: [note], artifacts: [a] };
+    const next = acceptArtifact(before, a);
+    expect(next.sets[0].cards[0].noteId).toBe(note.id);
+    expect(next.sets[0].cards[0].sourceId).toBeUndefined();
+    expect(next.notes[0]).toEqual(note);
+    expect(() => acceptArtifact({ ...before, notes: [] }, a)).toThrow();
+    expect(validate(backup(next))).toEqual(next);
+  });
+  it("uses local retrieval without mutating saved sources", () => {
+    const before = structuredClone(w);
+    expect(retrieve(w, s.title).length).toBeGreaterThan(0);
+    expect(w).toEqual(before);
+  });
+  it("omits browser credentials, refuses redirects and preserves provider errors", async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(
+          JSON.stringify({ choices: [{ message: { content: "A draft" } }] }),
+        ),
+      );
+    vi.stubGlobal("fetch", fetcher);
+    const payload = buildPayload(p, "explain", context, "", "guided");
+    expect(await requestGeneration(p, payload)).toBe("A draft");
+    expect(fetcher.mock.calls[0][1]).toMatchObject({
+      credentials: "omit",
+      redirect: "error",
+      body: JSON.stringify(payload),
+    });
+    expect(() =>
+      buildPayload(p, "explain", context, "", "guided", "assessment"),
+    ).toThrow();
+    await expect(
+      requestGeneration(
+        { ...p, endpoint: "https://example.org/chat" },
+        payload,
+      ),
+    ).rejects.toThrow();
+  });
+});

@@ -1,0 +1,383 @@
+import {
+  id,
+  type Card,
+  type Options,
+  type Question,
+  type Session,
+  type Workspace,
+  type Mode,
+  type Attempt,
+  type Review,
+  type Activity,
+} from "./model";
+export const normalize = (
+  value: string,
+  o: Pick<Options, "strict" | "punctuation">,
+) => {
+  if (o.strict) return value;
+  let text = value
+    .normalize("NFC")
+    .trim()
+    .toLocaleLowerCase()
+    .replace(/\s+/g, " ");
+  // Only sentence-ending marks in ordinary prose. Decimal points, operators,
+  // internal punctuation, numeric answers and code remain meaningful.
+  if (
+    o.punctuation &&
+    /\p{L}{2}/u.test(text) &&
+    !/[0-9+\-=*/^()[\]{}<>%]/.test(text)
+  )
+    text = text.replace(/[.!?。！？]+$/u, "");
+  return text;
+};
+export const answer = (c: Card, o: Options) =>
+  o.direction === "term" ? c.definition : c.term;
+export const prompt = (c: Card, o: Options) =>
+  o.direction === "term" ? c.term : c.definition;
+export const accepted = (c: Card, input: string, o: Options) =>
+  [answer(c, o), ...(o.direction === "term" ? c.alternatives : [])].some(
+    (a) => normalize(a, o) === normalize(input, o),
+  );
+export const shuffled = <T>(a: T[]) =>
+  a
+    .map((x) => ({ x, k: Math.random() }))
+    .sort((a, b) => a.k - b.k)
+    .map((x) => x.x);
+export function filtered(w: Workspace, setIds: string[], o: Options) {
+  const reviewMap = new Map(
+    w.reviews.map((r) => [r.cardId + ":" + r.revision, r]),
+  );
+  return w.sets
+    .filter((s) => setIds.includes(s.id))
+    .flatMap((s) => s.cards)
+    .filter((c) => {
+      if (!c.term.trim() || !c.definition.trim()) return false;
+      const r = reviewMap.get(c.id + ":" + c.revision);
+      return (
+        o.filter === "all" ||
+        (o.filter === "starred" && c.starred) ||
+        (o.filter === "missed" && !!r?.wrong) ||
+        (o.filter === "unmastered" && (!r || r.streak < 3)) ||
+        (o.filter === "due" && !!r && r.due <= Date.now())
+      );
+    });
+}
+export function makeQuestion(
+  c: Card,
+  cards: Card[],
+  o: Options,
+  kind: Question["kind"],
+): Question {
+  const expected = answer(c, o);
+  if (kind === "flash")
+    return {
+      id: id(),
+      card: structuredClone(c),
+      kind,
+      expected,
+      prompt: prompt(c, o),
+      choices: [],
+    };
+  const same = cards.filter((x) => prompt(x, o) === prompt(c, o));
+  const valid = [
+    expected,
+    ...same.map((x) => answer(x, o)),
+    ...(o.direction === "term" ? c.alternatives : []),
+  ];
+  const seen = new Set<string>();
+  const other = cards
+    .map((c) => answer(c, o))
+    .filter((a) => {
+      const n = normalize(a, o);
+      if (valid.some((v) => normalize(v, o) === n) || seen.has(n)) return false;
+      seen.add(n);
+      return true;
+    });
+  if ((kind === "choice" || kind === "matching") && !other.length)
+    kind = "typed";
+  // Ambiguous duplicate prompts get a production question rather than an arbitrary distractor mapping.
+  if (
+    (kind === "boolean" || kind === "choice") &&
+    cards.some(
+      (x) =>
+        x.id !== c.id &&
+        prompt(x, o) === prompt(c, o) &&
+        answer(x, o) !== expected,
+    )
+  )
+    kind = "typed";
+  const truth =
+    kind === "boolean" ? !other.length || Math.random() > 0.5 : undefined;
+  return {
+    id: id(),
+    card: structuredClone(c),
+    accepted: [...new Set(valid)],
+    kind,
+    expected,
+    prompt: prompt(c, o),
+    choices: shuffled([
+      expected,
+      ...shuffled(other).slice(0, kind === "matching" ? cards.length : 3),
+    ]),
+    truth,
+    statement:
+      kind === "boolean" ? (truth ? expected : shuffled(other)[0]) : undefined,
+  };
+}
+export function createSession(
+  w: Workspace,
+  setIds: string[],
+  mode: Mode,
+  o: Options,
+): Session {
+  let cards = filtered(w, setIds, o);
+  if (o.shuffle || mode === "Test" || mode === "Match") cards = shuffled(cards);
+  const reviewMap = new Map(
+    w.reviews.map((r) => [r.cardId + ":" + r.revision, r]),
+  );
+  if (mode === "Learn")
+    cards.sort(
+      (a, b) =>
+        (reviewMap.get(a.id + ":" + a.revision)?.due || 0) -
+        (reviewMap.get(b.id + ":" + b.revision)?.due || 0),
+    );
+  const count =
+    mode === "Match"
+      ? Math.min(cards.length, 8)
+      : mode === "Flashcards"
+        ? cards.length
+        : Math.min(cards.length, o.count);
+  const questions = cards
+    .slice(0, count)
+    .map((c, i) =>
+      makeQuestion(
+        c,
+        cards,
+        o,
+        mode === "Flashcards"
+          ? "flash"
+          : mode === "Write" || mode === "Spell"
+            ? "typed"
+            : mode === "Learn"
+              ? (["flash", "choice", "typed"] as const)[i % 3]
+              : o.types[i % o.types.length] || "typed",
+      ),
+    );
+  return {
+    id: id(),
+    setIds,
+    title: w.sets
+      .filter((s) => setIds.includes(s.id))
+      .map((s) => s.title)
+      .join(" + "),
+    mode,
+    questions,
+    index: 0,
+    flipped: false,
+    responses: {},
+    attempts: [],
+    done: false,
+    started: Date.now(),
+    options: { ...o },
+    matched: [],
+    matchOrder:
+      mode === "Match"
+        ? shuffled(questions.flatMap((q) => [q.id + ":p", q.id + ":a"]))
+        : [],
+    retryIds: [],
+    hint: 0,
+  };
+}
+export function grade(q: Question, response: string, o: Options) {
+  return q.kind === "boolean"
+    ? response === String(q.truth)
+    : (
+        q.accepted || [
+          answer(q.card, o),
+          ...(o.direction === "term" ? q.card.alternatives : []),
+        ]
+      ).some((a) => normalize(a, o) === normalize(response, o));
+}
+export function attempt(
+  q: Question,
+  response: string,
+  o: Options,
+  kind = q.kind,
+  latency = 0,
+): Attempt {
+  return {
+    id: id(),
+    cardId: q.card.id,
+    revision: q.card.revision,
+    prompt:
+      q.kind === "boolean"
+        ? q.prompt + "\n\nProposed answer: " + q.statement
+        : q.prompt,
+    expected:
+      q.kind === "boolean"
+        ? String(q.truth) + " · Correct answer: " + q.expected
+        : q.accepted?.join(" / ") || q.expected,
+    response,
+    correct: kind === "flash" ? null : grade(q, response, o),
+    kind,
+    time: Date.now(),
+    latency,
+    sourceId: q.card.sourceId,
+  };
+}
+export function schedule(previous: Review | undefined, a: Attempt): Review {
+  const r: Review = previous
+    ? { ...previous }
+    : {
+        cardId: a.cardId,
+        revision: a.revision,
+        correct: 0,
+        wrong: 0,
+        known: 0,
+        streak: 0,
+        due: a.time,
+        last: a.time,
+        interval: 0,
+      };
+  r.last = a.time;
+  if (a.correct === null) {
+    r.known += a.response === "known" ? 1 : 0;
+    r.due = a.time + 86400000;
+    return r;
+  }
+  const correct = a.override || a.correct;
+  if (correct) {
+    r.correct++;
+    r.streak++;
+    r.interval =
+      r.streak === 1 ? 1 : r.streak === 2 ? 3 : Math.min(180, r.interval * 2);
+  } else {
+    r.wrong++;
+    r.streak = 0;
+    r.interval = 0;
+  }
+  r.due = a.time + (correct ? r.interval * 86400000 : 10 * 60000);
+  return r;
+}
+export function applyAttempts(w: Workspace, as: Attempt[]) {
+  const map = new Map(w.reviews.map((r) => [r.cardId + ":" + r.revision, r]));
+  for (const a of as) {
+    const key = a.cardId + ":" + a.revision;
+    map.set(key, schedule(map.get(key), a));
+  }
+  return { ...w, reviews: [...map.values()] };
+}
+export function numeric(input: string, expected: string, tolerance = 0) {
+  if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(input.trim()))
+    return false;
+  return Math.abs(Number(input) - Number(expected)) <= tolerance;
+}
+// Value-equivalent pairs are allowed only when every remaining tile still has a possible pairing.
+export function matchAllowed(s: Session, left: string, right: string) {
+  if (left.endsWith(":p") === right.endsWith(":p")) return false;
+  const p = left.endsWith(":p") ? left : right,
+    a = left.endsWith(":a") ? left : right;
+  if (p === a) return false;
+  const ps = s.questions.find((q) => q.id === p.slice(0, -2)),
+    as = s.questions.find((q) => q.id === a.slice(0, -2));
+  if (
+    !ps ||
+    !as ||
+    !s.questions.some(
+      (q) => q.prompt === ps.prompt && q.expected === as.expected,
+    )
+  )
+    return false;
+  const remains = s.matchOrder.filter(
+    (x) => !s.matched.includes(x) && x !== p && x !== a,
+  );
+  const pts = remains.filter((x) => x.endsWith(":p")),
+    ats = remains.filter((x) => x.endsWith(":a"));
+  const used = new Set<string>();
+  const valid = (p: string, a: string) =>
+    s.questions.some(
+      (q) =>
+        q.prompt === s.questions.find((q) => q.id === p.slice(0, -2))!.prompt &&
+        q.expected ===
+          s.questions.find((q) => q.id === a.slice(0, -2))!.expected,
+    );
+  function solve(i: number): boolean {
+    if (i === pts.length) return true;
+    for (const a of ats)
+      if (!used.has(a) && valid(pts[i], a)) {
+        used.add(a);
+        if (solve(i + 1)) return true;
+        used.delete(a);
+      }
+    return false;
+  }
+  return solve(0);
+}
+
+export function gradeActivity(activity: Activity, response: string) {
+  const correct =
+    activity.kind === "argument"
+      ? null
+      : activity.kind === "number"
+        ? numeric(response, activity.answer, activity.tolerance)
+        : response.trim() === activity.answer;
+  const feedback =
+    correct === null
+      ? "Pending learner review. " + (activity.rubric || activity.explanation)
+      : correct
+        ? "Correct. " + activity.explanation
+        : "Reconsider your process. " + activity.hint;
+  return { correct, feedback };
+}
+
+export function scheduleObjective(
+  history: import("./model").Evidence[],
+  objectiveId: string,
+  correct: boolean | null,
+  time = Date.now(),
+) {
+  if (correct === null) return {};
+  const previous = [...history]
+    .reverse()
+    .find((e) => e.objectiveId === objectiveId && e.reviewDue !== undefined);
+  const review = schedule(
+    previous
+      ? {
+          cardId: objectiveId,
+          revision: 1,
+          correct: 0,
+          wrong: 0,
+          known: 0,
+          streak: previous.reviewStreak || 0,
+          interval: previous.reviewInterval || 0,
+          due: previous.reviewDue!,
+          last: previous.time,
+        }
+      : undefined,
+    {
+      id: id(),
+      cardId: objectiveId,
+      revision: 1,
+      prompt: "",
+      expected: "",
+      response: "",
+      correct,
+      kind: "activity",
+      time,
+      latency: 0,
+    },
+  );
+  return {
+    reviewDue: review.due,
+    reviewInterval: review.interval,
+    reviewStreak: review.streak,
+  };
+}
+export function objectiveReview(
+  history: import("./model").Evidence[],
+  objectiveId: string,
+) {
+  return [...history]
+    .reverse()
+    .find((e) => e.objectiveId === objectiveId && e.reviewDue !== undefined);
+}

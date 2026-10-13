@@ -1,0 +1,15 @@
+node_modules/
+dist/
+work/
+*.tsbuildinfo
+.DS_Store
+.env
+.env.*
+!.env.example
+outputs/*.zip
+outputs/*backup*.json
+outputs/*draft*.json
+*.log
+browser-profiles/
+learner-data/
+.local-data/

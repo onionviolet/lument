@@ -1,0 +1,187 @@
+import { modes } from "./StudySetup";
+import { useState } from "react";
+import {
+  Star,
+  Copy,
+  Archive,
+  Trash2,
+  ChevronRight,
+  RefreshCw,
+  ArrowRight,
+} from "lucide-react";
+import type { Workspace, SetData, Session, Mode, Page } from "./model";
+import { Rich, Empty } from "./ui";
+export default function SetPage({
+  set,
+  w,
+  unfinished,
+  setup,
+  go,
+  sSession,
+  updateSet,
+  duplicate,
+  deleteSet,
+}: {
+  set: SetData;
+  w: Workspace;
+  unfinished: Session[];
+  setup: (m: Mode) => void;
+  go: (p: Page) => void;
+  sSession: (v: string) => void;
+  updateSet: (s: SetData) => void;
+  duplicate: (s: SetData) => void;
+  deleteSet: (s: SetData) => void;
+}) {
+  return (
+    <>
+      <div className="page-top row between">
+        <div>
+          <span className="eyebrow">
+            {set.cards.length} CARDS ·{" "}
+            {set.demo ? "ORIGINAL DEMO" : "YOUR STUDY SET"}
+          </span>
+          <h1>{set.title}</h1>
+          <p className="muted">{set.description}</p>
+        </div>
+        <button className="primary" onClick={() => go("editor")}>
+          Edit set
+        </button>
+      </div>
+      <div className="mode-grid">
+        {modes.map((m, i) => (
+          <button key={m} onClick={() => setup(m)}>
+            <span aria-hidden="true">{["▣", "✦", "✓", "✎", "♫", "⋈"][i]}</span>
+            <b>{m}</b>
+            <ChevronRight size={18} />
+          </button>
+        ))}
+      </div>
+      {unfinished
+        .filter((s) => s.setIds.includes(set.id))
+        .map((s) => (
+          <button
+            className="resume-bar"
+            key={s.id}
+            onClick={() => {
+              sSession(s.id);
+              go("study");
+            }}
+          >
+            <RefreshCw size={20} />
+            <div>
+              <b>Resume {s.mode}</b>
+              <p>
+                {s.index + 1} / {s.questions.length} · exact session preserved
+              </p>
+            </div>
+            <ArrowRight size={20} />
+          </button>
+        ))}
+      <SetPreview set={set} />
+      <div className="row wrap set-actions">
+        <button onClick={() => updateSet({ ...set, favorite: !set.favorite })}>
+          <Star size={16} />
+          {set.favorite ? "Unfavorite" : "Favorite"}
+        </button>
+        <button onClick={() => duplicate(set)}>
+          <Copy size={16} />
+          Duplicate
+        </button>
+        <button onClick={() => updateSet({ ...set, archived: !set.archived })}>
+          <Archive size={16} />
+          {set.archived ? "Unarchive" : "Archive"}
+        </button>
+        <button className="danger" onClick={() => deleteSet(set)}>
+          <Trash2 size={16} />
+          Delete set
+        </button>
+      </div>
+      <div className="row between section-heading">
+        <h2>Cards in this set</h2>
+        <span className="muted">
+          Known reports are separate from checked responses.
+        </span>
+      </div>
+      {set.cards.slice(0, 100).map((c, i) => {
+        const r = w.reviews.find(
+          (r) => r.cardId === c.id && r.revision === c.revision,
+        );
+        return (
+          <article className="card-row panel" key={c.id}>
+            <span className="muted">{i + 1}</span>
+            <Rich text={c.term} image={c.termImage} />
+            <Rich text={c.definition} image={c.definitionImage} />
+            <div className="muted small">
+              {r
+                ? `${r.correct} checked correct · ${r.known} known reports · ${r.wrong} misses`
+                : "Not reviewed"}
+              {r && (
+                <p>
+                  {r.due <= Date.now()
+                    ? "Due now"
+                    : "Due " + new Date(r.due).toLocaleString()}
+                  <br />
+                  {r.streak
+                    ? "Correct streak: " + r.streak
+                    : "A miss returns sooner"}
+                </p>
+              )}
+            </div>
+          </article>
+        );
+      })}
+      {set.cards.length > 100 && (
+        <p className="muted">
+          Showing the first 100 cards here. The editor pages through every card,
+          and study sessions can include all of them.
+        </p>
+      )}
+    </>
+  );
+}
+function SetPreview({ set }: { set: SetData }) {
+  const [index, si] = useState(0),
+    [flip, sf] = useState(false);
+  const card = set.cards[index];
+  return card ? (
+    <div className="set-preview">
+      <button className="flashcard" onClick={() => sf(!flip)}>
+        <span className="eyebrow">{flip ? "ANSWER" : "PROMPT"}</span>
+        <Rich
+          text={flip ? card.definition : card.term}
+          image={flip ? card.definitionImage : card.termImage}
+        />
+        <span className="flip-hint">
+          Click to flip · Start a mode to save practice
+        </span>
+      </button>
+      <div className="row center">
+        <button
+          aria-label="Preview previous card"
+          disabled={index === 0}
+          onClick={() => {
+            si((i) => i - 1);
+            sf(false);
+          }}
+        >
+          ←
+        </button>
+        <span>
+          {index + 1} / {set.cards.length}
+        </span>
+        <button
+          aria-label="Preview next card"
+          disabled={index === set.cards.length - 1}
+          onClick={() => {
+            si((i) => i + 1);
+            sf(false);
+          }}
+        >
+          →
+        </button>
+      </div>
+    </div>
+  ) : (
+    <Empty title="Add your first card" />
+  );
+}
