@@ -368,6 +368,27 @@ export function parseDraft(a: AIArtifact) {
     objectives,
   };
 }
+// Course objectives that reuse an existing set ignore any cards the model also drafted.
+// Returns how many drafted cards accepting would silently drop (0 when the draft is
+// unparseable or not a course).
+export function discardedDraftCards(a: AIArtifact) {
+  if (a.action !== "course") return 0;
+  try {
+    const draft = parseDraft(a);
+    if (draft.type !== "course") return 0;
+    return draft.objectives.reduce(
+      (n, o) => n + (o.reuseSetId ? o.cards.length : 0),
+      0,
+    );
+  } catch {
+    return 0;
+  }
+}
+// Editing keeps an accepted artifact accepted: acceptance records that learner-owned
+// objects were created from it, and the edit only changes the stored draft text.
+export function statusAfterEdit(status: AIArtifact["status"]) {
+  return status === "accepted" ? status : ("learner-edited" as const);
+}
 export function acceptArtifact(w: Workspace, a: AIArtifact): Workspace {
   if (activeTest(w))
     throw new Error(

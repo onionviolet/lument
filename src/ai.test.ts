@@ -3,6 +3,8 @@ import {
   acceptArtifact,
   buildPayload,
   configuration,
+  discardedDraftCards,
+  statusAfterEdit,
   makeArtifact,
   parseDraft,
   requestGeneration,
@@ -324,5 +326,56 @@ describe("offline routing", () => {
         false,
       ),
     ).toThrow();
+  });
+});
+describe("draft handling helpers", () => {
+  it("counts drafted cards dropped by reused sets", () => {
+    const set = demo().sets[0];
+    const card = {
+      term: "T",
+      definition: "D",
+      explanation: "E",
+      sourceId: s.id,
+    };
+    const act = {
+      title: "A",
+      kind: "number",
+      prompt: "1+1",
+      answer: "2",
+      explanation: "sum",
+      hint: "h",
+      sourceId: s.id,
+      tolerance: 0,
+    };
+    const body = JSON.stringify({
+      title: "C",
+      subject: "S",
+      description: "d",
+      objectives: [
+        {
+          title: "O",
+          sourceId: s.id,
+          reuseSetId: set.id,
+          cards: [card, card],
+          activity: act,
+        },
+      ],
+    });
+    const a = makeArtifact(
+      p,
+      "course",
+      [
+        ...context,
+        { kind: "card" as const, id: set.id, title: set.title, text: "x" },
+      ],
+      "",
+      body,
+    );
+    expect(discardedDraftCards(a)).toBe(2);
+    expect(discardedDraftCards({ ...a, action: "explain" })).toBe(0);
+  });
+  it("keeps accepted status on edit", () => {
+    expect(statusAfterEdit("accepted")).toBe("accepted");
+    expect(statusAfterEdit("reviewed")).toBe("learner-edited");
   });
 });

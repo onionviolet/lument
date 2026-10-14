@@ -11,6 +11,8 @@ import {
   requestGeneration,
   retrieve,
   route,
+  discardedDraftCards,
+  statusAfterEdit,
 } from "./ai";
 import {
   type AIAction,
@@ -53,6 +55,7 @@ export default function AIWorkspace({
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [approvedOffDevice, setApprovedOffDevice] = useState(false),
+    [discardAck, setDiscardAck] = useState(""),
     [artifactId, setArtifactId] = useState(initialArtifact);
   const [questionCount, setQuestionCount] = useState(5);
   const [questionFormat, setQuestionFormat] = useState("both");
@@ -672,7 +675,7 @@ export default function AIWorkspace({
                   ...artifact,
                   title: e.target.value,
                   updated: Date.now(),
-                  status: "learner-edited",
+                  status: statusAfterEdit(artifact.status),
                 })
               }
             />
@@ -683,7 +686,7 @@ export default function AIWorkspace({
               updateArtifact({
                 ...artifact,
                 body,
-                status: "learner-edited",
+                status: statusAfterEdit(artifact.status),
                 updated: Date.now(),
               })
             }
@@ -697,7 +700,7 @@ export default function AIWorkspace({
                 updateArtifact({
                   ...artifact,
                   body: e.target.value,
-                  status: "learner-edited",
+                  status: statusAfterEdit(artifact.status),
                   updated: Date.now(),
                 })
               }
@@ -755,6 +758,22 @@ export default function AIWorkspace({
               {error}
             </p>
           )}
+          {discardedDraftCards(artifact) > 0 && (
+            <label className="check warning">
+              <input
+                type="checkbox"
+                checked={discardAck === artifact.id + artifact.updated}
+                onChange={(e) =>
+                  setDiscardAck(
+                    e.target.checked ? artifact.id + artifact.updated : "",
+                  )
+                }
+              />
+              {discardedDraftCards(artifact)} drafted card(s) belong to
+              objectives that reuse an existing set. Accepting links the
+              existing set and discards those drafted cards.
+            </label>
+          )}
           <div className="row wrap">
             <button
               disabled={
@@ -784,7 +803,10 @@ export default function AIWorkspace({
             <button
               className="primary"
               disabled={
-                artifact.status !== "reviewed" || !!artifact.targetIds.length
+                artifact.status !== "reviewed" ||
+                !!artifact.targetIds.length ||
+                (discardedDraftCards(artifact) > 0 &&
+                  discardAck !== artifact.id + artifact.updated)
               }
               onClick={() => {
                 try {
