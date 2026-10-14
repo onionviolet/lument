@@ -13,6 +13,7 @@ import { newCard, id, type SetData, type Workspace, type Card } from "./model";
 import { Rich, Modal } from "./ui";
 import { importCards, csv } from "./imports";
 import { backup, download } from "./storage";
+import { editCard } from "./card-demand";
 export function Importer({
   add,
   close,
@@ -164,7 +165,7 @@ export default function Editor({
   const change = (c: Card, patch: Partial<Card>) =>
     put({
       cards: set.cards.map((x) =>
-        x.id === c.id ? { ...x, ...patch, revision: x.revision + 1 } : x,
+        x.id === c.id ? editCard(x, patch) : x,
       ),
     });
   const move = (index: number, delta: number) => {
@@ -284,9 +285,10 @@ export default function Editor({
           </label>
         </div>
         <p className="muted">
-          Use **bold**, fenced code blocks, and $math$. Changing a card starts a
-          new review record. Previous answers and active sessions keep their
-          original wording.
+          Use **bold**, fenced code blocks, and $math$. Changing prompts, answers,
+          accepted alternatives or images starts a new review record. Notes, tags,
+          explanations and source edits keep the schedule. Previous answers and
+          active sessions keep their original wording.
         </p>
       </div>
       <div className="card-editors">
