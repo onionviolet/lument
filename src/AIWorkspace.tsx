@@ -35,9 +35,11 @@ export default function AIWorkspace({
   openSet,
   openCourse,
   openQuestions,
+  saveArtifact,
 }: {
   w: Workspace;
   change: (w: Workspace) => void;
+  saveArtifact: (a: AIArtifact) => void;
   seed?: ContextItem[];
   initialArtifact?: string;
   openSource: (id: string, revision?: string) => void;
@@ -195,10 +197,8 @@ export default function AIWorkspace({
         JSON.stringify(approved.payload),
       );
       // Preserve text even if structured validation fails. Learner can repair the draft.
-      change({
-        ...latest.current,
-        artifacts: [...(latest.current.artifacts || []), a],
-      });
+      // Appends to the current workspace, so edits made while the request ran survive.
+      saveArtifact(a);
       if (alive.current) {
         setArtifactId(a.id);
         setPreview(null);

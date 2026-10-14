@@ -1073,6 +1073,15 @@ export default function App() {
               key={JSON.stringify(aiSeed) + aiArtifact}
               w={w}
               change={mutate}
+              saveArtifact={(a) =>
+                sw(
+                  (current) =>
+                    current && {
+                      ...current,
+                      artifacts: [...(current.artifacts || []), a],
+                    },
+                )
+              }
               seed={aiSeed}
               initialArtifact={aiArtifact}
               openSource={openSource}
