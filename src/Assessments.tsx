@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useCountdown, useClock } from "./useCountdown";
 import { id, type Workspace, type ContextItem } from "./model";
 import {
   answerRun,
@@ -58,19 +59,20 @@ export default function Assessments({
     run = activeTest(w) || w.assessmentRuns?.find((r) => r.id === runId);
   const source = w.sources.find((s) => s.id === sourceId),
     rev = source?.revisions.find((r) => r.id === (revision || source.current));
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, []);
-  useEffect(() => {
-    if (
-      run?.deadline !== undefined &&
-      run.submitted === undefined &&
-      now >= run.deadline
-    )
-      change(submitRun(w, run.id));
-  }, [now, run?.id, run?.submitted]);
+  // Per-second ticks only while a timed run is open; due labels refresh each minute.
+  const latest = useRef({ w, change });
+  latest.current = { w, change };
+  const remaining = useCountdown(
+    run?.submitted === undefined ? run?.deadline : undefined,
+    () => {
+      const { w, change } = latest.current;
+      const open = w.assessmentRuns?.find(
+        (r) => r.id === run?.id && r.submitted === undefined,
+      );
+      if (open) change(submitRun(w, open.id));
+    },
+  );
+  const now = useClock(60000);
   function act(fn: () => void) {
     try {
       setError("");
@@ -313,9 +315,8 @@ export default function Assessments({
           )}
           {run.deadline !== undefined && run.submitted === undefined && (
             <p role="timer">
-              Time remaining:{" "}
-              {Math.max(0, Math.ceil((run.deadline - now) / 1000))} seconds.
-              Expiration submits unanswered items as misses.
+              Time remaining: {remaining ?? 0} seconds. Expiration submits
+              unanswered items as misses.
             </p>
           )}
           {run.submitted !== undefined && run.mode === "test" && (
@@ -332,7 +333,7 @@ export default function Assessments({
                         id: run.collectionId,
                         title: run.title,
                         items: run.items,
-                        updated: now,
+                        updated: Date.now(),
                       },
                       "practice",
                       missedItems(w, run),

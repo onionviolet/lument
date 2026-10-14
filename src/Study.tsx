@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useCountdown, useClock } from "./useCountdown";
 import {
   ArrowLeft,
   Volume2,
@@ -56,8 +57,7 @@ export default function Study({
   source: (id: string, revision?: string, page?: number) => void;
   star: (id: string) => void;
 }) {
-  const [now, sn] = useState(Date.now()),
-    [auto, sa] = useState(false),
+  const [auto, sa] = useState(false),
     [speechError, se] = useState("");
   const [voices, sv] = useState<SpeechSynthesisVoice[]>([]);
   const begun = useRef(Date.now()),
@@ -67,22 +67,23 @@ export default function Study({
     continueRef = useRef<HTMLButtonElement>(null),
     resultRef = useRef<HTMLDivElement>(null);
   const q = s.questions[s.index];
+  const cardsById = useMemo(
+    () => new Map(w.sets.flatMap((x) => x.cards).map((c) => [c.id, c])),
+    [w.sets],
+  );
   const a = q
     ? s.attempts.find((a) => a.id === s.responses[q.id + ":attempt"])
     : undefined;
   useEffect(() => {
-    const t = setInterval(() => sn(Date.now()), 1000);
     if ("speechSynthesis" in window) {
       const sync = () => sv(speechSynthesis.getVoices());
       sync();
       speechSynthesis.addEventListener("voiceschanged", sync);
       return () => {
-        clearInterval(t);
         speechSynthesis.removeEventListener("voiceschanged", sync);
         speechSynthesis.cancel();
       };
     }
-    return () => clearInterval(t);
   }, []);
   useEffect(() => {
     begun.current = Date.now();
@@ -218,15 +219,14 @@ export default function Study({
     });
   };
   submitRef.current = submitTest;
-  useEffect(() => {
-    if (
-      !s.done &&
-      s.mode === "Test" &&
-      s.options.timer > 0 &&
-      now >= s.started + s.options.timer * 60000
-    )
-      submitRef.current();
-  }, [now, s.done, s.mode, s.options.timer, s.started]);
+  // Clocks tick only while something on screen is timed.
+  const remaining = useCountdown(
+    !s.done && s.mode === "Test" && s.options.timer > 0
+      ? s.started + s.options.timer * 60000
+      : undefined,
+    () => submitRef.current(),
+  );
+  const now = useClock(1000, !s.done && s.mode === "Match");
   // The timer reads the latest session so a self-report or shuffle made while it waits is kept.
   const latest = useRef({ s, change });
   latest.current = { s, change };
@@ -290,10 +290,12 @@ export default function Study({
           typed.length,
       )
     : null;
-  const changed = s.questions.some(
-    (q) =>
-      w.sets.flatMap((s) => s.cards).find((c) => c.id === q.card.id)
-        ?.revision !== q.card.revision,
+  const changed = useMemo(
+    () =>
+      s.questions.some(
+        (q) => cardsById.get(q.card.id)?.revision !== q.card.revision,
+      ),
+    [s.questions, cardsById],
   );
   return (
     <div className="study-workspace">
@@ -321,14 +323,8 @@ export default function Study({
         )}
         <div className="row">
           <span className="badge">{s.mode}</span>
-          {s.mode === "Test" && s.options.timer > 0 && !s.done && (
-            <span role="timer">
-              {Math.max(
-                0,
-                Math.ceil((s.started + s.options.timer * 60000 - now) / 1000),
-              )}
-              s remaining
-            </span>
+          {remaining !== undefined && (
+            <span role="timer">{remaining}s remaining</span>
           )}
           <button
             aria-label="Fullscreen study"
@@ -717,10 +713,7 @@ export default function Study({
               <Star
                 size={17}
                 fill={
-                  w.sets.flatMap((s) => s.cards).find((c) => c.id === q.card.id)
-                    ?.starred
-                    ? "currentColor"
-                    : "none"
+                  cardsById.get(q.card.id)?.starred ? "currentColor" : "none"
                 }
               />
               Save for later

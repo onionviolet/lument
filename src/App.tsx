@@ -7,7 +7,7 @@ import Dashboard from "./Dashboard";
 import ActivityPage from "./ActivityPage";
 import SettingsPage from "./SettingsPage";
 import SetPage from "./SetPage";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Home,
   Layers,
@@ -41,12 +41,12 @@ import {
   newSet,
   newCard,
   id,
-  blank,
   defaults,
 } from "./model";
-import { load, save, backup, download, validate, merge } from "./storage";
-import { demo } from "./demo";
-import { createSession, lockedSetTest, withSession } from "./engine";
+import { backup, download, validate, merge } from "./storage";
+import { createSession, lockedSetTest } from "./engine";
+import { useWorkspace } from "./useWorkspace";
+import { workspaceStats, noStats } from "./stats";
 import Editor from "./Editor";
 import Study from "./Study";
 import { StudySetup, modes } from "./StudySetup";
@@ -54,8 +54,7 @@ import { Sources } from "./Library";
 import { Courses } from "./Courses";
 import { Rich, Modal, Empty, date } from "./ui";
 export default function App() {
-  const [w, sw] = useState<Workspace | null>(null),
-    [page, sp] = useState<Page>("home"),
+  const [page, sp] = useState<Page>("home"),
     [selected, ss] = useState(""),
     [sourceId, sSource] = useState<string | undefined>(),
     [courseId, sCourse] = useState<string | undefined>(),
@@ -64,10 +63,7 @@ export default function App() {
     [query, sq] = useState(""),
     [sort, sSort] = useState("recent"),
     [scope, sScope] = useState("all"),
-    [status, sStatus] = useState("Opening local workspace…"),
-    [storageError, sStorageError] = useState(""),
     [notice, sNotice] = useState(""),
-    [undo, sUndo] = useState<Workspace | null>(null),
     [menu, sMenu] = useState(false),
     [restore, sRestore] = useState<Workspace | null>(null),
     [restoreSettings, sRestoreSettings] = useState(false),
@@ -86,78 +82,24 @@ export default function App() {
     sq("");
     go("ai");
   }
-  const skipInitialSave = useRef(true);
-  const ready = useRef(false),
-    pending = useRef(false),
-    seq = useRef(0),
-    chain = useRef(Promise.resolve()),
-    latest = useRef<Workspace | null>(null);
-  latest.current = w;
+  const {
+    w,
+    undo,
+    status,
+    storageError,
+    mutate,
+    record,
+    update,
+    changeSession,
+    revert,
+    persist,
+  } = useWorkspace((state) => {
+    if (activeTest(state)) sp("questions");
+  });
   useEffect(() => {
-    let live = true;
-    load()
-      .then(async (loaded) => {
-        if (!live) return;
-        const state = loaded || demo();
-        if (!loaded) await save(state);
-        if (!live) return;
-        ready.current = true;
-        sw(state);
-        if (activeTest(state)) sp("questions");
-        sStatus("Saved on this device");
-      })
-      .catch((e) => {
-        if (!live) return;
-        sw(blank());
-        ready.current = true;
-        sStorageError((e as Error).message);
-        sStatus("Storage unavailable");
-      });
-    return () => {
-      live = false;
-    };
-  }, []);
-  const persist = useCallback((state: Workspace) => {
-    const n = ++seq.current;
-    pending.current = true;
-    sStatus("Saving…");
-    chain.current = chain.current
-      .catch(() => {})
-      .then(() => save(state))
-      .then(() => {
-        if (n === seq.current && latest.current === state) {
-          pending.current = false;
-          sStorageError("");
-          sStatus("Saved on this device");
-        }
-      })
-      .catch((e) => {
-        if (n === seq.current && latest.current === state) {
-          sStorageError((e as Error).message);
-          sStatus("Not saved · draft kept in this tab");
-        }
-      });
-  }, []);
+    if (w) document.documentElement.dataset.theme = w.preferences.theme;
+  }, [w?.preferences.theme]);
   useEffect(() => {
-    if (!w || !ready.current) return;
-    document.documentElement.dataset.theme = w.preferences.theme;
-    if (skipInitialSave.current) {
-      skipInitialSave.current = false;
-      return;
-    }
-    const t = setTimeout(() => persist(w), 250);
-    pending.current = true;
-    sStatus("Saving…");
-    return () => clearTimeout(t);
-  }, [w, persist]);
-  useEffect(() => {
-    const before = (e: BeforeUnloadEvent) => {
-      if (pending.current) {
-        e.preventDefault();
-        e.returnValue = "Changes have not finished saving.";
-      }
-    };
-    window.addEventListener("beforeunload", before);
     const key = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "k") {
         e.preventDefault();
@@ -169,19 +111,8 @@ export default function App() {
       }
     };
     window.addEventListener("keydown", key);
-    return () => {
-      window.removeEventListener("beforeunload", before);
-      window.removeEventListener("keydown", key);
-    };
+    return () => window.removeEventListener("keydown", key);
   }, []);
-  const lastMutate = useRef(0);
-  const mutate = (next: Workspace) => {
-    // One snapshot per burst of edits, so Undo reverts the burst rather than one keystroke.
-    const now = Date.now();
-    if (w && (!undo || now - lastMutate.current > 1500)) sUndo(w);
-    lastMutate.current = now;
-    sw(next);
-  };
   const notify = (message: string) => sNotice(message);
   const openSetTest =
     page === "study"
@@ -248,12 +179,6 @@ export default function App() {
     sq("");
     window.scrollTo(0, 0);
   }
-  function changeSession(s: Session) {
-    // A recorded or corrected attempt is evidence; an earlier snapshot must not erase it.
-    if (w?.sessions.find((x) => x.id === s.id)?.attempts !== s.attempts)
-      sUndo(null);
-    sw((current) => current && withSession(current, s));
-  }
   function updateSet(s: SetData) {
     if (w) mutate({ ...w, sets: w.sets.map((x) => (x.id === s.id ? s : x)) });
   }
@@ -319,6 +244,11 @@ export default function App() {
     if (main && !main.contains(document.activeElement))
       main.focus({ preventScroll: true });
   }, [page]);
+  const showsStats = page === "home" || page === "stats" || page === "settings";
+  const stats = useMemo(
+    () => (w && showsStats ? workspaceStats(w) : null),
+    [page, showsStats, w?.sessions, w?.sets, w?.reviews],
+  );
   if (!w)
     return (
       <div className="loading">
@@ -329,24 +259,17 @@ export default function App() {
     );
   const set = w.sets.find((s) => s.id === selected),
     session = w.sessions.find((s) => s.id === sessionId);
-  const allAttempts = w.sessions.flatMap((s) => s.attempts),
-    checked = allAttempts.filter((a) => a.correct !== null),
-    correct = checked.filter((a) => a.correct || a.override).length;
-  const known = allAttempts.filter(
-    (a) => a.correct === null && a.response === "known",
-  ).length;
-  const activeCards = w.sets.filter((s) => !s.archived).flatMap((s) => s.cards);
-  const activeRevisions = new Set(
-    activeCards.map((c) => c.id + ":" + c.revision),
-  );
-  const reviews = w.reviews.filter((r) =>
-    activeRevisions.has(r.cardId + ":" + r.revision),
-  );
-  const due = reviews.filter((r) => r.due <= Date.now());
-  const localDay = (n: number) => new Date(n).toLocaleDateString();
-  const today = allAttempts.filter(
-    (a) => localDay(a.time) === localDay(Date.now()),
-  );
+  // Figures for the dashboard, activity and settings pages only; typing elsewhere skips them.
+  const {
+    allAttempts,
+    checked,
+    correct,
+    known,
+    activeCards,
+    reviews,
+    due,
+    today,
+  } = stats || noStats;
   const unfinished = w.sessions.filter((s) => !s.done && s.questions.length);
   const sets = w.sets
     .filter(
@@ -612,13 +535,7 @@ export default function App() {
             {status}
           </span>
           {undo && !openSetTest && (
-            <button
-              className="quiet small"
-              onClick={() => {
-                sw(undo);
-                sUndo(null);
-              }}
-            >
+            <button className="quiet small" onClick={revert}>
               Undo last change
             </button>
           )}
@@ -1048,10 +965,8 @@ export default function App() {
               assist={assist}
               change={(next) => {
                 // Recorded course evidence must not be erased by an earlier snapshot.
-                if (next.evidence !== w.evidence) {
-                  sUndo(null);
-                  sw(next);
-                } else mutate(next);
+                if (next.evidence !== w.evidence) record(next);
+                else mutate(next);
               }}
               open={openCourse}
               read={openSource}
@@ -1060,10 +975,7 @@ export default function App() {
           ) : page === "questions" ? (
             <Assessments
               w={w}
-              change={(next) => {
-                sUndo(null);
-                sw(next);
-              }}
+              change={record}
               seed={questionSeed}
               openSource={openSource}
               assist={assist}
@@ -1074,13 +986,10 @@ export default function App() {
               w={w}
               change={mutate}
               saveArtifact={(a) =>
-                sw(
-                  (current) =>
-                    current && {
-                      ...current,
-                      artifacts: [...(current.artifacts || []), a],
-                    },
-                )
+                update((current) => ({
+                  ...current,
+                  artifacts: [...(current.artifacts || []), a],
+                }))
               }
               seed={aiSeed}
               initialArtifact={aiArtifact}
