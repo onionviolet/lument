@@ -67,8 +67,9 @@ export default function AIWorkspace({
   useEffect(() => {
     alive.current = true;
     return () => {
+      // A request the learner already approved keeps running after the view unmounts, so
+      // a completed (possibly billed) generation is still saved below.
       alive.current = false;
-      controller.current?.abort();
     };
   }, []);
   const results = retrieve(w, query);
@@ -184,7 +185,6 @@ export default function AIWorkspace({
         approved.payload,
         controller.current.signal,
       );
-      if (!alive.current) return;
       const a = makeArtifact(
         approved.provider,
         approved.action,
@@ -198,8 +198,10 @@ export default function AIWorkspace({
         ...latest.current,
         artifacts: [...(latest.current.artifacts || []), a],
       });
-      setArtifactId(a.id);
-      setPreview(null);
+      if (alive.current) {
+        setArtifactId(a.id);
+        setPreview(null);
+      }
     } catch (e) {
       if (alive.current)
         setError(
@@ -208,7 +210,7 @@ export default function AIWorkspace({
         );
     } finally {
       clearTimeout(timer);
-      setBusy(false);
+      if (alive.current) setBusy(false);
       controller.current = null;
     }
   }
