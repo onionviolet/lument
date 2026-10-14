@@ -1,4 +1,5 @@
-import { actions, validateEndpoint } from "./ai";
+import { actions } from "./ai";
+import { validateEndpoint } from "./ai-endpoint";
 import {
   capabilities,
   type AIArtifact,

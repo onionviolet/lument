@@ -1,6 +1,6 @@
 import { validateAssessmentWorkspace } from "./assessment";
 import { validArtifact, validConfiguration } from "./ai-validation";
-import { blank, type Workspace } from "./model";
+import { blank, type Workspace, type SetData } from "./model";
 import { validExtraction, validSourcePage } from "./document-contract";
 const DB = "lumen-learning";
 let db: IDBDatabase;
@@ -434,7 +434,39 @@ export const backup = (w: Workspace) => ({
   exported: new Date().toISOString(),
   workspace: w,
 });
-export function merge(current: Workspace, incoming: Workspace): Workspace {
+export function setExport(w: Workspace, set: SetData): Workspace {
+  return {
+    schema: 1,
+    sets: [set],
+    folders: [],
+    reviews: w.reviews.filter((r) =>
+      set.cards.some((c) => c.id === r.cardId),
+    ),
+    sessions: w.sessions.filter(
+      (s) => s.setIds.length === 1 && s.setIds[0] === set.id,
+    ),
+    courses: [],
+    sources: w.sources.filter((s) =>
+      set.cards.some((c) => c.sourceId === s.id),
+    ),
+    notes: [],
+    evidence: [],
+    questionCollections: [],
+    questionDrafts: [],
+    assessmentRuns: [],
+    questionAttempts: [],
+    questionMarks: [],
+    artifacts: [],
+    preferences: blank().preferences,
+  };
+}
+// Settings (preferences and AI configuration) stay the current workspace's
+// unless the learner explicitly chooses to take them from their own backup.
+export function merge(
+  current: Workspace,
+  incoming: Workspace,
+  { settings = false }: { settings?: boolean } = {},
+): Workspace {
   validateAssessmentWorkspace(current);
   validateAssessmentWorkspace(incoming);
   for (const k of [
@@ -502,8 +534,9 @@ export function merge(current: Workspace, incoming: Workspace): Workspace {
     "reviews",
   ] as const)
     (w[k] as unknown[]) = [...current[k], ...incoming[k]];
-  w.preferences = incoming.preferences;
-  if (incoming.ai || current.ai) w.ai = incoming.ai || current.ai;
+  const source = settings ? incoming : current;
+  w.preferences = source.preferences;
+  if (source.ai || current.ai) w.ai = source.ai || current.ai;
   if (incoming.artifacts || current.artifacts)
     w.artifacts = [...(current.artifacts || []), ...(incoming.artifacts || [])];
   for (const k of [
