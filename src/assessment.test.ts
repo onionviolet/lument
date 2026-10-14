@@ -86,15 +86,17 @@ describe("assessment release invariants", () => {
     (kind) => {
       let { w, c, q } = fixture();
       const day = 86400000;
+      // Answer each review on its due date; early answers no longer grow the interval.
+      let time = 100;
       for (let i = 0; i < 7; i++) {
-        const time = 100 + i * 2 * day;
+        if (i) time = Math.max(time, questionReview(w, q, time).due);
         w = startRun(w, c, "practice", [q], 0, time);
         const runId = w.assessmentRuns!.at(-1)!.id;
         w = answerRun(w, runId, q.id, ["red"], time + 1);
         w = checkPractice(w, runId, q.id, time + 2);
         w = submitRun(w, runId, time + 3);
       }
-      const time = 100 + 14 * day;
+      time += day;
       const before = questionReview(w, q, time);
       expect(before).toMatchObject({ interval: 96, streak: 7, independent: 7 });
       expect(before.due).toBeGreaterThan(time + day);

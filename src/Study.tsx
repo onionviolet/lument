@@ -381,8 +381,9 @@ export default function Study({
             </p>
             <p className="muted">
               Self-reported knowledge is separate from checked answers. Correct
-              retrieval schedules 1, then 3, then twice as many days. A miss
-              returns in 10 minutes.
+              retrieval schedules 1, then 3, then twice as many days; answers
+              before a card is due don't stretch the gap. A miss returns in 10
+              minutes.
             </p>
             <div className="row center">
               <button className="primary" onClick={back}>

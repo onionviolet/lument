@@ -262,6 +262,12 @@ export function schedule(previous: Review | undefined, a: Attempt): Review {
     return r;
   }
   const correct = a.override || a.correct;
+  // A correct answer before the card is due is practice, not spaced retrieval:
+  // count it, but keep the interval and due date (F10).
+  if (correct && previous && a.time < previous.due) {
+    r.correct++;
+    return r;
+  }
   if (correct) {
     r.correct++;
     r.streak++;

@@ -15,7 +15,7 @@ One versioned workspace object is committed transactionally in IndexedDB. Large 
 
 Sessions preserve the card text, images and revision used when they began. A card edit starts a new revision's review record without rewriting saved responses. A manual “I was correct” records an override while preserving the original submitted response and original machine mark. A correction rebuilds review state from ordered attempts. Known reports remain separate from checked results.
 
-The review heuristic is explicit: checked correct retrieval uses 1 day, then 3 days, then doubles to a 180-day cap; a miss returns after 10 minutes. A known report or learner-reviewed argument schedules a short return without proving mastery. These are practical scheduling rules, not a claim of scientific calibration.
+The review heuristic is explicit: checked correct retrieval uses 1 day, then 3 days, then doubles to a 180-day cap; a correct answer before the item is due is counted but does not grow the interval or move the due date; a miss returns after 10 minutes. A known report or learner-reviewed argument schedules a short return without proving mastery. These are practical scheduling rules, not a claim of scientific calibration.
 
 Source originals and copied revisions remain separate from notes and derived cards. Source changes do not delete old context. Browser file copies cannot detect later filesystem changes automatically. External locations can be retained as paths/links; availability can be marked explicitly. Instructor pacing and exam emphasis are absent until evidence is supplied.
 

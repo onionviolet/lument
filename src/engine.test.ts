@@ -139,12 +139,13 @@ describe("scheduling and durable snapshots", () => {
     a.time = 1000;
     let r = schedule(undefined, a);
     expect(r.interval).toBe(1);
-    r = schedule(r, { ...a, time: 2000 });
+    const day = 86400000;
+    r = schedule(r, { ...a, time: 1000 + day });
     expect(r.interval).toBe(3);
-    r = schedule(r, { ...a, time: 3000 });
+    r = schedule(r, { ...a, time: 1000 + 4 * day });
     expect(r.interval).toBe(6);
-    r = schedule(r, { ...a, correct: false, time: 4000 });
-    expect(r.due).toBe(604000);
+    r = schedule(r, { ...a, correct: false, time: 4000 + 4 * day });
+    expect(r.due).toBe(604000 + 4 * day);
     expect(r.streak).toBe(0);
     const known = schedule(undefined, {
       ...a,
@@ -155,6 +156,23 @@ describe("scheduling and durable snapshots", () => {
     expect(known.correct).toBe(0);
     expect(known.known).toBe(1);
     expect(known.streak).toBe(0);
+  });
+  it("does not compound the interval for correct answers before the card is due (F10)", () => {
+    const q = makeQuestion(c, [c], defaults, "typed");
+    const a = { ...attempt(q, "你好", defaults), time: 1000 };
+    let r = schedule(undefined, a);
+    for (const t of [2000, 3000, 4000]) r = schedule(r, { ...a, time: t });
+    expect(r).toMatchObject({
+      interval: 1,
+      streak: 1,
+      correct: 4,
+      due: 1000 + 86400000,
+    });
+    // Once due, growth resumes; a miss before the due date still resets.
+    r = schedule(r, { ...a, time: 1000 + 86400000 });
+    expect(r.interval).toBe(3);
+    r = schedule(r, { ...a, correct: false, time: 2000 + 86400000 });
+    expect(r).toMatchObject({ interval: 0, streak: 0, wrong: 1 });
   });
   it("preserves response and records manual correction separately", () => {
     const q = makeQuestion(c, [c], defaults, "typed");
@@ -260,7 +278,10 @@ describe("course evidence and review", () => {
         ...first,
       },
     ];
-    const second = scheduleObjective(history, "objective", true, 2000);
+    expect(
+      scheduleObjective(history, "objective", true, 2000).reviewInterval,
+    ).toBe(1);
+    const second = scheduleObjective(history, "objective", true, 86401000);
     expect(second.reviewInterval).toBe(3);
     expect(scheduleObjective(history, "objective", false, 2000).reviewDue).toBe(
       602000,
