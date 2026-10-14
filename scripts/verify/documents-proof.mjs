@@ -3,7 +3,11 @@ import { expect } from "@playwright/test";
 import JSZip from "jszip";
 import { mkdir, writeFile, readFile, rm } from "node:fs/promises";
 import { resolve } from "node:path";
-const base = "http://127.0.0.1:5173";
+const LUMEN_ORIGIN = (process.env.LUMEN_URL || "http://127.0.0.1:5181").replace(
+  /\/$/,
+  "",
+);
+const base = LUMEN_ORIGIN;
 const results = [],
   errors = [],
   externalRequests = [];

@@ -22,7 +22,7 @@ After the first production load and successful service-worker installation, the 
 
 1. Choose **Create set**, enter a title and two or three term/definition cards, then **Study set**.
 2. Use Flashcards, Learn, Test, Write, Spell or Match. Session state and responses save automatically. The overview and set page resume unfinished sessions.
-3. Use **Settings & backup → Download complete backup** regularly. Restore into an empty profile for an exact restoration; overlapping object IDs are refused.
+3. Use **Settings & backup → Download complete backup** regularly. Restore into an empty profile for an exact restoration; overlapping object IDs are refused. A restore adds the backup's objects and keeps the current preferences and AI configuration; tick "Also use this backup's preferences and AI settings" only when restoring your own backup and you want those settings back too.
 
 Images can be PNG, JPEG, GIF or WebP, up to 10 MB each. Use Markdown for rich text, fenced code blocks, and `$...$` / `$$...$$` for math. Local image attachments remain in backups. External Markdown images are not automatically fetched.
 

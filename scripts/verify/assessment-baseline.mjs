@@ -1,6 +1,10 @@
 import { chromium } from "playwright";
 import { expect } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
+const LUMEN_ORIGIN = (process.env.LUMEN_URL || "http://127.0.0.1:5181").replace(
+  /\/$/,
+  "",
+);
 const browser = await chromium.launch({
   headless: true,
   executablePath:
@@ -14,7 +18,7 @@ const saved = async () => {
   await expect(p.locator(".save-bar")).toContainText("Saved on this device");
 };
 try {
-  await p.goto("http://127.0.0.1:5173/");
+  await p.goto(`${LUMEN_ORIGIN}/`);
   await p.getByRole("button", { name: "Create set", exact: true }).click();
   await p
     .getByLabel("Title", { exact: true })

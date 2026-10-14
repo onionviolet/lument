@@ -1,6 +1,10 @@
 import { chromium } from "playwright";
 import { expect } from "@playwright/test";
 import { writeFile, readFile } from "node:fs/promises";
+const LUMEN_ORIGIN = (process.env.LUMEN_URL || "http://127.0.0.1:5181").replace(
+  /\/$/,
+  "",
+);
 const browser = await chromium.launch({
   headless: true,
   executablePath:
@@ -44,7 +48,7 @@ async function nav(label) {
     .click();
 }
 try {
-  await p.goto("http://127.0.0.1:5173/");
+  await p.goto(`${LUMEN_ORIGIN}/`);
   await saved();
   await nav("Settings & backup");
   await p
@@ -55,6 +59,7 @@ try {
   await p
     .locator("input[type=file]")
     .setInputFiles("work/assessment-proof-backup.json");
+  await p.getByRole("checkbox", { name: /Also use this backup/ }).check();
   await p
     .getByRole("button", { name: "Restore validated backup", exact: true })
     .click();
@@ -167,18 +172,87 @@ try {
   });
   // Fill the recovery evidence gap with a populated old v1 card session, not just demo content.
   await nav("Settings & backup");
-  await p.locator("input[type=file]").setInputFiles("work/assessment-baseline-backup.json");
-  await p.getByRole("button", {name:"Restore validated backup",exact:true}).click();
+  await p
+    .locator("input[type=file]")
+    .setInputFiles("work/assessment-baseline-backup.json");
+  await p
+    .getByRole("button", { name: "Restore validated backup", exact: true })
+    .click();
   const combined = await data();
-  const old = JSON.parse(await readFile("work/assessment-baseline-backup.json","utf8")).workspace;
-  expect(combined.sessions.filter(s=>old.sessions.some(o=>o.id===s.id))).toEqual(old.sessions);
-  expect(combined.reviews.filter(r=>old.reviews.some(o=>o.cardId===r.cardId))).toEqual(old.reviews);
-  expect(old.sessions.flatMap(s=>s.attempts).every(a=>a.assistance===undefined)).toBe(true);
-  const dl=p.waitForEvent("download");await p.getByRole("button",{name:"Download complete backup",exact:true}).click();await (await dl).saveAs("work/assessment-combined-backup.json");
-  const fresh=await browser.newContext({acceptDownloads:true});const restored=await fresh.newPage();restored.on("dialog",d=>d.type()==="prompt"?d.accept("CLEAR"):d.accept());await restored.goto("http://127.0.0.1:5173/");
-  await restored.locator(".sidebar").getByRole("button",{name:"Settings & backup",exact:true}).click();await restored.getByRole("button",{name:"Clear local data",exact:true}).click();await restored.waitForTimeout(400);await restored.locator(".sidebar").getByRole("button",{name:"Settings & backup",exact:true}).click();await restored.locator("input[type=file]").setInputFiles("work/assessment-combined-backup.json");await restored.getByRole("button",{name:"Restore validated backup",exact:true}).click();await restored.waitForTimeout(400);
-  const restoredWorkspace=await restored.evaluate(()=>new Promise(resolve=>{const req=indexedDB.open("lumen-learning",1);req.onsuccess=()=>{const db=req.result;const r=db.transaction("workspace").objectStore("workspace").get("data");r.onsuccess=()=>{resolve(r.result);db.close();};};}));expect(restoredWorkspace).toEqual(combined);await fresh.close();
-  results.push({name:"Populated old v1 card session/raw attempts/reviews merge with new assessment histories and authoring draft; actual combined backup restores exactly in fresh store",status:"passed",oldAttempts:old.sessions.flatMap(s=>s.attempts).length,legacyAssistance:"absent and unknown, not synthesized unaided"});
+  const old = JSON.parse(
+    await readFile("work/assessment-baseline-backup.json", "utf8"),
+  ).workspace;
+  expect(
+    combined.sessions.filter((s) => old.sessions.some((o) => o.id === s.id)),
+  ).toEqual(old.sessions);
+  expect(
+    combined.reviews.filter((r) =>
+      old.reviews.some((o) => o.cardId === r.cardId),
+    ),
+  ).toEqual(old.reviews);
+  expect(
+    old.sessions
+      .flatMap((s) => s.attempts)
+      .every((a) => a.assistance === undefined),
+  ).toBe(true);
+  const dl = p.waitForEvent("download");
+  await p
+    .getByRole("button", { name: "Download complete backup", exact: true })
+    .click();
+  await (await dl).saveAs("work/assessment-combined-backup.json");
+  const fresh = await browser.newContext({ acceptDownloads: true });
+  const restored = await fresh.newPage();
+  restored.on("dialog", (d) =>
+    d.type() === "prompt" ? d.accept("CLEAR") : d.accept(),
+  );
+  await restored.goto(`${LUMEN_ORIGIN}/`);
+  await restored
+    .locator(".sidebar")
+    .getByRole("button", { name: "Settings & backup", exact: true })
+    .click();
+  await restored
+    .getByRole("button", { name: "Clear local data", exact: true })
+    .click();
+  await restored.waitForTimeout(400);
+  await restored
+    .locator(".sidebar")
+    .getByRole("button", { name: "Settings & backup", exact: true })
+    .click();
+  await restored
+    .locator("input[type=file]")
+    .setInputFiles("work/assessment-combined-backup.json");
+  await restored
+    .getByRole("checkbox", { name: /Also use this backup/ })
+    .check();
+  await restored
+    .getByRole("button", { name: "Restore validated backup", exact: true })
+    .click();
+  await restored.waitForTimeout(400);
+  const restoredWorkspace = await restored.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const req = indexedDB.open("lumen-learning", 1);
+        req.onsuccess = () => {
+          const db = req.result;
+          const r = db
+            .transaction("workspace")
+            .objectStore("workspace")
+            .get("data");
+          r.onsuccess = () => {
+            resolve(r.result);
+            db.close();
+          };
+        };
+      }),
+  );
+  expect(restoredWorkspace).toEqual(combined);
+  await fresh.close();
+  results.push({
+    name: "Populated old v1 card session/raw attempts/reviews merge with new assessment histories and authoring draft; actual combined backup restores exactly in fresh store",
+    status: "passed",
+    oldAttempts: old.sessions.flatMap((s) => s.attempts).length,
+    legacyAssistance: "absent and unknown, not synthesized unaided",
+  });
   console.log(results);
 } catch (e) {
   results.push({ name: "failure", status: "failed", detail: e.stack });

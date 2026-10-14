@@ -4,7 +4,11 @@ import { randomUUID as id } from "node:crypto";
 import { readFile, writeFile, rm } from "node:fs/promises";
 import { resolve } from "node:path";
 import { execFileSync } from "node:child_process";
-const origin = "http://127.0.0.1:5173";
+const LUMEN_ORIGIN = (process.env.LUMEN_URL || "http://127.0.0.1:5181").replace(
+  /\/$/,
+  "",
+);
+const origin = LUMEN_ORIGIN;
 const results = [],
   errors = [];
 const profile = resolve("work/edge-profile");
@@ -239,19 +243,17 @@ try {
     .click();
   await saved();
   await nav("Settings & backup");
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "edges.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(
-        JSON.stringify({
-          format: "lumen-backup",
-          version: 1,
-          workspace: blank,
-        }),
-      ),
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "edges.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({
+        format: "lumen-backup",
+        version: 1,
+        workspace: blank,
+      }),
+    ),
+  });
   await page
     .getByRole("button", { name: "Restore validated backup", exact: true })
     .click();
@@ -475,12 +477,13 @@ try {
     .locator("input[type=file]")
     .first()
     .setInputFiles({
-      name: "unsupported.pdf",
-      mimeType: "application/pdf",
-      buffer: Buffer.from("%PDF-1.4"),
+      name: "unsupported.pptx",
+      mimeType:
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      buffer: Buffer.from("not a supported source"),
     });
-  await expect(page.locator(".notice")).toContainText("not supported yet");
-  await page.getByRole("button", { name: "Close dialog", exact: true }).click();
+  // The intake dialog closes itself on a refused file; the refusal is shown.
+  await expect(page.locator(".notice")).toContainText("Choose PDF, Word");
   pass(
     "Unsupported document adapter is explicit without corrupting the library",
   );

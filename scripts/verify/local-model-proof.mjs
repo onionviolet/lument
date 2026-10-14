@@ -2,6 +2,10 @@ import { chromium } from "playwright";
 import { expect } from "@playwright/test";
 import { writeFile, rm } from "node:fs/promises";
 import { resolve } from "node:path";
+const LUMEN_ORIGIN = (process.env.LUMEN_URL || "http://127.0.0.1:5181").replace(
+  /\/$/,
+  "",
+);
 await rm("work/ai-real-model-profile", { recursive: true, force: true });
 const ctx = await chromium.launchPersistentContext(
   resolve("work/ai-real-model-profile"),
@@ -22,7 +26,7 @@ const result = {
   status: "pending",
 };
 try {
-  await page.goto("http://127.0.0.1:5173/");
+  await page.goto(`${LUMEN_ORIGIN}/`);
   await page
     .locator(".sidebar")
     .getByRole("button", { name: "Settings & backup", exact: true })

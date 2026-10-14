@@ -2,6 +2,10 @@ import { chromium } from "playwright";
 import { expect } from "@playwright/test";
 import { createServer } from "node:http";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
+const LUMEN_ORIGIN = (process.env.LUMEN_URL || "http://127.0.0.1:5181").replace(
+  /\/$/,
+  "",
+);
 const results = [],
   errors = [],
   requests = [];
@@ -9,7 +13,7 @@ let providerFailure = false;
 const sourceText =
   "Original synthetic color passage. Blue and green are cool colors. Red is warm. This is an engineering fixture, not clinical material.";
 const server = createServer(async (req, res) => {
-  res.setHeader("Access-Control-Allow-Origin", "http://127.0.0.1:5173");
+  res.setHeader("Access-Control-Allow-Origin", LUMEN_ORIGIN);
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
   if (req.method === "OPTIONS") {
     res.writeHead(204);
@@ -152,7 +156,7 @@ async function fillItem(tile, prompt, multi = false) {
     .fill("Find the adjective in the passage.");
 }
 try {
-  await page.goto("http://127.0.0.1:5173/");
+  await page.goto(`${LUMEN_ORIGIN}/`);
   await saved();
   await nav("Sources & notes");
   await page.getByRole("button", { name: "Add source", exact: true }).click();
@@ -610,7 +614,7 @@ try {
   p2.on("dialog", (d) =>
     d.type() === "prompt" ? d.accept("CLEAR") : d.accept(),
   );
-  await p2.goto("http://127.0.0.1:5173/");
+  await p2.goto(`${LUMEN_ORIGIN}/`);
   await saved(p2);
   await nav("Settings & backup", p2);
   await p2
@@ -621,6 +625,7 @@ try {
   await p2
     .locator("input[type=file]")
     .setInputFiles("work/assessment-proof-backup.json");
+  await p2.getByRole("checkbox", { name: /Also use this backup/ }).check();
   await p2
     .getByRole("button", { name: "Restore validated backup", exact: true })
     .click();
@@ -651,7 +656,7 @@ try {
   // Concurrent generation conflict while authoring draft remains exportable.
   const losing = await fresh.newPage();
   losing.on("dialog", (d) => d.accept());
-  await losing.goto("http://127.0.0.1:5173/");
+  await losing.goto(`${LUMEN_ORIGIN}/`);
   await saved(losing);
   await nav("Question collections", losing);
   await losing

@@ -5,11 +5,16 @@ import { readFile, writeFile, rm, mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 import { performance } from "node:perf_hooks";
-const origin = "http://127.0.0.1:5173",
+const LUMEN_ORIGIN = (process.env.LUMEN_URL || "http://127.0.0.1:5181").replace(
+  /\/$/,
+  "",
+);
+const origin = LUMEN_ORIGIN,
   results = [],
   errors = [];
 const path = resolve("work/ownership-profile");
 await rm(path, { recursive: true, force: true });
+await rm("work/selected-root", { recursive: true, force: true });
 let requestBody;
 const server = createServer(async (req, res) => {
   res.setHeader("Access-Control-Allow-Origin", origin);
@@ -122,12 +127,12 @@ try {
   await page
     .getByRole("button", { name: "Send this request", exact: true })
     .click();
-  await page.getByLabel("Editable draft", { exact: true }).waitFor();
+  await page.getByLabel("Editable draft").waitFor();
   expect(requestBody).toEqual(preview);
   await saved();
   expect((await db()).artifacts.at(-1).status).toBe("generated");
   await page
-    .getByLabel("Editable draft", { exact: true })
+    .getByLabel("Editable draft")
     .fill("Edited adapter-test explanation in learner wording.");
   await page
     .getByRole("button", { name: "Mark reviewed", exact: true })
@@ -179,7 +184,7 @@ try {
   );
   await writeFile("work/selected-root/original.md", bytes);
   await writeFile("work/selected-root/leave-alone.txt", "Do not import me.");
-  await writeFile("work/selected-root/unsupported.pdf", "%PDF-1.4");
+  await writeFile("work/selected-root/unsupported.bin", "binary");
   await nav("Sources & notes");
   const count = (await db()).sources.length;
   await page.getByRole("button", { name: "Add source", exact: true }).click();
@@ -262,7 +267,10 @@ try {
   await saved();
   const correct = (await db()).evidence.at(-1);
   expect(correct.correct).toBe(true);
-  expect(correct.reviewInterval).toBe(1);
+  // F10: a correct answer before the retry is due is practice; it keeps the
+  // missed item's interval and due date instead of growing the interval.
+  expect(correct.reviewInterval).toBe(0);
+  expect(correct.reviewDue).toBe(miss.reviewDue);
   expect(correct.prompt).toContain("find f′(3)");
   expect(correct.sourceRevision).toBeTruthy();
   await page.clock.install();
@@ -370,51 +378,55 @@ try {
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();
   await saved();
-  const before = await db();
-  const previousCache = await page.evaluate(() => caches.keys());
-  const pkg = JSON.parse(await readFile("package.json", "utf8"));
-  const oldVersion = pkg.version;
-  const parts = oldVersion.split(".").map(Number);
-  parts[2]++;
-  pkg.version = parts.join(".");
-  await writeFile("package.json", JSON.stringify(pkg, null, 2) + "\n");
-  const lock = JSON.parse(await readFile("package-lock.json", "utf8"));
-  lock.version = pkg.version;
-  lock.packages[""].version = pkg.version;
-  await writeFile("package-lock.json", JSON.stringify(lock, null, 2) + "\n");
-  await writeFile(
-    "work/update-build.log",
-    execFileSync("npm", ["run", "build"], {
-      encoding: "utf8",
-      maxBuffer: 10 * 1024 * 1024,
-    }),
-  );
-  await page.evaluate(async () => {
-    const reg = await navigator.serviceWorker.getRegistration();
-    await reg.update();
-  });
-  await expect
-    .poll(() => page.evaluate(() => caches.keys()), { timeout: 15000 })
-    .not.toEqual(previousCache);
-  await expect
-    .poll(
-      () =>
-        page.evaluate(async () => {
-          const keys = await caches.keys();
-          return keys.length === 1 && !keys.includes(window.previousCache);
-        }),
-      { timeout: 15000 },
-    )
-    .toBe(true);
-  await context.setOffline(true);
-  await page.reload();
-  await saved();
-  await expect(page.locator("footer")).toContainText("Lumen " + pkg.version);
-  expect(await db()).toEqual(before);
-  pass(
-    "Production cache update → offline reload preserves the entire learner database",
-    `Real ${oldVersion} → ${pkg.version} build and service-worker activation; no database migration or replacement.`,
-  );
+  // The cache-update gate bumps package.json and runs `npm run build`, so it
+  // only runs on request: LUMEN_UPDATE_GATE=1 (needs a server that serves dist/).
+  if (process.env.LUMEN_UPDATE_GATE) {
+    const before = await db();
+    const previousCache = await page.evaluate(() => caches.keys());
+    const pkg = JSON.parse(await readFile("package.json", "utf8"));
+    const oldVersion = pkg.version;
+    const parts = oldVersion.split(".").map(Number);
+    parts[2]++;
+    pkg.version = parts.join(".");
+    await writeFile("package.json", JSON.stringify(pkg, null, 2) + "\n");
+    const lock = JSON.parse(await readFile("package-lock.json", "utf8"));
+    lock.version = pkg.version;
+    lock.packages[""].version = pkg.version;
+    await writeFile("package-lock.json", JSON.stringify(lock, null, 2) + "\n");
+    await writeFile(
+      "work/update-build.log",
+      execFileSync("npm", ["run", "build"], {
+        encoding: "utf8",
+        maxBuffer: 10 * 1024 * 1024,
+      }),
+    );
+    await page.evaluate(async () => {
+      const reg = await navigator.serviceWorker.getRegistration();
+      await reg.update();
+    });
+    await expect
+      .poll(() => page.evaluate(() => caches.keys()), { timeout: 15000 })
+      .not.toEqual(previousCache);
+    await expect
+      .poll(
+        () =>
+          page.evaluate(async () => {
+            const keys = await caches.keys();
+            return keys.length === 1 && !keys.includes(window.previousCache);
+          }),
+        { timeout: 15000 },
+      )
+      .toBe(true);
+    await context.setOffline(true);
+    await page.reload();
+    await saved();
+    await expect(page.locator("footer")).toContainText("Lumen " + pkg.version);
+    expect(await db()).toEqual(before);
+    pass(
+      "Production cache update → offline reload preserves the entire learner database",
+      `Real ${oldVersion} → ${pkg.version} build and service-worker activation; no database migration or replacement.`,
+    );
+  }
   await context.setOffline(false);
   expect(errors).toEqual([]);
   await writeFile(

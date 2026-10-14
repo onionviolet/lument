@@ -2,7 +2,11 @@ import { chromium } from "playwright";
 import { expect } from "@playwright/test";
 import { mkdir, writeFile, readFile, rm } from "node:fs/promises";
 import { resolve } from "node:path";
-const base = "http://127.0.0.1:5173";
+const LUMEN_ORIGIN = (process.env.LUMEN_URL || "http://127.0.0.1:5181").replace(
+  /\/$/,
+  "",
+);
+const base = LUMEN_ORIGIN;
 const results = [];
 const errors = [];
 const profile = resolve("work/proof-profile-a");
@@ -482,9 +486,15 @@ try {
   // Provider failure is a real failed request to an unused loopback port.
   await nav("Settings & backup");
   await page.getByLabel("Enable AI assistance").check();
-  await page.getByRole("button", {name:"Configure Local model", exact:true}).click();
-  await page.getByLabel("Endpoint", {exact:true}).fill("http://127.0.0.1:1/api/chat");
-  await page.getByRole("button", {name:"Save model configuration", exact:true}).click();
+  await page
+    .getByRole("button", { name: "Configure Local model", exact: true })
+    .click();
+  await page
+    .getByLabel("Endpoint", { exact: true })
+    .fill("http://127.0.0.1:1/api/chat");
+  await page
+    .getByRole("button", { name: "Save model configuration", exact: true })
+    .click();
   await saved();
   await nav("Sources & notes");
   await page
@@ -499,7 +509,9 @@ try {
   await page
     .getByRole("button", { name: "Explore with AI", exact: true })
     .click();
-  await page.getByRole("button", {name:"Preview request", exact:true}).click();
+  await page
+    .getByRole("button", { name: "Preview request", exact: true })
+    .click();
   await expect(page.locator(".context-preview")).toContainText(
     "A changed passage.",
   );
@@ -509,7 +521,9 @@ try {
       exact: true,
     })
     .click();
-  await expect(page.getByRole("dialog").getByRole("alert")).toContainText("preserved");
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText(
+    "preserved",
+  );
   await page.getByRole("button", { name: "Close dialog", exact: true }).click();
   checkpoint("Exact AI context preview and real provider-failure recovery");
   // Export through the visible UI and save its actual download, then close the profile.
@@ -543,6 +557,8 @@ try {
   await page
     .locator("input[type=file]")
     .setInputFiles("work/verification-backup.json");
+  // Own backup into a fresh profile: opt in to its preferences and AI settings.
+  await page.getByRole("checkbox", { name: /Also use this backup/ }).check();
   await page
     .getByRole("button", { name: "Restore validated backup", exact: true })
     .click();
@@ -556,15 +572,11 @@ try {
     "Exact deep equality of cards, media, histories, schedules, sources, revisions, courses, notes and preferences.",
   );
   await nav("Settings & backup");
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "invalid.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(
-        '{"format":"lumen-backup","version":1,"workspace":{}}',
-      ),
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "invalid.json",
+    mimeType: "application/json",
+    buffer: Buffer.from('{"format":"lumen-backup","version":1,"workspace":{}}'),
+  });
   await expect(page.locator(".notice")).toContainText("not a valid");
   expect(await data()).toEqual(full);
   await page

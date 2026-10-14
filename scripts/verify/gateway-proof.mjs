@@ -1,6 +1,10 @@
 import { createGateway } from "../ai-gateway.mjs";
 import { strict as assert } from "node:assert";
 import { writeFile } from "node:fs/promises";
+const LUMEN_ORIGIN = (process.env.LUMEN_URL || "http://127.0.0.1:5181").replace(
+  /\/$/,
+  "",
+);
 const forwarded = [];
 let fail = false;
 const server = createGateway({
@@ -20,7 +24,7 @@ const server = createGateway({
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const endpoint = "http://127.0.0.1:" + server.address().port + "/api/chat",
-  origin = "http://127.0.0.1:5173";
+  origin = LUMEN_ORIGIN;
 const payload = {
   model: "fixture",
   stream: false,

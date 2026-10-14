@@ -3,13 +3,17 @@ import { expect } from "@playwright/test";
 import { createServer } from "node:http";
 import { mkdir, writeFile, rm, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+const LUMEN_ORIGIN = (process.env.LUMEN_URL || "http://127.0.0.1:5181").replace(
+  /\/$/,
+  "",
+);
 const results = [],
   errors = [],
   requests = [];
 let failure = false,
   invalid = false;
 const server = createServer(async (req, res) => {
-  res.setHeader("Access-Control-Allow-Origin", "http://127.0.0.1:5173");
+  res.setHeader("Access-Control-Allow-Origin", LUMEN_ORIGIN);
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
   if (req.method === "OPTIONS") {
     res.writeHead(204);
@@ -150,7 +154,7 @@ async function generate(action) {
   return exact;
 }
 try {
-  await page.goto("http://127.0.0.1:5173/");
+  await page.goto(`${LUMEN_ORIGIN}/`);
   await saved();
   await nav("Settings & backup");
   await page.getByLabel("Enable AI assistance").check();
@@ -256,6 +260,9 @@ try {
   await dialog
     .getByRole("button", { name: "Mark reviewed", exact: true })
     .click();
+  // The draft reuses an existing set, so accepting needs an explicit
+  // acknowledgement that its drafted cards are discarded.
+  await dialog.getByRole("checkbox", { name: /drafted card/ }).check();
   await dialog.getByRole("button", { name: "Accept into workspace" }).click();
   await saved();
   state = await data();
@@ -365,7 +372,7 @@ try {
   const restored = await fresh.newPage();
   restored.setDefaultNavigationTimeout(90000);
   restored.on("dialog", (d) => d.accept());
-  await restored.goto("http://127.0.0.1:5173/");
+  await restored.goto(`${LUMEN_ORIGIN}/`);
   await restored
     .locator(".sidebar")
     .getByRole("button", { name: "Settings & backup", exact: true })
@@ -408,6 +415,9 @@ try {
     .getByRole("button", { name: "Settings & backup", exact: true })
     .click();
   await restored.locator("input[type=file]").setInputFiles(backupFile);
+  await restored
+    .getByRole("checkbox", { name: /Also use this backup/ })
+    .check();
   await restored
     .getByRole("button", { name: "Restore validated backup", exact: true })
     .click();
