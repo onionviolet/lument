@@ -81,6 +81,41 @@ function fixture() {
   return { w: saveCollection(w, c), c, q, multi };
 }
 describe("assessment release invariants", () => {
+  it.each(["hint", "reveal"] as const)(
+    "preserves the future due date and independent streak after %s-assisted success",
+    (kind) => {
+      let { w, c, q } = fixture();
+      const day = 86400000;
+      for (let i = 0; i < 7; i++) {
+        const time = 100 + i * 2 * day;
+        w = startRun(w, c, "practice", [q], 0, time);
+        const runId = w.assessmentRuns!.at(-1)!.id;
+        w = answerRun(w, runId, q.id, ["red"], time + 1);
+        w = checkPractice(w, runId, q.id, time + 2);
+        w = submitRun(w, runId, time + 3);
+      }
+      const time = 100 + 14 * day;
+      const before = questionReview(w, q, time);
+      expect(before).toMatchObject({ interval: 96, streak: 7, independent: 7 });
+      expect(before.due).toBeGreaterThan(time + day);
+      w = startRun(w, c, "practice", [q], 0, time);
+      const runId = w.assessmentRuns!.at(-1)!.id;
+      w = disclose(w, runId, q.id, kind, time + 1);
+      w = answerRun(w, runId, q.id, ["red"], time + 2);
+      w = checkPractice(w, runId, q.id, time + 3);
+      expect(w.questionAttempts!.at(-1)).toMatchObject({
+        correct: true,
+        assistance: kind === "hint" ? "assisted" : "revealed",
+      });
+      expect(questionReview(w, q, time + 3)).toMatchObject({
+        due: before.due,
+        interval: before.interval,
+        streak: before.streak,
+        independent: before.independent,
+        isDue: false,
+      });
+    },
+  );
   it("rejects unsupported formats/rules and ambiguous keys/options before content mutation", () => {
     const { w, c, q } = fixture();
     const before = structuredClone(w);

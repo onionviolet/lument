@@ -242,7 +242,7 @@ export function schedule(previous: Review | undefined, a: Attempt): Review {
   r.last = a.time;
   if (a.correct === null) {
     r.known += a.response === "known" ? 1 : 0;
-    r.due = a.time + 86400000;
+    r.due = Math.max(r.due, a.time + 86400000);
     return r;
   }
   const correct = a.override || a.correct;
@@ -299,7 +299,15 @@ export function withSession(w: Workspace, s: Session): Workspace {
 export function numeric(input: string, expected: string, tolerance = 0) {
   if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(input.trim()))
     return false;
-  return Math.abs(Number(input) - Number(expected)) <= tolerance;
+  const a = Number(input),
+    b = Number(expected);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return false;
+  // Allow floating-point boundary rounding, while zero tolerance stays exact.
+  const epsilon =
+    tolerance > 0
+      ? 4 * Number.EPSILON * Math.max(1, Math.abs(a), Math.abs(b))
+      : 0;
+  return Math.abs(a - b) <= tolerance + epsilon;
 }
 // Value-equivalent pairs are allowed only when every remaining tile still has a possible pairing.
 export function matchAllowed(s: Session, left: string, right: string) {

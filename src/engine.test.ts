@@ -45,6 +45,24 @@ describe("answer authority", () => {
     expect(numeric("", "0")).toBe(false);
     expect(numeric("1.001", "1", 0.01)).toBe(true);
   });
+  it.each([
+    ["1.1", "1", 0.1],
+    ["2.2", "2", 0.2],
+    ["0.9", "1", 0.1],
+    ["1.8", "2", 0.2],
+  ])(
+    "accepts the numeric tolerance boundary %s vs %s ± %s",
+    (input, expected, tolerance) => {
+      expect(numeric(input, expected, tolerance)).toBe(true);
+    },
+  );
+  it("keeps numeric tolerance bounded and zero tolerance exact", () => {
+    expect(numeric("1.1000000001", "1", 0.1)).toBe(false);
+    expect(numeric("2.21", "2", 0.2)).toBe(false);
+    expect(numeric("1", "1", 0)).toBe(true);
+    expect(numeric("1.0000000000000002", "1", 0)).toBe(false);
+    expect(numeric("1e309", "1", 0.1)).toBe(false);
+  });
   it("keeps recognition choices distinct and excludes alternate correct answers", () => {
     const cards = [
       { ...c, definition: "Hello", alternatives: ["hi"] },
@@ -71,6 +89,50 @@ describe("answer authority", () => {
   });
 });
 describe("scheduling and durable snapshots", () => {
+  it.each(["Flashcards", "Learn"] as const)(
+    "preserves a long review interval after an ungraded %s attempt",
+    (mode) => {
+      const w = blank();
+      const set = { ...newSet(), cards: [c] };
+      w.sets = [set];
+      const q = createSession(w, [set.id], mode, defaults).questions[0];
+      expect(q.kind).toBe("flash");
+      const a = { ...attempt(q, "known", defaults), time: 1000 };
+      const previous = {
+        cardId: c.id,
+        revision: c.revision,
+        correct: 7,
+        wrong: 1,
+        known: 2,
+        streak: 7,
+        interval: 90,
+        last: 500,
+        due: 500 + 90 * 86400000,
+      };
+      const before = { ...previous };
+      for (const response of ["known", "learning", ""]) {
+        expect(schedule(previous, { ...a, response })).toEqual({
+          ...previous,
+          known: previous.known + (response === "known" ? 1 : 0),
+          last: a.time,
+        });
+      }
+      expect(previous).toEqual(before);
+    },
+  );
+  it("gives new ungraded cards a first due date without a checked streak or interval", () => {
+    const q = makeQuestion(c, [c], defaults, "flash");
+    const a = { ...attempt(q, "learning", defaults), time: 1000 };
+    expect(schedule(undefined, a)).toMatchObject({
+      due: 1000 + 86400000,
+      last: 1000,
+      correct: 0,
+      wrong: 0,
+      known: 0,
+      streak: 0,
+      interval: 0,
+    });
+  });
   it("separates known from checked success, returns misses sooner, and extends successful intervals", () => {
     const q = makeQuestion(c, [c], defaults, "typed");
     let a = attempt(q, "你好", defaults);
