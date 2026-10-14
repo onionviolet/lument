@@ -207,6 +207,51 @@ export function buildPayload(
   }
   return payload;
 }
+export const MAX_RESPONSE_BYTES = 2_000_000;
+// Must match the request cap in scripts/ai-gateway.mjs.
+export const GATEWAY_REQUEST_BYTES = 256_000;
+export const utf8Bytes = (value: string) =>
+  new TextEncoder().encode(value).length;
+// Throws when a serialized request exceeds what the provider or gateway will accept,
+// measured in UTF-8 bytes (the unit the gateway enforces), before anything is sent.
+export function checkRequestSize(provider: AIProvider, serialized: string) {
+  const bytes = utf8Bytes(serialized);
+  if (bytes > provider.contextChars)
+    throw new Error(
+      "Request and instruction overhead exceed the declared context limit. Reduce selection.",
+    );
+  if (provider.adapter === "gateway" && bytes > GATEWAY_REQUEST_BYTES)
+    throw new Error(
+      "The local gateway accepts at most 256 KB per request. Reduce selection.",
+    );
+  return bytes;
+}
+// Read a response body but stop (and cancel the stream) as soon as it passes the cap.
+export async function readCapped(response: Response, cap: number) {
+  const tooBig = () => new Error("Model response exceeds 2 MB.");
+  const declared = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > cap) throw tooBig();
+  if (!response.body) {
+    const raw = await response.text();
+    if (utf8Bytes(raw) > cap) throw tooBig();
+    return raw;
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let total = 0,
+    out = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > cap) {
+      await reader.cancel();
+      throw tooBig();
+    }
+    out += decoder.decode(value, { stream: true });
+  }
+  return out + decoder.decode();
+}
 export async function requestGeneration(
   provider: AIProvider,
   payload: ReturnType<typeof buildPayload>,
@@ -224,8 +269,7 @@ export async function requestGeneration(
   });
   if (!response.ok)
     throw new Error("Model endpoint returned HTTP " + response.status);
-  const raw = await response.text();
-  if (raw.length > 2_000_000) throw new Error("Model response exceeds 2 MB.");
+  const raw = await readCapped(response, MAX_RESPONSE_BYTES);
   const data = JSON.parse(raw);
   const content =
     provider.adapter === "ollama"

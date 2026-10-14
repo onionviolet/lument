@@ -11,6 +11,8 @@ import {
   requestGeneration,
   retrieve,
   route,
+  utf8Bytes,
+  checkRequestSize,
   discardedDraftCards,
   statusAfterEdit,
 } from "./ai";
@@ -123,10 +125,12 @@ export default function AIWorkspace({
       throw new Error("Enable optional AI in Settings first.");
     if (!selected.length)
       throw new Error("Select a passage or saved object first.");
-    const size = JSON.stringify({
-      request: scopedRequest,
-      context: selected,
-    }).length;
+    const size = utf8Bytes(
+      JSON.stringify({
+        request: scopedRequest,
+        context: selected,
+      }),
+    );
     const initial = route(config, action, size, localOnly, navigator.onLine);
     const payload = buildPayload(
       initial.provider,
@@ -139,7 +143,7 @@ export default function AIWorkspace({
     const chosen = route(
       config,
       action,
-      JSON.stringify(payload).length,
+      utf8Bytes(JSON.stringify(payload)),
       localOnly,
       navigator.onLine,
     );
@@ -151,10 +155,7 @@ export default function AIWorkspace({
       config.style,
       mode,
     );
-    if (JSON.stringify(finalPayload).length > chosen.provider.contextChars)
-      throw new Error(
-        "Request and instruction overhead exceed the declared context limit. Reduce selection.",
-      );
+    checkRequestSize(chosen.provider, JSON.stringify(finalPayload));
     return {
       ...chosen,
       payload: finalPayload,

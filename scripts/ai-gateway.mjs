@@ -1,6 +1,8 @@
 import { createServer } from "node:http";
 import { pathToFileURL } from "node:url";
 
+// Keep in sync with GATEWAY_REQUEST_BYTES in src/ai.ts (UTF-8 bytes).
+const REQUEST_BYTES = 256000;
 // One explicitly configured upstream. Credentials never enter browser data or logs.
 export function createGateway({
   upstream,
@@ -53,8 +55,8 @@ export function createGateway({
     let size = 0;
     try {
       for await (const chunk of req) {
-        size += chunk.length;
-        if (size > 256000)
+        size += chunk.length; // Buffer length is UTF-8 bytes
+        if (size > REQUEST_BYTES)
           return send(413, { error: "Selected request exceeds 256 KB." });
         chunks.push(chunk);
       }

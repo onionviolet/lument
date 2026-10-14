@@ -3,6 +3,9 @@ import {
   acceptArtifact,
   buildPayload,
   configuration,
+  utf8Bytes,
+  checkRequestSize,
+  readCapped,
   discardedDraftCards,
   statusAfterEdit,
   makeArtifact,
@@ -377,5 +380,29 @@ describe("draft handling helpers", () => {
   it("keeps accepted status on edit", () => {
     expect(statusAfterEdit("accepted")).toBe("accepted");
     expect(statusAfterEdit("reviewed")).toBe("learner-edited");
+  });
+});
+describe("request and response size limits", () => {
+  it("measures requests in UTF-8 bytes against provider and gateway caps", () => {
+    const gw = { ...external, contextChars: 1_000_000 };
+    const multi = "é".repeat(130_000); // 130k chars, 260k bytes
+    expect(utf8Bytes(multi)).toBe(260_000);
+    expect(() => checkRequestSize(gw, multi)).toThrow(/256 KB/);
+    expect(() =>
+      checkRequestSize({ ...p, contextChars: 1000 }, "é".repeat(600)),
+    ).toThrow(/context limit/);
+    expect(checkRequestSize(gw, "ok")).toBe(2);
+  });
+  it("stops reading a response past the cap", async () => {
+    let pulls = 0;
+    const body = new ReadableStream({
+      pull(c) {
+        pulls++;
+        c.enqueue(new Uint8Array(400));
+      },
+    });
+    await expect(readCapped(new Response(body), 1000)).rejects.toThrow(/2 MB/);
+    expect(pulls).toBeLessThan(10);
+    await expect(readCapped(new Response("abc"), 1000)).resolves.toBe("abc");
   });
 });
