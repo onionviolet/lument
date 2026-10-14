@@ -268,3 +268,25 @@ describe("AI authority and privacy boundaries", () => {
     ).rejects.toThrow();
   });
 });
+describe("PDF passage page lookup", () => {
+  it("assigns pages to passages despite the Page N header", () => {
+    const pages = [
+      { number: 1, text: "Alpha intro\n\nAlpha second paragraph" },
+      { number: 2, text: "Beta only paragraph" },
+    ];
+    const text = pages.map((x) => `Page ${x.number}\n${x.text}`).join("\n\n");
+    const base = demo();
+    const src = structuredClone(base.sources[0]);
+    src.revisions[0].text = text;
+    src.revisions[0].extraction = {
+      adapter: "pdfjs",
+      version: "t",
+      warnings: [],
+      pages,
+    };
+    const found = retrieve({ ...base, sources: [src] }, "alpha beta").filter(
+      (c) => c.id === src.id,
+    );
+    expect(found.map((c) => c.sourcePage)).toEqual([1, 1, 2]);
+  });
+});

@@ -12,6 +12,7 @@ import {
   type Workspace,
 } from "./model";
 import { validateEndpoint } from "./ai-endpoint";
+import { pageText } from "./document-contract";
 export { validateEndpoint } from "./ai-endpoint";
 import { primitives, validateActivity } from "./primitives";
 
@@ -459,6 +460,34 @@ export function acceptArtifact(w: Workspace, a: AIArtifact): Workspace {
   );
   return next;
 }
+// Split source text into passages and, for PDF extractions, find each passage's page
+// by its position in the stored text (pages are stored as "Page N\n<text>" blocks, so a
+// substring match against raw page text fails for the first passage of each page).
+export function sourcePassages(
+  text: string,
+  pages?: { number: number; text: string }[],
+): { text: string; page?: number }[] {
+  const starts: { number: number; start: number }[] = [];
+  if (pages && pageText(pages) === text) {
+    let at = 0;
+    for (const p of pages) {
+      starts.push({ number: p.number, start: at });
+      at += `Page ${p.number}\n${p.text}`.length + 2;
+    }
+  }
+  let cursor = 0;
+  return text
+    .split(/\n\s*\n/)
+    .filter(Boolean)
+    .map((t) => {
+      const at = text.indexOf(t, cursor);
+      if (at >= 0) cursor = at + t.length;
+      const page = starts.length
+        ? starts.filter((x) => x.start <= at).pop()?.number
+        : undefined;
+      return { text: t, ...(page && at >= 0 ? { page } : {}) };
+    });
+}
 // Local keyword retrieval never calls a model and never reads outside the workspace.
 export function retrieve(w: Workspace, query: string): ContextItem[] {
   const terms = query.toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
@@ -467,23 +496,16 @@ export function retrieve(w: Workspace, query: string): ContextItem[] {
     ...w.sources.flatMap((s) => {
       const r = s.revisions.find((r) => r.id === s.current);
       return r
-        ? r.text
-            .split(/\n\s*\n/)
-            .filter(Boolean)
-            .map((t, i) => ({
+        ? sourcePassages(r.text, r.extraction?.pages).map(
+            ({ text, page }, i) => ({
               kind: "source" as const,
               id: s.id,
               title: s.title + " · passage " + (i + 1),
-              text: t.slice(0, 6000),
+              text: text.slice(0, 6000),
               revision: r.id,
-              ...(r.extraction?.pages?.find((p) => p.text.includes(t))
-                ? {
-                    sourcePage: r.extraction.pages.find((p) =>
-                      p.text.includes(t),
-                    )!.number,
-                  }
-                : {}),
-            }))
+              ...(page ? { sourcePage: page } : {}),
+            }),
+          )
         : [];
     }),
     ...w.notes.map((n) => ({
