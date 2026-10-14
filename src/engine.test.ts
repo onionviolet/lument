@@ -311,3 +311,62 @@ describe("U1 helpers", () => {
     expect(ownsShortcutKeys(null)).toBe(false);
   });
 });
+describe("U2 grading edge cases", () => {
+  it("strips trailing sentence marks even with digits or hyphens inside (F11)", () => {
+    expect(
+      accepted({ ...c, definition: "well-being" }, "well-being.", defaults),
+    ).toBe(true);
+    expect(
+      accepted({ ...c, definition: "Chapter 3." }, "chapter 3", defaults),
+    ).toBe(true);
+    // Signs, decimals and operators inside the answer stay meaningful.
+    expect(normalize("-2", defaults)).not.toBe(normalize("2", defaults));
+    expect(normalize("2.5", defaults)).not.toBe(normalize("25", defaults));
+    expect(normalize("2.", defaults)).not.toBe(normalize("2", defaults));
+    expect(
+      accepted({ ...c, definition: "well-being" }, "well-being.", {
+        ...defaults,
+        punctuation: false,
+      }),
+    ).toBe(false);
+  });
+  it("compares code output ignoring CRLF and trailing whitespace (F12)", () => {
+    const code = {
+      id: "a",
+      title: "Trace",
+      kind: "code" as const,
+      prompt: "What prints?",
+      answer: "Hello\n",
+      explanation: "",
+      hint: "",
+      sourceId: "s",
+    };
+    expect(gradeActivity(code, "Hello").correct).toBe(true);
+    expect(
+      gradeActivity({ ...code, answer: "1\r\n2\r\n" }, "1\n2").correct,
+    ).toBe(true);
+    expect(
+      gradeActivity({ ...code, answer: "1\n2" }, "1  \r\n2\r\n").correct,
+    ).toBe(true);
+    // Indentation inside output and line order still matter.
+    expect(gradeActivity({ ...code, answer: "a\n  b" }, "a\nb").correct).toBe(
+      false,
+    );
+    expect(gradeActivity({ ...code, answer: "1\n2" }, "2\n1").correct).toBe(
+      false,
+    );
+  });
+  it("rejects a backup whose number activity has a non-numeric answer (F13)", () => {
+    const w = demo();
+    expect(validate(JSON.parse(JSON.stringify(backup(w))))).toEqual(w);
+    const bad = JSON.parse(JSON.stringify(backup(w)));
+    const objective = bad.workspace.courses
+      .flatMap((x: any) => x.objectives)
+      .find((o: any) => o.activity.kind === "number");
+    objective.activity.answer = "abc";
+    expect(() => validate(bad)).toThrow();
+    const unknown = JSON.parse(JSON.stringify(backup(w)));
+    unknown.workspace.courses[0].objectives[0].activity.script = "alert(1)";
+    expect(() => validate(unknown)).toThrow();
+  });
+});

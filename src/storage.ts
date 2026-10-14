@@ -2,6 +2,7 @@ import { validateAssessmentWorkspace } from "./assessment";
 import { validArtifact, validConfiguration } from "./ai-validation";
 import { blank, type Workspace, type SetData } from "./model";
 import { validExtraction, validSourcePage } from "./document-contract";
+import { validateActivity } from "./primitives";
 const DB = "lumen-learning";
 let db: IDBDatabase;
 let generation = 0;
@@ -382,6 +383,18 @@ export function validate(value: unknown): Workspace {
   }
   for (const course of w.courses)
     for (const o of course.objectives) {
+      // Same rules as freshly drafted activities; the source may be absent from a partial export.
+      try {
+        const {
+          id: _id,
+          artifactId: _a,
+          sourceRevision: _r,
+          ...rest
+        } = o.activity || {};
+        validateActivity(rest, [rest.sourceId]);
+      } catch {
+        return fail();
+      }
       if (
         !optString(o.activity.sourceRevision) ||
         !optString(o.activity.artifactId)

@@ -20,13 +20,10 @@ export const normalize = (
     .trim()
     .toLocaleLowerCase()
     .replace(/\s+/g, " ");
-  // Only sentence-ending marks in ordinary prose. Decimal points, operators,
-  // internal punctuation, numeric answers and code remain meaningful.
-  if (
-    o.punctuation &&
-    /\p{L}{2}/u.test(text) &&
-    !/[0-9+\-=*/^()[\]{}<>%]/.test(text)
-  )
+  // Only the trailing run of sentence-ending marks in prose. Digits or hyphens
+  // elsewhere ("well-being.", "Chapter 3.") no longer disable it; decimal
+  // points, signs and operators inside the answer stay meaningful.
+  if (o.punctuation && /\p{L}{2}/u.test(text))
     text = text.replace(/[.!?。！？]+$/u, "");
   return text;
 };
@@ -370,13 +367,22 @@ export function matchAllowed(s: Session, left: string, right: string) {
   return solve(0);
 }
 
+// Program output compares line by line: CRLF and trailing whitespace on
+// each line or at the end are ignored, indentation inside the output is kept.
+export const codeOutput = (text: string) =>
+  text
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((line) => line.trimEnd())
+    .join("\n")
+    .trim();
 export function gradeActivity(activity: Activity, response: string) {
   const correct =
     activity.kind === "argument"
       ? null
       : activity.kind === "number"
         ? numeric(response, activity.answer, activity.tolerance)
-        : response.trim() === activity.answer;
+        : codeOutput(response) === codeOutput(activity.answer);
   const feedback =
     correct === null
       ? "Pending learner review. " + (activity.rubric || activity.explanation)
