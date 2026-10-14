@@ -30,9 +30,15 @@ Flexible checking normalizes case and whitespace, plus optional ending sentence 
 
 ## Sources and courses
 
-Sources & notes accepts Markdown, plain text, code and CSV/TSV files, pasted originals and explicit links. A folder inventory reads only the folder you select and does not copy files until you select one. Lumen never writes back to it. Original file bytes and each imported revision are preserved. Notes and AI drafts autosave separately from originals, retain source revision references, and can become editable cards.
+Sources & notes accepts PDF, Word (.docx), Markdown, plain text, code and CSV/TSV files, pasted originals and explicit links. PDF and Word extraction runs on this device, with a preview before preservation. PDFs retain real page numbers; Word imports retain text without assigned pagination. Originals are downloadable unchanged. Scans need OCR elsewhere, and extraction does not reproduce images, layout or formulas reliably. A folder inventory reads only the folder you select and does not copy files until you select one. Lumen never writes back to it. Original file bytes and each imported revision are preserved. Notes and AI drafts autosave separately from originals, retain source revision references, and can become editable cards.
 
 Courses connect a source, an objective, a set and a production activity. Original demonstrations use calculus, code tracing, source comparison and Chinese vocabulary. Numeric responses and exact code output are checked by the deterministic engine. Arguments stay pending until learner review; that review is distinguished from deterministic correctness. Reading and “I studied this” do not prove mastery. Both card retrieval and checked course activities schedule later reviews. Review dates persist through backups and reloads.
+
+See [document intake and verification](docs/DOCUMENT-INTAKE.md) for limits, page-linked notes/cards, offline behavior and portable metadata.
+
+## Question collections and assessments
+
+Create questions from a source passage, or open **Question collections** to author standalone single-choice/multiple-response items with deliberate keys, option rationales, explanations and hints. Review/save, then practice, configure a test, resume unfinished responses, inspect raw scores/history, Practice Missed and Practice Due. Test feedback stays closed until submission; source edits cannot rewrite old results. **Draft question collection** in Learning studio generates into these same reviewable objects through the existing optional provider route. Manual use works without AI. See [assessment contracts and G1–G4 evidence](docs/ASSESSMENT.md). Actual EMT content quality needs review against the learner's source material.
 
 ## Optional AI learning studio
 
@@ -52,4 +58,4 @@ The browser proof scripts in `scripts/verify/` are development verification tool
 
 The browser candidate stores the workspace in one IndexedDB transaction, with a generation counter that refuses concurrent-tab overwrites. Drafts remain visible after a failed save and can be exported. Changes are debounced by 250 ms; watch the save bar before closing. One-step undo is available for ordinary content changes. Interrupted or failed writes leave the prior committed workspace intact.
 
-This is a local browser application, not an installed desktop app or a deployed site. Broader document adapters, external synchronization/write-back, nested curriculum editing, executable notebooks, arbitrary diagrams and additional response formats remain future work. The current code-prediction activity does not execute arbitrary code. Local reminders are immediate browser notifications, not a background recurring scheduler. AI now supports contextual text/structured generation and a remote credential boundary; non-text provider workflows and additional learning runtimes remain future extensions.
+This is a local browser application, not an installed desktop app or a deployed site. Additional document formats, OCR, external synchronization/write-back, nested curriculum editing, executable notebooks, arbitrary diagrams and additional response formats remain future work. The current code-prediction activity does not execute arbitrary code. Local reminders are immediate browser notifications, not a background recurring scheduler. AI now supports contextual text/structured generation and a remote credential boundary; non-text provider workflows and additional learning runtimes remain future extensions.

@@ -1,3 +1,4 @@
+import { activeTest, parseAssessmentDraft, saveCollection } from "./assessment";
 import {
   id,
   newCard,
@@ -51,6 +52,12 @@ export const actions: Record<
     needs: ["text"],
     instruction:
       "Critique the selected objectives and material. Identify evidence-backed gaps in prerequisites, production, transfer and delayed review. Recommend changes without applying them.",
+  },
+  assessment: {
+    title: "Draft question collection",
+    needs: ["text", "structured"],
+    instruction:
+      'Return only JSON: {"title":"...","items":[{"prompt":"...","format":"single-choice|multiple-response","options":[{"id":"a","text":"...","rationale":"..."},{"id":"b","text":"...","rationale":"..."}],"key":["a"],"rule":"exact-set-v1","explanation":"...","hints":["..."],"sourceId":"selected source id"}]}. Produce the requested 1–20 source-grounded questions with deliberate keys and distractor rationales. Single choice has exactly one key; multiple response has one or more and exact set scoring. Cite only selected source IDs. No learner responses, grades or schedules. Content is a draft requiring human review; do not invent protocols or exam alignment.',
   },
   practice: {
     title: "Draft practice cards",
@@ -284,6 +291,8 @@ function text(x: unknown): string {
 }
 export function parseDraft(a: AIArtifact) {
   const value: unknown = JSON.parse(a.body);
+  if (a.action === "assessment")
+    return parseAssessmentDraft(value, a.context, a.id);
   const sources = a.context.filter((c) => c.kind === "source").map((c) => c.id);
   function cards(values: unknown) {
     if (!Array.isArray(values) || values.length > 20)
@@ -369,6 +378,10 @@ export function parseDraft(a: AIArtifact) {
   };
 }
 export function acceptArtifact(w: Workspace, a: AIArtifact): Workspace {
+  if (activeTest(w))
+    throw new Error(
+      "Submit the active test before accepting learning content.",
+    );
   if (a.status !== "reviewed")
     throw new Error("Review the draft before accepting it.");
   if (a.targetIds.length)
@@ -390,13 +403,25 @@ export function acceptArtifact(w: Workspace, a: AIArtifact): Workspace {
         "A selected note is no longer in the workspace. Restore it before accepting derived study material.",
       );
   const targetIds: string[] = [];
-  const next = {
+  let next: Workspace = {
     ...w,
     sets: [...w.sets],
     notes: [...w.notes],
     courses: [...w.courses],
   };
-  if (a.action === "practice" || a.action === "course") {
+  if (a.action === "assessment") {
+    const draft = parseDraft(a);
+    if (draft.type !== "assessment")
+      throw new Error("Invalid assessment draft.");
+    const collection = {
+      id: id(),
+      title: draft.title,
+      items: draft.items,
+      updated: Date.now(),
+    };
+    next = saveCollection(next, collection);
+    targetIds.push(collection.id);
+  } else if (a.action === "practice" || a.action === "course") {
     const draft = parseDraft(a);
     const addSet = (title: string, cards: ReturnType<typeof newCard>[]) => {
       const set = { ...newSet(title), cards };
@@ -405,7 +430,7 @@ export function acceptArtifact(w: Workspace, a: AIArtifact): Workspace {
       return set.id;
     };
     if (draft.type === "practice") addSet(draft.title, draft.cards);
-    else {
+    else if (draft.type === "course") {
       for (const o of draft.objectives)
         if (o.reuseSetId && !w.sets.some((s) => s.id === o.reuseSetId))
           throw new Error("A selected reusable set is no longer available.");
@@ -475,6 +500,13 @@ export function retrieve(w: Workspace, query: string): ContextItem[] {
               title: s.title + " · passage " + (i + 1),
               text: t.slice(0, 6000),
               revision: r.id,
+              ...(r.extraction?.pages?.find((p) => p.text.includes(t))
+                ? {
+                    sourcePage: r.extraction.pages.find((p) =>
+                      p.text.includes(t),
+                    )!.number,
+                  }
+                : {}),
             }))
         : [];
     }),

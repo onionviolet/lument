@@ -104,7 +104,17 @@ export function validConfiguration(x: unknown): x is AIConfiguration {
 export function validContext(c: unknown): c is ContextItem {
   return (
     obj(c) &&
-    fields(c, ["kind", "id", "title", "text", "revision", "sourceId"]) &&
+    (c.sourcePage === undefined ||
+      (Number.isInteger(c.sourcePage) && Number(c.sourcePage) > 0)) &&
+    fields(c, [
+      "kind",
+      "id",
+      "title",
+      "text",
+      "revision",
+      "sourceId",
+      "sourcePage",
+    ]) &&
     ["source", "note", "card", "objective", "attempt", "preference"].includes(
       String(c.kind),
     ) &&

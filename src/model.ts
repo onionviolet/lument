@@ -1,3 +1,10 @@
+import type {
+  QuestionCollection,
+  QuestionDraft,
+  AssessmentRun,
+  ChoiceAttempt,
+  ChoiceMark,
+} from "./assessment";
 export const id = () => crypto.randomUUID();
 export type Mode =
   "Flashcards" | "Learn" | "Test" | "Write" | "Spell" | "Match";
@@ -8,6 +15,7 @@ export interface Card {
   authorship?: "learner" | "AI draft" | "original demo";
   noteId?: string;
   sourceRevision?: string;
+  sourcePage?: number;
   id: string;
   revision: number;
   term: string;
@@ -115,6 +123,13 @@ export interface SourceRevision {
   name: string;
   modified: number;
   created: number;
+  extraction?: DocumentExtraction;
+}
+export interface DocumentExtraction {
+  adapter: "pdfjs" | "mammoth";
+  version: string;
+  warnings: string[];
+  pages?: { number: number; text: string }[];
 }
 export interface Source {
   id: string;
@@ -134,6 +149,7 @@ export interface Note {
   body: string;
   sourceId?: string;
   sourceRevision?: string;
+  sourcePage?: number;
   excerpt?: string;
   created: number;
   updated: number;
@@ -188,6 +204,11 @@ export interface Evidence {
   feedback: string;
 }
 export interface Workspace {
+  questionCollections?: QuestionCollection[];
+  questionDrafts?: QuestionDraft[];
+  assessmentRuns?: AssessmentRun[];
+  questionAttempts?: ChoiceAttempt[];
+  questionMarks?: ChoiceMark[];
   ai?: AIConfiguration;
   artifacts?: AIArtifact[];
   schema: 1;
@@ -271,7 +292,8 @@ export type Page =
   | "courses"
   | "settings"
   | "stats"
-  | "ai";
+  | "ai"
+  | "questions";
 
 export const capabilities = [
   "text",
@@ -303,6 +325,7 @@ export type AIAction =
   | "question"
   | "feedback"
   | "practice"
+  | "assessment"
   | "course"
   | "critique"
   | "improve";
@@ -341,6 +364,7 @@ export interface AIConfiguration {
   dismissedRecommendations?: string[];
 }
 export interface ContextItem {
+  sourcePage?: number;
   kind: "source" | "note" | "card" | "objective" | "attempt" | "preference";
   id: string;
   title: string;

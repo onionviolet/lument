@@ -1,3 +1,5 @@
+import Assessments from "./Assessments";
+import { activeTest, type QuestionSource } from "./assessment";
 import AIWorkspace from "./AIWorkspace";
 import { version as appVersion } from "../package.json";
 import { type Page } from "./model";
@@ -70,7 +72,11 @@ export default function App() {
     [restore, sRestore] = useState<Workspace | null>(null),
     [estimate, sEstimate] = useState(""),
     [persistent, sPersistent] = useState("Unknown");
+  const [sourcePage, setSourcePage] = useState<number | undefined>();
   const [sourceRevision, setSourceRevision] = useState<string | undefined>();
+  const [questionSeed, setQuestionSeed] = useState<
+    QuestionSource | undefined
+  >();
   const [aiSeed, setAISeed] = useState<ContextItem[]>([]);
   const [aiArtifact, setAIArtifact] = useState("");
   function assist(context: ContextItem[] = []) {
@@ -96,6 +102,7 @@ export default function App() {
         if (!live) return;
         ready.current = true;
         sw(state);
+        if (activeTest(state)) sp("questions");
         sStatus("Saved on this device");
       })
       .catch((e) => {
@@ -172,6 +179,14 @@ export default function App() {
   };
   const notify = (message: string) => sNotice(message);
   const go = (p: Page) => {
+    if (w && activeTest(w) && p !== "questions") {
+      sNotice(
+        "Submit the active test before opening sources, editing or tutoring.",
+      );
+      sp("questions");
+      sMenu(false);
+      return;
+    }
     sp(p);
     sMenu(false);
     sq("");
@@ -188,9 +203,10 @@ export default function App() {
     ss(s.id);
     go("editor");
   }
-  function openSource(source?: string, revision?: string) {
+  function openSource(source?: string, revision?: string, page?: number) {
     sSource(source);
     setSourceRevision(revision);
+    setSourcePage(page);
     go("sources");
   }
   function openCourse(course?: string) {
@@ -322,54 +338,55 @@ export default function App() {
     .sort((a, b) =>
       sort === "title" ? a.title.localeCompare(b.title) : b.updated - a.updated,
     );
-  const matches = query.trim()
-    ? {
-        sets: w.sets.filter((s) =>
-          (
-            s.title +
-            " " +
-            s.description +
-            " " +
-            s.cards
-              .map(
-                (c) =>
-                  c.term +
-                  " " +
-                  c.definition +
-                  " " +
-                  c.notes +
-                  " " +
-                  c.explanation +
-                  " " +
-                  c.tags,
-              )
-              .join(" ")
-          )
-            .toLocaleLowerCase()
-            .includes(query.toLocaleLowerCase()),
-        ),
-        sources: w.sources.filter((s) =>
-          (s.title + " " + s.revisions.find((r) => r.id === s.current)?.text)
-            .toLocaleLowerCase()
-            .includes(query.toLocaleLowerCase()),
-        ),
-        notes: w.notes.filter((n) =>
-          (n.title + " " + n.body + " " + n.excerpt)
-            .toLocaleLowerCase()
-            .includes(query.toLocaleLowerCase()),
-        ),
-        artifacts: (w.artifacts || []).filter((a) =>
-          (a.title + " " + a.body)
-            .toLocaleLowerCase()
-            .includes(query.toLocaleLowerCase()),
-        ),
-        courses: w.courses.filter((c) =>
-          (c.title + " " + c.description)
-            .toLocaleLowerCase()
-            .includes(query.toLocaleLowerCase()),
-        ),
-      }
-    : null;
+  const matches =
+    query.trim() && !activeTest(w)
+      ? {
+          sets: w.sets.filter((s) =>
+            (
+              s.title +
+              " " +
+              s.description +
+              " " +
+              s.cards
+                .map(
+                  (c) =>
+                    c.term +
+                    " " +
+                    c.definition +
+                    " " +
+                    c.notes +
+                    " " +
+                    c.explanation +
+                    " " +
+                    c.tags,
+                )
+                .join(" ")
+            )
+              .toLocaleLowerCase()
+              .includes(query.toLocaleLowerCase()),
+          ),
+          sources: w.sources.filter((s) =>
+            (s.title + " " + s.revisions.find((r) => r.id === s.current)?.text)
+              .toLocaleLowerCase()
+              .includes(query.toLocaleLowerCase()),
+          ),
+          notes: w.notes.filter((n) =>
+            (n.title + " " + n.body + " " + n.excerpt)
+              .toLocaleLowerCase()
+              .includes(query.toLocaleLowerCase()),
+          ),
+          artifacts: (w.artifacts || []).filter((a) =>
+            (a.title + " " + a.body)
+              .toLocaleLowerCase()
+              .includes(query.toLocaleLowerCase()),
+          ),
+          courses: w.courses.filter((c) =>
+            (c.title + " " + c.description)
+              .toLocaleLowerCase()
+              .includes(query.toLocaleLowerCase()),
+          ),
+        }
+      : null;
   const setCard = (s: SetData) => (
     <article className="set-tile" key={s.id}>
       <div className="row between">
@@ -414,6 +431,7 @@ export default function App() {
               ["home", Home, "Overview"],
               ["sets", Layers, "Study sets"],
               ["courses", BookOpen, "Courses"],
+              ["questions", Layers, "Question collections"],
               ["sources", FileText, "Sources & notes"],
               ["stats", RefreshCw, "Study activity"],
               ["ai", BookOpen, "Learning studio"],
@@ -519,6 +537,7 @@ export default function App() {
             <Search size={19} />
             <input
               id="workspace-search"
+              disabled={!!activeTest(w)}
               aria-label="Search your workspace"
               placeholder="Search your workspace"
               value={query}
@@ -632,7 +651,19 @@ export default function App() {
                   <button
                     className="panel"
                     key={s.id}
-                    onClick={() => openSource(s.id)}
+                    onClick={() =>
+                      openSource(
+                        s.id,
+                        s.current,
+                        s.revisions
+                          .find((r) => r.id === s.current)
+                          ?.extraction?.pages?.find((p) =>
+                            p.text
+                              .toLocaleLowerCase()
+                              .includes(query.trim().toLocaleLowerCase()),
+                          )?.number,
+                      )
+                    }
                   >
                     <span className="badge">Original source</span>
                     <h3>{s.title}</h3>
@@ -937,10 +968,17 @@ export default function App() {
             />
           ) : page === "sources" ? (
             <Sources
-              key={(sourceId || "") + (sourceRevision || "")}
+              key={
+                (sourceId || "") + (sourceRevision || "") + (sourcePage || "")
+              }
               initialRevision={sourceRevision}
+              initialPage={sourcePage}
               w={w}
               assist={assist}
+              createQuestions={(source) => {
+                setQuestionSeed(source);
+                go("questions");
+              }}
               selected={sourceId}
               change={mutate}
               open={openSource}
@@ -956,6 +994,7 @@ export default function App() {
                     authorship: n.authorship,
                     noteId: n.id,
                     sourceRevision: n.sourceRevision,
+                    sourcePage: n.sourcePage,
                   },
                 ];
                 mutate({
@@ -979,6 +1018,17 @@ export default function App() {
               read={openSource}
               study={(setId) => setup("Learn", setId)}
             />
+          ) : page === "questions" ? (
+            <Assessments
+              w={w}
+              change={(next) => {
+                sUndo(null);
+                sw(next);
+              }}
+              seed={questionSeed}
+              openSource={openSource}
+              assist={assist}
+            />
           ) : page === "ai" ? (
             <AIWorkspace
               key={JSON.stringify(aiSeed) + aiArtifact}
@@ -992,6 +1042,7 @@ export default function App() {
                 go("set");
               }}
               openCourse={openCourse}
+              openQuestions={() => go("questions")}
             />
           ) : page === "stats" ? (
             <ActivityPage

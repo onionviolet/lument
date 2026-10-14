@@ -2018,3 +2018,27 @@ summary {
 .ai-settings .check { font-size: 14px; }
 @media (max-width: 760px) { .ai-layout { grid-template-columns: 1fr; } }
 .ai-layout > .panel { margin-top: 0; }
+
+.document-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+  font-family: inherit;
+}
+.import-document-preview {
+  max-height: 320px;
+  overflow: auto;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.extraction-details {
+  margin-bottom: 16px;
+}
+
+/* Assessment choices preserve native keyboard and touch behavior. */
+.choice-option { display:flex; flex-direction:row; font-size:16px; font-weight:400; align-items:flex-start; gap:.75rem; padding:1rem; border:1px solid var(--line); border-radius:12px; margin:.5rem 0; min-height:48px; cursor:pointer; }
+.choice-option input { width:auto; margin-top:.2rem; flex-shrink:0; }
+.assessment-question fieldset { border:0; padding:0; min-width:0; }
+.question-fields fieldset { min-width:0; }
+.assessment-run .feedback { overflow-wrap:anywhere; }

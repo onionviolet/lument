@@ -48,7 +48,7 @@ export default function Study({
   change: (s: Session) => void;
   back: () => void;
   retry: (cards: string[]) => void;
-  source: (id: string) => void;
+  source: (id: string, revision?: string, page?: number) => void;
   star: (id: string) => void;
 }) {
   const [now, sn] = useState(Date.now()),
@@ -432,7 +432,16 @@ export default function Study({
                 {at.sourceId && (
                   <button
                     className="quiet"
-                    onClick={() => source(at.sourceId!)}
+                    onClick={() => {
+                      const card = s.questions.find(
+                        (q) => q.card.id === at.cardId,
+                      )?.card;
+                      source(
+                        at.sourceId!,
+                        card?.sourceRevision,
+                        card?.sourcePage,
+                      );
+                    }}
                   >
                     Return to source
                   </button>
@@ -930,8 +939,18 @@ export default function Study({
             </article>
           )}
           {q.card.sourceId && (
-            <button className="quiet" onClick={() => source(q.card.sourceId!)}>
+            <button
+              className="quiet"
+              onClick={() =>
+                source(
+                  q.card.sourceId!,
+                  q.card.sourceRevision,
+                  q.card.sourcePage,
+                )
+              }
+            >
               Return to source
+              {q.card.sourcePage ? ` · page ${q.card.sourcePage}` : ""}
             </button>
           )}
           <p className="muted small center">

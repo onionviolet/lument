@@ -1,3 +1,4 @@
+import { activeTest } from "./assessment";
 import StructuredDraftEditor from "./StructuredDraftEditor";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -29,6 +30,7 @@ export default function AIWorkspace({
   openSource,
   openSet,
   openCourse,
+  openQuestions,
 }: {
   w: Workspace;
   change: (w: Workspace) => void;
@@ -37,6 +39,7 @@ export default function AIWorkspace({
   openSource: (id: string, revision?: string) => void;
   openSet: (id: string) => void;
   openCourse: (id: string) => void;
+  openQuestions: (id: string) => void;
 }) {
   const [query, setQuery] = useState(seed[0]?.title || ""),
     [selected, setSelected] = useState<ContextItem[]>(seed),
@@ -50,6 +53,8 @@ export default function AIWorkspace({
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [artifactId, setArtifactId] = useState(initialArtifact);
+  const [questionCount, setQuestionCount] = useState(5);
+  const [questionFormat, setQuestionFormat] = useState("both");
   const config = configuration(w),
     latest = useRef(w),
     alive = useRef(true),
@@ -101,17 +106,28 @@ export default function AIWorkspace({
       setSelected([...selected, item]);
   }
   function prepare() {
+    if (activeTest(w))
+      throw new Error(
+        "AI assistance is unavailable during the active test. Submit first.",
+      );
+    const scopedRequest =
+      action === "assessment"
+        ? `${request}\nGenerate ${questionCount} questions. Formats: ${questionFormat}.`
+        : request;
     if (!w.preferences.aiEnabled)
       throw new Error("Enable optional AI in Settings first.");
     if (!selected.length)
       throw new Error("Select a passage or saved object first.");
-    const size = JSON.stringify({ request, context: selected }).length;
+    const size = JSON.stringify({
+      request: scopedRequest,
+      context: selected,
+    }).length;
     const initial = route(config, action, size, localOnly, navigator.onLine);
     const payload = buildPayload(
       initial.provider,
       action,
       selected,
-      request,
+      scopedRequest,
       config.style,
       mode,
     );
@@ -126,7 +142,7 @@ export default function AIWorkspace({
       chosen.provider,
       action,
       selected,
-      request,
+      scopedRequest,
       config.style,
       mode,
     );
@@ -138,7 +154,7 @@ export default function AIWorkspace({
       ...chosen,
       payload: finalPayload,
       context: structuredClone(selected),
-      request,
+      request: scopedRequest,
       action,
     };
   }
@@ -390,6 +406,40 @@ export default function AIWorkspace({
               ))}
             </select>
           </label>
+          {action === "assessment" && (
+            <div className="panel">
+              <label>
+                Generation count
+                <input
+                  type="number"
+                  min="1"
+                  max="20"
+                  value={questionCount}
+                  onChange={(e) =>
+                    setQuestionCount(
+                      Math.min(20, Math.max(1, Number(e.target.value))),
+                    )
+                  }
+                />
+              </label>
+              <label>
+                Generated formats
+                <select
+                  aria-label="Generated formats"
+                  value={questionFormat}
+                  onChange={(e) => setQuestionFormat(e.target.value)}
+                >
+                  <option value="both">Both formats</option>
+                  <option value="single-choice">Single choice</option>
+                  <option value="multiple-response">Multiple response</option>
+                </select>
+              </label>
+              <p>
+                Generation scope is the selected passages below. Review every
+                key and rationale before acceptance.
+              </p>
+            </div>
+          )}
           <label>
             Learning context
             <select
@@ -635,7 +685,7 @@ export default function AIWorkspace({
               }
             />
           </label>
-          {artifact.action === "course" || artifact.action === "practice" ? (
+          {["course", "practice", "assessment"].includes(artifact.action) ? (
             <button
               onClick={() => {
                 try {
@@ -695,8 +745,9 @@ export default function AIWorkspace({
               onClick={() => {
                 try {
                   if (
-                    artifact.action === "course" ||
-                    artifact.action === "practice"
+                    ["course", "practice", "assessment"].includes(
+                      artifact.action,
+                    )
                   )
                     parseDraft(artifact);
                   updateArtifact({
@@ -768,6 +819,10 @@ export default function AIWorkspace({
             w.sets.some((s) => s.id === t) ? (
               <button key={t} onClick={() => openSet(t)}>
                 Open accepted study set
+              </button>
+            ) : w.questionCollections?.some((c) => c.id === t) ? (
+              <button key={t} onClick={() => openQuestions(t)}>
+                Open accepted question collection
               </button>
             ) : w.courses.some((c) => c.id === t) ? (
               <button key={t} onClick={() => openCourse(t)}>

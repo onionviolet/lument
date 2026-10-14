@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Plus, ArrowLeft, BookOpen, FileText, Save } from "lucide-react";
 import {
   type Workspace,
@@ -6,29 +6,36 @@ import {
   type Note,
   type Course,
   type Activity,
+  type DocumentExtraction,
   id,
   newSet,
 } from "./model";
 import { Rich, Modal, Empty, date } from "./ui";
 import { numeric } from "./engine";
 import { download } from "./storage";
+import { readSourceFile, type ImportedDocument } from "./documents";
+import { sourceFileAccept, supportedSourceFile } from "./document-contract";
 export function Sources({
   w,
   selected,
   initialRevision,
+  initialPage,
   change,
   open,
   notify,
   createCards,
   assist,
+  createQuestions,
 }: {
   w: Workspace;
   selected?: string;
   initialRevision?: string;
+  initialPage?: number;
   change: (w: Workspace) => void;
-  open: (id?: string, revision?: string) => void;
+  open: (id?: string, revision?: string, page?: number) => void;
   notify: (s: string) => void;
   createCards: (n: Note) => void;
+  createQuestions: (source: import("./assessment").QuestionSource) => void;
   assist: (context: import("./model").ContextItem[]) => void;
 }) {
   const [adding, sa] = useState(false),
@@ -38,6 +45,18 @@ export function Sources({
     [note, sn] = useState<Note | null>(null),
     [inventory, si] = useState<File[]>([]),
     [revision, sr] = useState(initialRevision || "");
+  const [pageNumber, setPageNumber] = useState(initialPage || 1);
+  const [reading, setReading] = useState("");
+  const [importError, setImportError] = useState("");
+  const [pending, setPending] = useState<{
+    file: ImportedDocument;
+    existing?: Source;
+    path?: string;
+  } | null>(null);
+  const importController = useRef<AbortController | null>(null);
+  const latest = useRef(w);
+  latest.current = w;
+  useEffect(() => () => importController.current?.abort(), []);
   const container = useRef<HTMLDivElement>(null);
   const s = w.sources.find((s) => s.id === selected),
     r = s?.revisions.find((r) => r.id === (revision || s.current));
@@ -48,29 +67,56 @@ export function Sources({
     modified = Date.now(),
     existing?: Source,
     selectedPath?: string,
+    extraction?: DocumentExtraction,
+    documentTitle?: string,
+    documentAuthor?: string,
   ) {
+    const w = latest.current;
+    if (existing) {
+      const current = w.sources.find((x) => x.id === existing!.id);
+      if (!current) {
+        notify("The source was removed while reading. Nothing was imported.");
+        return;
+      }
+      existing = current;
+    }
     const rid = id();
+    const kind =
+      extraction?.adapter === "pdfjs"
+        ? "PDF"
+        : extraction?.adapter === "mammoth"
+          ? "Word"
+          : /\.(md|markdown)$/i.test(name)
+            ? "Markdown"
+            : "Plain text";
+    const nextRevision = {
+      id: rid,
+      text: t,
+      original,
+      name,
+      modified,
+      created: Date.now(),
+      ...(extraction ? { extraction } : {}),
+    };
     const source: Source = existing
       ? {
           ...existing,
+          kind,
           current: rid,
           missing: false,
-          revisions: [
-            ...existing.revisions,
-            { id: rid, text: t, original, name, modified, created: Date.now() },
-          ],
+          revisions: [...existing.revisions, nextRevision],
         }
       : {
           id: id(),
-          title: name.replace(/\.(md|txt)$/i, ""),
+          title:
+            documentTitle?.trim() ||
+            name.replace(/\.(md|txt|markdown|pdf|docx)$/i, ""),
           location: selectedPath || location || name,
-          author: "",
-          kind: name.endsWith(".md") ? "Markdown" : "Plain text",
+          author: documentAuthor || "",
+          kind,
           current: rid,
           missing: false,
-          revisions: [
-            { id: rid, text: t, original, name, modified, created: Date.now() },
-          ],
+          revisions: [nextRevision],
         };
     change({
       ...w,
@@ -82,33 +128,43 @@ export function Sources({
     st("");
     sx("");
     sr("");
+    setPageNumber(1);
     open(source.id);
   }
+  function cancelImport() {
+    importController.current?.abort();
+    importController.current = null;
+    setReading("");
+    setPending(null);
+  }
   async function ingest(f: File, existing?: Source) {
+    cancelImport();
+    sa(false);
+    setImportError("");
+    const controller = new AbortController();
+    importController.current = controller;
     try {
-      if (!/\.(md|txt|markdown|py|js|ts|csv|tsv)$/i.test(f.name))
-        throw new Error(
-          "This adapter supports Markdown, plain text, code and CSV / TSV. PDF, Word and slides are not supported yet; export text first.",
+      const file = await readSourceFile(f, controller.signal, setReading);
+      if (controller.signal.aborted) return;
+      setReading("");
+      if (file.extraction)
+        setPending({ file, existing, path: f.webkitRelativePath });
+      else
+        addText(
+          file.text,
+          file.name,
+          file.original,
+          file.modified,
+          existing,
+          f.webkitRelativePath,
         );
-      if (f.size > 20 * 1024 * 1024)
-        throw new Error("Import text sources up to 20 MB.");
-      const original = await new Promise<string>((resolve, reject) => {
-        const r = new FileReader();
-        r.onload = () => resolve(String(r.result));
-        r.onerror = () => reject(r.error);
-        r.readAsDataURL(f);
-      });
-      const text = await f.text();
-      addText(
-        text,
-        f.name,
-        original,
-        f.lastModified,
-        existing,
-        f.webkitRelativePath,
-      );
     } catch (e) {
-      notify((e as Error).message);
+      if (!controller.signal.aborted) {
+        const message = (e as Error).message;
+        setImportError(message);
+        setReading("");
+        notify(message);
+      }
     }
   }
   function keepNote(n: Note) {
@@ -128,6 +184,7 @@ export function Sources({
       body: "",
       sourceId: s?.id,
       sourceRevision: r?.id,
+      ...(r?.extraction?.pages ? { sourcePage: pageNumber } : {}),
       excerpt,
       created: Date.now(),
       updated: Date.now(),
@@ -151,6 +208,17 @@ export function Sources({
           </button>
         </div>
       </div>
+      {reading && (
+        <div className="panel" role="status" aria-live="polite">
+          <p>{reading}</p>
+          <button onClick={cancelImport}>Cancel document reading</button>
+        </div>
+      )}
+      {importError && (
+        <p className="warning" role="alert">
+          {importError}
+        </p>
+      )}
       {s ? (
         <>
           <button
@@ -213,7 +281,13 @@ export function Sources({
                 </label>
                 <label>
                   Revision
-                  <select value={r?.id} onChange={(e) => sr(e.target.value)}>
+                  <select
+                    value={r?.id}
+                    onChange={(e) => {
+                      sr(e.target.value);
+                      setPageNumber(1);
+                    }}
+                  >
                     {s.revisions.map((x, i) => (
                       <option key={x.id} value={x.id}>
                         Revision {i + 1} · {date(x.created)}
@@ -254,10 +328,11 @@ export function Sources({
                     Add file revision
                     <input
                       type="file"
-                      accept=".md,.txt,.markdown,.py,.js,.ts,.csv,.tsv"
+                      accept={sourceFileAccept}
                       onChange={(e) => {
                         const f = e.target.files?.[0];
                         if (f) ingest(f, s);
+                        e.target.value = "";
                       }}
                     />
                   </label>
@@ -288,13 +363,61 @@ export function Sources({
                   later filesystem changes.
                 </p>
               </div>
+              {r?.extraction && (
+                <div className="panel extraction-details">
+                  <h2>Reading extracted text</h2>
+                  {r.extraction.warnings.map((warning, i) => (
+                    <p className="muted small" key={i}>
+                      {warning}
+                    </p>
+                  ))}
+                  {r.extraction.pages && (
+                    <label>
+                      PDF page
+                      <select
+                        aria-label="PDF page"
+                        value={pageNumber}
+                        onChange={(e) => setPageNumber(Number(e.target.value))}
+                      >
+                        {r.extraction.pages.map((p) => (
+                          <option key={p.number} value={p.number}>
+                            Page {p.number}
+                            {!p.text ? " · no text found" : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  <button
+                    onClick={() =>
+                      download(r.name + ".txt", r.text, "text/plain")
+                    }
+                  >
+                    Export extracted text
+                  </button>
+                </div>
+              )}
               <article ref={container} className="panel source-reader">
-                <Rich
-                  text={
-                    r?.text ||
-                    "This is a link-only source. Open its location to read the original."
-                  }
-                />
+                {r?.extraction ? (
+                  <>
+                    {r.extraction.pages && <h2>Page {pageNumber}</h2>}
+                    <div className="document-text">
+                      {r.extraction.pages
+                        ? r.extraction.pages.find(
+                            (p) => p.number === pageNumber,
+                          )?.text ||
+                          "No text found on this page. Read the downloaded original for images or scanned content."
+                        : r.text}
+                    </div>
+                  </>
+                ) : (
+                  <Rich
+                    text={
+                      r?.text ||
+                      "This is a link-only source. Open its location to read the original."
+                    }
+                  />
+                )}
               </article>
               <div className="row wrap">
                 <button
@@ -317,6 +440,32 @@ export function Sources({
                 >
                   Save selected passage / highlight
                 </button>
+                <button
+                  disabled={!r?.text}
+                  onClick={() => {
+                    const selection = window.getSelection();
+                    const passage = container.current?.contains(
+                      selection?.anchorNode || null,
+                    )
+                      ? selection?.toString()
+                      : "";
+                    const text =
+                      passage ||
+                      (r?.extraction?.pages?.find(
+                        (p) => p.number === pageNumber,
+                      )?.text ??
+                        r!.text);
+                    createQuestions({
+                      id: s.id,
+                      revision: r!.id,
+                      title: s.title,
+                      excerpt: text,
+                      ...(r?.extraction?.pages ? { page: pageNumber } : {}),
+                    });
+                  }}
+                >
+                  Create questions from passage
+                </button>
                 <button onClick={() => newNote()}>
                   Take a source-linked note
                 </button>
@@ -333,10 +482,16 @@ export function Sources({
                       {
                         kind: "source",
                         id: s.id,
-                        title: s.title,
+                        title:
+                          s.title +
+                          (r?.extraction?.pages ? ` · page ${pageNumber}` : ""),
                         text:
                           passage ||
-                          r!.text
+                          (
+                            r!.extraction?.pages?.find(
+                              (p) => p.number === pageNumber,
+                            )?.text ?? r!.text
+                          )
                             .split(/\n\s*\n/)
                             .filter(Boolean)
                             .slice(0, 2)
@@ -344,6 +499,9 @@ export function Sources({
                             .slice(0, 6000) ||
                           "",
                         revision: r!.id,
+                        ...(r?.extraction?.pages
+                          ? { sourcePage: pageNumber }
+                          : {}),
                       },
                     ]);
                   }}
@@ -414,8 +572,8 @@ export function Sources({
           {!w.sources.length && (
             <Empty title="Bring something you want to understand">
               <p>
-                Start with Markdown or plain text. Your originals and your notes
-                remain separate.
+                Bring PDF, Word, Markdown or plain text. Your originals and your
+                notes remain separate.
               </p>
             </Empty>
           )}
@@ -436,19 +594,26 @@ export function Sources({
         </>
       )}
       {adding && (
-        <Modal title="Add a source" close={() => sa(false)}>
+        <Modal
+          title="Add a source"
+          close={() => {
+            cancelImport();
+            sa(false);
+          }}
+        >
           <p>
             Read a selected file or inventory a folder. Nothing is copied from a
             folder until you select a file below.
           </p>
           <label className="file">
-            Choose a text / Markdown file
+            Choose PDF, Word or a text / Markdown file
             <input
               type="file"
-              accept=".md,.txt,.markdown,.py,.js,.ts,.csv,.tsv"
+              accept={sourceFileAccept}
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 if (f) ingest(f);
+                e.target.value = "";
               }}
             />
           </label>
@@ -461,7 +626,7 @@ export function Sources({
               onChange={(e) =>
                 si(
                   Array.from(e.target.files || []).filter((f) =>
-                    /\.(md|txt|markdown|py|js|ts|csv|tsv)$/i.test(f.name),
+                    supportedSourceFile(f.name),
                   ),
                 )
               }
@@ -528,9 +693,72 @@ export function Sources({
             </button>
           </div>
           <p className="muted">
-            PDF, Word and slides need a text export for this version. Lumen does
-            not pretend to extract unsupported files.
+            PDF and Word (.docx) are read on this device, up to 20 MB. Preview
+            extracted text before importing. Scanned documents need OCR
+            elsewhere. Legacy .doc and slides need a PDF or text export.
           </p>
+        </Modal>
+      )}
+      {pending && (
+        <Modal title="Review document import" close={cancelImport}>
+          <h2>{pending.file.title || pending.file.name}</h2>
+          <p>
+            {pending.file.extraction?.pages
+              ? `${pending.file.extraction.pages.length} PDF pages`
+              : "Word document"}{" "}
+            · {pending.file.text.length.toLocaleString()} extracted characters.
+            Nothing has been added yet.
+          </p>
+          {pending.file.extraction?.warnings.map((warning, i) => (
+            <p className="warning small" key={i}>
+              {warning}
+            </p>
+          ))}
+          <pre className="document-text import-document-preview">
+            {pending.file.text.slice(0, 12000)}
+          </pre>
+          {pending.file.text.length > 12000 && (
+            <p className="muted small">
+              Preview shows the first 12,000 characters. All extracted text is
+              included when you import.
+            </p>
+          )}
+          <div className="row wrap">
+            <button
+              className="primary"
+              onClick={() => {
+                const { file, existing, path } = pending;
+                addText(
+                  file.text,
+                  file.name,
+                  file.original,
+                  file.modified,
+                  existing,
+                  path,
+                  file.extraction,
+                  file.title,
+                  file.author,
+                );
+                setPending(null);
+              }}
+            >
+              {pending.existing
+                ? "Preserve document revision"
+                : "Preserve document source"}
+            </button>
+            <button
+              onClick={() =>
+                download(
+                  pending.file.name + ".txt",
+                  pending.file.text,
+                  "text/plain",
+                )
+              }
+            >
+              Download extracted text for review
+            </button>
+            <button onClick={cancelImport}>Cancel import</button>
+          </div>
         </Modal>
       )}
       {note && (
@@ -577,6 +805,7 @@ export function Sources({
               {w.sources.find((s) => s.id === note.sourceId)?.title ||
                 "Missing source"}{" "}
               · revision {note.sourceRevision?.slice(0, 8)}
+              {note.sourcePage ? ` · page ${note.sourcePage}` : ""}
             </p>
           )}
           <div className="row wrap">
@@ -607,7 +836,10 @@ export function Sources({
               onClick={() =>
                 download(
                   note.title + ".md",
-                  (note.excerpt ? "> " + note.excerpt + "\n\n" : "") +
+                  (note.sourceId
+                    ? `Source: ${w.sources.find((s) => s.id === note.sourceId)?.title || "Missing source"}${note.sourcePage ? ` · page ${note.sourcePage}` : ""} · revision ${note.sourceRevision || "unspecified"}\n\n`
+                    : "") +
+                    (note.excerpt ? "> " + note.excerpt + "\n\n" : "") +
                     note.body,
                   "text/markdown",
                 )
@@ -618,7 +850,8 @@ export function Sources({
             {note.sourceId && (
               <button
                 onClick={() => {
-                  open(note.sourceId, note.sourceRevision);
+                  open(note.sourceId, note.sourceRevision, note.sourcePage);
+                  setPageNumber(note.sourcePage || 1);
                   sr(note.sourceRevision || "");
                   sn(null);
                 }}

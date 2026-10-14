@@ -1,3 +1,4 @@
+import QuestionFields from "./QuestionFields";
 import type { AIArtifact } from "./model";
 import { parseDraft } from "./ai";
 import { Rich } from "./ui";
@@ -9,6 +10,48 @@ export default function StructuredDraftEditor({
   artifact: AIArtifact;
   edit: (body: string) => void;
 }) {
+  if (artifact.action === "assessment") {
+    try {
+      const value = JSON.parse(artifact.body);
+      if (!Array.isArray(value.items))
+        throw new Error("Missing question items.");
+      return (
+        <section className="panel">
+          <h3>Review proposed question collection</h3>
+          <label>
+            Proposed title
+            <input
+              value={value.title}
+              onChange={(e) =>
+                edit(
+                  JSON.stringify({ ...value, title: e.target.value }, null, 2),
+                )
+              }
+            />
+          </label>
+          {value.items.map((q: any, i: number) => (
+            <article className="panel" key={i}>
+              <h4>Question {i + 1}</h4>
+              <QuestionFields
+                q={q}
+                edit={(changes) => {
+                  value.items[i] = { ...q, ...changes };
+                  edit(JSON.stringify(value, null, 2));
+                }}
+              />
+              <p>Source: {q.sourceId}</p>
+            </article>
+          ))}
+        </section>
+      );
+    } catch (e) {
+      return (
+        <p className="warning">
+          Invalid draft shape. Repair the editable JSON below before review.
+        </p>
+      );
+    }
+  }
   if (!["practice", "course"].includes(artifact.action)) return null;
   try {
     parseDraft(artifact);

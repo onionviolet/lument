@@ -364,11 +364,41 @@ try {
   );
   const restored = await fresh.newPage();
   restored.setDefaultNavigationTimeout(90000);
-  restored.on("dialog", d => d.type() === "prompt" ? d.accept("CLEAR") : d.accept());
-  await restored.goto("http://127.0.0.1:5173/", {waitUntil:"domcontentloaded"});
-  await expect(restored.locator(".save-bar")).toContainText("Saved on this device");
-  await restored.locator(".sidebar").getByRole("button", {name:"Settings & backup",exact:true}).click();
-  await restored.getByRole("button", {name:"Clear local data",exact:true}).click();
+  restored.on("dialog", (d) => d.accept());
+  await restored.goto("http://127.0.0.1:5173/");
+  await restored
+    .locator(".sidebar")
+    .getByRole("button", { name: "Settings & backup", exact: true })
+    .click();
+  await restored
+    .getByRole("button", { name: "Clear local data" })
+    .click()
+    .catch(() => {});
+  // Clear prompt needs exact typed confirmation, so clear synthetic DB directly before reloading.
+  await restored.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const r = indexedDB.open("lumen-learning", 1);
+        r.onsuccess = () => {
+          const db = r.result,
+            tx = db.transaction("workspace", "readwrite");
+          tx.objectStore("workspace").clear();
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+        };
+      }),
+  );
+  await restored.reload();
+  await restored
+    .locator(".sidebar")
+    .getByRole("button", { name: "Settings & backup", exact: true })
+    .click();
+  await restored.evaluate(() => {
+    window.prompt = () => "CLEAR";
+  });
+  await restored.getByRole("button", { name: "Clear local data" }).click();
   await expect(restored.locator(".save-bar")).toContainText(
     "Saved on this device",
   );

@@ -1,5 +1,7 @@
+import { validateAssessmentWorkspace } from "./assessment";
 import { validArtifact, validConfiguration } from "./ai-validation";
 import { blank, type Workspace } from "./model";
+import { validExtraction, validSourcePage } from "./document-contract";
 const DB = "lumen-learning";
 let db: IDBDatabase;
 let generation = 0;
@@ -99,6 +101,7 @@ const card = (c: any) =>
   optString(c.noteId) &&
   optString(c.artifactId) &&
   optString(c.sourceRevision) &&
+  validSourcePage(c.sourcePage) &&
   (c.authorship === undefined ||
     ["learner", "AI draft", "original demo"].includes(c.authorship));
 const options = (o: any) =>
@@ -242,7 +245,9 @@ export function validate(value: unknown): Workspace {
             isObject(r) &&
             ["id", "text", "original", "name"].every((k) => string(r[k])) &&
             number(r.modified) &&
-            number(r.created),
+            number(r.created) &&
+            (r.extraction === undefined ||
+              validExtraction(r.extraction, r.text)),
         ) &&
         s.revisions.some((r: any) => r.id === s.current),
     )
@@ -260,6 +265,7 @@ export function validate(value: unknown): Workspace {
         bool(n.reviewed) &&
         optString(n.sourceId) &&
         optString(n.sourceRevision) &&
+        validSourcePage(n.sourcePage) &&
         optString(n.excerpt) &&
         optString(n.artifactId),
     )
@@ -395,6 +401,31 @@ export function validate(value: unknown): Workspace {
     for (const key of ["prompt", "expected", "sourceRevision"])
       if (evidence[key] !== undefined && !string(evidence[key])) return fail();
   }
+  for (const item of [
+    ...w.notes,
+    ...w.sets.flatMap((s: any) => s.cards),
+    ...w.sessions.flatMap((s: any) => s.questions.map((q: any) => q.card)),
+  ]) {
+    if (item.sourcePage === undefined) continue;
+    if (!item.sourceId || !item.sourceRevision) return fail();
+    const source = w.sources.find((s: any) => s.id === item.sourceId);
+    const revision = source?.revisions.find(
+      (r: any) => r.id === item.sourceRevision,
+    );
+    // Missing sources remain exportable; existing revisions must support their citations.
+    if (
+      revision &&
+      !revision.extraction?.pages?.some(
+        (p: any) => p.number === item.sourcePage,
+      )
+    )
+      return fail();
+  }
+  try {
+    validateAssessmentWorkspace(w as Workspace);
+  } catch {
+    return fail();
+  }
   return w as Workspace;
 }
 export const backup = (w: Workspace) => ({
@@ -404,6 +435,36 @@ export const backup = (w: Workspace) => ({
   workspace: w,
 });
 export function merge(current: Workspace, incoming: Workspace): Workspace {
+  validateAssessmentWorkspace(current);
+  validateAssessmentWorkspace(incoming);
+  for (const k of [
+    "questionCollections",
+    "questionDrafts",
+    "assessmentRuns",
+    "questionAttempts",
+    "questionMarks",
+  ] as const)
+    if (
+      (incoming[k] || []).some((x) =>
+        (current[k] || []).some((y) => x.id === y.id),
+      )
+    )
+      throw new Error(
+        "Assessment IDs overlap existing work. Nothing was replaced.",
+      );
+  const questionIds = new Set(
+    (current.questionCollections || []).flatMap((c) =>
+      c.items.map((q) => q.id),
+    ),
+  );
+  if (
+    (incoming.questionCollections || []).some((c) =>
+      c.items.some((q) => questionIds.has(q.id)),
+    )
+  )
+    throw new Error(
+      "Question IDs overlap existing work. Nothing was replaced.",
+    );
   for (const k of [
     "sets",
     "folders",
@@ -445,6 +506,16 @@ export function merge(current: Workspace, incoming: Workspace): Workspace {
   if (incoming.ai || current.ai) w.ai = incoming.ai || current.ai;
   if (incoming.artifacts || current.artifacts)
     w.artifacts = [...(current.artifacts || []), ...(incoming.artifacts || [])];
+  for (const k of [
+    "questionCollections",
+    "questionDrafts",
+    "assessmentRuns",
+    "questionAttempts",
+    "questionMarks",
+  ] as const)
+    if (incoming[k] || current[k])
+      (w[k] as unknown[]) = [...(current[k] || []), ...(incoming[k] || [])];
+  validateAssessmentWorkspace(w);
   return w;
 }
 export function download(

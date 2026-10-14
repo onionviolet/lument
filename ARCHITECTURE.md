@@ -6,6 +6,7 @@
 - `engine.ts` owns normalization, accepted answers, question generation, matching solvability, numeric and activity grading, and transparent review scheduling. Open arguments return `null`, not an invented score.
 - `storage.ts` owns IndexedDB, atomic writes, a generation check for concurrent tabs, strict nested backup validation, conflict refusal and portable exports. `imports.ts` handles quoted CSV/TSV and pasted-list parsing.
 - `ai.ts` owns capability-based provider routing, previewable context, text/structured adapter contracts and reviewed artifact acceptance. `AIWorkspace.tsx`, `AISettings.tsx` and `StructuredDraftEditor.tsx` expose inspectable context and editable durable objects. `ai-validation.ts` validates portable extensions. `primitives.ts` declares implemented course interaction contracts and refuses unknown generated objects. `scripts/ai-gateway.mjs` keeps explicitly supplied remote credentials outside browser data. None has grading or scheduling authority.
+- `documents.ts` reads selected files and controls cancellation/timeouts. `document-worker.ts` extracts PDF pages with PDF.js and Word text with Mammoth in a dedicated worker. `document-contract.ts` validates portable extraction/page metadata. Extracted content renders as literal text; no converted document HTML is executed. The original bytes and extracted text remain in the existing source revisions and IndexedDB authority. Worker assets join the production offline precache.
 - Page components provide dashboard, set editing, setup/studying, reading/notes, course activities, analytics and settings. `ui.tsx` provides local rich rendering and dialogs with focus containment/return. `scripts/service-worker.mjs` generates a build-hashed precache for the production bundle and local math fonts.
 
 ## Deliberate choices
@@ -43,3 +44,11 @@ Source implemented, production bundled, and the specific browser workflows in `o
 ## AI-native extension
 
 See `docs/AI-NATIVE.md` for the requirement map, exact privacy/routing contracts, provider setup, additive v1 data format and rollback bounds. Artifact acceptance creates ordinary learner-owned content, never attempts, grades, review schedules or mastery. Generated course activities retain the source revision used, even after a later source edit.
+
+## Document intake extension
+
+See `docs/DOCUMENT-INTAKE.md` for the additive v1 fields, exact-source return, verification and extraction limits. No database-store migration or learner-data rewrite is required.
+
+## Bounded assessment extension
+
+`assessment.ts` owns authored choice validation, exact-set grading, frozen run/item/source snapshots, raw retries, disclosure and recent-exposure evidence, demand-compatible use of the existing scheduler, and nested portable-record validation. `Assessments.tsx` exposes standalone authoring, practice/test/resume, history and due return; `QuestionFields.tsx` is shared with the structured AI draft editor. `storage.ts` validates and merges all five optional assessment arrays within v1. App assessment writes clear generic Undo rather than rolling back raw history. Existing card/session and course activity authorities remain in place. See [the current assessment owner](docs/ASSESSMENT.md) for policies, recovery bounds and evidence, including the older-reader compatibility limit.

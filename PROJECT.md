@@ -24,6 +24,14 @@ Pending manual addition of this folder. The project-list connector has no add-pr
 
 `AI-NATIVE-BRIEF.md` preserves the later AI-native request verbatim. `docs/AI-NATIVE.md` maps its implementation and retained extension scope. The existing app now has a Learning studio with capability routing, explicit context, durable reviewed artifacts and validated generated study/course objects. Use the current verification records for exact evidence; fixture transport is not model quality. No remote provider, credential, commit or publication was enabled.
 
-## Git delivery
+## Current Git connection and document intake, 2026-10-12
 
-Under the later explicit commit/push authorization, the source and synthetic verification artifacts were committed and pushed to the private repository `https://github.com/onionviolet/lument`. `origin` uses that repository and `main` tracks `origin/main`. The initial implementation commit is `67df8a5`. Dependencies, generated builds, test profiles, caches, credentials and learner data remain ignored. Git delivery does not imply deployment or human acceptance.
+This checkout now has `origin` at `https://github.com/onionviolet/lument`, and `main` tracks `origin/main` at `227a9b8`. GitHub HTTPS authentication was verified as `onionviolet`; the credential is in the macOS keyring. The repository-local helper executable is in ignored `work/github-cli/gh`. Keep it when clearing build/test files in `work`, or reconfigure the helper before removing it. No new commit or push was made during this connection or the document-intake extension. Nine preexisting local differences were retained.
+
+PDF and Word (.docx) source intake extends the existing originals/revisions/notes path. See `docs/DOCUMENT-INTAKE.md` for the requirement-to-workflow checklist, verified behavior and limits. Broader unfinished curriculum, external-note reuse and interaction requirements remain in the original briefs and roadmap.
+
+## Bounded assessment release, 2026-10-13
+
+Source-grounded authored and reviewed generated single-choice/multiple-response collections are implemented. The authorized packet G1–G4 passed isolated learner journeys, including frozen histories, assistance-aware return, exact old/new restore, save conflicts, timed resume and production offline completion. [Assessment owner, contracts and evidence](docs/ASSESSMENT.md) gives the bounded state and remaining human gates. Optional AI remains off unless the learner enables a configured provider; fixture proof is not EMT/model quality. Existing studying, scalar numeric/prediction and pending arguments remain preserved. This does not finish the broad original product vision. No commit, push or deployment.
+
+Execution unit `assessment-01` completed in `01a133e3-7cdf-7322-aeea-88bc9f23fe08`; chain stops at G1–G4, with no successor dispatch. Preview serves the final local build at the stable origin.
