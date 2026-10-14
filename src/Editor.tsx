@@ -354,7 +354,7 @@ export default function Editor({
                       ) {
                         put({ cards: set.cards.filter((x) => x.id !== c.id) });
                         notify(
-                          "Card deleted. Use Undo in the save bar to restore it.",
+                          "Card deleted. Undo in the save bar restores it until your next edit.",
                         );
                       }
                     }}

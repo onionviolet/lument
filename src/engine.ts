@@ -267,6 +267,35 @@ export function applyAttempts(w: Workspace, as: Attempt[]) {
   }
   return { ...w, reviews: [...map.values()] };
 }
+const reviewKey = (a: { cardId: string; revision: number }) =>
+  a.cardId + ":" + a.revision;
+// Replace one session and keep reviews consistent with its attempts.
+// Appended attempts are applied on top of existing reviews; edited or removed
+// attempts rebuild only the card revisions they touch, so reviews without a
+// backing session (e.g. imported progress) survive.
+export function withSession(w: Workspace, s: Session): Workspace {
+  const previous = w.sessions.find((x) => x.id === s.id);
+  const sessions = previous
+    ? w.sessions.map((x) => (x.id === s.id ? s : x))
+    : [...w.sessions, s];
+  const before = previous?.attempts || [];
+  if (before === s.attempts) return { ...w, sessions };
+  if (before.every((a, i) => s.attempts[i] === a))
+    return applyAttempts({ ...w, sessions }, s.attempts.slice(before.length));
+  const touched = new Set([...before, ...s.attempts].map(reviewKey));
+  const attempts = sessions
+    .flatMap((x) => x.attempts)
+    .filter((a) => touched.has(reviewKey(a)))
+    .sort((a, b) => a.time - b.time);
+  return applyAttempts(
+    {
+      ...w,
+      sessions,
+      reviews: w.reviews.filter((r) => !touched.has(reviewKey(r))),
+    },
+    attempts,
+  );
+}
 export function numeric(input: string, expected: string, tolerance = 0) {
   if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(input.trim()))
     return false;

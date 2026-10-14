@@ -213,9 +213,15 @@ export default function Study({
     )
       submitRef.current();
   }, [now, s.done, s.mode, s.options.timer, s.started]);
+  // The timer reads the latest session so a self-report or shuffle made while it waits is kept.
+  const latest = useRef({ s, change });
+  latest.current = { s, change };
   useEffect(() => {
     if (!auto || s.done || s.mode !== "Flashcards" || !q) return;
     const t = setTimeout(() => {
+      const { s, change } = latest.current;
+      const q = s.questions[s.index];
+      if (s.done || !q) return;
       if (!s.flipped) {
         change({ ...s, flipped: true });
         speak(q.expected);
@@ -226,7 +232,7 @@ export default function Study({
       }
     }, 4000 / s.options.speed);
     return () => clearTimeout(t);
-  }, [auto, s.index, s.flipped, s.done]);
+  }, [auto, s.index, s.flipped, s.done, s.attempts.length]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (

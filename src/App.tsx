@@ -46,7 +46,7 @@ import {
 } from "./model";
 import { load, save, backup, download, validate, merge } from "./storage";
 import { demo } from "./demo";
-import { applyAttempts, createSession } from "./engine";
+import { createSession, withSession } from "./engine";
 import Editor from "./Editor";
 import Study from "./Study";
 import { StudySetup, modes } from "./StudySetup";
@@ -173,8 +173,12 @@ export default function App() {
       window.removeEventListener("keydown", key);
     };
   }, []);
+  const lastMutate = useRef(0);
   const mutate = (next: Workspace) => {
-    if (w) sUndo(w);
+    // One snapshot per burst of edits, so Undo reverts the burst rather than one keystroke.
+    const now = Date.now();
+    if (w && (!undo || now - lastMutate.current > 1500)) sUndo(w);
+    lastMutate.current = now;
     sw(next);
   };
   const notify = (message: string) => sNotice(message);
@@ -225,13 +229,10 @@ export default function App() {
     go("study");
   }
   function changeSession(s: Session) {
-    if (!w) return;
-    const sessions = w.sessions.map((x) => (x.id === s.id ? s : x));
-    const attempts = sessions
-      .flatMap((s) => s.attempts)
-      .sort((a, b) => a.time - b.time);
-    const next = applyAttempts({ ...w, sessions, reviews: [] }, attempts);
-    sw(next);
+    // A recorded or corrected attempt is evidence; an earlier snapshot must not erase it.
+    if (w?.sessions.find((x) => x.id === s.id)?.attempts !== s.attempts)
+      sUndo(null);
+    sw((current) => current && withSession(current, s));
   }
   function updateSet(s: SetData) {
     if (w) mutate({ ...w, sets: w.sets.map((x) => (x.id === s.id ? s : x)) });
