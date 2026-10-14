@@ -74,8 +74,10 @@ export default function AISettings({
       </label>
       <p className="muted small">
         All requests require a preview and explicit send, including balanced and
-        best available. Local only excludes local-network servers. No automatic
-        escalation or background generation.
+        best available. Local only excludes local-network servers. Prefer local
+        and Ask before external choose an on-device model when one fits, and
+        otherwise require an extra approval checkbox before anything leaves this
+        device. No automatic escalation or background generation.
       </p>
       {config.providers.map((p) => (
         <div className="panel" key={p.id}>

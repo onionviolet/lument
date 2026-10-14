@@ -290,3 +290,19 @@ describe("PDF passage page lookup", () => {
     expect(found.map((c) => c.sourcePage)).toEqual([1, 1, 2]);
   });
 });
+describe("external approval gate", () => {
+  const cfg = (policy: string) => ({
+    ...configuration(blank()),
+    policy: policy as never,
+    providers: [external],
+  });
+  it("flags off-device routes under prefer-local and ask-external only", () => {
+    expect(route(cfg("ask-external"), "explain", 10).needsApproval).toBe(true);
+    expect(route(cfg("prefer-local"), "explain", 10).needsApproval).toBe(true);
+    expect(route(cfg("balanced"), "explain", 10).needsApproval).toBe(false);
+    expect(
+      route({ ...cfg("ask-external"), providers: [p] }, "explain", 10)
+        .needsApproval,
+    ).toBe(false);
+  });
+});

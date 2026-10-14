@@ -102,6 +102,17 @@ export function configuration(w: Workspace): AIConfiguration {
     }
   );
 }
+// "Prefer local" and "Ask before external" only route off-device when no local model fits.
+// In that case the preview must collect an extra, explicit approval before sending.
+export function requiresExternalApproval(
+  policy: AIConfiguration["policy"],
+  provider: Pick<AIProvider, "locality">,
+) {
+  return (
+    (policy === "prefer-local" || policy === "ask-external") &&
+    provider.locality !== "device"
+  );
+}
 export function route(
   config: AIConfiguration,
   action: AIAction,
@@ -150,6 +161,7 @@ export function route(
     );
   return {
     provider,
+    needsApproval: requiresExternalApproval(config.policy, provider),
     reason: `${override ? "Your action preference" : config.policy + " policy"} selected ${provider.name}: ${needs.join(" + ")}, ${chars} characters within ${provider.contextChars}; ${provider.locality} processing. Quality, latency and cost are your declared estimates.`,
   };
 }

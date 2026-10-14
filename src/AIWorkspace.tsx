@@ -52,6 +52,7 @@ export default function AIWorkspace({
     [preview, setPreview] = useState<ReturnType<typeof prepare> | null>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
+    [approvedOffDevice, setApprovedOffDevice] = useState(false),
     [artifactId, setArtifactId] = useState(initialArtifact);
   const [questionCount, setQuestionCount] = useState(5);
   const [questionFormat, setQuestionFormat] = useState("both");
@@ -160,6 +161,7 @@ export default function AIWorkspace({
   }
   async function generate() {
     if (!preview || busy) return;
+    if (preview.needsApproval && !approvedOffDevice) return;
     const approved = preview;
     setBusy(true);
     setError("");
@@ -485,6 +487,7 @@ export default function AIWorkspace({
               try {
                 setError("");
                 setPreview(prepare());
+                setApprovedOffDevice(false);
               } catch (e) {
                 setError((e as Error).message);
               }
@@ -601,6 +604,17 @@ export default function AIWorkspace({
               charge for this request. Sending approves this request only.
             </p>
           )}
+          {preview.needsApproval && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={approvedOffDevice}
+                onChange={(e) => setApprovedOffDevice(e.target.checked)}
+              />
+              Your routing policy asks first. I approve sending this request to{" "}
+              {preview.provider.name} ({preview.provider.locality}).
+            </label>
+          )}
           <pre className="context-preview">
             {JSON.stringify(preview.payload, null, 2)}
           </pre>
@@ -610,7 +624,13 @@ export default function AIWorkspace({
             </p>
           )}
           <div className="row">
-            <button className="primary" disabled={busy} onClick={generate}>
+            <button
+              className="primary"
+              disabled={
+                busy || (preview.needsApproval && !approvedOffDevice)
+              }
+              onClick={generate}
+            >
               {busy ? "Generating…" : "Send this request"}
             </button>
             {busy && (
