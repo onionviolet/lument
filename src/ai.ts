@@ -561,9 +561,10 @@ export function sourcePassages(
     .map((t) => {
       const at = text.indexOf(t, cursor);
       if (at >= 0) cursor = at + t.length;
+      // Text that no longer matches the page layout falls back to a containing page.
       const page = starts.length
         ? starts.filter((x) => x.start <= at).pop()?.number
-        : undefined;
+        : pages?.find((p) => p.text.includes(t))?.number;
       return { text: t, ...(page && at >= 0 ? { page } : {}) };
     });
 }

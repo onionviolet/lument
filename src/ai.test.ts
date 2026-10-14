@@ -273,6 +273,7 @@ describe("AI authority and privacy boundaries", () => {
     ).rejects.toThrow();
   });
 });
+import { sourcePassages } from "./ai";
 describe("PDF passage page lookup", () => {
   it("assigns pages to passages despite the Page N header", () => {
     const pages = [
@@ -293,6 +294,17 @@ describe("PDF passage page lookup", () => {
       (c) => c.id === src.id,
     );
     expect(found.map((c) => c.sourcePage)).toEqual([1, 1, 2]);
+  });
+  it("falls back to a containing page when the text was edited", () => {
+    const pages = [
+      { number: 1, text: "Alpha intro" },
+      { number: 2, text: "Beta only paragraph" },
+    ];
+    expect(
+      sourcePassages("Edited heading\n\nBeta only paragraph", pages).map(
+        (p) => p.page,
+      ),
+    ).toEqual([undefined, 2]);
   });
 });
 describe("external approval gate", () => {
