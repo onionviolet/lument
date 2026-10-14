@@ -11,6 +11,8 @@ import {
   type ContextItem,
   type Workspace,
 } from "./model";
+import { validateEndpoint } from "./ai-endpoint";
+export { validateEndpoint } from "./ai-endpoint";
 import { primitives, validateActivity } from "./primitives";
 
 export const actions: Record<
@@ -98,32 +100,6 @@ export function configuration(w: Workspace): AIConfiguration {
       ],
     }
   );
-}
-export function validateEndpoint(p: AIProvider) {
-  const u = new URL(p.endpoint);
-  if (
-    !["http:", "https:"].includes(u.protocol) ||
-    u.username ||
-    u.password ||
-    u.search ||
-    u.hash
-  )
-    throw new Error(
-      "Use an HTTP endpoint without credentials, query parameters or fragments.",
-    );
-  const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname);
-  const privateNetwork = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(
-    u.hostname,
-  );
-  if (p.adapter === "gateway" && !loopback)
-    throw new Error("Credential gateways must run on this device.");
-  if (p.locality === "device" && !loopback)
-    throw new Error("Device-only models need a loopback endpoint.");
-  if (p.locality === "network" && !(privateNetwork || loopback))
-    throw new Error("Local-network endpoints must use a private IP address.");
-  if (p.locality === "external" && p.adapter !== "gateway")
-    throw new Error("External models must use the local credential gateway.");
-  return u;
 }
 export function route(
   config: AIConfiguration,

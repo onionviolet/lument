@@ -70,6 +70,7 @@ export default function App() {
     [undo, sUndo] = useState<Workspace | null>(null),
     [menu, sMenu] = useState(false),
     [restore, sRestore] = useState<Workspace | null>(null),
+    [restoreSettings, sRestoreSettings] = useState(false),
     [estimate, sEstimate] = useState(""),
     [persistent, sPersistent] = useState("Unknown");
   const [sourcePage, setSourcePage] = useState<number | undefined>();
@@ -1082,7 +1083,13 @@ export default function App() {
         </footer>
       </div>
       {restore && (
-        <Modal title="Review validated backup" close={() => sRestore(null)}>
+        <Modal
+          title="Review validated backup"
+          close={() => {
+            sRestore(null);
+            sRestoreSettings(false);
+          }}
+        >
           <p>
             {restore.sets.length} sets ·{" "}
             {restore.sets.reduce((n, s) => n + s.cards.length, 0)} cards ·{" "}
@@ -1090,16 +1097,27 @@ export default function App() {
             sources · {restore.notes.length} notes
           </p>
           <p>
-            This imports all objects and portable preferences in a single
-            storage transaction. Conflicting IDs are rejected.
+            This adds the backup's objects to your workspace in a single
+            storage transaction. Conflicting IDs are rejected. Your current
+            preferences and AI settings are kept unless you choose otherwise.
           </p>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={restoreSettings}
+              onChange={(e) => sRestoreSettings(e.target.checked)}
+            />{" "}
+            Also use this backup's preferences and AI settings (only for your
+            own backup)
+          </label>
           <button
             className="primary"
             onClick={() => {
               try {
-                const next = merge(w, restore);
+                const next = merge(w, restore, { settings: restoreSettings });
                 mutate(next);
                 sRestore(null);
+                sRestoreSettings(false);
                 notify(
                   "Backup imported into your workspace. Watch for the saved status before closing.",
                 );

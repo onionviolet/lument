@@ -174,7 +174,11 @@ describe("AI authority and privacy boundaries", () => {
       artifacts: [a],
     };
     expect(validate(backup(next))).toEqual(next);
-    expect(merge(blank(), next)).toEqual(next);
+    expect(merge(blank(), next)).toEqual({
+      ...next,
+      ai: undefined,
+      preferences: blank().preferences,
+    });
     expect(() =>
       validate(
         backup({

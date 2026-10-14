@@ -12,7 +12,7 @@ import {
 import { newCard, id, type SetData, type Workspace, type Card } from "./model";
 import { Rich, Modal } from "./ui";
 import { importCards, csv } from "./imports";
-import { backup, download } from "./storage";
+import { backup, download, setExport } from "./storage";
 import { editCard } from "./card-demand";
 export function Importer({
   add,
@@ -215,23 +215,7 @@ export default function Editor({
           </button>
           <button
             onClick={() => {
-              const x = {
-                ...w,
-                sets: [set],
-                folders: [],
-                reviews: w.reviews.filter((r) =>
-                  set.cards.some((c) => c.id === r.cardId),
-                ),
-                sessions: w.sessions.filter(
-                  (s) => s.setIds.length === 1 && s.setIds[0] === set.id,
-                ),
-                courses: [],
-                sources: w.sources.filter((s) =>
-                  set.cards.some((c) => c.sourceId === s.id),
-                ),
-                notes: [],
-                evidence: [],
-              };
+              const x = setExport(w, set);
               download(set.title + ".json", JSON.stringify(backup(x), null, 2));
             }}
           >
