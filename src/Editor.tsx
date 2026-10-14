@@ -164,9 +164,7 @@ export default function Editor({
     update({ ...set, ...patch, updated: Date.now() });
   const change = (c: Card, patch: Partial<Card>) =>
     put({
-      cards: set.cards.map((x) =>
-        x.id === c.id ? editCard(x, patch) : x,
-      ),
+      cards: set.cards.map((x) => (x.id === c.id ? editCard(x, patch) : x)),
     });
   const move = (index: number, delta: number) => {
     const cards = [...set.cards];
@@ -269,10 +267,10 @@ export default function Editor({
           </label>
         </div>
         <p className="muted">
-          Use **bold**, fenced code blocks, and $math$. Changing prompts, answers,
-          accepted alternatives or images starts a new review record. Notes, tags,
-          explanations and source edits keep the schedule. Previous answers and
-          active sessions keep their original wording.
+          Use **bold**, fenced code blocks, and $math$. Changing prompts,
+          answers, accepted alternatives or images starts a new review record.
+          Notes, tags, explanations and source edits keep the schedule. Previous
+          answers and active sessions keep their original wording.
         </p>
       </div>
       <div className="card-editors">

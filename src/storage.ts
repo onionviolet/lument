@@ -439,9 +439,7 @@ export function setExport(w: Workspace, set: SetData): Workspace {
     schema: 1,
     sets: [set],
     folders: [],
-    reviews: w.reviews.filter((r) =>
-      set.cards.some((c) => c.id === r.cardId),
-    ),
+    reviews: w.reviews.filter((r) => set.cards.some((c) => c.id === r.cardId)),
     sessions: w.sessions.filter(
       (s) => s.setIds.length === 1 && s.setIds[0] === set.id,
     ),

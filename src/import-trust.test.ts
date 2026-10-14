@@ -229,8 +229,8 @@ describe("explicit settings restore", () => {
     expect(merge(current, incoming).preferences.goal).toBe(
       current.preferences.goal,
     );
-    expect(
-      merge(current, incoming, { settings: true }).preferences.goal,
-    ).toBe(42);
+    expect(merge(current, incoming, { settings: true }).preferences.goal).toBe(
+      42,
+    );
   });
 });

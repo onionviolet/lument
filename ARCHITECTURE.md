@@ -29,7 +29,7 @@ A UTF-8 JSON document:
 
 The workspace contains `sets`, `folders`, `reviews`, `sessions`, `sources`, `notes`, `courses`, `evidence` and `preferences`. Images are data URLs containing their exact bytes. Uploaded source originals are data URLs; pasted sources retain their exact original string. Source revisions retain file name, timestamps, text and original. Sessions include question snapshots, response fields, raw attempts, completion state, timing and match state. Activity evidence can include the prompt, expected answer, source revision and review schedule. Optional additive provenance fields are supported within schema 1.
 
-Validation checks nested object shapes, media types, IDs, options, question/Match state and numeric values before mutation. Overlapping IDs are refused. Importing into an empty workspace restores the portable preferences. Importing into a nonempty, nonconflicting workspace merges objects and uses the incoming preferences. The v1 implementation does not migrate unknown backup versions; it rejects them clearly.
+Validation checks nested object shapes, media types, IDs, options, question/Match state and numeric values before mutation. Overlapping IDs are refused. Importing merges objects into the current workspace and keeps its preferences and AI configuration, unless the learner checks the restore option to take them from their own backup. The v1 implementation does not migrate unknown backup versions; it rejects them clearly.
 
 ## Recovery and updates
 

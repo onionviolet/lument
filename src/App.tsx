@@ -1015,7 +1015,13 @@ export default function App() {
               w={w}
               selected={courseId}
               assist={assist}
-              change={mutate}
+              change={(next) => {
+                // Recorded course evidence must not be erased by an earlier snapshot.
+                if (next.evidence !== w.evidence) {
+                  sUndo(null);
+                  sw(next);
+                } else mutate(next);
+              }}
               open={openCourse}
               read={openSource}
               study={(setId) => setup("Learn", setId)}
@@ -1097,9 +1103,9 @@ export default function App() {
             sources · {restore.notes.length} notes
           </p>
           <p>
-            This adds the backup's objects to your workspace in a single
-            storage transaction. Conflicting IDs are rejected. Your current
-            preferences and AI settings are kept unless you choose otherwise.
+            This adds the backup's objects to your workspace in a single storage
+            transaction. Conflicting IDs are rejected. Your current preferences
+            and AI settings are kept unless you check the box below.
           </p>
           <label className="check">
             <input
@@ -1114,7 +1120,9 @@ export default function App() {
             className="primary"
             onClick={() => {
               try {
-                const next = merge(w, restore, { settings: restoreSettings });
+                const next = merge(w, restore, {
+                  settings: restoreSettings,
+                });
                 mutate(next);
                 sRestore(null);
                 sRestoreSettings(false);
