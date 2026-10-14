@@ -19,6 +19,7 @@ import {
 } from "./assessment";
 import QuestionFields from "./QuestionFields";
 import { Rich, date } from "./ui";
+import { shuffled } from "./engine";
 import { download } from "./storage";
 
 export default function Assessments({
@@ -113,7 +114,7 @@ export default function Assessments({
     mode: AssessmentRun["mode"],
     items: ChoiceItem[],
   ) {
-    const chosen = shuffle ? [...items].sort(() => Math.random() - 0.5) : items;
+    const chosen = shuffle ? shuffled(items) : items;
     const next = startRun(w, collection, mode, chosen, timer);
     change(next);
     setRunId(next.assessmentRuns!.at(-1)!.id);

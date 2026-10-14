@@ -24,6 +24,9 @@ import {
   attempt,
   matchAllowed,
   makeQuestion,
+  shuffled,
+  lockedSetTest,
+  ownsShortcutKeys,
 } from "./engine";
 import { Rich, Empty } from "./ui";
 export const modes: Mode[] = [
@@ -39,6 +42,7 @@ export default function Study({
   w,
   change,
   back,
+  abandon,
   retry,
   source,
   star,
@@ -47,6 +51,7 @@ export default function Study({
   w: Workspace;
   change: (s: Session) => void;
   back: () => void;
+  abandon: () => void;
   retry: (cards: string[]) => void;
   source: (id: string, revision?: string, page?: number) => void;
   star: (id: string) => void;
@@ -58,7 +63,9 @@ export default function Study({
   const begun = useRef(Date.now()),
     input = useRef<HTMLInputElement>(null),
     touch = useRef(0),
-    submitRef = useRef<() => void>(() => {});
+    submitRef = useRef<() => void>(() => {}),
+    continueRef = useRef<HTMLButtonElement>(null),
+    resultRef = useRef<HTMLDivElement>(null);
   const q = s.questions[s.index];
   const a = q
     ? s.attempts.find((a) => a.id === s.responses[q.id + ":attempt"])
@@ -82,6 +89,13 @@ export default function Study({
     input.current?.focus();
     se("");
   }, [s.index]);
+  // Answering disables the focused control; hand focus to the feedback so keyboard users keep their place.
+  useEffect(() => {
+    if (a) continueRef.current?.focus();
+  }, [a?.id]);
+  useEffect(() => {
+    if (s.done) resultRef.current?.focus();
+  }, [s.done]);
   const record = (response: string) => {
     if (!q || a) return;
     const at = attempt(
@@ -235,10 +249,11 @@ export default function Study({
   }, [auto, s.index, s.flipped, s.done, s.attempts.length]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
       if (
-        ["INPUT", "TEXTAREA", "SELECT"].includes(
-          (e.target as HTMLElement).tagName,
-        ) ||
+        ["INPUT", "TEXTAREA", "SELECT"].includes(target?.tagName || "") ||
+        ((e.code === "Space" || /^[1-4]$/.test(e.key)) &&
+          ownsShortcutKeys(target)) ||
         s.done ||
         s.mode === "Test" ||
         s.mode === "Match"
@@ -283,10 +298,27 @@ export default function Study({
   return (
     <div className="study-workspace">
       <div className="row between study-top">
-        <button className="quiet" onClick={back}>
-          <ArrowLeft size={18} />
-          Back to set
-        </button>
+        {lockedSetTest(s) ? (
+          <button
+            className="quiet"
+            onClick={() => {
+              if (
+                confirm(
+                  "Leave this test without submitting? Your draft answers are discarded and nothing is recorded.",
+                )
+              )
+                abandon();
+            }}
+          >
+            <ArrowLeft size={18} />
+            Leave test
+          </button>
+        ) : (
+          <button className="quiet" onClick={back}>
+            <ArrowLeft size={18} />
+            Back to set
+          </button>
+        )}
         <div className="row">
           <span className="badge">{s.mode}</span>
           {s.mode === "Test" && s.options.timer > 0 && !s.done && (
@@ -329,7 +361,7 @@ export default function Study({
       )}
       {s.done ? (
         <>
-          <div className="result-hero panel">
+          <div className="result-hero panel" ref={resultRef} tabIndex={-1}>
             <span className="eyebrow">SESSION SAVED</span>
             <h1>
               {s.mode === "Match"
@@ -763,9 +795,7 @@ export default function Study({
                   disabled={!!a}
                   onClick={() => {
                     const questions = [...s.questions];
-                    const tail = questions
-                      .slice(s.index + 1)
-                      .sort(() => Math.random() - 0.5);
+                    const tail = shuffled(questions.slice(s.index + 1));
                     questions.splice(s.index + 1, tail.length, ...tail);
                     change({ ...s, questions });
                   }}
@@ -795,6 +825,7 @@ export default function Study({
                   </p>
                   <button
                     className="primary"
+                    ref={continueRef}
                     onClick={s.mode === "Flashcards" ? next : continuePractice}
                   >
                     Continue <ChevronRight size={18} />
@@ -935,7 +966,11 @@ export default function Study({
                       </button>
                     </>
                   )}
-                  <button className="primary" onClick={continuePractice}>
+                  <button
+                    className="primary"
+                    ref={continueRef}
+                    onClick={continuePractice}
+                  >
                     {a.correct || a.override
                       ? "Continue"
                       : "Continue · this card will return"}

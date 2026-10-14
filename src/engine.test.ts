@@ -268,3 +268,46 @@ describe("course evidence and review", () => {
     expect(scheduleObjective(history, "objective", null, 2000)).toEqual({});
   });
 });
+import { shuffled, lockedSetTest, ownsShortcutKeys } from "./engine";
+describe("U1 helpers", () => {
+  it("shuffles with Fisher–Yates without mutating the input", () => {
+    const input = [1, 2, 3, 4];
+    // random() = 0 swaps each position with index 0: [1,2,3,4] → [4,2,3,1] → [3,2,4,1] → [2,3,4,1]
+    expect(shuffled(input, () => 0)).toEqual([2, 3, 4, 1]);
+    expect(input).toEqual([1, 2, 3, 4]);
+    // random() just below 1 keeps every element in place.
+    expect(shuffled(input, () => 0.999)).toEqual([1, 2, 3, 4]);
+    expect(shuffled([], () => 0)).toEqual([]);
+  });
+  it("produces every permutation of three items about equally often", () => {
+    let seed = 7;
+    const rand = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
+    const counts: Record<string, number> = {};
+    for (let i = 0; i < 6000; i++) {
+      const k = shuffled(["a", "b", "c"], rand).join("");
+      counts[k] = (counts[k] || 0) + 1;
+    }
+    expect(Object.keys(counts)).toHaveLength(6);
+    for (const n of Object.values(counts))
+      expect(Math.abs(n - 1000)).toBeLessThan(150);
+  });
+  it("locks only an unsubmitted set test with questions", () => {
+    const w = demo();
+    const t = createSession(w, [w.sets[0].id], "Test", defaults);
+    expect(lockedSetTest(t)).toBe(true);
+    expect(lockedSetTest({ ...t, done: true })).toBe(false);
+    expect(lockedSetTest({ ...t, questions: [] })).toBe(false);
+    expect(lockedSetTest({ ...t, mode: "Write" })).toBe(false);
+    expect(lockedSetTest(undefined)).toBe(false);
+  });
+  it("leaves Space and digits to focused buttons, links and fields", () => {
+    for (const tagName of ["BUTTON", "A", "INPUT", "SELECT", "TEXTAREA"])
+      expect(ownsShortcutKeys({ tagName })).toBe(true);
+    expect(ownsShortcutKeys({ tagName: "DIV", isContentEditable: true })).toBe(
+      true,
+    );
+    expect(ownsShortcutKeys({ tagName: "BODY" })).toBe(false);
+    expect(ownsShortcutKeys({ tagName: "MAIN" })).toBe(false);
+    expect(ownsShortcutKeys(null)).toBe(false);
+  });
+});

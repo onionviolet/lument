@@ -38,11 +38,30 @@ export const accepted = (c: Card, input: string, o: Options) =>
   [answer(c, o), ...(o.direction === "term" ? c.alternatives : [])].some(
     (a) => normalize(a, o) === normalize(input, o),
   );
-export const shuffled = <T>(a: T[]) =>
-  a
-    .map((x) => ({ x, k: Math.random() }))
-    .sort((a, b) => a.k - b.k)
-    .map((x) => x.x);
+// Fisher–Yates on a copy. `random` is injectable so tests can pin the order.
+export function shuffled<T>(a: readonly T[], random = Math.random): T[] {
+  const out = [...a];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+// An unsubmitted set test hides definitions, so leaving it needs submit or an explicit abandon.
+export const lockedSetTest = (s?: Session) =>
+  !!s && s.mode === "Test" && !s.done && s.questions.length > 0;
+// Space and 1–4 belong to a focused control, not to the study shortcut handler.
+export const ownsShortcutKeys = (
+  t: {
+    tagName?: string;
+    isContentEditable?: boolean;
+  } | null,
+) =>
+  !!t &&
+  (!!t.isContentEditable ||
+    ["INPUT", "TEXTAREA", "SELECT", "BUTTON", "A", "SUMMARY"].includes(
+      t.tagName || "",
+    ));
 export function filtered(w: Workspace, setIds: string[], o: Options) {
   const reviewMap = new Map(
     w.reviews.map((r) => [r.cardId + ":" + r.revision, r]),

@@ -46,7 +46,7 @@ import {
 } from "./model";
 import { load, save, backup, download, validate, merge } from "./storage";
 import { demo } from "./demo";
-import { createSession, withSession } from "./engine";
+import { createSession, lockedSetTest, withSession } from "./engine";
 import Editor from "./Editor";
 import Study from "./Study";
 import { StudySetup, modes } from "./StudySetup";
@@ -183,12 +183,21 @@ export default function App() {
     sw(next);
   };
   const notify = (message: string) => sNotice(message);
+  const openSetTest =
+    page === "study"
+      ? w?.sessions.find((x) => x.id === sessionId && lockedSetTest(x))
+      : undefined;
   const go = (p: Page) => {
     if (w && activeTest(w) && p !== "questions") {
       sNotice(
         "Submit the active test before opening sources, editing or tutoring.",
       );
       sp("questions");
+      sMenu(false);
+      return;
+    }
+    if (openSetTest && p !== "study") {
+      sNotice("Submit the set test, or choose Leave test, before moving on.");
       sMenu(false);
       return;
     }
@@ -228,6 +237,16 @@ export default function App() {
     mutate({ ...w, sessions: [...w.sessions, s] });
     sSession(s.id);
     go("study");
+  }
+  function abandonSetTest(s: Session) {
+    // Nothing was recorded yet: test attempts exist only after submission.
+    if (!w || !lockedSetTest(s)) return;
+    mutate({ ...w, sessions: w.sessions.filter((x) => x.id !== s.id) });
+    sSession("");
+    ss(s.setIds[0] || "");
+    sp(w.sets.some((x) => x.id === s.setIds[0]) ? "set" : "sets");
+    sq("");
+    window.scrollTo(0, 0);
   }
   function changeSession(s: Session) {
     // A recorded or corrected attempt is evidence; an earlier snapshot must not erase it.
@@ -289,6 +308,17 @@ export default function App() {
   useEffect(() => {
     if (page === "settings") storageStatus();
   }, [page]);
+  // Move keyboard and screen-reader focus to the new page unless the page already placed it inside.
+  const firstPage = useRef(true);
+  useEffect(() => {
+    if (firstPage.current) {
+      firstPage.current = false;
+      return;
+    }
+    const main = document.getElementById("main-content");
+    if (main && !main.contains(document.activeElement))
+      main.focus({ preventScroll: true });
+  }, [page]);
   if (!w)
     return (
       <div className="loading">
@@ -341,7 +371,7 @@ export default function App() {
       sort === "title" ? a.title.localeCompare(b.title) : b.updated - a.updated,
     );
   const matches =
-    query.trim() && !activeTest(w)
+    query.trim() && !activeTest(w) && !openSetTest
       ? {
           sets: w.sets.filter((s) =>
             (
@@ -539,7 +569,7 @@ export default function App() {
             <Search size={19} />
             <input
               id="workspace-search"
-              disabled={!!activeTest(w)}
+              disabled={!!activeTest(w) || !!openSetTest}
               aria-label="Search your workspace"
               placeholder="Search your workspace"
               value={query}
@@ -581,7 +611,7 @@ export default function App() {
             {storageError ? "⚠" : status.startsWith("Saving") ? "◌" : "✓"}{" "}
             {status}
           </span>
-          {undo && (
+          {undo && !openSetTest && (
             <button
               className="quiet small"
               onClick={() => {
@@ -924,6 +954,7 @@ export default function App() {
               s={session}
               w={w}
               change={changeSession}
+              abandon={() => abandonSetTest(session)}
               back={() => {
                 ss(session.setIds[0] || "");
                 go(
