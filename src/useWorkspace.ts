@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { blank, type Session, type Workspace } from "./model";
 import { demo } from "./demo";
-import { load, save } from "./storage";
+import { loadOrSeed, save } from "./storage";
 import { withSession } from "./engine";
 
 // One owner for workspace state: loading, debounced persistence, and the undo rule.
@@ -25,11 +25,8 @@ export function useWorkspace(onLoaded?: (w: Workspace) => void) {
   loaded.current = onLoaded;
   useEffect(() => {
     let live = true;
-    load()
-      .then(async (stored) => {
-        if (!live) return;
-        const state = stored || demo();
-        if (!stored) await save(state);
+    loadOrSeed(demo)
+      .then((state) => {
         if (!live) return;
         ready.current = true;
         setW(state);

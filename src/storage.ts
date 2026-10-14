@@ -72,6 +72,21 @@ export async function save(w: Workspace) {
     tx.onerror = () => {};
   });
 }
+// First run seeds a workspace. If another tab seeded first, its save wins and
+// this tab adopts the stored workspace instead of showing an empty one (F33).
+export async function loadOrSeed(seed: () => Workspace) {
+  const stored = await load();
+  if (stored) return stored;
+  const state = seed();
+  try {
+    await save(state);
+    return state;
+  } catch (e) {
+    const winner = await load();
+    if (winner) return winner;
+    throw e;
+  }
+}
 const isObject = (v: unknown): v is Record<string, any> =>
   !!v && typeof v === "object" && !Array.isArray(v);
 const string = (x: unknown) => typeof x === "string";
