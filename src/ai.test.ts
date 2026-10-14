@@ -306,3 +306,23 @@ describe("external approval gate", () => {
     ).toBe(false);
   });
 });
+describe("offline routing", () => {
+  it("treats a loopback device provider as offline-capable", () => {
+    const local = {
+      ...p,
+      capabilities: ["text" as const],
+      endpoint: "http://localhost:11434/api/chat",
+    };
+    const cfg = { ...configuration(blank()), providers: [local] };
+    expect(route(cfg, "explain", 10, false, false).provider.id).toBe(local.id);
+    expect(() =>
+      route(
+        { ...cfg, providers: [{ ...external }] },
+        "explain",
+        10,
+        false,
+        false,
+      ),
+    ).toThrow();
+  });
+});

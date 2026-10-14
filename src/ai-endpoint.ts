@@ -35,3 +35,13 @@ export function validateEndpoint(p: AIProvider) {
     throw new Error("External models must use the local credential gateway.");
   return u;
 }
+
+export function isLoopbackEndpoint(endpoint: string) {
+  try {
+    return ["localhost", "127.0.0.1", "[::1]"].includes(
+      new URL(endpoint).hostname,
+    );
+  } catch {
+    return false;
+  }
+}

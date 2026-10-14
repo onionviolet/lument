@@ -11,7 +11,7 @@ import {
   type ContextItem,
   type Workspace,
 } from "./model";
-import { validateEndpoint } from "./ai-endpoint";
+import { isLoopbackEndpoint, validateEndpoint } from "./ai-endpoint";
 import { pageText } from "./document-contract";
 export { validateEndpoint } from "./ai-endpoint";
 import { primitives, validateActivity } from "./primitives";
@@ -135,7 +135,9 @@ export function route(
       (!(localOnly || config.policy === "local-only") ||
         p.locality === "device") &&
       (online ||
-        (p.locality === "device" && p.capabilities.includes("offline")))
+        (p.locality === "device" &&
+          (p.capabilities.includes("offline") ||
+            isLoopbackEndpoint(p.endpoint))))
     );
   });
   const override = config.routes[action];

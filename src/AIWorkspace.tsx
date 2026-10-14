@@ -626,9 +626,7 @@ export default function AIWorkspace({
           <div className="row">
             <button
               className="primary"
-              disabled={
-                busy || (preview.needsApproval && !approvedOffDevice)
-              }
+              disabled={busy || (preview.needsApproval && !approvedOffDevice)}
               onClick={generate}
             >
               {busy ? "Generating…" : "Send this request"}
