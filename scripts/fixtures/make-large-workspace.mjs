@@ -3,7 +3,14 @@ import { build } from "esbuild";
 import { writeFile, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+// Optional second argument "media:S|M|L" builds the media-heavy A2 tiers.
 const out = process.argv[2] || "work/large-workspace-backup.json";
+const tier = (process.argv[3] || "").replace("media:", "");
+const tiers = {
+  S: { pdfs: 5, images: 50 },
+  M: { pdfs: 15, images: 200 },
+  L: { pdfs: 30, images: 400 },
+};
 const dir = await mkdtemp(join(tmpdir(), "lumen-fixture-"));
 const bundle = join(dir, "large-workspace.mjs");
 await build({
@@ -14,8 +21,8 @@ await build({
   outfile: bundle,
   logLevel: "warning",
 });
-const { largeBackup } = await import(bundle);
-const data = largeBackup();
+const { largeBackup, mediaBackup } = await import(bundle);
+const data = tier ? mediaBackup(tiers[tier]) : largeBackup();
 const w = data.workspace;
 await writeFile(out, JSON.stringify(data));
 console.log(
@@ -29,5 +36,7 @@ console.log(
       0,
     ),
     questionAttempts: (w.questionAttempts || []).length,
+    sources: w.sources.length,
+    bytes: JSON.stringify(data).length,
   }),
 );

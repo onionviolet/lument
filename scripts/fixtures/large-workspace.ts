@@ -109,3 +109,66 @@ export function largeWorkspace({
   return w;
 }
 export const largeBackup = () => backup(largeWorkspace());
+
+// Media-heavy variant for A2: text-bearing PDF originals (exact bytes as data
+// URLs, page extraction like the PDF.js adapter) and card images. The bytes are
+// deterministic noise; storage cost depends on size, not on valid PDF syntax.
+export function mediaWorkspace({
+  pdfs = 30,
+  pdfBytes = 4 * 1024 * 1024,
+  pagesPerPdf = 40,
+  images = 400,
+  imageBytes = 150 * 1024,
+} = {}) {
+  let seed = 7;
+  const byte = () => (seed = (seed * 48271) % 2147483647) & 255;
+  const b64 = (n: number) => {
+    const bytes = new Uint8Array(n);
+    for (let i = 0; i < n; i++) bytes[i] = byte();
+    let s = "";
+    for (let i = 0; i < n; i += 0x8000)
+      s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  };
+  const w = largeWorkspace({ sets: 10, sessions: 50 });
+  const start = Date.UTC(2026, 0, 1);
+  for (let d = 0; d < pdfs; d++) {
+    const pages = Array.from({ length: pagesPerPdf }, (_, i) => ({
+      number: i + 1,
+      text: `Synthetic document ${d + 1}, page ${i + 1}. ${"Extracted prose about a topic. ".repeat(100)}`,
+    }));
+    const text = pages.map((p) => `Page ${p.number}\n${p.text}`).join("\n\n");
+    const revision = {
+      id: `media-rev-${d}`,
+      text,
+      original: "data:application/pdf;base64," + b64(pdfBytes),
+      name: `synthetic-${d + 1}.pdf`,
+      modified: start,
+      created: start,
+      extraction: {
+        adapter: "pdfjs" as const,
+        version: "synthetic",
+        warnings: [],
+        pages,
+      },
+    };
+    w.sources.push({
+      id: `media-source-${d}`,
+      title: `Synthetic PDF ${d + 1}`,
+      location: "",
+      author: "",
+      kind: "pdf",
+      revisions: [revision],
+      current: revision.id,
+      missing: false,
+    });
+  }
+  const cards = w.sets
+    .filter((s) => s.title.startsWith("Synthetic"))
+    .flatMap((s) => s.cards);
+  for (let i = 0; i < images && i < cards.length; i++)
+    cards[i].definitionImage = "data:image/jpeg;base64," + b64(imageBytes);
+  return w;
+}
+export const mediaBackup = (o?: Parameters<typeof mediaWorkspace>[0]) =>
+  backup(mediaWorkspace(o));
