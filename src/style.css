@@ -2042,3 +2042,10 @@ summary {
 .assessment-question fieldset { border:0; padding:0; min-width:0; }
 .question-fields fieldset { min-width:0; }
 .assessment-run .feedback { overflow-wrap:anywhere; }
+.media-loading {
+  display: block;
+  width: 120px;
+  height: 80px;
+  border-radius: 8px;
+  background: var(--line, #e5e7f0);
+}

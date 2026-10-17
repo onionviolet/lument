@@ -3,90 +3,8 @@ import { validArtifact, validConfiguration } from "./ai-validation";
 import { blank, type Workspace, type SetData } from "./model";
 import { validExtraction, validSourcePage } from "./document-contract";
 import { validateActivity } from "./primitives";
-const DB = "lumen-learning";
-let db: IDBDatabase;
-let generation = 0;
-export async function open() {
-  return new Promise<IDBDatabase>((resolve, reject) => {
-    const r = indexedDB.open(DB, 1);
-    r.onupgradeneeded = () => r.result.createObjectStore("workspace");
-    r.onsuccess = () => {
-      db = r.result;
-      db.onversionchange = () => db.close();
-      resolve(db);
-    };
-    r.onerror = () => reject(r.error);
-    r.onblocked = () =>
-      reject(new Error("Close other Lumen tabs to finish opening storage."));
-  });
-}
-export async function load() {
-  await open();
-  return new Promise<Workspace | null>((resolve, reject) => {
-    const tx = db.transaction("workspace", "readonly"),
-      s = tx.objectStore("workspace");
-    const r = s.get("data"),
-      g = s.get("generation");
-    tx.oncomplete = () => {
-      generation = g.result || 0;
-      resolve(r.result || null);
-    };
-    tx.onerror = () => reject(tx.error);
-  });
-}
-export async function save(w: Workspace) {
-  return new Promise<void>((resolve, reject) => {
-    if (!db)
-      return reject(
-        new Error("Storage is unavailable. Your draft stays in this tab."),
-      );
-    const tx = db.transaction("workspace", "readwrite"),
-      store = tx.objectStore("workspace");
-    let failure: unknown;
-    const g = store.get("generation");
-    g.onsuccess = () => {
-      if ((g.result || 0) !== generation) {
-        tx.abort();
-        return;
-      }
-      try {
-        store.put(w, "data");
-        store.put(generation + 1, "generation");
-      } catch (e) {
-        failure = e;
-        tx.abort();
-      }
-    };
-    tx.oncomplete = () => {
-      generation++;
-      resolve();
-    };
-    tx.onabort = () =>
-      reject(
-        failure ||
-          tx.error ||
-          new Error(
-            "Another tab changed this workspace. Export your draft before reloading.",
-          ),
-      );
-    tx.onerror = () => {};
-  });
-}
-// First run seeds a workspace. If another tab seeded first, its save wins and
-// this tab adopts the stored workspace instead of showing an empty one (F33).
-export async function loadOrSeed(seed: () => Workspace) {
-  const stored = await load();
-  if (stored) return stored;
-  const state = seed();
-  try {
-    await save(state);
-    return state;
-  } catch (e) {
-    const winner = await load();
-    if (winner) return winner;
-    throw e;
-  }
-}
+export { open, load, save, loadOrSeed } from "./db";
+import { REF, isRef, refHash } from "./media";
 const isObject = (v: unknown): v is Record<string, any> =>
   !!v && typeof v === "object" && !Array.isArray(v);
 const string = (x: unknown) => typeof x === "string";
@@ -111,7 +29,8 @@ const card = (c: any) =>
     (x) =>
       x === undefined ||
       (string(x) &&
-        /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(x)),
+        (/^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(x) ||
+          mediaAllowed(x))),
   ) &&
   optString(c.sourceId) &&
   optString(c.noteId) &&
@@ -146,16 +65,23 @@ const att = (a: any) =>
   number(a.latency) &&
   (a.correct === null || bool(a.correct)) &&
   (a.override === undefined || bool(a.override));
-export function validate(value: unknown): Workspace {
+// Media refs are valid only when the backup carries (or reports missing) that file.
+let refs: Set<string> = new Set();
+const mediaAllowed = (x: string) => isRef(x) && refs.has(refHash(x));
+export function validate(
+  value: unknown,
+  { version = 1, media = [] }: { version?: 1 | 2; media?: string[] } = {},
+): Workspace {
+  refs = new Set(media);
   const fail = () => {
     throw new Error(
-      "This is not a valid Lumen v1 backup. Nothing was changed.",
+      `This is not a valid Lumen v${version} backup. Nothing was changed.`,
     );
   };
   if (
     !isObject(value) ||
     value.format !== "lumen-backup" ||
-    value.version !== 1 ||
+    value.version !== version ||
     !isObject(value.workspace)
   )
     return fail();
@@ -260,6 +186,7 @@ export function validate(value: unknown): Workspace {
           (r) =>
             isObject(r) &&
             ["id", "text", "original", "name"].every((k) => string(r[k])) &&
+            (!r.original.startsWith(REF) || mediaAllowed(r.original)) &&
             number(r.modified) &&
             number(r.created) &&
             (r.extraction === undefined ||
@@ -579,13 +506,16 @@ export function merge(
 }
 export function download(
   name: string,
-  content: string,
+  content: string | Blob,
   type = "application/json",
 ) {
-  const u = URL.createObjectURL(new Blob([content], { type }));
+  const u = URL.createObjectURL(
+    typeof content === "string" ? new Blob([content], { type }) : content,
+  );
   const a = document.createElement("a");
   a.href = u;
   a.download = name;
   a.click();
-  setTimeout(() => URL.revokeObjectURL(u), 1000);
+  // Large backups take a moment to hand over; revoke later.
+  setTimeout(() => URL.revokeObjectURL(u), 60000);
 }

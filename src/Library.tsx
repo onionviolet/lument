@@ -13,6 +13,8 @@ import {
 import { Rich, Modal, Empty, date } from "./ui";
 import { numeric } from "./engine";
 import { download } from "./storage";
+import { getBlob, storeMedia } from "./db";
+import { isRef, refHash } from "./media";
 import { readSourceFile, type ImportedDocument } from "./documents";
 import { sourceFileAccept, supportedSourceFile } from "./document-contract";
 export function Sources({
@@ -146,6 +148,8 @@ export function Sources({
     try {
       const file = await readSourceFile(f, controller.signal, setReading);
       if (controller.signal.aborted) return;
+      // Exact original bytes go to the media store; the revision keeps a ref.
+      file.original = await storeMedia(file.original);
       setReading("");
       if (file.extraction)
         setPending({ file, existing, path: f.webkitRelativePath });
@@ -299,7 +303,20 @@ export function Sources({
                 <div className="row wrap">
                   <button
                     onClick={() => {
-                      if (r?.original.startsWith("data:")) {
+                      if (r && isRef(r.original))
+                        getBlob(refHash(r.original)).then((b) => {
+                          if (!b) {
+                            notify("This original's stored file is missing.");
+                            return;
+                          }
+                          const u = URL.createObjectURL(b.blob);
+                          const a = document.createElement("a");
+                          a.href = u;
+                          a.download = r.name;
+                          a.click();
+                          setTimeout(() => URL.revokeObjectURL(u), 1000);
+                        });
+                      else if (r?.original.startsWith("data:")) {
                         const a = document.createElement("a");
                         a.href = r.original;
                         a.download = r.name;

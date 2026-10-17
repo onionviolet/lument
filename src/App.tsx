@@ -43,7 +43,9 @@ import {
   id,
   defaults,
 } from "./model";
-import { backup, download, validate, merge } from "./storage";
+import { download, merge } from "./storage";
+import { getBlob, putBlobs, storageMode, storageNotice } from "./db";
+import { exportBackup, inlineMedia, type ReadBackup } from "./backup";
 import { createSession, lockedSetTest } from "./engine";
 import { useWorkspace } from "./useWorkspace";
 import { workspaceStats, noStats } from "./stats";
@@ -65,7 +67,7 @@ export default function App() {
     [scope, sScope] = useState("all"),
     [notice, sNotice] = useState(""),
     [menu, sMenu] = useState(false),
-    [restore, sRestore] = useState<Workspace | null>(null),
+    [restore, sRestore] = useState<ReadBackup | null>(null),
     [restoreSettings, sRestoreSettings] = useState(false),
     [estimate, sEstimate] = useState(""),
     [persistent, sPersistent] = useState("Unknown");
@@ -95,6 +97,7 @@ export default function App() {
     persist,
   } = useWorkspace((state) => {
     if (activeTest(state)) sp("questions");
+    if (storageNotice()) sNotice(storageNotice());
   });
   useEffect(() => {
     if (w) document.documentElement.dataset.theme = w.preferences.theme;
@@ -547,12 +550,13 @@ export default function App() {
               </button>
               <button
                 className="small"
-                onClick={() =>
-                  download(
-                    "lumen-unsaved-draft.json",
-                    JSON.stringify(backup(w), null, 2),
-                  )
-                }
+                onClick={async () => {
+                  // Media unreadable from storage is listed as missing in the draft.
+                  const b = await exportBackup(w, (h) =>
+                    getBlob(h).catch(() => undefined),
+                  );
+                  download("lumen-unsaved-draft.lumen.zip", b.blob);
+                }}
               >
                 Export draft
               </button>
@@ -1025,6 +1029,7 @@ export default function App() {
               sRestore={sRestore}
               notify={notify}
               go={go}
+              undo={undo}
             />
           ) : (
             <Empty title="This item is no longer available">
@@ -1046,11 +1051,20 @@ export default function App() {
           }}
         >
           <p>
-            {restore.sets.length} sets ·{" "}
-            {restore.sets.reduce((n, s) => n + s.cards.length, 0)} cards ·{" "}
-            {restore.sessions.length} sessions · {restore.sources.length}{" "}
-            sources · {restore.notes.length} notes
+            {restore.workspace.sets.length} sets ·{" "}
+            {restore.workspace.sets.reduce((n, s) => n + s.cards.length, 0)}{" "}
+            cards · {restore.workspace.sessions.length} sessions ·{" "}
+            {restore.workspace.sources.length} sources ·{" "}
+            {restore.workspace.notes.length} notes · {restore.blobs.size} media
+            files
           </p>
+          {restore.missing.length > 0 && (
+            <p className="warning">
+              {restore.missing.length} media files were already missing when
+              this backup was made. Their cards and sources restore without
+              them.
+            </p>
+          )}
           <p>
             This adds the backup's objects to your workspace in a single storage
             transaction. Conflicting IDs are rejected. Your current preferences
@@ -1067,11 +1081,17 @@ export default function App() {
           </label>
           <button
             className="primary"
-            onClick={() => {
+            onClick={async () => {
               try {
-                const next = merge(w, restore, {
+                const incoming =
+                  storageMode() === "v1"
+                    ? await inlineMedia(restore.workspace, restore.blobs)
+                    : restore.workspace;
+                const next = merge(w, incoming, {
                   settings: restoreSettings,
                 });
+                // Media first: it is content-addressed, so an interrupted restore leaves only unused files.
+                if (storageMode() === "v2") await putBlobs(restore.blobs);
                 mutate(next);
                 sRestore(null);
                 sRestoreSettings(false);

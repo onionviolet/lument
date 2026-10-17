@@ -10,7 +10,9 @@ import {
   ImagePlus,
 } from "lucide-react";
 import { newCard, id, type SetData, type Workspace, type Card } from "./model";
-import { Rich, Modal } from "./ui";
+import { Rich, Modal, MediaImage } from "./ui";
+import { storeMedia } from "./db";
+import { inlineMedia } from "./backup";
 import { importCards, csv } from "./imports";
 import { backup, download, setExport } from "./storage";
 import { editCard } from "./card-demand";
@@ -184,13 +186,7 @@ export default function Editor({
         throw new Error("Use PNG, JPEG, GIF or WebP.");
       if (f.size > 10 * 1024 * 1024)
         throw new Error("Use an image under 10 MB.");
-      const value = await new Promise<string>((resolve, reject) => {
-        const r = new FileReader();
-        r.onload = () => resolve(String(r.result));
-        r.onerror = () => reject(r.error);
-        r.readAsDataURL(f);
-      });
-      change(c, { [side]: value });
+      change(c, { [side]: await storeMedia(f) });
     } catch (e) {
       notify((e as Error).message);
     }
@@ -212,8 +208,9 @@ export default function Editor({
             Export CSV
           </button>
           <button
-            onClick={() => {
-              const x = setExport(w, set);
+            onClick={async () => {
+              // A single set stays a small, self-contained v1 JSON file with inline media.
+              const x = await inlineMedia(setExport(w, set));
               download(set.title + ".json", JSON.stringify(backup(x), null, 2));
             }}
           >
@@ -385,9 +382,9 @@ export default function Editor({
                     </label>
                     {c[(side + "Image") as "termImage"] && (
                       <>
-                        <img
+                        <MediaImage
                           className="editor-thumb"
-                          src={c[(side + "Image") as "termImage"]}
+                          value={c[(side + "Image") as "termImage"]!}
                           alt={`${side} attachment`}
                         />
                         <button

@@ -1,0 +1,146 @@
+import type { Workspace } from "./model";
+import { validate } from "./storage";
+import { getBlob } from "./db";
+import { buildZip, readZip, crcOf } from "./zip";
+import {
+  bytesToDataUrl,
+  externalize,
+  mapMedia,
+  mediaRefs,
+  refHash,
+  sha256,
+  type StoredBlob,
+} from "./media";
+
+// Backup v2: `manifest.json` (the workspace with media refs) plus one
+// `media/<sha256>` file per stored image or original, in a store-only ZIP.
+// v1 JSON backups still restore. See docs/SCHEMA-V2-DESIGN.md.
+export const MANIFEST = "manifest.json";
+const MAX_MANIFEST_CHARS = 400_000_000;
+const MAX_V1_BYTES = 400 * 1024 * 1024;
+
+export interface MediaEntry {
+  hash: string;
+  type: string;
+  size: number;
+}
+export async function exportBackup(w: Workspace, getMedia = getBlob) {
+  const media: MediaEntry[] = [],
+    missing: string[] = [],
+    files: { name: string; blob: Blob }[] = [];
+  for (const ref of mediaRefs(w)) {
+    const hash = refHash(ref);
+    const b = await getMedia(hash);
+    if (!b) {
+      missing.push(hash);
+      continue;
+    }
+    media.push({ hash, type: b.type, size: b.size });
+    files.push({ name: "media/" + hash, blob: b.blob });
+  }
+  const json = JSON.stringify({
+    format: "lumen-backup",
+    version: 2,
+    exported: new Date().toISOString(),
+    media,
+    missing,
+    workspace: w,
+  });
+  if (json.length > MAX_MANIFEST_CHARS)
+    throw new Error(
+      "This library's text and history are too large for one backup manifest.",
+    );
+  const blob = await buildZip([
+    { name: MANIFEST, blob: new Blob([json], { type: "application/json" }) },
+    ...files,
+  ]);
+  return {
+    blob,
+    missing,
+    name: `lumen-backup-${new Date().toISOString().slice(0, 10)}.lumen.zip`,
+  };
+}
+
+export interface ReadBackup {
+  workspace: Workspace;
+  blobs: Map<string, StoredBlob>;
+  missing: string[];
+  version: 1 | 2;
+}
+// Validates everything before returning; the caller writes nothing on failure.
+export async function readBackup(file: Blob): Promise<ReadBackup> {
+  const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+  const zip = head[0] === 0x50 && head[1] === 0x4b;
+  if (!zip) {
+    if (file.size > MAX_V1_BYTES)
+      throw new Error(
+        "This v1 backup is larger than 400 MB and cannot be read in a browser.",
+      );
+    const v1 = validate(JSON.parse(await file.text()));
+    const { workspace, blobs } = await externalize(v1);
+    return { workspace, blobs, missing: [], version: 1 };
+  }
+  const entries = await readZip(file);
+  const m = entries.get(MANIFEST);
+  if (!m) throw new Error("This backup has no manifest. Nothing was changed.");
+  if ((await crcOf(m.blob)) !== m.crc)
+    throw new Error("The backup manifest is damaged. Nothing was changed.");
+  const manifest = JSON.parse(await m.blob.text());
+  const media: MediaEntry[] = Array.isArray(manifest?.media)
+    ? manifest.media
+    : [];
+  const missing: string[] = Array.isArray(manifest?.missing)
+    ? manifest.missing
+    : [];
+  const hex = (h: unknown) => typeof h === "string" && /^[0-9a-f]{64}$/.test(h);
+  if (
+    !media.every(
+      (e) =>
+        hex(e?.hash) &&
+        typeof e.type === "string" &&
+        Number.isSafeInteger(e.size),
+    ) ||
+    !missing.every(hex)
+  )
+    throw new Error(
+      "The backup's media list is not valid. Nothing was changed.",
+    );
+  const workspace = validate(manifest, {
+    version: 2,
+    media: [...media.map((e) => e.hash), ...missing],
+  });
+  const blobs = new Map<string, StoredBlob>();
+  for (const e of media) {
+    const entry = entries.get("media/" + e.hash);
+    if (!entry || entry.blob.size !== e.size)
+      throw new Error(
+        `A media file is missing from this backup (${e.hash.slice(0, 12)}…). Nothing was changed.`,
+      );
+    const bytes = await entry.blob.arrayBuffer();
+    if ((await sha256(bytes)) !== e.hash)
+      throw new Error(
+        `A media file in this backup is damaged (${e.hash.slice(0, 12)}…). Nothing was changed.`,
+      );
+    // Keep a lazy slice of the backup file, not a copy: large restores stay out of memory.
+    blobs.set(e.hash, {
+      blob: new Blob([entry.blob], { type: e.type }),
+      type: e.type,
+      size: e.size,
+    });
+  }
+  return { workspace, blobs, missing, version: 2 };
+}
+// For v1-format outputs (single-set export, v1 fallback storage): put media back inline.
+export async function inlineMedia(
+  w: Workspace,
+  blobs: Map<string, StoredBlob> = new Map(),
+  getMedia = getBlob,
+) {
+  const urls = new Map<string, string>();
+  for (const ref of mediaRefs(w)) {
+    const hash = refHash(ref);
+    const b = blobs.get(hash) || (await getMedia(hash).catch(() => undefined));
+    if (b) urls.set(ref, await bytesToDataUrl(b.blob, b.type));
+  }
+  return mapMedia(w, (v) => (v && urls.get(v)) || v);
+}

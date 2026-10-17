@@ -1,7 +1,11 @@
 import AISettings from "./AISettings";
 import { Download, Upload } from "lucide-react";
 import { blank, type Workspace, type Review, type Page } from "./model";
-import { backup, download, validate } from "./storage";
+import { useState } from "react";
+import { download } from "./storage";
+import { deleteBlobs, listBlobs, storageMode } from "./db";
+import { mediaRefs, refHash } from "./media";
+import { exportBackup, readBackup, type ReadBackup } from "./backup";
 export default function SettingsPage({
   w,
   due,
@@ -12,6 +16,7 @@ export default function SettingsPage({
   sRestore,
   notify,
   go,
+  undo,
 }: {
   w: Workspace;
   due: Review[];
@@ -19,10 +24,25 @@ export default function SettingsPage({
   persistent: string;
   sPersistent: (v: string) => void;
   mutate: (w: Workspace) => void;
-  sRestore: (w: Workspace | null) => void;
+  sRestore: (r: ReadBackup | null) => void;
   notify: (s: string) => void;
   go: (p: Page) => void;
+  undo: Workspace | null;
 }) {
+  const [unused, setUnused] = useState<{ hash: string; size: number }[] | null>(
+    null,
+  );
+  // Media still used by the workspace or by the Undo snapshot is never offered.
+  async function findUnused() {
+    try {
+      const used = new Set(
+        [...mediaRefs(w), ...(undo ? mediaRefs(undo) : [])].map(refHash),
+      );
+      setUnused((await listBlobs()).filter((b) => !used.has(b.hash)));
+    } catch (e) {
+      notify((e as Error).message);
+    }
+  }
   return (
     <>
       <div className="page-top">
@@ -38,14 +58,20 @@ export default function SettingsPage({
           </p>
           <button
             className="primary"
-            onClick={() =>
-              download(
-                "lumen-backup-" +
-                  new Date().toISOString().slice(0, 10) +
-                  ".json",
-                JSON.stringify(backup(w), null, 2),
-              )
-            }
+            onClick={async () => {
+              try {
+                notify("Preparing backup…");
+                const b = await exportBackup(w);
+                download(b.name, b.blob);
+                notify(
+                  b.missing.length
+                    ? `Backup downloaded. ${b.missing.length} media files were already missing from this device and are listed in the backup.`
+                    : "Backup downloaded with all media.",
+                );
+              } catch (e) {
+                notify((e as Error).message);
+              }
+            }}
           >
             <Download size={18} />
             Download complete backup
@@ -55,18 +81,19 @@ export default function SettingsPage({
             Open backup for validation
             <input
               type="file"
-              accept=".json"
+              accept=".zip,.json"
               onChange={async (e) => {
+                const input = e.target;
                 try {
-                  const f = e.target.files?.[0];
+                  const f = input.files?.[0];
                   if (!f) return;
-                  if (f.size > 150 * 1024 * 1024)
-                    throw new Error("Backup exceeds 150 MB.");
-                  sRestore(validate(JSON.parse(await f.text())));
+                  notify("Checking backup…");
+                  sRestore(await readBackup(f));
+                  notify("");
                 } catch (e) {
                   notify((e as Error).message);
                 }
-                e.target.value = "";
+                input.value = "";
               }}
             />
           </label>
@@ -75,6 +102,47 @@ export default function SettingsPage({
             refused rather than replacing existing work. For an exact restore,
             use an empty browser profile.
           </p>
+        </section>
+        <section className="panel">
+          <h2>Stored media</h2>
+          <p>
+            Images and source originals are stored once and shared by every
+            card, session and revision that uses them. Media left behind by
+            deleted work stays until you remove it here.
+          </p>
+          {storageMode() === "v1" ? (
+            <p className="muted">
+              This device is using the previous storage format, which keeps
+              media inside the workspace.
+            </p>
+          ) : unused === null ? (
+            <button onClick={findUnused}>Find unused media</button>
+          ) : unused.length === 0 ? (
+            <p>No unused media.</p>
+          ) : (
+            <>
+              <p>
+                {unused.length} unused files ·{" "}
+                {(unused.reduce((n, b) => n + b.size, 0) / 1048576).toFixed(1)}{" "}
+                MB
+              </p>
+              <button
+                onClick={async () => {
+                  if (
+                    !confirm(
+                      "Permanently delete these unused media files? Close other Lumen tabs first; a backup made earlier still contains them.",
+                    )
+                  )
+                    return;
+                  await deleteBlobs(unused.map((b) => b.hash));
+                  notify(`Removed ${unused.length} unused media files.`);
+                  setUnused(null);
+                }}
+              >
+                Delete unused media
+              </button>
+            </>
+          )}
         </section>
         <section className="panel">
           <h2>Browser storage</h2>

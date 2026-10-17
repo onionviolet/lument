@@ -1,7 +1,9 @@
 import Markdown from "react-markdown";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { getBlob } from "./db";
+import { isRef, refHash } from "./media";
 import { createPortal } from "react-dom";
 export function Rich({ text, image }: { text: string; image?: string }) {
   return (
@@ -26,10 +28,74 @@ export function Rich({ text, image }: { text: string; image?: string }) {
         {text}
       </Markdown>
       {image && (
-        <img className="card-image" src={image} alt="Study card attachment" />
+        <MediaImage
+          className="card-image"
+          value={image}
+          alt="Study card attachment"
+        />
       )}
     </div>
   );
+}
+// Object URLs for stored media, shared and revoked when no view uses them.
+const media = new Map<string, { url: Promise<string>; users: number }>();
+export function useMediaUrl(value?: string) {
+  const [url, setUrl] = useState(isRef(value) ? "" : value || "");
+  useEffect(() => {
+    if (!isRef(value)) {
+      setUrl(value || "");
+      return;
+    }
+    const hash = refHash(value);
+    let entry = media.get(hash);
+    if (!entry) {
+      entry = {
+        users: 0,
+        url: getBlob(hash).then(
+          (b) => (b ? URL.createObjectURL(b.blob) : "missing:"),
+          () => "missing:",
+        ),
+      };
+      media.set(hash, entry);
+    }
+    entry.users++;
+    let live = true;
+    entry.url.then((u) => live && setUrl(u));
+    return () => {
+      live = false;
+      if (--entry!.users === 0) {
+        media.delete(hash);
+        entry!.url.then((u) => u.startsWith("blob:") && URL.revokeObjectURL(u));
+      }
+    };
+  }, [value]);
+  return url;
+}
+export function MediaImage({
+  value,
+  className,
+  alt,
+}: {
+  value: string;
+  className: string;
+  alt: string;
+}) {
+  const url = useMediaUrl(value);
+  if (url === "missing:")
+    return (
+      <span className="warning small">
+        {alt}: stored image file is missing.
+      </span>
+    );
+  if (!url)
+    return isRef(value) ? (
+      <span
+        className={className + " media-loading"}
+        role="img"
+        aria-label={alt}
+      />
+    ) : null;
+  return <img className={className} src={url} alt={alt} />;
 }
 export function Modal({
   title,
