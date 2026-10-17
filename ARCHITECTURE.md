@@ -4,14 +4,14 @@
 
 - `model.ts` defines sets/cards, immutable session question snapshots, raw attempts with separate manual overrides, revision-specific card reviews, preserved source revisions, notes, course objectives and activity evidence.
 - `engine.ts` owns normalization, accepted answers, question generation, matching solvability, numeric and activity grading, and transparent review scheduling. Open arguments return `null`, not an invented score.
-- `storage.ts` owns IndexedDB, atomic writes, a generation check for concurrent tabs, strict nested backup validation, conflict refusal and portable exports. `imports.ts` handles quoted CSV/TSV and pasted-list parsing.
+- `db.ts` owns IndexedDB (schema v2): per-record stores, diff saves, the generation check for concurrent tabs, content-addressed media blobs and the one-time v1 migration. `media.ts` maps media fields and refs. `backup.ts` and `zip.ts` write and read `.lumen.zip` backups. `storage.ts` owns strict nested backup validation, conflict-refusing merge and set exports. `imports.ts` handles quoted CSV/TSV and pasted-list parsing.
 - `ai.ts` owns capability-based provider routing, previewable context, text/structured adapter contracts and reviewed artifact acceptance. `AIWorkspace.tsx`, `AISettings.tsx` and `StructuredDraftEditor.tsx` expose inspectable context and editable durable objects. `ai-validation.ts` validates portable extensions. `primitives.ts` declares implemented course interaction contracts and refuses unknown generated objects. `scripts/ai-gateway.mjs` keeps explicitly supplied remote credentials outside browser data. None has grading or scheduling authority.
 - `documents.ts` reads selected files and controls cancellation/timeouts. `document-worker.ts` extracts PDF pages with PDF.js and Word text with Mammoth in a dedicated worker. `document-contract.ts` validates portable extraction/page metadata. Extracted content renders as literal text; no converted document HTML is executed. The original bytes and extracted text remain in the existing source revisions and IndexedDB authority. Worker assets join the production offline precache.
 - Page components provide dashboard, set editing, setup/studying, reading/notes, course activities, analytics and settings. `ui.tsx` provides local rich rendering and dialogs with focus containment/return. `scripts/service-worker.mjs` generates a build-hashed precache for the production bundle and local math fonts.
 
 ## Deliberate choices
 
-One versioned workspace object is committed transactionally in IndexedDB. Large learner objects and images stay out of localStorage; the app currently does not use localStorage. This keeps full backup restoration atomic and understandable. The editor pages through 30 cards, set detail shows its first 100, and large flashcard sessions avoid constructing unnecessary distractors. Review lookup and reconstruction use maps/sets. This is a straightforward browser candidate, not a plugin framework or a second desktop data authority.
+The database `lumen-learning-v2` keeps one record per object (`objects`), per history entry (`history`) and per review (`reviews`), plus `meta` (generation, order lists, preferences, AI configuration) and `blobs` (images and uploaded originals keyed by SHA-256). The in-memory workspace keeps the v1 shape with `lumen-blob:<sha256>` references in media fields; a save diffs object identity against the last saved state and writes only changed records in one transaction. Media loads as object URLs only when shown. Large learner objects and images stay out of localStorage; the app does not use localStorage. The editor pages through 30 cards, set detail shows its first 100, and large flashcard sessions avoid constructing unnecessary distractors. Review lookup and reconstruction use maps/sets. This is a straightforward browser candidate, not a plugin framework or a second desktop data authority.
 
 Sessions preserve the card text, images and revision used when they began. A card edit starts a new revision's review record without rewriting saved responses. A manual “I was correct” records an override while preserving the original submitted response and original machine mark. A correction rebuilds review state from ordered attempts. Known reports remain separate from checked results.
 
@@ -21,21 +21,22 @@ Source originals and copied revisions remain separate from notes and derived car
 
 ## Backup format
 
-A UTF-8 JSON document:
+Version 2 is a store-only ZIP (`*.lumen.zip`, readable with any unzip tool):
 
-```json
-{"format":"lumen-backup","version":1,"exported":"ISO timestamp","workspace":{"schema":1}}
-```
+- `manifest.json`: `{"format":"lumen-backup","version":2,"exported":"ISO timestamp","media":[{"hash","type","size"}],"missing":["sha256"],"workspace":{"schema":1,...}}`
+- `media/<sha256>`: the exact bytes of each image or uploaded original.
 
-The workspace contains `sets`, `folders`, `reviews`, `sessions`, `sources`, `notes`, `courses`, `evidence` and `preferences`. Images are data URLs containing their exact bytes. Uploaded source originals are data URLs; pasted sources retain their exact original string. Source revisions retain file name, timestamps, text and original. Sessions include question snapshots, response fields, raw attempts, completion state, timing and match state. Activity evidence can include the prompt, expected answer, source revision and review schedule. Optional additive provenance fields are supported within schema 1.
+The workspace contains `sets`, `folders`, `reviews`, `sessions`, `sources`, `notes`, `courses`, `evidence`, `preferences` and the optional assessment, artifact and AI arrays. Media fields hold `lumen-blob:<sha256>` refs; pasted sources retain their exact original string. Source revisions retain file name, timestamps, text and original. Sessions include question snapshots, response fields, raw attempts, completion state, timing and match state. `missing` lists media that was already absent on the exporting device; those refs restore without a file.
 
-Validation checks nested object shapes, media types, IDs, options, question/Match state and numeric values before mutation. Overlapping IDs are refused. Importing merges objects into the current workspace and keeps its preferences and AI configuration, unless the learner checks the restore option to take them from their own backup. The v1 implementation does not migrate unknown backup versions; it rejects them clearly.
+Restore checks the manifest's CRC, validates nested shapes and that every ref is listed, then checks each media file's size and SHA-256 before anything is written. Media is stored first (content-addressed, so an interrupted restore leaves only unused files), then objects merge in one transaction. Overlapping IDs are refused. Restoring keeps current preferences and AI configuration unless the learner checks the option to take them from their own backup.
+
+Version 1 JSON backups (`format: "lumen-backup", version: 1`, media as data URLs) still restore up to 400 MB; their media moves to blobs on import. Single-set export stays a small v1 JSON file with inline media.
 
 ## Recovery and updates
 
 Writes are serialized. A failed quota/write operation aborts its transaction and reports the failure. The current in-memory draft remains exportable. Other tabs cannot silently overwrite a newer generation. Opening a tab does not write unchanged state. Saving errors must be resolved or the draft exported before reloading.
 
-The service worker caches only same-origin bundled resources. Its cache lookup ignores the local server's `Vary: Origin` for these immutable assets, allowing module and font requests to match precached copies offline. Build updates replace shell caches while leaving IndexedDB untouched. All runtime source/model sends require a learner action; remote Markdown images are omitted and external links open only on interaction.
+The service worker caches only same-origin bundled resources. Its cache lookup ignores the local server's `Vary: Origin` for these immutable assets, allowing module and font requests to match precached copies offline. Build updates replace shell caches while leaving IndexedDB untouched. On first load, a build with schema v2 copies the v1 workspace into `lumen-learning-v2`, verifies the copy and every media hash, and then marks the v1 database so an old-build tab's next save aborts instead of diverging. The v1 data itself is never rewritten. If the upgrade cannot be verified, the v2 copy is deleted and the app keeps using v1 storage with a notice. All runtime source/model sends require a learner action; remote Markdown images are omitted and external links open only on interaction.
 
 ## Product state
 
