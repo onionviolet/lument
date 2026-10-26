@@ -1,4 +1,5 @@
-import { activeTest } from "./assessment";
+import { activeTest, MENTAL_ACTIONS, NREMT_DOMAINS } from "./assessment";
+import { lintItems } from "./emt";
 import StructuredDraftEditor from "./StructuredDraftEditor";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -63,6 +64,9 @@ export default function AIWorkspace({
     [artifactId, setArtifactId] = useState(initialArtifact);
   const [questionCount, setQuestionCount] = useState(5);
   const [questionFormat, setQuestionFormat] = useState("both");
+  const [cellDomain, setCellDomain] = useState("");
+  const [cellChapter, setCellChapter] = useState("");
+  const [cellAction, setCellAction] = useState("");
   const config = configuration(w),
     latest = useRef(w),
     alive = useRef(true),
@@ -121,7 +125,19 @@ export default function AIWorkspace({
       );
     const scopedRequest =
       action === "assessment"
-        ? `${request}\nGenerate ${questionCount} questions. Formats: ${questionFormat}.`
+        ? `${request}\nGenerate ${questionCount} questions. Formats: ${questionFormat}.${
+            cellDomain || cellChapter || cellAction
+              ? ` Blueprint cell: ${[
+                  cellDomain && "NREMT domain " + cellDomain,
+                  cellChapter && "AAOS chapter " + cellChapter,
+                  cellAction && "mental action " + cellAction,
+                ]
+                  .filter(Boolean)
+                  .join(
+                    ", ",
+                  )}. Ground every question only in the selected passage.`
+              : ""
+          }`
         : request;
     if (!w.preferences.aiEnabled)
       throw new Error("Enable optional AI in Settings first.");
@@ -442,6 +458,45 @@ export default function AIWorkspace({
                   <option value="multiple-response">Multiple response</option>
                 </select>
               </label>
+              <label>
+                Blueprint domain (optional)
+                <select
+                  aria-label="Blueprint domain"
+                  value={cellDomain}
+                  onChange={(e) => setCellDomain(e.target.value)}
+                >
+                  <option value="">Not specified</option>
+                  {NREMT_DOMAINS.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                AAOS chapter (optional)
+                <input
+                  type="number"
+                  min="1"
+                  max="99"
+                  aria-label="Blueprint chapter"
+                  value={cellChapter}
+                  onChange={(e) => setCellChapter(e.target.value)}
+                />
+              </label>
+              <label>
+                Mental action (optional)
+                <select
+                  aria-label="Blueprint mental action"
+                  value={cellAction}
+                  onChange={(e) => setCellAction(e.target.value)}
+                >
+                  <option value="">Not specified</option>
+                  {MENTAL_ACTIONS.map((a) => (
+                    <option key={a}>{a}</option>
+                  ))}
+                </select>
+              </label>
               <p>
                 Generation scope is the selected passages below. Review every
                 key and rationale before acceptance.
@@ -727,6 +782,35 @@ export default function AIWorkspace({
           ) : (
             <Rich text={artifact.body} />
           )}
+          {artifact.action === "assessment" &&
+            (() => {
+              try {
+                const d = parseDraft(artifact);
+                if (d.type !== "assessment") return null;
+                const found = lintItems(d.items);
+                return (
+                  <div className="panel" role="note">
+                    <h4>Draft status and advisory checks</h4>
+                    <p className="muted">
+                      Every generated question arrives as a draft with an
+                      agent-written key. Accepting puts them in an authoring
+                      draft; you confirm each key against its passage there.
+                    </p>
+                    {found.length ? (
+                      <ul>
+                        {found.map((f, i) => (
+                          <li key={i}>{f.message}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p>No advisory findings.</p>
+                    )}
+                  </div>
+                );
+              } catch {
+                return null;
+              }
+            })()}
           <details>
             <summary>Exact context and generation history</summary>
             <pre className="context-preview">

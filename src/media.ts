@@ -1,4 +1,5 @@
 import type { Card, Workspace } from "./model";
+import type { ChoiceItem } from "./assessment";
 
 // Media (card images, uploaded source originals) lives in the `blobs` store,
 // keyed by SHA-256. Workspace records hold `lumen-blob:<hex>` references.
@@ -49,6 +50,16 @@ function mapCard(c: Card, f: Visit): Card {
   if (next.definitionImage === undefined) delete next.definitionImage;
   return next;
 }
+// Question images (`image.src`) live in collections, in the frozen items of runs and
+// attempts, and as refs inside authoring-draft JSON.
+function mapItem(q: ChoiceItem, f: Visit): ChoiceItem {
+  if (!q.image) return q;
+  const src = f(q.image.src);
+  return src === undefined || src === q.image.src
+    ? q
+    : { ...q, image: { ...q.image, src } };
+}
+const DRAFT_REF = /lumen-blob:[0-9a-f]{64}/g;
 // Returns a workspace with media fields mapped; untouched objects keep identity.
 export function mapMedia(w: Workspace, f: Visit): Workspace {
   const same = <T>(a: T[], b: T[]) => a.every((x, i) => x === b[i]);
@@ -72,11 +83,42 @@ export function mapMedia(w: Workspace, f: Visit): Workspace {
     });
     return same(revisions, s.revisions) ? s : { ...s, revisions };
   });
+  const collections = w.questionCollections?.map((c) => {
+    const items = c.items.map((q) => mapItem(q, f));
+    return same(items, c.items) ? c : { ...c, items };
+  });
+  const runs = w.assessmentRuns?.map((r) => {
+    const items = r.items.map((q) => mapItem(q, f));
+    return same(items, r.items) ? r : { ...r, items };
+  });
+  const attempts = w.questionAttempts?.map((a) => {
+    const snapshot = mapItem(a.snapshot, f);
+    return snapshot === a.snapshot ? a : { ...a, snapshot };
+  });
+  const drafts = w.questionDrafts?.map((d) => {
+    const body = d.body.replace(DRAFT_REF, (m) => f(m) ?? m);
+    return body === d.body ? d : { ...d, body };
+  });
+  const same2 = <T>(a: T[] | undefined, b: T[] | undefined) =>
+    !a || !b || same(a, b);
   return same(sets, w.sets) &&
     same(sessions, w.sessions) &&
-    same(sources, w.sources)
+    same(sources, w.sources) &&
+    same2(collections, w.questionCollections) &&
+    same2(runs, w.assessmentRuns) &&
+    same2(attempts, w.questionAttempts) &&
+    same2(drafts, w.questionDrafts)
     ? w
-    : { ...w, sets, sessions, sources };
+    : {
+        ...w,
+        sets,
+        sessions,
+        sources,
+        ...(collections ? { questionCollections: collections } : {}),
+        ...(runs ? { assessmentRuns: runs } : {}),
+        ...(attempts ? { questionAttempts: attempts } : {}),
+        ...(drafts ? { questionDrafts: drafts } : {}),
+      };
 }
 export function mediaRefs(w: Workspace) {
   const refs = new Set<string>();

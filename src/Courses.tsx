@@ -14,6 +14,7 @@ import { gradeActivity, scheduleObjective, objectiveReview } from "./engine";
 import { download } from "./storage";
 export function Courses({
   w,
+  embedded = false,
   assist,
   selected,
   change,
@@ -22,6 +23,7 @@ export function Courses({
   study,
 }: {
   w: Workspace;
+  embedded?: boolean;
   assist: (c: import("./model").ContextItem[]) => void;
   selected?: string;
   change: (w: Workspace) => void;
@@ -38,6 +40,8 @@ export function Courses({
     [prompt, sp] = useState(""),
     [answer, se] = useState(""),
     [explanation, sx] = useState("");
+  const [homeSubject, setHomeSubject] = useState("");
+  const [homeDescription, setHomeDescription] = useState("");
   const c = w.courses.find((c) => c.id === selected);
   function add() {
     const course: Course = {
@@ -79,22 +83,26 @@ export function Courses({
   }
   return (
     <>
-      <div className="row between page-top">
-        <div>
-          <span className="eyebrow">A PATH THROUGH YOUR MATERIAL</span>
-          <h1>{c ? c.title : "Courses"}</h1>
+      {!embedded && (
+        <div className="row between page-top">
+          <div>
+            <span className="eyebrow">A PATH THROUGH YOUR MATERIAL</span>
+            <h1>{c ? c.title : "Courses"}</h1>
+          </div>
+          <button className="primary" onClick={() => sa(true)}>
+            <Plus size={18} />
+            Create course
+          </button>
         </div>
-        <button className="primary" onClick={() => sa(true)}>
-          <Plus size={18} />
-          Create course
-        </button>
-      </div>
+      )}
       {c ? (
         <>
-          <button className="quiet" onClick={() => open()}>
-            <ArrowLeft size={18} />
-            All courses
-          </button>
+          {!embedded && (
+            <button className="quiet" onClick={() => open()}>
+              <ArrowLeft size={18} />
+              All courses
+            </button>
+          )}
           <div className="course-intro">
             <span className="badge">{c.subject}</span>
             <p>{c.description}</p>
@@ -303,7 +311,7 @@ export function Courses({
                     >
                       <label>
                         {o.activity.kind === "argument"
-                          ? "Claim, evidence and limits"
+                          ? "Your written response"
                           : "Your response"}
                         <textarea
                           value={draft?.response || ""}
@@ -430,7 +438,7 @@ export function Courses({
                                 : "Mark my response reviewed"}
                             </button>
                             <p className="muted small">
-                              A self-reviewed argument stays separate from a
+                              A self-reviewed written response stays separate from a
                               deterministically checked response.
                             </p>
                           </>
@@ -494,10 +502,10 @@ export function Courses({
         </div>
       )}
       {adding && (
-        <Modal title="Create a course loop" close={() => sa(false)}>
+        <Modal title="Create a course" close={() => sa(false)}>
           <p>
-            Connect a preserved source, one learning objective, a study set and
-            an appropriate production activity.
+            Start a course home now, or connect a source and practice loop
+            below.
           </p>
           <label>
             Course title
@@ -508,76 +516,111 @@ export function Courses({
             />
           </label>
           <label>
-            Objective
-            <input value={objective} onChange={(e) => so(e.target.value)} />
+            Subject (optional)
+            <input
+              value={homeSubject}
+              onChange={(e) => setHomeSubject(e.target.value)}
+            />
           </label>
           <label>
-            Source
-            <select value={sourceId} onChange={(e) => ss(e.target.value)}>
-              <option value="">Choose source</option>
-              {w.sources.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.title}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Study set
-            <select value={setId} onChange={(e) => sd(e.target.value)}>
-              <option value="">Choose set</option>
-              {w.sets.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.title}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Activity type
-            <select
-              value={kind}
-              onChange={(e) => sk(e.target.value as Activity["kind"])}
-            >
-              <option value="number">Numeric production</option>
-              <option value="code">Exact code-output prediction</option>
-              <option value="argument">
-                Source comparison / argument (pending review)
-              </option>
-            </select>
-          </label>
-          <label>
-            Activity prompt
-            <textarea value={prompt} onChange={(e) => sp(e.target.value)} />
-          </label>
-          {kind !== "argument" && (
-            <label>
-              Expected answer
-              <input value={answer} onChange={(e) => se(e.target.value)} />
-            </label>
-          )}
-          <label>
-            {kind === "argument" ? "Review rubric" : "Worked explanation"}
+            Course description (optional)
             <textarea
-              value={explanation}
-              onChange={(e) => sx(e.target.value)}
+              value={homeDescription}
+              onChange={(e) => setHomeDescription(e.target.value)}
             />
           </label>
           <button
             className="primary"
-            disabled={
-              !title.trim() ||
-              !objective.trim() ||
-              !sourceId ||
-              !setId ||
-              !prompt.trim() ||
-              (!answer && kind !== "argument")
-            }
-            onClick={add}
+            disabled={!title.trim()}
+            onClick={() => {
+              const course: Course = {
+                id: id(),
+                title: title.trim(),
+                subject: homeSubject.trim() || "General",
+                description: homeDescription.trim(),
+                objectives: [],
+              };
+              change({ ...w, courses: [...w.courses, course] });
+              sa(false);
+              open(course.id);
+            }}
           >
-            <Save size={16} />
-            Create course
+            Create course home
           </button>
+          <details className="panel">
+            <summary>Add an objective and practice loop (optional)</summary>
+            <label>
+              Objective
+              <input value={objective} onChange={(e) => so(e.target.value)} />
+            </label>
+            <label>
+              Source
+              <select value={sourceId} onChange={(e) => ss(e.target.value)}>
+                <option value="">Choose source</option>
+                {w.sources.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Study set
+              <select value={setId} onChange={(e) => sd(e.target.value)}>
+                <option value="">Choose set</option>
+                {w.sets.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Activity type
+              <select
+                value={kind}
+                onChange={(e) => sk(e.target.value as Activity["kind"])}
+              >
+                <option value="number">Numeric production</option>
+                <option value="code">Exact code-output prediction</option>
+                <option value="argument">
+                  Written response / source comparison (pending review)
+                </option>
+              </select>
+            </label>
+            <label>
+              Activity prompt
+              <textarea value={prompt} onChange={(e) => sp(e.target.value)} />
+            </label>
+            {kind !== "argument" && (
+              <label>
+                Expected answer
+                <input value={answer} onChange={(e) => se(e.target.value)} />
+              </label>
+            )}
+            <label>
+              {kind === "argument" ? "Review rubric" : "Worked explanation"}
+              <textarea
+                value={explanation}
+                onChange={(e) => sx(e.target.value)}
+              />
+            </label>
+            <button
+              className="primary"
+              disabled={
+                !title.trim() ||
+                !objective.trim() ||
+                !sourceId ||
+                !setId ||
+                !prompt.trim() ||
+                (!answer && kind !== "argument")
+              }
+              onClick={add}
+            >
+              <Save size={16} />
+              Create course
+            </button>
+          </details>
         </Modal>
       )}
     </>

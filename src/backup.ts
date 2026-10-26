@@ -19,6 +19,16 @@ export const MANIFEST = "manifest.json";
 const MAX_MANIFEST_CHARS = 400_000_000;
 const MAX_V1_BYTES = 400 * 1024 * 1024;
 
+// Content model 2 adds item metadata, new formats and quiz-runner run state. Backups
+// that use it carry envelope version 3, so builds that read only version 2 refuse
+// them visibly instead of dropping fields. Others stay version 2.
+// Draft bodies are JSON strings, so their quotes arrive escaped.
+const MODEL2 =
+  /\\?"(meta|rows|flags|position|nav|origins|profile|notes|highlights|starred|case|image)\\?":|\\?"(category-sort|options-table|build-list|ordering|fill-blank|exact-text|numeric)\\?"/;
+export const needsModel2 = (w: Workspace) =>
+  MODEL2.test(
+    JSON.stringify([w.questionCollections, w.questionDrafts, w.assessmentRuns]),
+  );
 export interface MediaEntry {
   hash: string;
   type: string;
@@ -40,7 +50,7 @@ export async function exportBackup(w: Workspace, getMedia = getBlob) {
   }
   const json = JSON.stringify({
     format: "lumen-backup",
-    version: 2,
+    version: needsModel2(w) ? 3 : 2,
     exported: new Date().toISOString(),
     media,
     missing,
@@ -65,7 +75,7 @@ export interface ReadBackup {
   workspace: Workspace;
   blobs: Map<string, StoredBlob>;
   missing: string[];
-  version: 1 | 2;
+  version: 1 | 2 | 3;
 }
 // Validates everything before returning; the caller writes nothing on failure.
 export async function readBackup(file: Blob): Promise<ReadBackup> {
@@ -105,8 +115,9 @@ export async function readBackup(file: Blob): Promise<ReadBackup> {
     throw new Error(
       "The backup's media list is not valid. Nothing was changed.",
     );
+  const envelope = manifest?.version === 3 ? 3 : 2;
   const workspace = validate(manifest, {
-    version: 2,
+    version: envelope,
     media: [...media.map((e) => e.hash), ...missing],
   });
   const blobs = new Map<string, StoredBlob>();
@@ -128,7 +139,7 @@ export async function readBackup(file: Blob): Promise<ReadBackup> {
       size: e.size,
     });
   }
-  return { workspace, blobs, missing, version: 2 };
+  return { workspace, blobs, missing, version: envelope };
 }
 // For v1-format outputs (single-set export, v1 fallback storage): put media back inline.
 export async function inlineMedia(

@@ -1,0 +1,355 @@
+import { useEffect, useRef, useState } from "react";
+import type { Workspace, Note, Source } from "./model";
+import { id } from "./model";
+import { Modal } from "./ui";
+import { courseLink, safeWebsite } from "./course-workspace";
+import { readSourceFile, type ImportedDocument } from "./documents";
+import { sourceFileAccept, supportedSourceFile } from "./document-contract";
+import { storeMedia } from "./db";
+
+export function Capture({
+  initialFile,
+  w,
+  courseId,
+  sourceId,
+  revision,
+  page,
+  quote,
+  change,
+  close,
+}: {
+  initialFile?: File;
+  w: Workspace;
+  courseId?: string;
+  sourceId?: string;
+  revision?: string;
+  page?: number;
+  quote: string;
+  change: (note: Note, source?: Source) => void;
+  close: () => void;
+}) {
+  const [course, setCourse] = useState(courseId || ""),
+    [source, setSource] = useState(sourceId || "");
+  const [title, setTitle] = useState(""),
+    [body, setBody] = useState(""),
+    [link, setLink] = useState("");
+  const [file, setFile] = useState<ImportedDocument | null>(null),
+    [busy, setBusy] = useState(""),
+    [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const controller = useRef<AbortController | null>(null),
+    captureId = useRef(id()),
+    fileId = useRef(id()),
+    revisionId = useRef(id());
+  const live = useRef(true),
+    pending = useRef(false);
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+      controller.current?.abort();
+    };
+  }, []);
+  async function read(f: File) {
+    controller.current?.abort();
+    const c = new AbortController();
+    controller.current = c;
+    setFile(null);
+    setError("");
+    setBusy("Reading selected file…");
+    try {
+      if (/\.(png|jpe?g|gif|webp)$/i.test(f.name)) {
+        if (f.size > 10 * 1024 * 1024)
+          throw new Error("Choose a photo up to 10 MB.");
+        const original = await new Promise<string>((resolve, reject) => {
+          const r = new FileReader();
+          r.onload = () => resolve(String(r.result));
+          r.onerror = () => reject(new Error("Could not read this photo."));
+          r.readAsDataURL(f);
+        });
+        if (!/^data:image\/(png|jpeg|gif|webp);base64,/.test(original))
+          throw new Error("Choose a PNG, JPEG, GIF or WebP photo.");
+        if (!c.signal.aborted && live.current)
+          setFile({
+            name: f.name,
+            modified: f.lastModified,
+            original,
+            text: "Photo preserved. No transcription or answer key has been inferred.",
+          });
+      } else {
+        if (!supportedSourceFile(f.name))
+          throw new Error("Choose a supported document, text file or photo.");
+        const document = await readSourceFile(f, c.signal, setBusy);
+        if (!c.signal.aborted && live.current) setFile(document);
+      }
+      if (!c.signal.aborted && live.current)
+        setTitle((t) => t || f.name.replace(/\.[^.]+$/, ""));
+    } catch (e) {
+      if (!c.signal.aborted && live.current) setError((e as Error).message);
+    } finally {
+      if (!c.signal.aborted && live.current) setBusy("");
+    }
+  }
+  useEffect(() => {
+    if (initialFile) void read(initialFile);
+  }, [initialFile]);
+  async function save() {
+    if (pending.current) return;
+    if (link && !safeWebsite(link)) {
+      setError("Use a complete http or https link.");
+      return;
+    }
+    pending.current = true;
+    setSaving(true);
+    setError("");
+    try {
+      const now = Date.now(),
+        target = w.courses.find((c) => c.id === course),
+        base = w.sources.find((s) => s.id === source);
+      const original = file ? await storeMedia(file.original) : undefined;
+      if (!live.current) return;
+      const attached: Source | undefined = file
+        ? {
+            id: fileId.current,
+            title: title.trim(),
+            kind: /^data:image\//.test(file.original)
+              ? "Image"
+              : file.extraction?.adapter === "pdfjs"
+                ? "PDF"
+                : file.extraction?.adapter === "mammoth"
+                  ? "Word"
+                  : "Plain text",
+            location: file.name,
+            author: file.author || "",
+            missing: false,
+            current: revisionId.current,
+            revisions: [
+              {
+                id: revisionId.current,
+                text: file.text,
+                original: original!,
+                name: file.name,
+                created: now,
+                modified: file.modified,
+                ...(file.extraction ? { extraction: file.extraction } : {}),
+              },
+            ],
+          }
+        : undefined;
+      const note: Note = {
+        id: captureId.current,
+        title: title.trim(),
+        body: [
+          target ? courseLink(target) : "",
+          link
+            ? `[${title.trim().replace(/[\[\]]/g, "")}](${safeWebsite(link)})`
+            : "",
+          body.trim(),
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
+        created: now,
+        updated: now,
+        authorship: "learner",
+        reviewed: true,
+        ...(attached || base
+          ? {
+              sourceId: attached?.id || base?.id,
+              sourceRevision:
+                attached?.current ||
+                (source === sourceId ? revision : undefined) ||
+                base?.current,
+            }
+          : {}),
+        ...(base && !attached && source === sourceId && page
+          ? { sourcePage: page }
+          : {}),
+        ...(quote &&
+        base &&
+        !attached &&
+        source === sourceId &&
+        (!revision || base.revisions.some((r) => r.id === revision))
+          ? { excerpt: quote }
+          : {}),
+      };
+      change(note, attached);
+      close();
+    } catch (e) {
+      if (live.current) setError((e as Error).message);
+    } finally {
+      pending.current = false;
+      if (live.current) setSaving(false);
+    }
+  }
+  function dismiss() {
+    if (!saving) close();
+  }
+  return (
+    <Modal title="Quick capture" close={dismiss}>
+      <fieldset disabled={saving} className="capture-fields">
+        <p className="muted">
+          Keep a thought, passage, link or file. Review the destination before
+          saving.
+        </p>
+        <label>
+          Capture title
+          <input
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            maxLength={300}
+          />
+        </label>
+        <div className="capture-targets">
+          <label>
+            Course
+            <select
+              value={course}
+              onChange={(e) => {
+                setCourse(e.target.value);
+                setSource("");
+              }}
+            >
+              <option value="">Uncategorized</option>
+              {w.courses.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.title}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Source context
+            <select
+              value={source}
+              disabled={!!file}
+              onChange={(e) => setSource(e.target.value)}
+            >
+              <option value="">Standalone note</option>
+              {w.sources.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.title}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        {quote && source === sourceId && !file && (
+          <blockquote>
+            <p>{quote}</p>
+            <span className="muted small">
+              Selected passage · revision {revision?.slice(0, 8) || "current"}
+              {page ? ` · page ${page}` : ""}
+            </span>
+          </blockquote>
+        )}
+        <label>
+          Note
+          <textarea
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+            placeholder="Your own words, questions or next step"
+          />
+        </label>
+        <label>
+          Website or source link
+          <input
+            type="url"
+            placeholder="https://…"
+            value={link}
+            onChange={(e) => setLink(e.target.value)}
+          />
+        </label>
+        <div
+          className="capture-drop"
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            const f = e.dataTransfer.files[0];
+            if (f && !saving) void read(f);
+          }}
+        >
+          <label>
+            Attach a document or photo
+            <input
+              type="file"
+              disabled={saving}
+              accept={sourceFileAccept + ",.png,.jpg,.jpeg,.gif,.webp"}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void read(f);
+                e.target.value = "";
+              }}
+            />
+          </label>
+          <p className="muted small">
+            Drop one file here. Originals stay preserved. Photos need
+            transcription before they can become questions.
+          </p>
+        </div>
+        {busy && (
+          <p role="status">
+            {busy}{" "}
+            <button
+              onClick={() => {
+                controller.current?.abort();
+                setBusy("");
+              }}
+            >
+              Cancel reading
+            </button>
+          </p>
+        )}
+        {file && (
+          <section className="panel">
+            <div className="row between">
+              <strong>{file.name}</strong>
+              <button disabled={saving} onClick={() => setFile(null)}>
+                Remove attachment
+              </button>
+            </div>
+            {/^data:image\//.test(file.original) ? (
+              <img
+                className="capture-photo"
+                src={file.original}
+                alt="Selected photo preview"
+              />
+            ) : (
+              <pre className="capture-preview">{file.text.slice(0, 5000)}</pre>
+            )}
+            {file.extraction?.warnings.map((s, i) => (
+              <p className="warning small" key={i}>
+                {s}
+              </p>
+            ))}
+          </section>
+        )}
+        {error && (
+          <p role="alert" className="warning">
+            {error}
+          </p>
+        )}
+        <div className="row wrap">
+          <button
+            className="primary"
+            disabled={
+              !title.trim() ||
+              (!body.trim() && !file && !link.trim() && !quote) ||
+              !!busy ||
+              saving
+            }
+            onClick={() => void save()}
+          >
+            {saving ? "Preparing capture…" : "Save capture"}
+          </button>
+          <button disabled={saving} onClick={dismiss}>
+            Cancel capture
+          </button>
+        </div>
+        <p className="muted small">
+          The save bar confirms when the capture is stored on this device.
+          Nothing is sent to a model.
+        </p>
+      </fieldset>
+    </Modal>
+  );
+}

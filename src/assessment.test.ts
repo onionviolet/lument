@@ -10,6 +10,8 @@ import {
   missedItems,
   newItem,
   questionReview,
+  recordSourceReview,
+  ruleFor,
   saveCollection,
   startRun,
   submitRun,
@@ -18,6 +20,7 @@ import {
   type QuestionCollection,
 } from "./assessment";
 import { backup, merge, validate } from "./storage";
+import { needsModel2 } from "./backup";
 import { acceptArtifact, buildPayload, makeArtifact, parseDraft } from "./ai";
 import { createSession, gradeActivity } from "./engine";
 function fixture() {
@@ -381,14 +384,51 @@ describe("assessment release invariants", () => {
     const result = parseDraft(a);
     expect(result.type).toBe("assessment");
     const next = acceptArtifact({ ...w, artifacts: [a] }, a);
-    expect(next.questionCollections).toHaveLength(2);
+    // Generated questions are drafts: they wait in an authoring draft, not a collection.
+    expect(next.questionCollections).toHaveLength(1);
+    expect(next.questionDrafts).toHaveLength(1);
     expect(next.questionAttempts).toBeUndefined();
-    expect(next.questionCollections!.at(-1)!.items[0].source.excerpt).toBe(
-      context[0].text,
-    );
+    const generated = JSON.parse(next.questionDrafts![0].body).items[0];
+    expect(generated.source.excerpt).toBe(context[0].text);
+    expect(generated.meta).toMatchObject({ status: "draft", keyOrigin: "agent" });
     expect(validate(backup(next))).toEqual(next);
     expect(() =>
       buildPayload(p, "assessment", context, "", "guided", "assessment"),
     ).toThrow();
+  });
+});
+
+describe("delegated source review", () => {
+  const reviewItem = () => ({
+    ...newItem({ id: "s", revision: "r", title: "Test source", excerpt: "Alpha" }),
+    prompt: "Output?",
+    options: [{ id: "a", text: "Alpha\n Beta", rationale: "Literal output." }],
+    key: ["a"],
+    format: "exact-text" as const,
+    rule: ruleFor("exact-text"),
+    meta: { status: "draft" as const, keyOrigin: "agent" as const },
+  });
+  it("retains agent provenance and refuses unrecorded promotion", () => {
+    expect(() =>
+      validateItem({ ...reviewItem(), meta: { status: "reviewed", keyOrigin: "agent" } }),
+    ).toThrow(/source review/);
+    const q = recordSourceReview(reviewItem(), "Codex", "2026-10-25", "Compared key and alternatives with source");
+    expect(q.meta?.keyOrigin).toBe("agent");
+    expect(validateItem(q)).toBe(q);
+    for (const patch of [{ prompt: "Changed" }, { key: ["b"] }, { explanation: "Changed" }, { source: { ...q.source, excerpt: "Changed" } }])
+      expect(() => validateItem({ ...q, ...patch })).toThrow();
+    expect(() => validateItem({ ...q, meta: { ...q.meta, status: "verified" } })).toThrow();
+  });
+  it("preserves exact spacing, case and embedded newlines, while accepting CRLF", () => {
+    const q = reviewItem();
+    expect(gradeChoice(q, ["Alpha\n Beta"])).toBe(true);
+    expect(gradeChoice(q, ["Alpha\r\n Beta"])).toBe(true);
+    for (const text of ["alpha\n Beta", "Alpha Beta", "Alpha\nBeta", " Alpha\n Beta", "Alpha\n Beta\n"])
+      expect(gradeChoice(q, [text])).toBe(false);
+  });
+  it("exports exact output through the newer backup envelope even without metadata", () => {
+    const q: any = reviewItem();
+    delete q.meta;
+    expect(needsModel2({ ...blank(), questionCollections: [{ id: "c", title: "Output", items: [q], updated: 1 }] })).toBe(true);
   });
 });

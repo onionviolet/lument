@@ -1,7 +1,8 @@
+import { Modal } from "./ui";
 import AISettings from "./AISettings";
 import { Download, Upload } from "lucide-react";
 import { blank, type Workspace, type Review, type Page } from "./model";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { download } from "./storage";
 import { deleteBlobs, listBlobs, storageMode } from "./db";
 import { mediaRefs, refHash } from "./media";
@@ -29,6 +30,20 @@ export default function SettingsPage({
   go: (p: Page) => void;
   undo: Workspace | null;
 }) {
+  const [desktop, setDesktop] = useState<{
+    globalCapture: boolean;
+    shortcutAvailable: boolean;
+  } | null>(null);
+  const [desktopError, setDesktopError] = useState("");
+  const [desktopBusy, setDesktopBusy] = useState(false);
+  const [clearing, setClearing] = useState(false),
+    [confirmation, setConfirmation] = useState("");
+  useEffect(() => {
+    window.lumenDesktop
+      ?.info()
+      .then(setDesktop)
+      .catch((e) => setDesktopError(e.message));
+  }, []);
   const [unused, setUnused] = useState<{ hash: string; size: number }[] | null>(
     null,
   );
@@ -49,6 +64,57 @@ export default function SettingsPage({
         <span className="eyebrow">YOUR WORK BELONGS TO YOU</span>
         <h1>Settings & backup</h1>
       </div>
+      {window.lumenDesktop && (
+        <section className="panel desktop-settings">
+          <h2>Desktop workspace</h2>
+          <p>
+            This app keeps its own local profile. To move browser work here,
+            download a complete backup there and restore it here. Closing the
+            window quits the app.
+          </p>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={desktop?.globalCapture || false}
+              disabled={!desktop || desktopBusy}
+              onChange={async (e) => {
+                const previous = desktop,
+                  enabled = e.target.checked;
+                setDesktopBusy(true);
+                setDesktopError("");
+                if (desktop) setDesktop({ ...desktop, globalCapture: enabled });
+                try {
+                  setDesktop(
+                    await window.lumenDesktop!.setGlobalCapture(enabled),
+                  );
+                } catch (error) {
+                  setDesktop(previous);
+                  setDesktopError((error as Error).message);
+                } finally {
+                  setDesktopBusy(false);
+                }
+              }}
+            />
+            Enable global quick capture (⌘/Ctrl + Shift + Space)
+          </label>
+          {desktop?.globalCapture && !desktop.shortcutAvailable && (
+            <p role="alert">
+              The shortcut is already in use. Disable it or free it in the other
+              app.
+            </p>
+          )}
+          {desktopError && <p role="alert">{desktopError}</p>}
+          <button
+            onClick={() =>
+              window
+                .lumenDesktop!.revealData()
+                .catch((e) => setDesktopError(e.message))
+            }
+          >
+            Reveal desktop data folder
+          </button>
+        </section>
+      )}
       <div className="settings-grid">
         <section className="panel">
           <h2>Portable backups</h2>
@@ -276,20 +342,47 @@ export default function SettingsPage({
           <button
             className="danger"
             onClick={() => {
-              if (
-                prompt(
-                  "Type CLEAR to delete all local Lumen data. Export a backup first.",
-                ) === "CLEAR"
-              ) {
-                mutate(blank());
-                go("home");
-              }
+              setConfirmation("");
+              setClearing(true);
             }}
           >
             Clear local data
           </button>
         </section>
       </div>
+      {clearing && (
+        <Modal title="Clear this workspace" close={() => setClearing(false)}>
+          <p>
+            Delete this profile's learning data and history? Export a complete
+            backup first. Other profiles and downloaded backups are not changed.
+          </p>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (confirmation !== "CLEAR") return;
+              mutate(blank());
+              setClearing(false);
+              go("home");
+            }}
+          >
+            <label>
+              Type CLEAR
+              <input
+                value={confirmation}
+                onChange={(e) => setConfirmation(e.target.value)}
+              />
+            </label>
+            <div className="row">
+              <button className="danger" disabled={confirmation !== "CLEAR"}>
+                Delete workspace
+              </button>
+              <button type="button" onClick={() => setClearing(false)}>
+                Cancel
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </>
   );
 }

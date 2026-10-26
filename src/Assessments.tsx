@@ -1,13 +1,20 @@
-import { useEffect, useRef, useState } from "react";
-import { useCountdown, useClock } from "./useCountdown";
+import { responseLines } from "./QuizRunner";
+import { useState } from "react";
+import { useClock } from "./useCountdown";
 import { id, type Workspace, type ContextItem } from "./model";
 import {
+  validateCollection,
+  validateBindings,
   answerRun,
   activeTest,
   checkPractice,
   disclose,
+  keepCaseItems,
   missedItems,
+  blankFor,
   newItem,
+  CHOICE_FORMATS,
+  runnable,
   questionReview,
   saveCollection,
   startRun,
@@ -19,6 +26,10 @@ import {
   type AssessmentRun,
 } from "./assessment";
 import QuestionFields from "./QuestionFields";
+import QuizRunner from "./QuizRunner";
+import ItemMetaEditor from "./ItemMetaEditor";
+import { importDraftBody, lintItems } from "./emt";
+import { FORMAT_LABEL } from "./emt";
 import { Rich, date } from "./ui";
 import { shuffled } from "./engine";
 import { download } from "./storage";
@@ -29,14 +40,16 @@ export default function Assessments({
   openSource,
   assist,
   seed,
+  initialCollectionId,
 }: {
   w: Workspace;
   change: (w: Workspace) => void;
   openSource: (id: string, revision?: string, page?: number) => void;
   assist: (context: ContextItem[]) => void;
   seed?: QuestionSource;
+  initialCollectionId?: string;
 }) {
-  const [selected, setSelected] = useState(""),
+  const [selected, setSelected] = useState(initialCollectionId || ""),
     [draftId, setDraftId] = useState(""),
     [runId, setRunId] = useState(activeTest(w)?.id || ""),
     [error, setError] = useState(""),
@@ -47,10 +60,11 @@ export default function Assessments({
     [count, setCount] = useState(10),
     [timer, setTimer] = useState(0),
     [shuffle, setShuffle] = useState(false),
-    [formats, setFormats] = useState<ChoiceFormat[]>([
+    [formats, setFormats] = useState<ChoiceFormat[]>([...CHOICE_FORMATS]),
+    [newFormat, setNewFormat] = useState<ChoiceFormat | "true-false">(
       "single-choice",
-      "multiple-response",
-    ]),
+    ),
+    [notice, setNotice] = useState(""),
     [subset, setSubset] = useState<string[]>([]),
     [sourceFilter, setSourceFilter] = useState(""),
     [objectiveFilter, setObjectiveFilter] = useState("");
@@ -59,19 +73,6 @@ export default function Assessments({
     run = activeTest(w) || w.assessmentRuns?.find((r) => r.id === runId);
   const source = w.sources.find((s) => s.id === sourceId),
     rev = source?.revisions.find((r) => r.id === (revision || source.current));
-  // Per-second ticks only while a timed run is open; due labels refresh each minute.
-  const latest = useRef({ w, change });
-  latest.current = { w, change };
-  const remaining = useCountdown(
-    run?.submitted === undefined ? run?.deadline : undefined,
-    () => {
-      const { w, change } = latest.current;
-      const open = w.assessmentRuns?.find(
-        (r) => r.id === run?.id && r.submitted === undefined,
-      );
-      if (open) change(submitRun(w, open.id));
-    },
-  );
   const now = useClock(60000);
   function act(fn: () => void) {
     try {
@@ -116,7 +117,7 @@ export default function Assessments({
     mode: AssessmentRun["mode"],
     items: ChoiceItem[],
   ) {
-    const chosen = shuffle ? shuffled(items) : items;
+    const chosen = shuffle ? keepCaseItems(shuffled(items), items) : items;
     const next = startRun(w, collection, mode, chosen, timer);
     change(next);
     setRunId(next.assessmentRuns!.at(-1)!.id);
@@ -259,6 +260,7 @@ export default function Assessments({
     c?.items
       .filter(
         (q) =>
+          runnable(q) &&
           (!subset.length || subset.includes(q.id)) &&
           formats.includes(q.format) &&
           (!sourceFilter || q.source.id === sourceFilter) &&
@@ -281,223 +283,18 @@ export default function Assessments({
         </p>
       )}
       {run ? (
-        <section className="assessment-run">
-          <div className="row between wrap">
-            <h2>
-              {run.title} · {run.mode}
-            </h2>
-            {run.submitted === undefined ? (
-              <button
-                onClick={() =>
-                  act(() => {
-                    change(submitRun(w, run.id));
-                  })
-                }
-              >
-                {run.mode === "test" ? "Submit test" : "Finish practice"}
-              </button>
-            ) : (
-              <button
-                onClick={() => {
-                  setSelected(run.collectionId);
-                  setRunId("");
-                }}
-              >
-                Back to collections
-              </button>
-            )}
-          </div>
-          {run.submitted === undefined && run.mode === "test" && (
-            <p className="panel">
-              Responses save automatically. Keys, explanations, source reading
-              and tutoring stay closed until submission.
-            </p>
-          )}
-          {run.deadline !== undefined && run.submitted === undefined && (
-            <p role="timer">
-              Time remaining: {remaining ?? 0} seconds. Expiration submits
-              unanswered items as misses.
-            </p>
-          )}
-          {run.submitted !== undefined && run.mode === "test" && (
-            <div className="panel">
-              <h3>
-                Raw score: {run.score} / {run.denominator}
-              </h3>
-              <button
-                disabled={!missedItems(w, run).length}
-                onClick={() =>
-                  act(() =>
-                    launch(
-                      {
-                        id: run.collectionId,
-                        title: run.title,
-                        items: run.items,
-                        updated: Date.now(),
-                      },
-                      "practice",
-                      missedItems(w, run),
-                    ),
-                  )
-                }
-              >
-                Practice Missed
-              </button>
-            </div>
-          )}
-          {run.items.map((q, index) => {
-            const attempts = (w.questionAttempts || []).filter(
-                (a) => a.runId === run.id && a.snapshot.id === q.id,
-              ),
-              last = attempts.at(-1),
-              events = run.events.filter((e) => e.itemId === q.id),
-              reveal = events.some((e) => e.kind === "reveal"),
-              settled = run.submitted !== undefined;
-            return (
-              <article className="panel assessment-question" key={q.id}>
-                <span className="badge">
-                  {q.format === "single-choice"
-                    ? "Choose one"
-                    : "Select all that apply"}
-                </span>
-                <h3>Question {index + 1}</h3>
-                <Rich text={q.prompt} />
-                <fieldset disabled={settled}>
-                  <legend>Your response</legend>
-                  {q.options.map((o) => (
-                    <label className="choice-option" key={o.id}>
-                      <input
-                        type={
-                          q.format === "single-choice" ? "radio" : "checkbox"
-                        }
-                        name={run.id + q.id}
-                        checked={(run.responses[q.id] || []).includes(o.id)}
-                        onChange={(e) =>
-                          act(() =>
-                            change(
-                              answerRun(
-                                w,
-                                run.id,
-                                q.id,
-                                q.format === "single-choice"
-                                  ? [o.id]
-                                  : e.target.checked
-                                    ? [...(run.responses[q.id] || []), o.id]
-                                    : (run.responses[q.id] || []).filter(
-                                        (k) => k !== o.id,
-                                      ),
-                              ),
-                            ),
-                          )
-                        }
-                      />
-                      <span>{o.text}</span>
-                    </label>
-                  ))}
-                </fieldset>
-                {run.mode === "practice" && !settled && (
-                  <div className="row wrap">
-                    <button
-                      className="primary"
-                      onClick={() =>
-                        act(() => change(checkPractice(w, run.id, q.id)))
-                      }
-                    >
-                      Check response
-                    </button>
-                    <button
-                      disabled={
-                        events.filter((e) => e.kind === "hint").length >=
-                        q.hints.length
-                      }
-                      onClick={() =>
-                        act(() => change(disclose(w, run.id, q.id, "hint")))
-                      }
-                    >
-                      Show hint
-                    </button>
-                    <button
-                      disabled={!last}
-                      onClick={() =>
-                        act(() => change(disclose(w, run.id, q.id, "feedback")))
-                      }
-                    >
-                      Discuss selected options
-                    </button>
-                    <button
-                      onClick={() =>
-                        act(() => change(disclose(w, run.id, q.id, "reveal")))
-                      }
-                    >
-                      Reveal answer
-                    </button>
-                  </div>
-                )}
-                {run.mode === "practice" && last && (
-                  <p role="status">
-                    {last.correct ? "Correct" : "Not yet"} ·{" "}
-                    {last.assistance === "none"
-                      ? "Independent response"
-                      : last.assistance + " response"}{" "}
-                    · {attempts.length} raw attempts
-                  </p>
-                )}
-                {run.mode === "practice" &&
-                  events.map((e) => (
-                    <p className="feedback" key={e.id}>
-                      {
-                        {
-                          hint: "Hint",
-                          feedback: "Feedback",
-                          reveal: "Answer reveal",
-                          "prior-exposure": "Recent feedback",
-                        }[e.kind]
-                      }
-                      : {e.text}
-                    </p>
-                  ))}
-                {(settled || reveal) && (
-                  <div className="feedback">
-                    <h4>Correct key</h4>
-                    <p>
-                      {q.options
-                        .filter((o) => q.key.includes(o.id))
-                        .map((o) => o.text)
-                        .join(" · ")}
-                    </p>
-                    <Rich text={q.explanation} />
-                    {q.options.map((o) => (
-                      <p key={o.id}>
-                        <strong>{o.text}:</strong>{" "}
-                        {o.rationale || "No authored rationale."}
-                      </p>
-                    ))}
-                    {settled && last && (
-                      <p>
-                        Submitted:{" "}
-                        {q.options
-                          .filter((o) => last.response.includes(o.id))
-                          .map((o) => o.text)
-                          .join(" · ") || "Unanswered"}{" "}
-                        · {last.correct ? "Correct" : "Missed"} ·{" "}
-                        {last.assistance}
-                      </p>
-                    )}
-                  </div>
-                )}
-                {(run.mode === "practice" || settled) && (
-                  <button
-                    onClick={() =>
-                      openSource(q.source.id, q.source.revision, q.source.page)
-                    }
-                  >
-                    Read source · {q.source.title}
-                  </button>
-                )}
-              </article>
-            );
-          })}
-        </section>
+        <QuizRunner
+          key={run.id}
+          w={w}
+          runId={run.id}
+          change={change}
+          openSource={openSource}
+          openRun={setRunId}
+          exit={() => {
+            if (run.collectionId) setSelected(run.collectionId);
+            setRunId("");
+          }}
+        />
       ) : editing ? (
         <section>
           <h2>{c ? "Edit collection" : "Author a collection"}</h2>
@@ -512,13 +309,28 @@ export default function Assessments({
               onChange={(e) => putDraft({ ...editing!, title: e.target.value })}
             />
           </label>
+          {!!lintItems(editing.items).length && (
+            <details className="panel" open>
+              <summary>
+                Advisory checks ({lintItems(editing.items).length}). These never
+                block saving.
+              </summary>
+              <ul aria-label="Advisory checks">
+                {lintItems(editing.items).map((f, i) => (
+                  <li key={i}>{f.message}</li>
+                ))}
+              </ul>
+            </details>
+          )}
           {editing.items.map((q, i) => (
             <article className="panel" key={q.id}>
               <h3>
                 Item {i + 1} · revision {q.revision}
+                {q.meta?.status ? " · " + q.meta.status : ""}
               </h3>
               <QuestionFields
                 q={q}
+                cases={editing!.items.flatMap((x) => (x.case ? [x.case] : []))}
                 edit={(changes) =>
                   putDraft({
                     ...editing!,
@@ -536,6 +348,22 @@ export default function Assessments({
                     items: editing!.items.map((x) => (x.id === q.id ? q : x)),
                   }),
               })}
+              <ItemMetaEditor
+                q={q}
+                edit={(meta) =>
+                  putDraft({
+                    ...editing!,
+                    items: editing!.items.map((x) =>
+                      x.id === q.id
+                        ? {
+                            ...q,
+                            meta: Object.keys(meta).length ? meta : undefined,
+                          }
+                        : x,
+                    ),
+                  })
+                }
+              />
               <label>
                 Linked objective (optional)
                 <select
@@ -576,16 +404,38 @@ export default function Assessments({
             </article>
           ))}
           <div className="row wrap">
+            <label>
+              New question format
+              <select
+                aria-label="New question format"
+                value={newFormat}
+                onChange={(e) =>
+                  setNewFormat(e.target.value as ChoiceFormat | "true-false")
+                }
+              >
+                {CHOICE_FORMATS.map((f) => (
+                  <option key={f} value={f}>
+                    {FORMAT_LABEL[f]}
+                  </option>
+                ))}
+                <option value="true-false">True or false</option>
+              </select>
+            </label>
             <button
-              onClick={() =>
-                putDraft({
-                  ...editing!,
-                  items: [
-                    ...editing!.items,
-                    newItem(structuredClone(editing!.items.at(-1)!.source)),
-                  ],
-                })
-              }
+              onClick={() => {
+                const src = structuredClone(editing!.items.at(-1)!.source);
+                const item =
+                  newFormat === "true-false"
+                    ? {
+                        ...blankFor("single-choice", src),
+                        options: [
+                          { id: id(), text: "True", rationale: "" },
+                          { id: id(), text: "False", rationale: "" },
+                        ],
+                      }
+                    : blankFor(newFormat, src);
+                putDraft({ ...editing!, items: [...editing!.items, item] });
+              }}
             >
               Add question
             </button>
@@ -659,6 +509,54 @@ export default function Assessments({
               </button>
             </div>
           </details>
+          <section className="panel">
+            <h2>Import an authoring draft</h2>
+            <p className="muted">
+              Imported questions always arrive as drafts with an unconfirmed
+              key. Importing the same file again adds nothing.
+            </p>
+            <label>
+              Authoring draft file (.json)
+              <input
+                type="file"
+                accept="application/json,.json"
+                aria-label="Authoring draft file"
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (!f) return;
+                  act(() => {});
+                  try {
+                    const r = importDraftBody(w, await f.text());
+                    if (r.added) change(r.workspace);
+                    setNotice(
+                      `${r.added} question(s) added as drafts, ${r.skipped} already present.`,
+                    );
+                  } catch (err) {
+                    setError((err as Error).message);
+                  }
+                }}
+              />
+            </label>
+            {notice && <p role="status">{notice}</p>}
+          </section>
+          <section className="panel">
+            <h2>Open a source-reviewed collection</h2>
+            <p className="muted">For a collection checked outside Lumen. Review records must match its exact content and its sources must already be in this workspace. Opening creates an editable draft; saving updates the matching collection and preserves history.</p>
+            <label>Source-reviewed collection (.json)
+              <input type="file" accept="application/json,.json" aria-label="Source-reviewed collection file"
+                onChange={async e => {
+                  const f = e.target.files?.[0]; e.target.value = ""; if (!f) return;
+                  try {
+                    const c = validateCollection(JSON.parse(await f.text()));
+                    validateBindings(w, c);
+                    if (c.items.some(q => q.meta?.keyOrigin !== "agent" || q.meta?.status !== "reviewed" || !q.meta.audit?.sourceReview))
+                      throw new Error("Every item needs a current, recorded agent source review.");
+                    putDraft(c, ""); setSelected(c.id); setError("");
+                  } catch (err) { setError((err as Error).message); }
+                }} />
+            </label>
+          </section>
           {!!w.questionDrafts?.length && (
             <section className="panel">
               <h2>Unfinished authoring drafts</h2>
@@ -758,7 +656,7 @@ export default function Assessments({
                 />
                 Shuffle questions
               </label>
-              {(["single-choice", "multiple-response"] as const).map((f) => (
+              {CHOICE_FORMATS.map((f) => (
                 <label className="check" key={f}>
                   <input
                     type="checkbox"
@@ -771,7 +669,7 @@ export default function Assessments({
                       )
                     }
                   />
-                  {f}
+                  {FORMAT_LABEL[f]}
                 </label>
               ))}
               <label>
@@ -851,14 +749,18 @@ export default function Assessments({
                 </button>
                 <button
                   disabled={
-                    !c.items.some((q) => questionReview(w, q, now).isDue)
+                    !c.items.some(
+                      (q) => runnable(q) && questionReview(w, q, now).isDue,
+                    )
                   }
                   onClick={() =>
                     act(() =>
                       launch(
                         c,
                         "practice",
-                        c.items.filter((q) => questionReview(w, q, now).isDue),
+                        c.items.filter(
+                          (q) => runnable(q) && questionReview(w, q, now).isDue,
+                        ),
                       ),
                     )
                   }
@@ -901,9 +803,7 @@ export default function Assessments({
                           </p>
                           <p>
                             Raw selection:{" "}
-                            {a.snapshot.options
-                              .filter((o) => a.response.includes(o.id))
-                              .map((o) => o.text)
+                            {responseLines(a.snapshot, a.response)
                               .join(" · ") || "Unanswered"}
                           </p>
                           <pre className="context-preview">

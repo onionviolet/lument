@@ -1,3 +1,4 @@
+import { InteractiveExample } from "./InteractiveExample";
 import { useEffect, useRef, useState } from "react";
 import { Plus, ArrowLeft, BookOpen, FileText, Save } from "lucide-react";
 import {
@@ -10,7 +11,7 @@ import {
   id,
   newSet,
 } from "./model";
-import { Rich, Modal, Empty, date } from "./ui";
+import { Rich, Modal, Empty, date, MediaImage } from "./ui";
 import { numeric } from "./engine";
 import { download } from "./storage";
 import { getBlob, storeMedia } from "./db";
@@ -22,6 +23,8 @@ export function Sources({
   selected,
   initialRevision,
   initialPage,
+  initialNoteId,
+  onNoteClose,
   change,
   open,
   notify,
@@ -33,6 +36,8 @@ export function Sources({
   selected?: string;
   initialRevision?: string;
   initialPage?: number;
+  initialNoteId?: string;
+  onNoteClose?: () => void;
   change: (w: Workspace) => void;
   open: (id?: string, revision?: string, page?: number) => void;
   notify: (s: string) => void;
@@ -44,7 +49,9 @@ export function Sources({
     [title, st] = useState(""),
     [text, sx] = useState(""),
     [location, sl] = useState(""),
-    [note, sn] = useState<Note | null>(null),
+    [note, sn] = useState<Note | null>(
+      () => w.notes.find((n) => n.id === initialNoteId) || null,
+    ),
     [inventory, si] = useState<File[]>([]),
     [revision, sr] = useState(initialRevision || "");
   const [pageNumber, setPageNumber] = useState(initialPage || 1);
@@ -171,6 +178,10 @@ export function Sources({
       }
     }
   }
+  function closeNote() {
+    sn(null);
+    onNoteClose?.();
+  }
   function keepNote(n: Note) {
     const saved = { ...n, updated: Date.now() };
     sn(saved);
@@ -235,6 +246,13 @@ export function Sources({
             <ArrowLeft size={18} />
             All sources
           </button>
+          {s.kind === "Image" && r && (
+            <MediaImage
+              className="captured-original"
+              value={r.original}
+              alt={s.title}
+            />
+          )}
           <div className="reading-layout">
             <div>
               <div className="panel source-meta">
@@ -288,8 +306,7 @@ export function Sources({
                   <select
                     value={r?.id}
                     onChange={(e) => {
-                      sr(e.target.value);
-                      setPageNumber(1);
+                      open(s.id, e.target.value, 1);
                     }}
                   >
                     {s.revisions.map((x, i) => (
@@ -394,7 +411,9 @@ export function Sources({
                       <select
                         aria-label="PDF page"
                         value={pageNumber}
-                        onChange={(e) => setPageNumber(Number(e.target.value))}
+                        onChange={(e) =>
+                          open(s.id, r?.id, Number(e.target.value))
+                        }
                       >
                         {r.extraction.pages.map((p) => (
                           <option key={p.number} value={p.number}>
@@ -783,7 +802,7 @@ export function Sources({
           title={
             w.notes.some((n) => n.id === note.id) ? "Edit note" : "Save a note"
           }
-          close={() => sn(null)}
+          close={closeNote}
         >
           <span className="badge">
             {note.authorship}
@@ -797,6 +816,7 @@ export function Sources({
               onChange={(e) => keepNote({ ...note, title: e.target.value })}
             />
           </label>
+          <InteractiveExample note={note} change={keepNote} />
           {note.excerpt && <blockquote>{note.excerpt}</blockquote>}
           <label>
             Your note
@@ -836,7 +856,7 @@ export function Sources({
                     ? w.notes.map((n) => (n.id === note.id ? saved : n))
                     : [...w.notes, saved],
                 });
-                sn(null);
+                closeNote();
               }}
             >
               Save note
@@ -844,7 +864,7 @@ export function Sources({
             <button
               onClick={() => {
                 createCards(note);
-                sn(null);
+                closeNote();
               }}
             >
               Create a card from this note
@@ -870,7 +890,7 @@ export function Sources({
                   open(note.sourceId, note.sourceRevision, note.sourcePage);
                   setPageNumber(note.sourcePage || 1);
                   sr(note.sourceRevision || "");
-                  sn(null);
+                  closeNote();
                 }}
               >
                 Return to exact source revision
@@ -885,7 +905,7 @@ export function Sources({
                       ...w,
                       notes: w.notes.filter((n) => n.id !== note.id),
                     });
-                    sn(null);
+                    closeNote();
                   }
                 }}
               >

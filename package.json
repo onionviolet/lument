@@ -7,7 +7,9 @@
     "dev": "vite --host 127.0.0.1 --port 5173 --strictPort",
     "build": "tsc -b && vite build && node scripts/service-worker.mjs",
     "preview": "vite preview --host 127.0.0.1 --port 5173 --strictPort",
-    "test": "vitest run"
+    "test": "vitest run",
+    "desktop": "npm run build && node node_modules/electron/install.js && electron desktop/main.cjs",
+    "desktop:package": "npm run build && node scripts/package-desktop.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
@@ -20,10 +22,12 @@
     "remark-math": "^6.0.0"
   },
   "devDependencies": {
+    "@electron/packager": "20.3.0",
     "@playwright/test": "^1.51.1",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "@vitejs/plugin-react": "^4.4.1",
+    "electron": "45.0.0",
     "fake-indexeddb": "^6.2.5",
     "katex": "^0.19.0",
     "prettier": "^3.9.10",

@@ -293,7 +293,8 @@ export type Page =
   | "settings"
   | "stats"
   | "ai"
-  | "questions";
+  | "questions"
+  | "quiz";
 
 export const capabilities = [
   "text",

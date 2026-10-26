@@ -18,11 +18,29 @@ For source development, stop preview first, then run `npm run dev`. Both command
 
 After the first production load and successful service-worker installation, the application shell, math fonts and studying work offline. The local server remains the entry point while online. Browser storage can still be cleared, so keep complete downloadable backups.
 
+## Course workspace and desktop app
+
+Open a course from **Your courses** in the sidebar. Its home brings together sources/notes, lessons/artifacts, linked sets/questions and website links. Pin a course, return to its recent context, or use **Quick capture** to keep a note, quotation, link, document or photo. **⌘/Ctrl K** opens the command palette; **⌘/Ctrl Shift C** opens capture. Files/photos are reviewed before preserving their originals; photos are not automatically transcribed.
+
+Under **Lessons & artifacts**, **Add secant example** creates an original interactive mathematics note. Its graph, table and control position save together and travel in complete backups. It is exploration, not a graded attempt. Direct set studying still works without a course.
+
+The optional desktop trial uses the same production UI with a private profile:
+
+```sh
+npm run desktop
+# Or build an unsigned app for this machine:
+npm run desktop:package
+```
+
+The desktop command downloads the project-local Electron runtime if absent. The packaged Apple silicon app is at `work/desktop-packages/Lumen-darwin-arm64/Lumen.app`. It needs no preview server. Closing its window quits it. Enable the optional global capture shortcut (**⌘/Ctrl Shift Space**) in Settings; native **File → Open document or photo** also opens a reviewable capture.
+
+Desktop data is separate from the browser's `http://127.0.0.1:5173/` store. Transfer work explicitly with a complete backup and restore into an empty target profile. No automatic synchronization or real-data migration occurs. The local package is unsigned and has not been installed in Applications. [Delivery, checks and limits](docs/COURSE-WORKSPACE-IMPLEMENTATION-2026-10-21.md).
+
 ## Start studying
 
 1. Choose **Create set**, enter a title and two or three term/definition cards, then **Study set**.
 2. Use Flashcards, Learn, Test, Write, Spell or Match. Session state and responses save automatically. The overview and set page resume unfinished sessions.
-3. Use **Settings & backup → Download complete backup** regularly. Restore into an empty profile for an exact restoration; overlapping object IDs are refused. A restore adds the backup's objects and keeps the current preferences and AI configuration; tick "Also use this backup's preferences and AI settings" only when restoring your own backup and you want those settings back too.
+3. Use **Settings & backup → Download complete backup** (a `.lumen.zip`) regularly. Restore into an empty profile for an exact restoration; overlapping object IDs are refused. A restore adds the backup's objects and keeps the current preferences and AI configuration; tick "Also use this backup's preferences and AI settings" only when restoring your own backup and you want those settings back too.
 
 Images can be PNG, JPEG, GIF or WebP, up to 10 MB each. Use Markdown for rich text, fenced code blocks, and `$...$` / `$$...$$` for math. Local image attachments remain in backups. External Markdown images are not automatically fetched.
 
@@ -40,6 +58,10 @@ See [document intake and verification](docs/DOCUMENT-INTAKE.md) for limits, page
 
 Create questions from a source passage, or open **Question collections** to author standalone single-choice/multiple-response items with deliberate keys, option rationales, explanations and hints. Review/save, then practice, configure a test, resume unfinished responses, inspect raw scores/history, Practice Missed and Practice Due. Test feedback stays closed until submission; source edits cannot rewrite old results. **Draft question collection** in Learning studio generates into these same reviewable objects through the existing optional provider route. Manual use works without AI. See [assessment contracts and G1–G4 evidence](docs/ASSESSMENT.md). Actual EMT content quality needs review against the learner's source material.
 
+### Practice quizzes (EMT-Basic work)
+
+"Practice quizzes" is a dedicated runner and builder: one question per screen, instant or exam mode, keyboard answers, flags and a review screen, a resumable timer, domain summary and "Practice missed". Items carry a status (draft, reviewed, verified, disputed, retired), NREMT domain, AAOS chapter, jurisdiction and target; coverage, a blueprint-weighted quiz and a 70-120 item, 120-minute mock exam use only reviewed or verified national items. Options-table, build-list, ordering, fill-in-the-blank and calculation (number, tolerance, unit) formats are supported, plus a per-question note and highlight saved with the run, a star that persists with the question ("Starred only" quiz), shared case stems and image stems with alt text. Imported and generated questions always arrive as drafts with an unconfirmed key; you confirm the key against the cited passage. Draft importers live in `scripts/import/emt/` and write only to git-ignored `work/`. No readiness score or pass prediction exists. See [the delivery note](docs/EMT-QUIZ-IMPLEMENTATION-2026-10-22.md); the proof is `scripts/verify/emt-quiz-proof.mjs` (needs `EMT_PROOF_OUT=work/emt-proof npx vitest run src/emt-proof-fixture.test.ts` first).
+
 ## Optional AI learning studio
 
 Disabled by default. Configure compatible local chat servers or the optional local credential gateway for an explicitly chosen remote provider. Choose capabilities and per-action routes; private learning does not require one global provider. Source, objective and set buttons open selected context in Learning studio.
@@ -56,6 +78,8 @@ The browser proof scripts in `scripts/verify/` are development verification tool
 
 ## Ownership and limitations
 
-The browser candidate stores the workspace in one IndexedDB transaction, with a generation counter that refuses concurrent-tab overwrites. Drafts remain visible after a failed save and can be exported. Changes are debounced by 250 ms; watch the save bar before closing. One-step undo is available for ordinary content changes. Interrupted or failed writes leave the prior committed workspace intact.
+The browser candidate stores the workspace in IndexedDB database `lumen-learning-v2` (schema v2, 2026-10-17): one record per object, history entry and review, with images and uploaded originals as content-addressed blobs. A save writes only changed records in one transaction, and a generation counter refuses concurrent-tab overwrites. Backups are `.lumen.zip` files (manifest plus media); v1 JSON backups still restore. Drafts remain visible after a failed save and can be exported. Changes are debounced by 250 ms; watch the save bar before closing. One-step undo is available for ordinary content changes. Interrupted or failed writes leave the prior committed workspace intact. See [architecture](ARCHITECTURE.md) and [schema v2 results](docs/A2-STORAGE-BASELINE.md).
 
-This is a local browser application, not an installed desktop app or a deployed site. Additional document formats, OCR, external synchronization/write-back, nested curriculum editing, executable notebooks, arbitrary diagrams and additional response formats remain future work. The current code-prediction activity does not execute arbitrary code. Local reminders are immediate browser notifications, not a background recurring scheduler. AI now supports contextual text/structured generation and a remote credential boundary; non-text provider workflows and additional learning runtimes remain future extensions.
+The browser application now also has an optional locally packaged desktop trial; it is not globally installed or deployed. Additional document formats, OCR, external synchronization/write-back, nested curriculum editing, executable notebooks, arbitrary diagrams and additional response formats remain future work. The current code-prediction activity does not execute arbitrary code. Local reminders are immediate browser notifications, not a background recurring scheduler. AI now supports contextual text/structured generation and a remote credential boundary; non-text provider workflows and additional learning runtimes remain future extensions.
+
+The [current overall plan](ROADMAP.md) integrates the course graph, representation generators, artifact workbench, Anki bridge and selective public-harness mechanisms, including [reconciled scout findings](ROADMAP.md#feature-scout-reconciliation), [planned UI flows](ROADMAP.md#ui-flows-and-product-quality) and [course-centered UI, optional desktop features and visual character](ROADMAP.md#course-centered-ui-desktop-features-and-visual-character). T1-T5 were subsequently implemented within their documented bounds; broader implementation remains on hold; see [planned contracts](docs/SCHEMA-V2-DESIGN.md#planned-course-artifact-and-evidence-contracts), [initial research](docs/PLAN-REVIEW-2026-10-20.md), [feature-scout evidence](docs/FEATURE-SCOUT-2026-10-20.md) and [Tartan/design scouting](docs/TARTAN-COMPARISON-2026-10-21.md#planning-integration-and-design-scouting) and the [EMT-Basic quiz plan](docs/EMT-QUIZ-PLAN-2026-10-22.md) (ROADMAP E1-E8). The delivered desktop trial uses Electron 45; it is locally packaged and separately profiled, not globally installed.

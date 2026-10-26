@@ -3,3 +3,17 @@ declare module "mammoth/mammoth.browser" {
   import mammoth from "mammoth";
   export default mammoth;
 }
+interface Window {
+  lumenDesktop?: {
+    ready: () => Promise<void>;
+    info: () => Promise<{ globalCapture: boolean; shortcutAvailable: boolean }>;
+    setGlobalCapture: (
+      enabled: boolean,
+    ) => Promise<{ globalCapture: boolean; shortcutAvailable: boolean }>;
+    revealData: () => Promise<void>;
+    onCapture: (callback: () => void) => () => void;
+    onFile: (
+      callback: (file: { name: string; bytes: Uint8Array }) => void,
+    ) => () => void;
+  };
+}

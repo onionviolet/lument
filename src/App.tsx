@@ -1,4 +1,14 @@
+import { Capture } from "./Capture";
+import { CommandPalette } from "./CommandPalette";
+import { CourseHome } from "./CourseHome";
+import {
+  readNavigation,
+  writeNavigation,
+  courseTone,
+  type Navigation,
+} from "./course-workspace";
 import Assessments from "./Assessments";
+import QuizHub from "./QuizHub";
 import { activeTest, type QuestionSource } from "./assessment";
 import AIWorkspace from "./AIWorkspace";
 import { version as appVersion } from "../package.json";
@@ -30,6 +40,7 @@ import {
   Upload,
   Menu,
   RefreshCw,
+  CheckSquare,
 } from "lucide-react";
 import {
   type Workspace,
@@ -37,6 +48,7 @@ import {
   type Session,
   type Mode,
   type Note,
+  type Source,
   type ContextItem,
   newSet,
   newCard,
@@ -54,7 +66,7 @@ import Study from "./Study";
 import { StudySetup, modes } from "./StudySetup";
 import { Sources } from "./Library";
 import { Courses } from "./Courses";
-import { Rich, Modal, Empty, date } from "./ui";
+import { Rich, Modal, Empty, date, TextEntry } from "./ui";
 export default function App() {
   const [page, sp] = useState<Page>("home"),
     [selected, ss] = useState(""),
@@ -71,6 +83,44 @@ export default function App() {
     [restoreSettings, sRestoreSettings] = useState(false),
     [estimate, sEstimate] = useState(""),
     [persistent, sPersistent] = useState("Unknown");
+  const [navigation, setNavigation] = useState(readNavigation);
+  const [capture, setCapture] = useState(false),
+    [palette, setPalette] = useState(false);
+  const [captureQuote, setCaptureQuote] = useState("");
+  const hashOpened = useRef(false);
+  const [captureFile, setCaptureFile] = useState<File | undefined>();
+  const [noteId, setNoteId] = useState<string | undefined>();
+  const [collectionId, setCollectionId] = useState("");
+  const [folderPrompt, setFolderPrompt] = useState<{
+    action: "new" | "rename" | "duplicate";
+    id?: string;
+    initial?: string;
+  } | null>(null);
+  function position(): Navigation {
+    return {
+      page,
+      selected,
+      sourceId,
+      sourceRevision,
+      sourcePage,
+      courseId,
+      sessionId,
+      noteId,
+      mode,
+    };
+  }
+  function restorePosition(n?: Navigation) {
+    if (!n) return;
+    sp(n.page as Page);
+    ss(n.selected || "");
+    sSource(n.sourceId);
+    sCourse(n.courseId);
+    setSourceRevision(n.sourceRevision);
+    setSourcePage(n.sourcePage);
+    sSession(n.sessionId || "");
+    setNoteId(n.noteId);
+    if (n.mode) sm(n.mode);
+  }
   const [sourcePage, setSourcePage] = useState<number | undefined>();
   const [sourceRevision, setSourceRevision] = useState<string | undefined>();
   const [questionSeed, setQuestionSeed] = useState<
@@ -96,7 +146,22 @@ export default function App() {
     revert,
     persist,
   } = useWorkspace((state) => {
+    const pendingSetTest = state.sessions.find(lockedSetTest);
     if (activeTest(state)) sp("questions");
+    else if (pendingSetTest) {
+      sSession(pendingSetTest.id);
+      sp("study");
+    } else {
+      const n = readNavigation().current;
+      if (
+        n &&
+        (!n.courseId || state.courses.some((c) => c.id === n.courseId)) &&
+        (!n.sessionId || state.sessions.some((s) => s.id === n.sessionId)) &&
+        (!["set", "editor", "setup"].includes(n.page) ||
+          state.sets.some((s) => s.id === n.selected))
+      )
+        restorePosition(n);
+    }
     if (storageNotice()) sNotice(storageNotice());
   });
   useEffect(() => {
@@ -104,9 +169,20 @@ export default function App() {
   }, [w?.preferences.theme]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        document.querySelector<HTMLInputElement>("#workspace-search")?.focus();
+        if (document.querySelector("[role=dialog]")) return;
+        if (w && !activeTest(w) && !w.sessions.some(lockedSetTest))
+          setPalette(true);
+      }
+      if (
+        (e.metaKey || e.ctrlKey) &&
+        e.shiftKey &&
+        e.key.toLowerCase() === "c"
+      ) {
+        e.preventDefault();
+        if (document.querySelector("[role=dialog]")) return;
+        beginCapture();
       }
       if (e.key === "Escape") {
         sMenu(false);
@@ -115,14 +191,134 @@ export default function App() {
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, []);
+  });
+  useEffect(() => {
+    if (!w) return;
+    const current = position(),
+      old = readNavigation();
+    writeNavigation({
+      ...navigation,
+      current,
+      positions:
+        courseId &&
+        [
+          "courses",
+          "sources",
+          "set",
+          "editor",
+          "setup",
+          "study",
+          "questions",
+          "quiz",
+          "ai",
+        ].includes(page)
+          ? { ...old.positions, [courseId]: current }
+          : old.positions,
+    });
+  }, [
+    w,
+    page,
+    selected,
+    sourceId,
+    sourceRevision,
+    sourcePage,
+    courseId,
+    sessionId,
+    noteId,
+    mode,
+    navigation,
+  ]);
+  useEffect(() => {
+    if (!w) return;
+    const visit = () => {
+      if (activeTest(w) || w.sessions.some(lockedSetTest)) return;
+      const params = new URLSearchParams(location.hash.slice(1));
+      const course = params.get("course"),
+        source = params.get("source"),
+        note = params.get("note"),
+        set = params.get("set");
+      if (course && w.courses.some((c) => c.id === course)) openCourse(course);
+      else if (source && w.sources.some((s) => s.id === source))
+        openSource(source);
+      else if (note && w.notes.some((n) => n.id === note))
+        openNote(w.notes.find((n) => n.id === note)!);
+      else if (set && w.sets.some((s) => s.id === set))
+        openSet(w.sets.find((s) => s.id === set)!);
+      else if (params.has("capture")) beginCapture();
+    };
+    if (!hashOpened.current) {
+      hashOpened.current = true;
+      visit();
+    }
+    window.addEventListener("hashchange", visit);
+    return () => window.removeEventListener("hashchange", visit);
+  });
+  useEffect(() => window.lumenDesktop?.onCapture(() => beginCapture()));
+  useEffect(() =>
+    window.lumenDesktop?.onFile((file) => {
+      if (!allowed()) {
+        sNotice("Finish the active test before opening a file.");
+        return;
+      }
+      setCaptureFile(new File([new Uint8Array(file.bytes)], file.name));
+      beginCapture();
+    }),
+  );
+  useEffect(() => {
+    if (w) window.lumenDesktop?.ready().catch((e) => sNotice(e.message));
+  }, [!!w]);
+  function beginCapture() {
+    if (document.querySelector("[role=dialog]") && !palette) {
+      sNotice("Close the current dialog before opening quick capture.");
+      return;
+    }
+    if (!w || activeTest(w) || w.sessions.some(lockedSetTest)) {
+      sNotice(
+        "Finish the active test before capturing or opening other material.",
+      );
+      return;
+    }
+    const selection = window.getSelection();
+    setCaptureQuote(
+      page === "sources" &&
+        selection?.anchorNode &&
+        document.querySelector(".source-reader")?.contains(selection.anchorNode)
+        ? selection.toString().slice(0, 20000)
+        : "",
+    );
+    setPalette(false);
+    setCapture(true);
+  }
+  function keepCapture(note: Note, source?: Source) {
+    update((current) => {
+      if (activeTest(current) || current.sessions.some(lockedSetTest)) {
+        sNotice("Capture was not saved because a test is now active.");
+        return current;
+      }
+      if (current.notes.some((n) => n.id === note.id)) return current;
+      return {
+        ...current,
+        notes: [...current.notes, note],
+        sources: source ? [...current.sources, source] : current.sources,
+      };
+    });
+    sNotice("Capture added. Check the save bar before closing.");
+  }
+  function openNote(note: Note) {
+    if (!allowed()) return;
+    sSource(note.sourceId);
+    setSourceRevision(note.sourceRevision);
+    setSourcePage(note.sourcePage);
+    setNoteId(note.id);
+    go("sources");
+  }
+  function allowed() {
+    return !!w && !activeTest(w) && !w.sessions.some(lockedSetTest);
+  }
   const notify = (message: string) => sNotice(message);
-  const openSetTest =
-    page === "study"
-      ? w?.sessions.find((x) => x.id === sessionId && lockedSetTest(x))
-      : undefined;
+  const openSetTest = w?.sessions.find(lockedSetTest);
   const go = (p: Page) => {
-    if (w && activeTest(w) && p !== "questions") {
+    if (w && activeTest(w) && p !== "questions" && p !== "quiz") {
       sNotice(
         "Submit the active test before opening sources, editing or tutoring.",
       );
@@ -141,27 +337,44 @@ export default function App() {
     window.scrollTo(0, 0);
   };
   function openSet(s: SetData) {
+    if (!allowed()) return;
     ss(s.id);
     go("set");
   }
   function create() {
-    if (!w) return;
+    if (!w || !allowed()) return;
     const s = newSet();
     mutate({ ...w, sets: [...w.sets, s] });
     ss(s.id);
     go("editor");
   }
   function openSource(source?: string, revision?: string, page?: number) {
+    if (!allowed()) return;
+    setNoteId(undefined);
     sSource(source);
     setSourceRevision(revision);
     setSourcePage(page);
     go("sources");
   }
   function openCourse(course?: string) {
-    sCourse(course);
-    go("courses");
+    if (!allowed()) return;
+    const saved = course ? readNavigation().positions[course] : undefined;
+    if (saved && ["courses", "sources", "set"].includes(saved.page))
+      restorePosition({ ...saved, courseId: course });
+    else {
+      sCourse(course);
+      go("courses");
+    }
+    sq("");
+    sMenu(false);
+    if (course)
+      setNavigation((n) => ({
+        ...n,
+        recent: [course, ...n.recent.filter((x) => x !== course)].slice(0, 12),
+      }));
   }
   function setup(m: Mode, setId = selected) {
+    if (!allowed()) return;
     ss(setId);
     sm(m);
     go("setup");
@@ -255,7 +468,7 @@ export default function App() {
   if (!w)
     return (
       <div className="loading">
-        <span className="brand-mark">✦</span>
+        <img className="brand-mark brand-art" src="/icons/lumen-192.png" alt="" />
         <h1>Lumen</h1>
         <p>{status}</p>
       </div>
@@ -379,7 +592,7 @@ export default function App() {
       </a>
       <aside className={"sidebar " + (menu ? "open" : "")}>
         <button className="brand" onClick={() => go("home")}>
-          <span className="brand-mark">✦</span>Lumen
+          <img className="brand-mark brand-art" src="/icons/lumen-192.png" alt="" />Lumen
           <span className="brand-dot">.</span>
         </button>
         <span className="sidebar-caption">MAKE ROOM FOR LEARNING</span>
@@ -389,6 +602,7 @@ export default function App() {
               ["home", Home, "Overview"],
               ["sets", Layers, "Study sets"],
               ["courses", BookOpen, "Courses"],
+              ["quiz", CheckSquare, "Practice quizzes"],
               ["questions", Layers, "Question collections"],
               ["sources", FileText, "Sources & notes"],
               ["stats", RefreshCw, "Study activity"],
@@ -399,6 +613,12 @@ export default function App() {
               key={p}
               className={page === p ? "nav-active" : ""}
               onClick={() => {
+                if (!allowed() && p !== "questions" && p !== "quiz") {
+                  go(p);
+                  return;
+                }
+                sCourse(undefined);
+                setNoteId(undefined);
                 if (p === "sets") sScope("all");
                 if (p === "sources") sSource(undefined);
                 if (p === "courses") sCourse(undefined);
@@ -414,19 +634,56 @@ export default function App() {
             </button>
           ))}
         </nav>
+        <section className="course-rail" aria-label="Your courses">
+          <span className="sidebar-caption">YOUR COURSES</span>
+          {[...w.courses]
+            .sort(
+              (a, b) =>
+                Number(navigation.pins.includes(b.id)) -
+                  Number(navigation.pins.includes(a.id)) ||
+                (navigation.recent.indexOf(a.id) < 0
+                  ? 99
+                  : navigation.recent.indexOf(a.id)) -
+                  (navigation.recent.indexOf(b.id) < 0
+                    ? 99
+                    : navigation.recent.indexOf(b.id)),
+            )
+            .map((c) => (
+              <button
+                key={c.id}
+                className={
+                  courseId === c.id
+                    ? "course-rail-link active"
+                    : "course-rail-link"
+                }
+                disabled={!allowed()}
+                onClick={() => openCourse(c.id)}
+              >
+                <span
+                  data-tone={courseTone(c.id)}
+                  className="course-initial"
+                  aria-hidden="true"
+                >
+                  {c.title.slice(0, 1)}
+                </span>
+                <span>{c.title}</span>
+                {navigation.pins.includes(c.id) && (
+                  <span aria-label="Pinned">•</span>
+                )}
+              </button>
+            ))}
+          {!w.courses.length && (
+            <p className="muted small">
+              Create a course to bring your material together.
+            </p>
+          )}
+        </section>
         <div className="row between sidebar-folders">
           <span className="sidebar-caption">FOLDERS</span>
           <button
             className="quiet icon"
             aria-label="Create folder"
-            onClick={() => {
-              const title = prompt("Folder name");
-              if (title?.trim())
-                mutate({
-                  ...w,
-                  folders: [...w.folders, { id: id(), title: title.trim() }],
-                });
-            }}
+            onClick={() => setFolderPrompt({ action: "new" })}
           >
             <Plus size={16} />
           </button>
@@ -449,16 +706,13 @@ export default function App() {
                 <button
                   className="quiet icon"
                   aria-label={`Rename folder ${f.title}`}
-                  onClick={() => {
-                    const title = prompt("Rename folder", f.title);
-                    if (title?.trim())
-                      mutate({
-                        ...w,
-                        folders: w.folders.map((x) =>
-                          x.id === f.id ? { ...x, title: title.trim() } : x,
-                        ),
-                      });
-                  }}
+                  onClick={() =>
+                    setFolderPrompt({
+                      action: "rename",
+                      id: f.id,
+                      initial: f.title,
+                    })
+                  }
                 >
                   ⋯
                 </button>
@@ -501,9 +755,23 @@ export default function App() {
               value={query}
               onChange={(e) => sq(e.target.value)}
             />
-            <kbd>⌘ K</kbd>
           </div>
           <div className="row header-right">
+            <button
+              className="quiet"
+              disabled={!allowed()}
+              onClick={() => setPalette(true)}
+              aria-label="Open command palette"
+            >
+              ⌘ K
+            </button>
+            <button
+              className="capture-button"
+              disabled={!allowed()}
+              onClick={beginCapture}
+            >
+              Quick capture
+            </button>
             <button
               className="quiet icon"
               aria-label="Toggle theme"
@@ -523,7 +791,7 @@ export default function App() {
                 <Sun size={19} />
               )}
             </button>
-            <button className="primary" onClick={create}>
+            <button className="primary" disabled={!allowed()} onClick={create}>
               <Plus size={17} />
               <span>Create set</span>
             </button>
@@ -569,6 +837,45 @@ export default function App() {
             <button aria-label="Dismiss message" onClick={() => sNotice("")}>
               ✕
             </button>
+          </div>
+        )}
+        {courseId && w.courses.some((c) => c.id === courseId) && (
+          <div className="course-breadcrumb">
+            <button
+              className="quiet"
+              disabled={!allowed()}
+              onClick={() => {
+                sp("courses");
+                sq("");
+              }}
+            >
+              ← {w.courses.find((c) => c.id === courseId)!.title}
+            </button>
+            <span>
+              {page === "courses"
+                ? "Course home"
+                : page === "sources"
+                  ? "Sources & notes"
+                  : page === "questions" || page === "quiz"
+                    ? "Practice & questions"
+                    : "Study workspace"}
+            </span>
+            <button
+              className="quiet"
+              disabled={!allowed()}
+              onClick={() => {
+                sCourse(undefined);
+                go("home");
+              }}
+            >
+              All workspace
+            </button>
+          </div>
+        )}
+        {window.lumenDesktop && (
+          <div className="desktop-profile-note">
+            Desktop workspace · separate from browser data. Use Settings &
+            backup to transfer your work.
           </div>
         )}
         <main id="main-content" tabIndex={-1}>
@@ -631,7 +938,7 @@ export default function App() {
                   <button
                     className="panel"
                     key={n.id}
-                    onClick={() => openSource(n.sourceId)}
+                    onClick={() => openNote(n)}
                   >
                     <span className="badge">
                       {n.authorship} note ·{" "}
@@ -741,35 +1048,15 @@ export default function App() {
                 {w.folders.some((f) => f.id === scope) && (
                   <>
                     <button
-                      onClick={() => {
-                        const f = w.folders.find((f) => f.id === scope)!;
-                        const title = prompt(
-                          "Duplicate folder name",
-                          f.title + " (copy)",
-                        );
-                        if (title?.trim()) {
-                          const fid = id();
-                          const copies = w.sets
-                            .filter((s) => s.folderId === f.id)
-                            .map((s) => ({
-                              ...structuredClone(s),
-                              id: id(),
-                              folderId: fid,
-                              demo: false,
-                              cards: s.cards.map((c) => ({
-                                ...structuredClone(c),
-                                id: id(),
-                                revision: 1,
-                              })),
-                            }));
-                          mutate({
-                            ...w,
-                            folders: [...w.folders, { id: fid, title }],
-                            sets: [...w.sets, ...copies],
-                          });
-                          sScope(fid);
-                        }
-                      }}
+                      onClick={() =>
+                        setFolderPrompt({
+                          action: "duplicate",
+                          id: scope,
+                          initial:
+                            (w.folders.find((f) => f.id === scope)?.title ||
+                              "Folder") + " (copy)",
+                        })
+                      }
                     >
                       Duplicate folder
                     </button>
@@ -923,8 +1210,13 @@ export default function App() {
           ) : page === "sources" ? (
             <Sources
               key={
-                (sourceId || "") + (sourceRevision || "") + (sourcePage || "")
+                (sourceId || "") +
+                (sourceRevision || "") +
+                (sourcePage || "") +
+                (noteId || "")
               }
+              onNoteClose={() => setNoteId(undefined)}
+              initialNoteId={noteId}
               initialRevision={sourceRevision}
               initialPage={sourcePage}
               w={w}
@@ -963,21 +1255,88 @@ export default function App() {
               }}
             />
           ) : page === "courses" ? (
-            <Courses
+            courseId && w.courses.find((c) => c.id === courseId) ? (
+              <CourseHome
+                key={courseId}
+                w={w}
+                course={w.courses.find((c) => c.id === courseId)!}
+                tab={navigation.tabs[courseId] || "Overview"}
+                onTab={(tab) =>
+                  setNavigation((n) => ({
+                    ...n,
+                    tabs: { ...n.tabs, [courseId]: tab },
+                  }))
+                }
+                pinned={navigation.pins.includes(courseId)}
+                onPin={() =>
+                  setNavigation((n) => ({
+                    ...n,
+                    pins: n.pins.includes(courseId)
+                      ? n.pins.filter((x) => x !== courseId)
+                      : [...n.pins, courseId],
+                  }))
+                }
+                read={openSource}
+                note={openNote}
+                capture={beginCapture}
+                change={mutate}
+                study={(s) => setup("Learn", s.id)}
+                resume={(s) => {
+                  sSession(s.id);
+                  go("study");
+                }}
+                questions={(id) => {
+                  setCollectionId(id);
+                  setQuestionSeed(undefined);
+                  go("questions");
+                }}
+                artifact={(id) => {
+                  setAIArtifact(id);
+                  setAISeed([]);
+                  go("ai");
+                }}
+              >
+                <Courses
+                  embedded
+                  w={w}
+                  selected={courseId}
+                  assist={assist}
+                  change={(next) => {
+                    // Recorded course evidence must not be erased by an earlier snapshot.
+                    if (next.evidence !== w.evidence) record(next);
+                    else mutate(next);
+                  }}
+                  open={openCourse}
+                  read={openSource}
+                  study={(setId) => setup("Learn", setId)}
+                />
+              </CourseHome>
+            ) : (
+              <Courses
+                w={w}
+                selected={courseId}
+                assist={assist}
+                change={(next) => {
+                  // Recorded course evidence must not be erased by an earlier snapshot.
+                  if (next.evidence !== w.evidence) record(next);
+                  else mutate(next);
+                }}
+                open={openCourse}
+                read={openSource}
+                study={(setId) => setup("Learn", setId)}
+              />
+            )
+          ) : page === "quiz" ? (
+            <QuizHub
               w={w}
-              selected={courseId}
-              assist={assist}
-              change={(next) => {
-                // Recorded course evidence must not be erased by an earlier snapshot.
-                if (next.evidence !== w.evidence) record(next);
-                else mutate(next);
-              }}
-              open={openCourse}
-              read={openSource}
-              study={(setId) => setup("Learn", setId)}
+              change={record}
+              openSource={openSource}
+              openQuestions={() => go("questions")}
             />
           ) : page === "questions" ? (
             <Assessments
+              key={collectionId}
+              initialCollectionId={collectionId}
               w={w}
               change={record}
               seed={questionSeed}
@@ -1042,6 +1401,87 @@ export default function App() {
           <span>Local-first. Yours to keep.</span>
         </footer>
       </div>
+      {capture && allowed() && (
+        <Capture
+          initialFile={captureFile}
+          w={w}
+          courseId={courseId}
+          sourceId={page === "sources" ? sourceId : undefined}
+          revision={
+            page === "sources"
+              ? sourceRevision ||
+                w.sources.find((s) => s.id === sourceId)?.current
+              : undefined
+          }
+          page={sourcePage}
+          quote={captureQuote}
+          change={keepCapture}
+          close={() => {
+            setCapture(false);
+            setCaptureFile(undefined);
+          }}
+        />
+      )}
+      {palette && allowed() && (
+        <CommandPalette
+          w={w}
+          close={() => setPalette(false)}
+          capture={beginCapture}
+          course={openCourse}
+          set={(id) => openSet(w.sets.find((s) => s.id === id)!)}
+          source={openSource}
+          note={(id) => openNote(w.notes.find((n) => n.id === id)!)}
+          questions={() => go("questions")}
+          settings={() => go("settings")}
+        />
+      )}
+      {folderPrompt && (
+        <TextEntry
+          title={
+            folderPrompt.action === "new"
+              ? "New folder"
+              : folderPrompt.action === "rename"
+                ? "Rename folder"
+                : "Duplicate folder"
+          }
+          initial={folderPrompt.initial}
+          close={() => setFolderPrompt(null)}
+          submit={(title) => {
+            if (folderPrompt.action === "new")
+              mutate({ ...w, folders: [...w.folders, { id: id(), title }] });
+            else if (folderPrompt.action === "rename")
+              mutate({
+                ...w,
+                folders: w.folders.map((f) =>
+                  f.id === folderPrompt.id ? { ...f, title } : f,
+                ),
+              });
+            else {
+              const fid = id();
+              const copies = w.sets
+                .filter((s) => s.folderId === folderPrompt.id)
+                .map((s) => ({
+                  ...structuredClone(s),
+                  id: id(),
+                  folderId: fid,
+                  demo: false,
+                  cards: s.cards.map((c) => ({
+                    ...structuredClone(c),
+                    id: id(),
+                    revision: 1,
+                  })),
+                }));
+              mutate({
+                ...w,
+                folders: [...w.folders, { id: fid, title }],
+                sets: [...w.sets, ...copies],
+              });
+              sScope(fid);
+            }
+            setFolderPrompt(null);
+          }}
+        />
+      )}
       {restore && (
         <Modal
           title="Review validated backup"

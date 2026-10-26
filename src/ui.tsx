@@ -19,7 +19,11 @@ export function Rich({ text, image }: { text: string; image?: string }) {
             </span>
           ),
           a: ({ href, children }) => (
-            <a href={href} target="_blank" rel="noreferrer">
+            <a
+              href={href}
+              target={href?.startsWith("#") ? undefined : "_blank"}
+              rel="noreferrer"
+            >
               {children}
             </a>
           ),
@@ -176,3 +180,44 @@ export function Empty({
 }
 export const date = (n: number) =>
   new Date(n).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+
+export function TextEntry({
+  title,
+  initial = "",
+  submit,
+  close,
+}: {
+  title: string;
+  initial?: string;
+  submit: (value: string) => void;
+  close: () => void;
+}) {
+  const [value, setValue] = useState(initial);
+  return (
+    <Modal title={title} close={close}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (value.trim()) submit(value.trim());
+        }}
+      >
+        <label>
+          Name
+          <input
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            maxLength={300}
+          />
+        </label>
+        <div className="row">
+          <button className="primary" disabled={!value.trim()}>
+            Save name
+          </button>
+          <button type="button" onClick={close}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

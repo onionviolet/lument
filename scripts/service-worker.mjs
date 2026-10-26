@@ -6,7 +6,8 @@ const version = createHash("sha256").update(html).digest("hex").slice(0, 12);
 // Keep the current cache plus the immediately previous one. A tab opened before an
 // update still requests its old hashed assets (e.g. the document worker); caches.match
 // searches every remaining cache, so those requests keep resolving.
-const files = ["/", "/index.html", ...assets.map((x) => "/assets/" + x)];
+const icons = await readdir("dist/icons");
+const files = ["/", "/index.html", ...assets.map((x) => "/assets/" + x), ...icons.map((x) => "/icons/" + x)];
 await writeFile(
   "dist/sw.js",
   `const CACHE='lumen-${version}';const FILES=${JSON.stringify(files)};

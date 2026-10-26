@@ -1,4 +1,9 @@
-import { activeTest, parseAssessmentDraft, saveCollection } from "./assessment";
+import {
+  activeTest,
+  parseAssessmentDraft,
+  saveCollection,
+  type ChoiceItem,
+} from "./assessment";
 import {
   id,
   newCard,
@@ -60,7 +65,7 @@ export const actions: Record<
     title: "Draft question collection",
     needs: ["text", "structured"],
     instruction:
-      'Return only JSON: {"title":"...","items":[{"prompt":"...","format":"single-choice|multiple-response","options":[{"id":"a","text":"...","rationale":"..."},{"id":"b","text":"...","rationale":"..."}],"key":["a"],"rule":"exact-set-v1","explanation":"...","hints":["..."],"sourceId":"selected source id"}]}. Produce the requested 1–20 source-grounded questions with deliberate keys and distractor rationales. Single choice has exactly one key; multiple response has one or more and exact set scoring. Cite only selected source IDs. No learner responses, grades or schedules. Content is a draft requiring human review; do not invent protocols or exam alignment.',
+      'Return only JSON: {"title":"...","items":[{"prompt":"...","format":"single-choice|multiple-response","options":[{"id":"a","text":"...","rationale":"..."},{"id":"b","text":"...","rationale":"..."}],"key":["a"],"rule":"exact-set-v1","explanation":"...","hints":["..."],"sourceId":"selected source id","meta":{"nremtDomain":"scene-size-up|primary-assessment|secondary-assessment|treatment-transport|operations","aaosChapter":1,"mentalAction":"...","pediatric":false}}]}. meta is an optional blueprint suggestion only; never include status, key confirmation, authority or audit fields. Every non-key option needs a rationale that names the misconception it exploits. Produce the requested 1–20 source-grounded questions with deliberate keys and distractor rationales. Single choice has exactly one key; multiple response has one or more and exact set scoring. Cite only selected source IDs. No learner responses, grades or schedules. Content is a draft requiring human review; do not invent protocols or exam alignment.',
   },
   practice: {
     title: "Draft practice cards",
@@ -475,7 +480,22 @@ export function acceptArtifact(w: Workspace, a: AIArtifact): Workspace {
       items: draft.items,
       updated: Date.now(),
     };
-    next = saveCollection(next, collection);
+    // Generated questions arrive as drafts with an agent-written key. They wait in an
+    // authoring draft until the learner checks each against its passage.
+    if (collection.items.some((q: ChoiceItem) => q.meta?.status === "draft"))
+      next = {
+        ...next,
+        questionDrafts: [
+          ...(next.questionDrafts || []),
+          {
+            id: id(),
+            collectionId: collection.id,
+            body: JSON.stringify(collection),
+            updated: Date.now(),
+          },
+        ],
+      };
+    else next = saveCollection(next, collection);
     targetIds.push(collection.id);
   } else if (a.action === "practice" || a.action === "course") {
     const draft = parseDraft(a);

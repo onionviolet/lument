@@ -1,16 +1,33 @@
+import { useState } from "react";
 import { id } from "./model";
-import type { ChoiceItem, ChoiceFormat } from "./assessment";
+import {
+  CHOICE_FORMATS,
+  isSequence,
+  isClassification,
+  isTyped,
+  ruleFor,
+  type ChoiceItem,
+  type ChoiceFormat,
+  type ItemCase,
+  type ItemImage,
+} from "./assessment";
+import { FORMAT_LABEL } from "./emt";
+import { storeMedia } from "./db";
+import { MediaImage } from "./ui";
 export type EditableQuestion = Pick<
   ChoiceItem,
   "prompt" | "format" | "options" | "key" | "rule" | "explanation" | "hints"
->;
+> & { rows?: ChoiceItem["rows"]; case?: ItemCase; image?: ItemImage };
 export default function QuestionFields({
   q,
   edit,
+  cases = [],
 }: {
   q: EditableQuestion;
   edit: (q: EditableQuestion) => void;
+  cases?: ItemCase[];
 }) {
+  const [imageError, setImageError] = useState("");
   if (
     !q ||
     !Array.isArray(q.options) ||
@@ -40,112 +57,472 @@ export default function QuestionFields({
           onChange={(e) => edit({ ...q, prompt: e.target.value })}
         />
       </label>
+      <fieldset className="panel question-case">
+        <legend>Shared case (optional)</legend>
+        <p className="muted small">
+          Questions with the same case name show the same text above their own
+          question and run next to each other.
+        </p>
+        <label>
+          Case name
+          <input
+            list={"case-names-" + q.options[0]?.id}
+            aria-label="Case name"
+            value={q.case?.id ?? ""}
+            onChange={(e) => {
+              const name = e.target.value;
+              const known = cases.find((c) => c.id === name);
+              const text = q.case?.text || known?.text || "";
+              edit({
+                ...q,
+                case: name || text ? { id: name, text } : undefined,
+              });
+            }}
+          />
+          <datalist id={"case-names-" + q.options[0]?.id}>
+            {[...new Set(cases.map((c) => c.id))].map((c) => (
+              <option key={c} value={c} />
+            ))}
+          </datalist>
+        </label>
+        {q.case && (
+          <>
+            <label>
+              Case text
+              <textarea
+                aria-label="Case text"
+                value={q.case.text}
+                onChange={(e) =>
+                  edit({
+                    ...q,
+                    case:
+                      q.case!.id || e.target.value
+                        ? { id: q.case!.id, text: e.target.value }
+                        : undefined,
+                  })
+                }
+              />
+            </label>
+            <button onClick={() => edit({ ...q, case: undefined })}>
+              Remove case
+            </button>
+          </>
+        )}
+      </fieldset>
+      <fieldset className="panel question-image">
+        <legend>Image (optional)</legend>
+        <label>
+          {q.image ? "Replace image" : "Add image"}
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/gif,image/webp"
+            aria-label="Question image file"
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              if (!f) return;
+              try {
+                if (
+                  ![
+                    "image/png",
+                    "image/jpeg",
+                    "image/gif",
+                    "image/webp",
+                  ].includes(f.type)
+                )
+                  throw new Error("Use PNG, JPEG, GIF or WebP.");
+                if (f.size > 10 * 1024 * 1024)
+                  throw new Error("Use an image under 10 MB.");
+                setImageError("");
+                edit({
+                  ...q,
+                  image: { src: await storeMedia(f), alt: q.image?.alt ?? "" },
+                });
+              } catch (err) {
+                setImageError((err as Error).message);
+              }
+            }}
+          />
+        </label>
+        {imageError && (
+          <p role="alert" className="error">
+            {imageError}
+          </p>
+        )}
+        {q.image && (
+          <>
+            <MediaImage
+              className="quiz-image"
+              value={q.image.src}
+              alt={q.image.alt || "Question image (no alt text yet)"}
+            />
+            <label>
+              Image alt text (required)
+              <input
+                aria-label="Image alt text"
+                value={q.image.alt}
+                onChange={(e) =>
+                  edit({
+                    ...q,
+                    image: { src: q.image!.src, alt: e.target.value },
+                  })
+                }
+              />
+            </label>
+            <button onClick={() => edit({ ...q, image: undefined })}>
+              Remove image
+            </button>
+          </>
+        )}
+      </fieldset>
       <label>
         Question format
         <select
           aria-label="Question format"
           value={q.format}
-          onChange={(e) =>
-            edit({ ...q, format: e.target.value as ChoiceFormat, key: [] })
-          }
+          onChange={(e) => {
+            const format = e.target.value as ChoiceFormat;
+            const options = isTyped(format)
+              ? [{ id: id(), text: "", rationale: "" }]
+              : isTyped(q.format)
+                ? [
+                    { id: id(), text: "", rationale: "" },
+                    { id: id(), text: "", rationale: "" },
+                  ]
+                : q.options;
+            edit({
+              ...q,
+              format,
+              rule: ruleFor(format),
+              options,
+              key:
+                (format === "fill-blank" || format === "exact-text")
+                  ? options.map((x) => x.id)
+                  : format === "numeric"
+                    ? ["", "0"]
+                    : [],
+              rows:
+                isClassification(format)
+                  ? q.rows || [
+                      { id: id(), text: "", rationale: "" },
+                      { id: id(), text: "", rationale: "" },
+                    ]
+                  : undefined,
+            });
+          }}
         >
-          <option value="single-choice">Single choice</option>
-          <option value="multiple-response">Multiple response</option>
+          {CHOICE_FORMATS.map((f) => (
+            <option key={f} value={f}>
+              {FORMAT_LABEL[f]}
+            </option>
+          ))}
         </select>
       </label>
       <p className="muted small">
-        Choose the deliberate key below. Multiple response requires the exact
-        selected set, with no partial credit. Option IDs follow their text when
-        reordered.
+        {isClassification(q.format)
+          ? q.format === "category-sort" ? "Options are categories; rows are movable tokens. Place every token once. Explain every alternative category in each token rationale. All placements must be right." : "Options are the columns. Pick one correct column for every row. All rows must be right."
+          : isSequence(q.format)
+            ? q.format === "ordering"
+              ? "Number every option for the correct order."
+              : "Number only the options that belong in the list, in order. Leave distractors blank."
+            : "Choose the deliberate key below. Multiple response requires the exact selected set, with no partial credit. Option IDs follow their text when reordered."}
       </p>
-      {q.options.map((o, i) => (
-        <fieldset className="panel" key={o.id}>
-          <legend>Option {i + 1}</legend>
-          <label>
-            Option text {i + 1}
-            <input
-              value={o.text}
-              onChange={(e) =>
-                edit({
-                  ...q,
-                  options: q.options.map((x) =>
-                    x.id === o.id ? { ...x, text: e.target.value } : x,
-                  ),
-                })
-              }
-            />
-          </label>
-          <label className="check">
-            <input
-              type={q.format === "single-choice" ? "radio" : "checkbox"}
-              name={"key-" + q.options[0]?.id}
-              checked={q.key.includes(o.id)}
-              onChange={(e) =>
-                edit({
-                  ...q,
-                  key:
-                    q.format === "single-choice"
-                      ? [o.id]
-                      : e.target.checked
-                        ? [...q.key, o.id]
-                        : q.key.filter((k) => k !== o.id),
-                })
-              }
-            />
-            Key option {i + 1}
-          </label>
-          <label>
-            Option rationale {i + 1}
-            <textarea
-              aria-label={`Option rationale ${i + 1}`}
-              value={o.rationale}
-              onChange={(e) =>
-                edit({
-                  ...q,
-                  options: q.options.map((x) =>
-                    x.id === o.id ? { ...x, rationale: e.target.value } : x,
-                  ),
-                })
-              }
-            />
-          </label>
-          <div className="row wrap">
+      {isClassification(q.format) &&
+        q.rows?.map((r, ri) => (
+          <fieldset className="panel" key={r.id}>
+            <legend>{q.format === "category-sort" ? "Token" : "Row"} {ri + 1}</legend>
+            <label>
+              {q.format === "category-sort" ? "Token text" : "Row text"} {ri + 1}
+              <input
+                value={r.text}
+                onChange={(e) =>
+                  edit({
+                    ...q,
+                    rows: q.rows!.map((x) =>
+                      x.id === r.id ? { ...x, text: e.target.value } : x,
+                    ),
+                  })
+                }
+              />
+            </label>
+            <label>
+              {q.format === "category-sort" ? "Correct category for token" : "Correct column for row"} {ri + 1}
+              <select
+                aria-label={`${q.format === "category-sort" ? "Correct category for token" : "Correct column for row"} ${ri + 1}`}
+                value={
+                  q.key.find((k) => k.startsWith(r.id + "="))?.split("=")[1] ||
+                  ""
+                }
+                onChange={(e) =>
+                  edit({
+                    ...q,
+                    key: [
+                      ...q.key.filter((k) => !k.startsWith(r.id + "=")),
+                      ...(e.target.value ? [r.id + "=" + e.target.value] : []),
+                    ],
+                  })
+                }
+              >
+                <option value="">Not chosen</option>
+                {q.options.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.text || "(blank column)"}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {q.format === "category-sort" ? "Placement rationale" : "Row rationale"} {ri + 1}
+              <textarea
+                aria-label={`${q.format === "category-sort" ? "Placement rationale" : "Row rationale"} ${ri + 1}`}
+                value={r.rationale}
+                onChange={(e) =>
+                  edit({
+                    ...q,
+                    rows: q.rows!.map((x) =>
+                      x.id === r.id ? { ...x, rationale: e.target.value } : x,
+                    ),
+                  })
+                }
+              />
+            </label>
             <button
-              disabled={i === 0}
-              onClick={() => {
-                const options = [...q.options];
-                [options[i - 1], options[i]] = [options[i], options[i - 1]];
-                edit({ ...q, options });
-              }}
-            >
-              Move option {i + 1} up
-            </button>
-            <button
-              disabled={q.options.length <= 2}
+              disabled={q.rows!.length <= 2}
               onClick={() =>
                 edit({
                   ...q,
-                  options: q.options.filter((x) => x.id !== o.id),
-                  key: q.key.filter((k) => k !== o.id),
+                  rows: q.rows!.filter((x) => x.id !== r.id),
+                  key: q.key.filter((k) => !k.startsWith(r.id + "=")),
                 })
               }
             >
-              Remove option {i + 1}
+              Remove row {ri + 1}
             </button>
+          </fieldset>
+        ))}
+      {isClassification(q.format) && (
+        <button
+          disabled={(q.rows?.length || 0) >= 12}
+          onClick={() =>
+            edit({
+              ...q,
+              rows: [...(q.rows || []), { id: id(), text: "", rationale: "" }],
+            })
+          }
+        >
+          {q.format === "category-sort" ? "Add token" : "Add row"}
+        </button>
+      )}
+      {q.format === "numeric" && (
+        <div className="quiz-numeric-fields">
+          <p className="muted small">
+            Use made-up or sourced numbers only. The learner types a number; the
+            unit is shown beside the box. An answer is right when it is within
+            the tolerance of the value (same unit, plain decimals, no thousands
+            commas).
+          </p>
+          <div className="row wrap">
+            <label>
+              Correct value
+              <input
+                aria-label="Correct value"
+                inputMode="decimal"
+                value={q.key[0] ?? ""}
+                onChange={(e) =>
+                  edit({ ...q, key: [e.target.value, q.key[1] ?? "0"] })
+                }
+              />
+            </label>
+            <label>
+              Tolerance (plus or minus)
+              <input
+                aria-label="Tolerance"
+                inputMode="decimal"
+                value={q.key[1] ?? "0"}
+                onChange={(e) =>
+                  edit({ ...q, key: [q.key[0] ?? "", e.target.value] })
+                }
+              />
+            </label>
+            <label>
+              Unit
+              <input
+                aria-label="Unit"
+                value={q.options[0]?.text ?? ""}
+                onChange={(e) =>
+                  edit({
+                    ...q,
+                    options: [{ ...q.options[0], text: e.target.value }],
+                  })
+                }
+              />
+            </label>
           </div>
-        </fieldset>
-      ))}
-      <button
-        disabled={q.options.length >= 30}
-        onClick={() =>
-          edit({
-            ...q,
-            options: [...q.options, { id: id(), text: "", rationale: "" }],
-          })
-        }
-      >
-        Add option
-      </button>
+        </div>
+      )}
+      {(q.format === "fill-blank" || q.format === "exact-text") ? (
+        <div>
+          <p className="muted small">
+            {q.format === "exact-text" ? "List exact accepted output. Case, spaces and newlines count. Only CRLF and LF are treated alike. Omit the final print newline." : "List accepted wording. Case and extra spaces are ignored; punctuation counts."}
+          </p>
+          {q.options.map((o, i) => (
+            <div className="row wrap" key={o.id}>
+              <label>
+                Accepted answer {i + 1}
+                <textarea
+                  aria-label={`Accepted answer ${i + 1}`}
+                  value={o.text}
+                  onChange={(e) =>
+                    edit({
+                      ...q,
+                      options: q.options.map((x) =>
+                        x.id === o.id ? { ...x, text: e.target.value } : x,
+                      ),
+                    })
+                  }
+                />
+              </label>
+              <button
+                disabled={q.options.length <= 1}
+                onClick={() => {
+                  const options = q.options.filter((x) => x.id !== o.id);
+                  edit({ ...q, options, key: options.map((x) => x.id) });
+                }}
+              >
+                Remove accepted answer {i + 1}
+              </button>
+            </div>
+          ))}
+          <button
+            disabled={q.options.length >= 30}
+            onClick={() => {
+              const options = [
+                ...q.options,
+                { id: id(), text: "", rationale: "" },
+              ];
+              edit({ ...q, options, key: options.map((x) => x.id) });
+            }}
+          >
+            Add accepted answer
+          </button>
+        </div>
+      ) : null}
+      {!isTyped(q.format) &&
+        q.options.map((o, i) => (
+          <fieldset className="panel" key={o.id}>
+            <legend>Option {i + 1}</legend>
+            <label>
+              {q.format === "category-sort" ? "Category text" : isClassification(q.format) ? "Column text" : "Option text"}{" "}
+              {i + 1}
+              <input
+                value={o.text}
+                onChange={(e) =>
+                  edit({
+                    ...q,
+                    options: q.options.map((x) =>
+                      x.id === o.id ? { ...x, text: e.target.value } : x,
+                    ),
+                  })
+                }
+              />
+            </label>
+            {isClassification(q.format) ? null : isSequence(q.format) ? (
+              <label>
+                Position in the key {i + 1}
+                <input
+                  type="number"
+                  min="1"
+                  max={q.options.length}
+                  aria-label={`Position in the key ${i + 1}`}
+                  value={
+                    q.key.indexOf(o.id) >= 0 ? q.key.indexOf(o.id) + 1 : ""
+                  }
+                  onChange={(e) => {
+                    const rest = q.key.filter((k) => k !== o.id);
+                    const pos = e.target.value ? Number(e.target.value) : 0;
+                    if (!pos) return edit({ ...q, key: rest });
+                    rest.splice(Math.min(pos - 1, rest.length), 0, o.id);
+                    edit({ ...q, key: rest });
+                  }}
+                />
+              </label>
+            ) : (
+              <label className="check">
+                <input
+                  type={q.format === "single-choice" ? "radio" : "checkbox"}
+                  name={"key-" + q.options[0]?.id}
+                  checked={q.key.includes(o.id)}
+                  onChange={(e) =>
+                    edit({
+                      ...q,
+                      key:
+                        q.format === "single-choice"
+                          ? [o.id]
+                          : e.target.checked
+                            ? [...q.key, o.id]
+                            : q.key.filter((k) => k !== o.id),
+                    })
+                  }
+                />
+                Key option {i + 1}
+              </label>
+            )}
+            <label>
+              Option rationale {i + 1}
+              <textarea
+                aria-label={`Option rationale ${i + 1}`}
+                value={o.rationale}
+                onChange={(e) =>
+                  edit({
+                    ...q,
+                    options: q.options.map((x) =>
+                      x.id === o.id ? { ...x, rationale: e.target.value } : x,
+                    ),
+                  })
+                }
+              />
+            </label>
+            <div className="row wrap">
+              <button
+                disabled={i === 0}
+                onClick={() => {
+                  const options = [...q.options];
+                  [options[i - 1], options[i]] = [options[i], options[i - 1]];
+                  edit({ ...q, options });
+                }}
+              >
+                Move option {i + 1} up
+              </button>
+              <button
+                disabled={q.options.length <= 2}
+                onClick={() =>
+                  edit({
+                    ...q,
+                    options: q.options.filter((x) => x.id !== o.id),
+                    key: q.key.filter(
+                      (k) => k !== o.id && !k.endsWith("=" + o.id),
+                    ),
+                  })
+                }
+              >
+                Remove option {i + 1}
+              </button>
+            </div>
+          </fieldset>
+        ))}
+      {!isTyped(q.format) && (
+        <button
+          disabled={q.options.length >= (q.format === "category-sort" ? 8 : 30)}
+          onClick={() =>
+            edit({
+              ...q,
+              options: [...q.options, { id: id(), text: "", rationale: "" }],
+            })
+          }
+        >
+          Add option
+        </button>
+      )}
       <label>
         Explanation
         <textarea
