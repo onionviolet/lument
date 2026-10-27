@@ -155,6 +155,7 @@ export interface Note {
   updated: number;
   authorship: "learner" | "AI draft";
   reviewed: boolean;
+  history?: { at: number; title: string; body: string }[];
 }
 export interface Activity {
   artifactId?: string;

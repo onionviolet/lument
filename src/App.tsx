@@ -85,7 +85,8 @@ export default function App() {
     [persistent, sPersistent] = useState("Unknown");
   const [navigation, setNavigation] = useState(readNavigation);
   const [capture, setCapture] = useState(false),
-    [palette, setPalette] = useState(false);
+    [palette, setPalette] = useState(false),
+    [shortcuts, setShortcuts] = useState(false);
   const [captureQuote, setCaptureQuote] = useState("");
   const hashOpened = useRef(false);
   const [captureFile, setCaptureFile] = useState<File | undefined>();
@@ -183,6 +184,20 @@ export default function App() {
         e.preventDefault();
         if (document.querySelector("[role=dialog]")) return;
         beginCapture();
+      }
+      const target = e.target as HTMLElement | null;
+      if (
+        e.key === "?" &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !target?.closest("input, textarea, select, [contenteditable]") &&
+        !document.querySelector("[role=dialog]") &&
+        w &&
+        !activeTest(w) &&
+        !w.sessions.some(lockedSetTest)
+      ) {
+        e.preventDefault();
+        setShortcuts(true);
       }
       if (e.key === "Escape") {
         sMenu(false);
@@ -1434,6 +1449,27 @@ export default function App() {
           questions={() => go("questions")}
           settings={() => go("settings")}
         />
+      )}
+      {shortcuts && (
+        <Modal title="Keyboard shortcuts" close={() => setShortcuts(false)}>
+          <dl className="shortcut-list">
+            {[
+              ["⌘/Ctrl K", "Search courses, sets, sources and notes"],
+              ["⌘/Ctrl Shift C", "Quick capture"],
+              ["?", "This list (outside text fields)"],
+              ["Esc", "Close a dialog or menu"],
+              ["[[Title]]", "In a note: link to another note"],
+              ["#topic/sub", "In a note: tag it, and its parent tag"],
+            ].map(([k, d]) => (
+              <div className="row" key={k}>
+                <dt>
+                  <kbd>{k}</kbd>
+                </dt>
+                <dd>{d}</dd>
+              </div>
+            ))}
+          </dl>
+        </Modal>
       )}
       {folderPrompt && (
         <TextEntry

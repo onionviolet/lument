@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { getBlob } from "./db";
 import { isRef, refHash } from "./media";
 import { createPortal } from "react-dom";
+import { protectCurrency } from "./note-links";
 export function Rich({ text, image }: { text: string; image?: string }) {
   return (
     <div className="rich">
@@ -29,7 +30,7 @@ export function Rich({ text, image }: { text: string; image?: string }) {
           ),
         }}
       >
-        {text}
+        {protectCurrency(text)}
       </Markdown>
       {image && (
         <MediaImage

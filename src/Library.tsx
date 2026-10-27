@@ -18,6 +18,13 @@ import { getBlob, storeMedia } from "./db";
 import { isRef, refHash } from "./media";
 import { readSourceFile, type ImportedDocument } from "./documents";
 import { sourceFileAccept, supportedSourceFile } from "./document-contract";
+import {
+  backlinks,
+  hasTag,
+  resolveWikilinks,
+  tagsOf,
+  withHistory,
+} from "./note-links";
 export function Sources({
   w,
   selected,
@@ -56,6 +63,8 @@ export function Sources({
     [revision, sr] = useState(initialRevision || "");
   const [pageNumber, setPageNumber] = useState(initialPage || 1);
   const [reading, setReading] = useState("");
+  const [notePreview, setNotePreview] = useState(false);
+  const [tagFilter, setTagFilter] = useState("");
   const [importError, setImportError] = useState("");
   const [pending, setPending] = useState<{
     file: ImportedDocument;
@@ -180,10 +189,15 @@ export function Sources({
   }
   function closeNote() {
     sn(null);
+    setNotePreview(false);
     onNoteClose?.();
   }
-  function keepNote(n: Note) {
-    const saved = { ...n, updated: Date.now() };
+  function keepNote(n: Note, snapshot = false) {
+    const saved = withHistory(
+      w.notes.find((x) => x.id === n.id),
+      { ...n, updated: Date.now() },
+      snapshot,
+    );
     sn(saved);
     change({
       ...w,
@@ -208,6 +222,10 @@ export function Sources({
     });
   }
   const notes = w.notes.filter((n) => !selected || n.sourceId === selected);
+  const allTags = [...new Set(notes.flatMap((n) => tagsOf(n.body)))].sort();
+  const shownNotes = tagFilter
+    ? notes.filter((n) => hasTag(n, tagFilter))
+    : notes;
   return (
     <>
       <div className="row between page-top">
@@ -614,8 +632,28 @@ export function Sources({
             </Empty>
           )}
           <h2>Your notes</h2>
+          {allTags.length > 0 && (
+            <div className="row wrap small" aria-label="Filter notes by tag">
+              <button
+                className={tagFilter ? "" : "primary"}
+                onClick={() => setTagFilter("")}
+              >
+                All
+              </button>
+              {allTags.map((t) => (
+                <button
+                  key={t}
+                  className={tagFilter === t ? "primary" : ""}
+                  aria-pressed={tagFilter === t}
+                  onClick={() => setTagFilter(tagFilter === t ? "" : t)}
+                >
+                  #{t}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="source-grid">
-            {notes.map((n) => (
+            {shownNotes.map((n) => (
               <button
                 className="panel note-card"
                 key={n.id}
@@ -818,14 +856,96 @@ export function Sources({
           </label>
           <InteractiveExample note={note} change={keepNote} />
           {note.excerpt && <blockquote>{note.excerpt}</blockquote>}
-          <label>
-            Your note
-            <textarea
-              className="note-editor"
-              value={note.body}
-              onChange={(e) => keepNote({ ...note, body: e.target.value })}
-            />
-          </label>
+          <div className="row wrap" role="tablist" aria-label="Note view">
+            <button
+              role="tab"
+              aria-selected={!notePreview}
+              className={notePreview ? "" : "primary"}
+              onClick={() => setNotePreview(false)}
+            >
+              Write
+            </button>
+            <button
+              role="tab"
+              aria-selected={notePreview}
+              className={notePreview ? "primary" : ""}
+              onClick={() => setNotePreview(true)}
+            >
+              Preview
+            </button>
+            <button
+              onClick={() => {
+                const gap = note.body && !note.body.endsWith("\n") ? "\n" : "";
+                keepNote({ ...note, body: note.body + gap + "$$\n\n$$\n" });
+                setNotePreview(false);
+              }}
+            >
+              Math block
+            </button>
+          </div>
+          {notePreview ? (
+            <div className="note-preview">
+              <Rich
+                text={
+                  resolveWikilinks(note.body, w.notes) ||
+                  "*Nothing written yet.*"
+                }
+              />
+            </div>
+          ) : (
+            <label>
+              Your note
+              <textarea
+                className="note-editor"
+                value={note.body}
+                placeholder="Link notes with [[Note title]]. Tag with #topic or #topic/sub. Math: $x^2$ or $$ blocks."
+                onChange={(e) => keepNote({ ...note, body: e.target.value })}
+              />
+            </label>
+          )}
+          {tagsOf(note.body).length > 0 && (
+            <p className="row wrap small" aria-label="Tags">
+              {tagsOf(note.body).map((t) => (
+                <span className="badge" key={t}>
+                  #{t}
+                </span>
+              ))}
+            </p>
+          )}
+          {backlinks(note, w.notes).length > 0 && (
+            <p className="small">
+              Linked from:{" "}
+              {backlinks(note, w.notes).map((n, i) => (
+                <span key={n.id}>
+                  {i > 0 && ", "}
+                  <a href={"#note=" + encodeURIComponent(n.id)}>{n.title}</a>
+                </span>
+              ))}
+            </p>
+          )}
+          {!!note.history?.length && (
+            <details className="small">
+              <summary>Earlier versions ({note.history.length})</summary>
+              <ul>
+                {[...note.history].reverse().map((h) => (
+                  <li key={h.at}>
+                    {new Date(h.at).toLocaleString()} ·{" "}
+                    {h.body.length.toLocaleString()} characters{" "}
+                    <button
+                      onClick={() =>
+                        keepNote(
+                          { ...note, title: h.title, body: h.body },
+                          true,
+                        )
+                      }
+                    >
+                      Restore (keeps the current text in history)
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
           <label className="check">
             <input
               type="checkbox"
