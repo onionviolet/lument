@@ -18,6 +18,10 @@ Read `ONE-SHOT-PROMPT.md` for the requested full implementation run. Its product
 
 The user authorized category-sorting drag-and-drop, guideline-backed EMT items with wrong-placement explanations, and saving reusable exam-target/absorption standards. Written responses are low priority for NREMT preparation. [Assessment intake standards](docs/ASSESSMENT-INTAKE-STANDARDS.md) own this durable direction; [category-sorting delivery](docs/CATEGORY-SORT-2026-10-26.md) owns the bounded implementation, checks and limits. This does not authorize unrelated roadmap work, commits, pushes or publication.
 
+## Optional material cleanup, October 26, 2026
+
+The user subsequently requested deleting low-value written/paragraph-card material across subjects and saving useful content in better forms. [Cleanup record](docs/OPTIONAL-MATERIAL-CLEANUP-2026-10-26.md) owns the applied removals, exact-text CS reference conversion, preservation checks and recovery packages. [Intake standards](docs/ASSESSMENT-INTAKE-STANDARDS.md) now distinguish concise retrieval cards from reference/lesson prose. Sources, quizzes, coding activities and learner history remain preserved.
+
 ## Setup state
 
 The source, lockfile, original briefs, build/verification scripts and synthetic verification artifacts were copied here. Dependencies, browser test profiles, caches, generated builds and archived ZIPs were not copied. Dependencies have now been installed from the lockfile, all 14 focused tests passed, and the production build passed. The installed dependencies, generated build and cache are ignored by Git. This setup does not authorize commits, pushes, publication, paid providers or global installations.

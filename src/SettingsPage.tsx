@@ -1,3 +1,4 @@
+import { optionalJblCleanup, csRubricCleanup } from "./optional-jbl-cleanup";
 import { Modal } from "./ui";
 import AISettings from "./AISettings";
 import { Download, Upload } from "lucide-react";
@@ -58,6 +59,8 @@ export default function SettingsPage({
       notify((e as Error).message);
     }
   }
+  const optionalWritten = optionalJblCleanup(w);
+  const csRubrics = csRubricCleanup(w);
   return (
     <>
       <div className="page-top">
@@ -312,6 +315,25 @@ export default function SettingsPage({
           </button>
         </section>
         <AISettings w={w} change={mutate} notify={notify} />
+        {(optionalWritten.courses > 0 || optionalWritten.decks > 0) && <section className="panel">
+          <h2>Optional JBL written practice</h2>
+          <p>{optionalWritten.courses} unstarted course entries with {optionalWritten.tasks} tasks can be removed; {optionalWritten.decks} rubric decks with {optionalWritten.cards} paragraph cards will be removed. Original sources and saved study history stay available. A short practice guide will replace the clutter. Undo is available immediately afterward.</p>
+          {optionalWritten.protected > 0 && <p>{optionalWritten.protected} course entries have progress or linked work and will stay.</p>}
+          <button onClick={() => {
+            const cleanup = optionalJblCleanup(w);
+            mutate(cleanup.workspace);
+            notify(`Removed ${cleanup.courses} optional written course entries; removed ${cleanup.decks} rubric decks. History preserved. Undo is available.`);
+          }}>Remove optional JBL written practice</button>
+        </section>}
+        {csRubrics.cards > 0 && <section className="panel">
+          <h2>CS rubric cards</h2>
+          <p>{csRubrics.cards} cards contain explanation and marking guidance. Move their exact useful text to one reference note. Coding activities, short recall cards and history stay available. Undo is available afterward.</p>
+          <button onClick={() => {
+            const cleanup = csRubricCleanup(w);
+            mutate(cleanup.workspace);
+            notify(`Moved ${cleanup.cards} CS rubric cards to a reference note. Coding exercises and history preserved. Undo is available.`);
+          }}>Move CS rubrics to reference note</button>
+        </section>}
         <section className="panel">
           <h2>Demonstration content</h2>
           <p>The sample courses and sets are original and removable.</p>
