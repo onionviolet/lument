@@ -30,6 +30,7 @@ import QuizRunner from "./QuizRunner";
 import ItemMetaEditor from "./ItemMetaEditor";
 import { importDraftBody, lintItems } from "./emt";
 import { FORMAT_LABEL } from "./emt";
+import { importItembankBank } from "./itembank-import";
 import { Rich, date } from "./ui";
 import { shuffled } from "./engine";
 import { download } from "./storage";
@@ -538,6 +539,39 @@ export default function Assessments({
                 }}
               />
             </label>
+            <label>
+              itembank bank file (.md)
+              <input
+                type="file"
+                accept="text/markdown,text/plain,.md,.markdown,.txt"
+                aria-label="itembank bank file"
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (!f) return;
+                  act(() => {});
+                  try {
+                    const r = importItembankBank(w, await f.text(), f.name);
+                    if (r.added) change(r.workspace);
+                    setNotice(
+                      `${r.added} question(s) added as drafts from ${f.name}.` +
+                        (r.skipped.length
+                          ? ` Not converted: ${r.skipped
+                              .map((s) => `${s.label} (${s.reason})`)
+                              .join("; ")}`
+                          : ""),
+                    );
+                  } catch (err) {
+                    setError((err as Error).message);
+                  }
+                }}
+              />
+            </label>
+            <p className="muted small">
+              Converts multiple choice, multiple response, table, sort and
+              build items. The bank is kept as a source so each question can be
+              checked against its own text.
+            </p>
             {notice && <p role="status">{notice}</p>}
           </section>
           <section className="panel">

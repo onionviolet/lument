@@ -18,7 +18,7 @@ import {
   type AssessmentRun,
   type ChoiceItem,
 } from "./assessment";
-import { MediaImage, Rich } from "./ui";
+import { MediaImage, Rich, RichInline } from "./ui";
 import { NoteBox, selectedIn, useMarks } from "./QuizNotes";
 import {
   DOMAIN_LABEL,
@@ -525,11 +525,18 @@ export default function QuizRunner({
           {isSequence(item.format) ? (
             <ol>
               {keyLines(item).map((t, i) => (
-                <li key={i}>{t}</li>
+                <li key={i}>
+                  <RichInline text={t} />
+                </li>
               ))}
             </ol>
           ) : (
-            keyLines(item).join(" · ")
+            keyLines(item).map((t, i) => (
+              <span key={i}>
+                {i > 0 && " · "}
+                <RichInline text={t} />
+              </span>
+            ))
           )}
         </p>
         {isClassification(item.format) && (
@@ -574,18 +581,23 @@ export default function QuizRunner({
               );
               return (
                 <li key={o.id}>
-                  <strong>{o.text}</strong>
+                  <strong>
+                    <RichInline text={o.text} />
+                  </strong>
                   {isKey(o.id) ? " (correct)" : ""}
                   {picked ? " (you chose this)" : ""}
                   {": "}
-                  {o.rationale || "No rationale written."}
+                  <RichInline text={o.rationale || "No rationale written."} />
                 </li>
               );
             })}
             {item.rows?.map((r) => (
               <li key={r.id}>
-                <strong>{r.text}</strong>:{" "}
-                {r.rationale || "No rationale written."}
+                <strong>
+                  <RichInline text={r.text} />
+                </strong>
+                :{" "}
+                <RichInline text={r.rationale || "No rationale written."} />
               </li>
             ))}
           </ul>
@@ -608,7 +620,7 @@ export default function QuizRunner({
                 <td />
                 {item.options.map((o) => (
                   <th scope="col" key={o.id}>
-                    {o.text}
+                    <RichInline text={o.text} />
                   </th>
                 ))}
               </tr>
@@ -618,7 +630,9 @@ export default function QuizRunner({
                 const cur = response.find((x) => x.startsWith(r.id + "="));
                 return (
                   <tr key={r.id}>
-                    <th scope="row">{r.text}</th>
+                    <th scope="row">
+                      <RichInline text={r.text} />
+                    </th>
                     {item.options.map((o) => (
                       <td key={o.id}>
                         <input
@@ -729,7 +743,9 @@ export default function QuizRunner({
                   checked={on}
                   onChange={() => choose(i)}
                 />
-                <span className="quiz-option-text">{o.text}</span>
+                <span className="quiz-option-text">
+                  <RichInline text={o.text} />
+                </span>
                 {locked && isKey && <span className="quiz-tag">Correct</span>}
                 {locked && on && !isKey && (
                   <span className="quiz-tag">Your choice</span>
@@ -785,7 +801,7 @@ export default function QuizRunner({
                   <span className="quiz-key" aria-hidden="true">
                     {i + 1}
                   </span>
-                  Add: {o.text}
+                  Add: <RichInline text={o.text} />
                 </button>
               </li>
             ))}
@@ -841,7 +857,9 @@ export default function QuizRunner({
           <summary>Type the order instead</summary>
           <ol className="quiz-numbered">
             {displayOptions(item).map((o) => (
-              <li key={o.id}>{o.text}</li>
+              <li key={o.id}>
+                <RichInline text={o.text} />
+              </li>
             ))}
           </ol>
           <label>

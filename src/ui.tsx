@@ -42,6 +42,22 @@ export function Rich({ text, image }: { text: string; image?: string }) {
     </div>
   );
 }
+// Answer choices, table cells and steps: the same Markdown and math as Rich, but
+// inline, so `$x^2$` renders inside a label or button without paragraph breaks.
+export function RichInline({ text }: { text: string }) {
+  return (
+    <Markdown
+      remarkPlugins={[remarkMath]}
+      rehypePlugins={[rehypeKatex]}
+      components={{
+        p: ({ children }) => <>{children}</>,
+        img: () => null,
+      }}
+    >
+      {protectCurrency(text)}
+    </Markdown>
+  );
+}
 // Object URLs for stored media, shared and revoked when no view uses them.
 const media = new Map<string, { url: Promise<string>; users: number }>();
 export function useMediaUrl(value?: string) {
