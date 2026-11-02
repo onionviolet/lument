@@ -13,7 +13,7 @@ import { activeTest, type QuestionSource } from "./assessment";
 import AIWorkspace from "./AIWorkspace";
 import { version as appVersion } from "../package.json";
 import { type Page } from "./model";
-import Dashboard from "./Dashboard";
+import StudyDecks from "./StudyDecks";
 import ActivityPage from "./ActivityPage";
 import SettingsPage from "./SettingsPage";
 import SetPage from "./SetPage";
@@ -614,7 +614,7 @@ export default function App() {
         <nav>
           {(
             [
-              ["home", Home, "Overview"],
+              ["home", Home, "Study"],
               ["sets", Layers, "Study sets"],
               ["courses", BookOpen, "Courses"],
               ["quiz", CheckSquare, "Practice quizzes"],
@@ -998,22 +998,8 @@ export default function App() {
               )}
             </>
           ) : page === "home" ? (
-            <Dashboard
-              w={w}
-              unfinished={unfinished}
-              due={due}
-              today={today}
-              checked={checked}
-              correct={correct}
-              go={go}
-              create={create}
-              start={start}
-              sScope={sScope}
-              sSession={sSession}
-              notify={notify}
-              setCard={setCard}
-              openCourse={openCourse}
-            />
+            <StudyDecks w={w} change={record} start={start} resumeSession={id => { sSession(id); go("study"); }} openSource={openSource}
+              openCourse={openCourse} manage={() => go("questions")} add={() => go("sources")} />
           ) : page === "sets" ? (
             <>
               <div className="page-top row between">

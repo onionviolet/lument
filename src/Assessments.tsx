@@ -592,8 +592,8 @@ export default function Assessments({
             </label>
           </section>
           {!!w.questionDrafts?.length && (
-            <section className="panel">
-              <h2>Unfinished authoring drafts</h2>
+            <details className="panel">
+              <summary>Manage unfinished drafts ({w.questionDrafts.length})</summary>
               {w.questionDrafts.map((d) => (
                 <button
                   key={d.id}
@@ -602,10 +602,10 @@ export default function Assessments({
                     setSelected(d.collectionId);
                   }}
                 >
-                  Resume authoring draft · {draftTitle(d.body, d.collectionId)}
+                  {draftTitle(d.body, d.collectionId)}
                 </button>
               ))}
-            </section>
+            </details>
           )}
           {!!w.assessmentRuns?.length && (
             <section className="panel">

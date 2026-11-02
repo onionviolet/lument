@@ -3131,3 +3131,26 @@ kbd {
   font: inherit;
   font-size: 0.85em;
 }
+
+/* Study entry: full titles, native keyboard buttons and compact responsive decks. */
+.deck-search { display: block; max-width: 42rem; margin-bottom: 1.5rem; }
+.deck-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 1rem; margin-bottom: 2rem; }
+.deck-card { text-align: left; display: flex; flex-direction: column; align-items: flex-start; gap: .5rem; min-width: 0; height: 100%; }
+.deck-card h3 { margin: 0; overflow-wrap: anywhere; white-space: normal; }
+.deck-card p { margin: 0; }
+.deck-card b { margin-top: auto; color: var(--accent, #b6afff); }
+.deck-subject { margin-bottom: 1rem; }
+.deck-subject > summary { cursor: pointer; padding: .4rem 0; font-size: 1.1rem; }
+.grouped-decks { grid-template-columns: 1fr; gap: .5rem; margin-bottom: 1rem; }
+.grouped-decks .deck-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .25rem 1rem; padding: 1rem; }
+.grouped-decks .deck-card h3 { grid-column: 1; font-size: 1rem; }
+.grouped-decks .deck-card b { grid-column: 2; grid-row: 1 / 4; align-self: center; }
+.grouped-decks .deck-card p { font-size: .85rem; }
+.deck-search input { display: block; width: 100%; margin-top: .5rem; }
+@media (max-width: 480px) { .grouped-decks .deck-card { grid-template-columns: 1fr; } .grouped-decks .deck-card b { grid-column: 1; grid-row: auto; } }
+.study-toolbar { position: sticky; top: 0; z-index: 6; background: var(--bg); padding: .6rem 0; border-bottom: 1px solid var(--line); margin-bottom: 1rem; }
+.study-toolbar .deck-search { margin: 0 0 .4rem; }
+.deck-section { margin: .75rem 0; padding: .5rem; border-top: 1px solid var(--line); }
+.deck-section > summary { cursor: pointer; padding: .75rem 0; font-weight: 650; }
+.deck-card, .deck-section > summary, .deck-subject > summary, #deck-list-heading { scroll-margin-top: 11rem; }
+@media (max-height: 600px), (max-width: 600px) { .study-toolbar { position: static; } }

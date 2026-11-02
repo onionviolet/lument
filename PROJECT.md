@@ -1,5 +1,9 @@
 # Lumen: current project owner
 
+## Study scrolling and return, November 2, 2026
+
+[Study reconciliation](docs/STUDY-SCROLL-RECONCILIATION-2026-11-02.md) records the user-authorized subsection collapse, return focus/position, subject-aware search, Continue area and responsive sticky toolbar. Full-tree tests/build and independently staged tests/build/browser checks pass. Delivered in the repo-local desktop app with exact workspace/media preservation; human acceptance remains open. Commit/push authorized for this task; unrelated local work preserved. Installed app contains the combined local tree, not only this commit.
+
 ## Working root
 
 `/Users/weiwei/code/lumen` is the dedicated local project and Git repository created on 2026-10-12. It contains the working Lumen 0.1.1 foundation from the fresh launch. The generated launch workspace is preserved as a historical copy; continue product development here. No commit or remote was created during repository setup.
