@@ -20,7 +20,7 @@ Project scripts (repo root):
 |---|---|
 | `npm run dev` / `npm run preview` | Serve at `http://127.0.0.1:5173/` (strict port). One server at a time; check the existing process first. |
 | `npm test` then `npm run build` | The standard check. A test count proves only its own slice. |
-| `node scripts/verify/emt-quiz-proof.mjs` | Browser proof of the quiz flows against a preview on its own port (not 5173). Isolated Chrome profile, synthetic data. `browser-proof.mjs` and `edge-proof.mjs` read the v1 IndexedDB and have hung since schema v2 (see `docs/EMT-QUIZ-IMPLEMENTATION-2026-10-22.md`); do not use them as evidence. |
+| `npm run proof` | Builds, generates the synthetic EMT fixture, serves `dist/` on port 5192 (never 5173) and runs `scripts/verify/emt-quiz-proof.mjs` (38 checks) in isolated Chrome contexts. Output goes to Git-ignored `work/proof-output/`. `browser-proof.mjs`, `edge-proof.mjs` and `assessment-proof.mjs` read the v1 IndexedDB and are not evidence. |
 | `node scripts/verify/a2-xl-proof.mjs` | Storage and backup proof for the large tiers. Slow. |
 
 Claude Code commands that fit this repo:

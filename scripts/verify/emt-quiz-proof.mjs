@@ -8,7 +8,9 @@ const base = (process.env.LUMEN_URL || "http://127.0.0.1:5192").replace(/\/$/, "
 const FIX = "work/emt-proof";
 const results = [], errors = [];
 const record = (name, detail = "") => { results.push({ name, status: "passed", detail }); console.log("PASS", name); };
-await mkdir("outputs", { recursive: true });
+// work/ is Git-ignored; copy files to outputs/ only to record dated evidence.
+const OUT = process.env.LUMEN_PROOF_OUT || "work/proof-output";
+await mkdir(OUT, { recursive: true });
 const browser = await chromium.launch({ headless: true, executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" });
 async function fresh(viewport = { width: 1280, height: 900 }) {
   const ctx = await browser.newContext({ viewport, acceptDownloads: true, timezoneId: "America/New_York" });
@@ -30,6 +32,13 @@ async function nav(page, label) {
   const t = page.getByRole("button", { name: "Toggle navigation" });
   if (await t.isVisible()) await t.click();
   await page.locator(".sidebar").getByRole("button", { name: label, exact: true }).click();
+  // Practice target defaults to general courses since the first-use UI update; these flows are EMT.
+  // An open exam redirects straight into the runner, which has no target control.
+  if (label === "Practice quizzes") {
+    const target = page.getByLabel("Practice target");
+    await target.or(page.getByRole("heading", { name: /Question \d+ of|Review before/ })).first().waitFor();
+    if (await target.count()) await target.selectOption("emt");
+  }
 }
 async function store(page) {
   await saved(page);
@@ -59,7 +68,7 @@ async function restore(page, file) {
   await page.getByRole("button", { name: "Restore validated backup", exact: true }).click();
   await saved(page);
 }
-const shot = (page, name) => page.screenshot({ path: `outputs/${name}.png` });
+const shot = (page, name) => page.screenshot({ path: `${OUT}/${name}.png` });
 
 // ---------- A. old backups restore, and old items run ----------
 {
@@ -241,12 +250,17 @@ record("Retire an item from the Items tab; stored as retired");
 // Virginia verified without a dated record is refused
 await page.getByLabel("Search questions").fill("");
 await nav(page, "Question collections");
+// Import tools sit in a collapsed group since the first-use UI update.
+await page.getByText("Import questions and reviewed collections", { exact: true }).click();
 await page.getByLabel("Authoring draft file").setInputFiles(`${FIX}/synthetic-import.draft.json`);
 await expect(page.getByRole("status").filter({ hasText: "added as drafts" })).toContainText("3 question(s) added as drafts, 0 already present");
 await page.getByLabel("Authoring draft file").setInputFiles(`${FIX}/synthetic-import.draft.json`);
 await expect(page.getByRole("status").filter({ hasText: "added as drafts" })).toContainText("0 question(s) added as drafts, 3 already present");
 record("Authoring-draft import is draft-only and idempotent");
-await page.getByRole("button", { name: /Resume authoring draft/ }).first().click();
+// Unfinished drafts sit in a collapsed group since the grouped-deck update.
+const drafts = page.locator("details", { hasText: "Manage unfinished drafts" });
+await drafts.locator("summary").click();
+await drafts.locator("button").first().click();
 await expect(page.getByText("Advisory checks")).toBeVisible();
 await page.getByRole("button", { name: "Save reviewed collection" }).click();
 await expect(page.getByRole("alert")).toContainText(/draft/i);
@@ -465,7 +479,10 @@ await ctx.close();
   // authoring fields in the draft editor
   await nav(page, "Question collections");
   await page.getByLabel("Authoring draft file").setInputFiles(`${FIX}/synthetic-import.draft.json`);
-  await page.getByRole("button", { name: /Resume authoring draft/ }).first().click();
+  // Unfinished drafts sit in a collapsed group since the grouped-deck update.
+const drafts = page.locator("details", { hasText: "Manage unfinished drafts" });
+await drafts.locator("summary").click();
+await drafts.locator("button").first().click();
   const caseName = page.getByLabel("Case name").first();
   await caseName.fill("K9");
   await expect(page.getByLabel("Case text").first()).toBeVisible();
@@ -516,5 +533,5 @@ await ctx.close();
 }
 expect(errors.filter((e) => !/favicon|ERR_FAILED|404 .*\/(favicon|icon|manifest)/.test(e))).toEqual([]);
 await browser.close();
-await writeFile("outputs/emt-quiz-verification.json", JSON.stringify({ date: new Date().toISOString(), origin: base, note: "Isolated in-memory Chrome contexts; synthetic data only; not human acceptance.", results }, null, 2));
+await writeFile(`${OUT}/emt-quiz-verification.json`, JSON.stringify({ date: new Date().toISOString(), origin: base, note: "Isolated in-memory Chrome contexts; synthetic data only; not human acceptance.", results }, null, 2));
 console.log("ALL PASSED", results.length);
