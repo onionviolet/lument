@@ -8,6 +8,7 @@ import { download } from "./storage";
 import { deleteBlobs, listBlobs, storageMode } from "./db";
 import { mediaRefs, refHash } from "./media";
 import { exportBackup, readBackup, type ReadBackup } from "./backup";
+import { backupStatus, recordBackup } from "./backup-reminder";
 export default function SettingsPage({
   w,
   due,
@@ -36,6 +37,7 @@ export default function SettingsPage({
     shortcutAvailable: boolean;
   } | null>(null);
   const [desktopError, setDesktopError] = useState("");
+  const [, setBackupTick] = useState(0); // re-render the backup line after a save
   const [desktopBusy, setDesktopBusy] = useState(false);
   const [clearing, setClearing] = useState(false),
     [confirmation, setConfirmation] = useState("");
@@ -125,6 +127,7 @@ export default function SettingsPage({
             Download all sets, exact images, sources, revisions, notes, courses,
             preferences, sessions, response history and review schedules.
           </p>
+          <p role="status">{backupStatus(w).label}. Keep a recent copy outside this device.</p>
           <button
             className="primary"
             onClick={async () => {
@@ -132,6 +135,8 @@ export default function SettingsPage({
                 notify("Preparing backup…");
                 const b = await exportBackup(w);
                 if (!await download(b.name, b.blob)) { notify("Backup save cancelled or failed. No new backup was confirmed."); return; }
+                recordBackup();
+                setBackupTick((n) => n + 1);
                 notify(
                   b.missing.length
                     ? `Backup downloaded. ${b.missing.length} media files were already missing from this device and are listed in the backup.`

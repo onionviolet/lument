@@ -58,6 +58,7 @@ import {
 import { download, merge } from "./storage";
 import { getBlob, putBlobs, storageMode, storageNotice } from "./db";
 import { exportBackup, inlineMedia, type ReadBackup } from "./backup";
+import { backupStatus } from "./backup-reminder";
 import { createSession, lockedSetTest } from "./engine";
 import { useWorkspace } from "./useWorkspace";
 import { workspaceStats, noStats } from "./stats";
@@ -828,6 +829,11 @@ export default function App() {
             {storageError ? "⚠" : status.startsWith("Saving") ? "◌" : "✓"}{" "}
             {status}
           </span>
+          {backupStatus(w).stale && (
+            <button className="quiet small" onClick={() => go("settings")}>
+              {backupStatus(w).label}. Back up
+            </button>
+          )}
           {undo && !openSetTest && (
             <button className="quiet small" onClick={revert}>
               Undo last change

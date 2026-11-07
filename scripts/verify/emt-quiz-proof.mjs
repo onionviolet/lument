@@ -267,7 +267,11 @@ await expect(page.getByRole("alert")).toContainText(/draft/i);
 record("Saving draft questions as a reviewed collection is refused until the learner promotes them");
 // backup then restore into a fresh profile
 await nav(page, "Settings & backup");
+await expect(page.locator(".save-bar")).toContainText("No backup recorded from this device yet");
 const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: /Download complete backup/ }).click()]);
+await expect(page.locator(".save-bar")).not.toContainText("No backup recorded");
+await expect(page.getByRole("status").filter({ hasText: "Last backup today" })).toBeVisible();
+record("Backup nudge shows before the first backup and clears after one is saved");
 const saveTo = `${FIX}/roundtrip.lumen.zip`;
 await dl.saveAs(saveTo);
 const before = await store(page);
