@@ -36,6 +36,11 @@ try {
     stdio: "inherit",
   });
   code = proof.status ?? 1;
+  const a11y = spawnSync("node", ["scripts/verify/a11y-proof.mjs"], {
+    env: { ...process.env, LUMEN_URL: origin },
+    stdio: "inherit",
+  });
+  code = code || (a11y.status ?? 1);
 } finally {
   server.kill();
 }

@@ -712,7 +712,7 @@ export default function App() {
             <Plus size={16} />
           </button>
         </div>
-        <div className="folder-list">
+        <div className="folder-list" role="region" aria-label="Folders" tabIndex={0}>
           {w.folders
             .filter((f) => !f.archived)
             .map((f) => (
@@ -785,7 +785,7 @@ export default function App() {
               className="quiet"
               disabled={!allowed()}
               onClick={() => setPalette(true)}
-              aria-label="Open command palette"
+              aria-label="Open command palette ⌘ K"
             >
               ⌘ K
             </button>
@@ -815,7 +815,7 @@ export default function App() {
                 <Sun size={19} />
               )}
             </button>
-            <button className="primary" disabled={!allowed()} onClick={create}>
+            <button className="primary" aria-label="Create set" disabled={!allowed()} onClick={create}>
               <Plus size={17} />
               <span>Create set</span>
             </button>
@@ -1041,7 +1041,7 @@ export default function App() {
                     <option value="recent">Recently edited</option>
                     <option value="title">Title A–Z</option>
                   </select>
-                  <button className="primary" onClick={create}>
+                  <button className="primary" aria-label="Create set" onClick={create}>
                     <Plus size={18} />
                     Create set
                   </button>
