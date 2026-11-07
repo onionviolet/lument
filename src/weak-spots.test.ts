@@ -1,0 +1,89 @@
+import { describe, expect, it } from "vitest";
+import { blank } from "./model";
+import {
+  answerRun,
+  newItem,
+  saveCollection,
+  setItemMeta,
+  startRun,
+  submitRun,
+  type ChoiceItem,
+} from "./assessment";
+import { buildMissed, missedQuestions } from "./weak-spots";
+
+const DAY = 86_400_000;
+const src = { id: "s", revision: "r1", title: "Synthetic", excerpt: "SYNTHETIC passage." };
+function course() {
+  const w = blank();
+  w.sources = [
+    {
+      id: "s", title: "Synthetic", location: "synthetic", author: "fixture", kind: "text",
+      current: "r1", missing: false,
+      revisions: [{ id: "r1", text: src.excerpt, original: "x", name: "s.txt", modified: 1, created: 1 }],
+    },
+  ];
+  const items: ChoiceItem[] = [0, 1, 2, 3].map((i) => ({
+    ...newItem(src),
+    id: "g" + i,
+    prompt: `SYNTHETIC general question ${i}?`,
+    options: [
+      { id: "a", text: "Alpha " + i, rationale: "synthetic a" },
+      { id: "b", text: "Beta " + i, rationale: "synthetic b" },
+      { id: "c", text: "Gamma " + i, rationale: "synthetic c" },
+      { id: "d", text: "Delta " + i, rationale: "synthetic d" },
+    ],
+    key: ["b"],
+    explanation: "synthetic",
+    meta: { status: "reviewed" },
+  }));
+  return saveCollection(w, { id: "gen", title: "Programming basics", items, updated: 1 });
+}
+function sit(w: ReturnType<typeof course>, answers: Record<string, string>, at: number) {
+  const c = w.questionCollections![0];
+  const items = c.items.filter((q) => q.id in answers);
+  let next = startRun(w, c, "test", items, 0, at);
+  const id = next.assessmentRuns!.at(-1)!.id;
+  for (const q of items) next = answerRun(next, id, q.id, [answers[q.id]], at + 10);
+  return submitRun(next, id, at + 20);
+}
+
+describe("missed-question practice for any course", () => {
+  it("returns nothing before any attempt", () => {
+    expect(missedQuestions(course())).toEqual([]);
+    expect(buildMissed(course(), 5).items).toEqual([]);
+  });
+
+  it("picks only items missed last time, newest miss first, without EMT tags", () => {
+    const now = 100 * DAY;
+    let w = sit(course(), { g0: "a", g1: "b" }, now - 20 * DAY); // g0 wrong (old), g1 right
+    w = sit(w, { g2: "a" }, now - DAY); // g2 wrong (recent)
+    const built = buildMissed(w, 10, now, () => 0.5);
+    expect(built.items.map((p) => p.q.id)).toEqual(["g2", "g0"]);
+    expect(built.notes[0]).toMatch(/1 of 2 were missed in the last 7 days/);
+    expect(built.profile).toMatchObject({ kind: "weak", scored: false });
+    expect(JSON.stringify(built)).not.toMatch(/readiness|predict|likely to pass/i);
+  });
+
+  it("a later correct answer clears the miss", () => {
+    const now = 100 * DAY;
+    let w = sit(course(), { g0: "a" }, now - 5 * DAY);
+    w = sit(w, { g0: "b" }, now - DAY);
+    expect(missedQuestions(w, now).map((x) => x.p.q.id)).toEqual([]);
+  });
+
+  it("honors the limit and reports a shortfall", () => {
+    const now = 100 * DAY;
+    const w = sit(course(), { g0: "a", g1: "a", g2: "a" }, now - DAY);
+    const built = buildMissed(w, 2, now, () => 0.5);
+    expect(built.items).toHaveLength(2);
+    expect(buildMissed(w, 5, now, () => 0.5).short).toBe(2);
+  });
+
+  it("never runs retired or draft items", () => {
+    const now = 100 * DAY;
+    let w = sit(course(), { g0: "a", g1: "a" }, now - DAY);
+    w = setItemMeta(w, "g0", { status: "retired" });
+    w = setItemMeta(w, "g1", { status: "draft" });
+    expect(missedQuestions(w, now)).toEqual([]);
+  });
+});

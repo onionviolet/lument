@@ -7,9 +7,9 @@ Current state only. Dated delivery history lives in [PROJECT-HISTORY-2026-11-07.
 | Area | State | Evidence reached |
 |---|---|---|
 | Source tree | Study, grouped decks, course graph overlay, shared course practice, note-first library, EMT chapter practice, category sorting (drag/tap), study sheets, Tauri 2 shell | Source plus tests, below |
-| Unit tests | 312 passed, 2 optional fixture skips (41 files) | Run on the current tree, 2026-11-07 |
+| Unit tests | 317 passed, 2 optional fixture skips (41 files) | Run on the current tree, 2026-11-07 |
 | Build | `npm run build` passes | Run on the current tree, 2026-11-07 |
-| Browser proof | `npm run proof`: 39 of 39 EMT quiz-flow checks on its own port, synthetic data | Run on the current tree, 2026-11-07 |
+| Browser proof | `npm run proof`: 40 of 40 EMT quiz-flow checks on its own port, synthetic data | Run on the current tree, 2026-11-07 |
 | Backup nudge | Save bar shows the last-backup age after 7 days (or when none is recorded and the learner has content); Settings shows it always. Per-device `localStorage`, not in backups | Source, 5 unit tests, browser proof, 2026-11-07. Not run in the packaged desktop app |
 | Desktop | Tauri app at `work/desktop-packages/Lumen-Tauri/Lumen.app`; Electron kept as a recovery route only | [Tauri delivery](docs/SORTING-TAURI-2026-11-06.md), dated 2026-11-06. Not re-inspected on 2026-11-07 |
 | Learner data | Tauri export equaled the Electron workspace on 2026-11-06 (384 questions, 229 sources, no missing media) | Same dated record. No live store was inspected on 2026-11-07 |

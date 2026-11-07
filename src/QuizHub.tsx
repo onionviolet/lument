@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { buildMissed, missedQuestions } from "./weak-spots";
 import type { Workspace } from "./model";
 import {
   NREMT_DOMAINS,
@@ -59,6 +60,7 @@ export default function QuizHub({
   generateChapter: (chapter: number, source: import("./model").ContextItem, objective?: string) => void;
 }) {
   const [target, setTarget] = useState<"course" | "emt">("course");
+  const missedCount = useMemo(() => missedQuestions(w).length, [w]);
   const [tab, setTab] = useState<Tab>("start");
   const [runId, setRunId] = useState(activeTest(w)?.id || "");
   const [error, setError] = useState("");
@@ -175,6 +177,17 @@ export default function QuizHub({
             <button onClick={openQuestions}>{eligible ? "Open question collections" : "Create questions from material"}</button>
           </div>
           {!eligible && <p>No reviewed questions yet. You can practice a sample study set now, or create and review questions from a saved source.</p>}
+        </section>
+        <section className="panel" aria-label="Missed questions">
+          <h2>Practice what you missed</h2>
+          <p className="muted">
+            {missedCount
+              ? `${missedCount} question${missedCount === 1 ? "" : "s"} you missed last time, newest first. Chosen from your own attempts, not an ability estimate.`
+              : "Nothing to review yet. Questions you miss in a practice run or test will appear here."}
+          </p>
+          <button disabled={!missedCount || !!test} onClick={() => act(() => launch("Missed questions", "missed", buildMissed(w, count), "practice", 0))}>
+            Practice missed questions ({Math.min(count, missedCount)})
+          </button>
         </section>
         <div className="source-grid">{w.courses.map((c) => <button className="panel" key={c.id} onClick={() => openCourse(c.id)}>
           <span className="badge">{c.demo ? "Sample course" : c.subject}</span><h2>{c.title}</h2><p>Open course practice</p>

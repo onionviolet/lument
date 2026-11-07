@@ -203,6 +203,14 @@ await page.getByRole("button", { name: "Review answers" }).click();
 await expect(page.locator(".quiz-review").first()).toContainText("Correct answer");
 record("Submit then review answers shows key and rationale per option");
 await page.getByRole("button", { name: "Back to quizzes" }).click();
+await nav(page, "Practice quizzes");
+await page.getByLabel("Practice target").selectOption("course");
+const missedPanel = page.getByRole("region", { name: "Missed questions" });
+await expect(missedPanel).toContainText(/\d+ questions? you missed last time/);
+await missedPanel.getByRole("button", { name: /Practice missed questions/ }).click();
+await expect(page.getByRole("heading", { name: /Question 1 of/ })).toBeVisible();
+record("Course target offers practice on missed questions and starts a run from them");
+await page.getByRole("button", { name: "Leave this quiz" }).click();
 
 // mock exam
 await nav(page, "Practice quizzes");
