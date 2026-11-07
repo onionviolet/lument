@@ -21,6 +21,13 @@ if (isTauri()) {
       invoke("save_download", await blob.arrayBuffer(), {
         headers: { "x-lumen-name": encodeURIComponent(name) },
       }),
+    backupFolder: () => invoke<string | null>("backup_folder_get"),
+    chooseBackupFolder: () => invoke<string | null>("backup_folder_choose"),
+    clearBackupFolder: () => invoke<void>("backup_folder_clear"),
+    saveToBackupFolder: async (name, blob) =>
+      invoke<string>("backup_to_folder", await blob.arrayBuffer(), {
+        headers: { "x-lumen-name": encodeURIComponent(name) },
+      }),
     ready: async () => {
       await Promise.all([...subscriptions]);
       await invoke("desktop_ready");

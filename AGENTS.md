@@ -21,6 +21,7 @@ Project scripts (repo root):
 | `npm run dev` / `npm run preview` | Serve at `http://127.0.0.1:5173/` (strict port). One server at a time; check the existing process first. |
 | `npm test` then `npm run build` | The standard check. A test count proves only its own slice. |
 | `npm run proof` | Builds, generates the synthetic EMT fixture, serves `dist/` on port 5192 (never 5173) and runs `scripts/verify/emt-quiz-proof.mjs` (41 checks) and `a11y-proof.mjs` (axe scan, keyboard quiz) in isolated Chrome contexts. Output goes to Git-ignored `work/proof-output/`. `browser-proof.mjs`, `edge-proof.mjs` and `assessment-proof.mjs` read the v1 IndexedDB and are not evidence. |
+| `node scripts/verify/tauri-backup-proof.mjs` | Native WKWebView proof of folder backups. Needs `npm run build && npx tauri build --features proof --no-bundle` first (does not touch the packaged app). Synthetic data under `work/backup-native/`. |
 | `node scripts/verify/a2-xl-proof.mjs` | Storage and backup proof for the large tiers. Slow. |
 
 Claude Code commands that fit this repo:

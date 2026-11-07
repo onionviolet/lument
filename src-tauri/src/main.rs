@@ -55,6 +55,87 @@ async fn save_download(
     fs::rename(&temp, path).map_err(|e| e.to_string())?;
     Ok(true)
 }
+// ---- Automatic backups into a folder the learner chose ----
+// The folder is stored beside the desktop preferences. The renderer never supplies a path:
+// it can only ask to write a new `*.lumen.zip` into the chosen folder. Files are written
+// to a temporary name and renamed, an existing file is never overwritten, and nothing is
+// ever deleted.
+fn backup_folder_file(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    Ok(preferences(app)?.with_file_name("backup-folder.txt"))
+}
+fn read_backup_folder(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
+    let text = fs::read_to_string(backup_folder_file(app).ok()?).ok()?;
+    let dir = std::path::PathBuf::from(text.trim());
+    (!text.trim().is_empty() && dir.is_dir()).then_some(dir)
+}
+#[tauri::command]
+fn backup_folder_get(app: tauri::AppHandle) -> Option<String> {
+    read_backup_folder(&app).map(|p| p.to_string_lossy().into_owned())
+}
+#[tauri::command]
+async fn backup_folder_choose(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    #[cfg(feature = "proof")]
+    let picked = std::env::var_os("LUMEN_PROOF_BACKUP_DIR").map(std::path::PathBuf::from);
+    #[cfg(not(feature = "proof"))]
+    let picked = match app.dialog().file().blocking_pick_folder() {
+        Some(f) => Some(f.into_path().map_err(|e| e.to_string())?),
+        None => None,
+    };
+    let Some(dir) = picked else { return Ok(None) };
+    if !dir.is_dir() {
+        return Err("That is not a folder".into());
+    }
+    let file = backup_folder_file(&app)?;
+    let temp = file.with_extension("tmp");
+    fs::write(&temp, dir.to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
+    fs::rename(&temp, &file).map_err(|e| e.to_string())?;
+    Ok(Some(dir.to_string_lossy().into_owned()))
+}
+#[tauri::command]
+fn backup_folder_clear(app: tauri::AppHandle) -> Result<(), String> {
+    // Forgets the setting only; backups already in the folder are left alone.
+    match fs::remove_file(backup_folder_file(&app)?) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+        _ => Ok(()),
+    }
+}
+#[tauri::command]
+async fn backup_to_folder(
+    app: tauri::AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<String, String> {
+    let dir = read_backup_folder(&app).ok_or("No backup folder is set")?;
+    let encoded = request
+        .headers()
+        .get("x-lumen-name")
+        .and_then(|v| v.to_str().ok())
+        .ok_or("Missing filename")?;
+    let decoded = percent_encoding::percent_decode_str(encoded)
+        .decode_utf8()
+        .map_err(|e| e.to_string())?;
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Expected binary backup data".into());
+    };
+    let name = std::path::Path::new(decoded.as_ref())
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    if !name.ends_with(".lumen.zip") || name.starts_with('.') {
+        return Err("Backup files must be named like name.lumen.zip".into());
+    }
+    let path = dir.join(&name);
+    if path.exists() {
+        return Err("A backup with that name already exists; it was not replaced".into());
+    }
+    let temp = dir.join(format!(".{name}.{}.lumen-tmp", std::process::id()));
+    fs::write(&temp, bytes).map_err(|e| e.to_string())?;
+    fs::rename(&temp, &path).map_err(|e| {
+        let _ = fs::remove_file(&temp);
+        e.to_string()
+    })?;
+    Ok(name)
+}
 #[tauri::command]
 fn migration_backup(app: tauri::AppHandle) -> Result<tauri::ipc::Response, String> {
     let path = data_dir(&app)?.join("electron-transfer.lumen.zip");
@@ -206,14 +287,18 @@ fn external_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
 #[cfg(feature = "proof")]
 mod proof;
 fn main() {
-    let builder = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            if let Some(w) = app.get_webview_window("main") {
-                let _ = w.unminimize();
-                let _ = w.show();
-                let _ = w.set_focus();
-            }
-        }))
+    let builder = tauri::Builder::default();
+    // The proof build must run beside a learner's open app, so it skips the single-instance
+    // hand-off; it uses its own data directory and WebKit store.
+    #[cfg(not(feature = "proof"))]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+        if let Some(w) = app.get_webview_window("main") {
+            let _ = w.unminimize();
+            let _ = w.show();
+            let _ = w.set_focus();
+        }
+    }));
+    let builder = builder
         .manage(Desktop::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -234,6 +319,10 @@ fn main() {
             desktop_ready,
             external_url,
             save_download,
+            backup_folder_get,
+            backup_folder_choose,
+            backup_folder_clear,
+            backup_to_folder,
             migration_backup,
             migration_navigation,
             migration_complete

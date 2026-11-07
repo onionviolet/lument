@@ -9,6 +9,7 @@ import { deleteBlobs, listBlobs, storageMode } from "./db";
 import { mediaRefs, refHash } from "./media";
 import { exportBackup, readBackup, type ReadBackup } from "./backup";
 import { backupStatus, recordBackup } from "./backup-reminder";
+import { AutoBackupSettings } from "./AutoBackup";
 export default function SettingsPage({
   w,
   due,
@@ -109,6 +110,7 @@ export default function SettingsPage({
             </p>
           )}
           {desktopError && <p role="alert">{desktopError}</p>}
+          <AutoBackupSettings notify={notify} />
           <button
             onClick={() =>
               window

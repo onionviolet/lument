@@ -59,6 +59,7 @@ import { download, merge } from "./storage";
 import { getBlob, putBlobs, storageMode, storageNotice } from "./db";
 import { exportBackup, inlineMedia, type ReadBackup } from "./backup";
 import { backupStatus } from "./backup-reminder";
+import { useAutoBackup } from "./AutoBackup";
 import { createSession, lockedSetTest } from "./engine";
 import { useWorkspace } from "./useWorkspace";
 import { workspaceStats, noStats } from "./stats";
@@ -340,6 +341,7 @@ export default function App() {
     return !!w && !activeTest(w) && !w.sessions.some(lockedSetTest);
   }
   const notify = (message: string) => sNotice(message);
+  useAutoBackup(w, notify);
   const openSetTest = w?.sessions.find(lockedSetTest);
   const go = (p: Page) => {
     if (w && activeTest(w) && p !== "questions" && p !== "quiz") {
