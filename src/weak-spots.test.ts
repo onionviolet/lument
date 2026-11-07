@@ -10,6 +10,7 @@ import {
   type ChoiceItem,
 } from "./assessment";
 import { buildMissed, missedQuestions } from "./weak-spots";
+import { pool } from "./emt";
 
 const DAY = 86_400_000;
 const src = { id: "s", revision: "r1", title: "Synthetic", excerpt: "SYNTHETIC passage." };
@@ -85,5 +86,13 @@ describe("missed-question practice for any course", () => {
     w = setItemMeta(w, "g0", { status: "retired" });
     w = setItemMeta(w, "g1", { status: "draft" });
     expect(missedQuestions(w, now)).toEqual([]);
+  });
+
+  it("the history filter separates tried and not-yet-tried questions", () => {
+    const w = sit(course(), { g0: "b", g1: "a" }, DAY);
+    const ids = (h: "any" | "new" | "seen") => pool(w, { history: h }).map((p) => p.q.id).sort();
+    expect(ids("seen")).toEqual(["g0", "g1"]);
+    expect(ids("new")).toEqual(["g2", "g3"]);
+    expect(ids("any")).toEqual(["g0", "g1", "g2", "g3"]);
   });
 });

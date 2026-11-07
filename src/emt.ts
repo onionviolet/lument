@@ -209,12 +209,19 @@ export interface Filter {
   nremtOnly?: boolean;
   collectionId?: string;
   starred?: boolean;
+  // "new": never attempted; "seen": attempted at least once (same wording as the learner's history).
+  history?: "any" | "new" | "seen";
 }
 export function pool(w: Workspace, f: Filter = {}): Placed[] {
   const statuses = f.statuses ?? ["reviewed", "verified"];
+  const seen =
+    f.history && f.history !== "any"
+      ? new Set((w.questionAttempts || []).map((a) => a.snapshot.id))
+      : undefined;
   return placedItems(w).filter(
     (p) =>
       runnable(p.q) &&
+      (!seen || (f.history === "seen") === seen.has(p.q.id)) &&
       statuses.includes(p.status) &&
       (!f.domains?.length || (p.domain && f.domains.includes(p.domain))) &&
       (!f.chapters?.length ||

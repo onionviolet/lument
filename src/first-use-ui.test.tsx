@@ -8,7 +8,7 @@ const noop = () => {};
 describe("fresh learner entry paths", () => {
   it("defaults to general practice while retaining an explicit EMT target", () => {
     const html = renderToStaticMarkup(<QuizHub w={demo()} change={noop} openSource={noop}
-      openQuestions={noop} generateChapter={noop} openCourse={noop} browseSets={noop} />);
+      openQuestions={noop} generateChapter={noop} openCourse={noop} browseSets={noop} notify={noop} />);
     expect(html).toContain("Practice study sets");
     expect(html).toContain("Create questions from material");
     expect(html).toContain("EMT · AAOS chapters and NREMT exam tools");

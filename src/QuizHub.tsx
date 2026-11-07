@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react";
 import { buildMissed, missedQuestions } from "./weak-spots";
+import ProgressTable from "./ProgressTables";
+import { progressRows } from "./progress-report";
 import type { Workspace } from "./model";
 import {
   NREMT_DOMAINS,
@@ -50,6 +52,7 @@ export default function QuizHub({
   generateChapter,
   openCourse,
   browseSets,
+  notify,
 }: {
   w: Workspace;
   change: (w: Workspace) => void;
@@ -57,6 +60,7 @@ export default function QuizHub({
   openQuestions: () => void;
   openCourse: (id: string) => void;
   browseSets: () => void;
+  notify: (message: string) => void;
   generateChapter: (chapter: number, source: import("./model").ContextItem, objective?: string) => void;
 }) {
   const [target, setTarget] = useState<"course" | "emt">("course");
@@ -73,6 +77,7 @@ export default function QuizHub({
   const [minutes, setMinutes] = useState(0);
   const [forward, setForward] = useState(false);
   const [starredOnly, setStarredOnly] = useState(false);
+  const [history, setHistory] = useState<"any" | "new" | "seen">("any");
   const [mockCount, setMockCount] = useState(MOCK_MAX);
   const [query, setQuery] = useState("");
   const [chapter, setChapter] = useState(1);
@@ -189,6 +194,10 @@ export default function QuizHub({
             Practice missed questions ({Math.min(count, missedCount)})
           </button>
         </section>
+        <details className="panel">
+          <summary>Your progress by collection</summary>
+          <ProgressTable rows={progressRows(w, "collection")} group="collection" caption="By question collection" notify={notify} />
+        </details>
         <div className="source-grid">{w.courses.map((c) => <button className="panel" key={c.id} onClick={() => openCourse(c.id)}>
           <span className="badge">{c.demo ? "Sample course" : c.subject}</span><h2>{c.title}</h2><p>Open course practice</p>
         </button>)}</div>
@@ -365,6 +374,14 @@ export default function QuizHub({
                   <option value="even">Even across what exists</option>
                 </select>
               </label>
+              <label>
+                Which questions
+                <select aria-label="Which questions" value={history} onChange={(e) => setHistory(e.target.value as "any" | "new" | "seen")}>
+                  <option value="any">All questions</option>
+                  <option value="new">Not tried yet</option>
+                  <option value="seen">Tried before</option>
+                </select>
+              </label>
               <label className="check">
                 <input
                   type="checkbox"
@@ -457,18 +474,19 @@ export default function QuizHub({
                     : col
                       ? buildPractice(
                           w,
-                          { collectionId: col, starred: starredOnly },
+                          { collectionId: col, starred: starredOnly, history },
                           count,
                           "even",
                         )
                       : buildPractice(
                           w,
                           domain === "all"
-                            ? { nremtOnly: true, starred: starredOnly }
+                            ? { nremtOnly: true, starred: starredOnly, history }
                             : {
                                 domains: [domain as DomainId],
                                 nremtOnly: true,
                                 starred: starredOnly,
+                                history,
                               },
                           count,
                           weighting,
@@ -824,6 +842,8 @@ export default function QuizHub({
               ))}
             </tbody>
           </table>
+          <ProgressTable rows={progressRows(w, "chapter")} group="chapter" caption="By AAOS chapter" notify={notify} />
+          <ProgressTable rows={progressRows(w, "collection")} group="collection" caption="By question collection" notify={notify} />
           <h3>Options nobody has chosen (single learner)</h3>
           {(() => {
             const rows = placed

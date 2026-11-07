@@ -1365,6 +1365,7 @@ export default function App() {
               openQuestions={() => { setCollectionId(""); setQuestionSeed(undefined); go("questions"); }}
               openCourse={(id) => { openCourse(id); setNavigation((n) => ({ ...n, tabs: { ...n.tabs, [id]: "Practice & questions" } })); }}
               browseSets={() => { sScope("all"); go("sets"); }}
+              notify={notify}
               generateChapter={(chapter, source, objective) => {
                 setAISeed([source]);
                 setAIChapter(String(chapter));
