@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main-window",
+  "description": "Local Lumen window; remote content receives no native capabilities.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

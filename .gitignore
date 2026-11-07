@@ -13,3 +13,6 @@ outputs/*draft*.json
 browser-profiles/
 learner-data/
 .local-data/
+
+src-tauri/target/
+src-tauri/gen/

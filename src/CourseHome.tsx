@@ -5,6 +5,8 @@ import {
   courseResources,
   courseWebsites,
   courseTone,
+  organizedNotes,
+  noteSummary,
 } from "./course-workspace";
 import { objectiveReview } from "./engine";
 import {
@@ -13,6 +15,10 @@ import {
   InteractiveExample,
 } from "./InteractiveExample";
 import { Rich, Empty } from "./ui";
+import { tagsOf } from "./note-links";
+import { CourseGraphEditor } from "./CourseGraphEditor";
+import { CoursePractice } from "./CoursePractice";
+import { CourseIntake } from "./CourseIntake";
 
 const tabs = [
   "Overview",
@@ -36,6 +42,9 @@ export function CourseHome({
   artifact,
   capture,
   change,
+  recordPractice,
+  generatePractice,
+  generateIntake,
   children,
 }: {
   w: Workspace;
@@ -52,11 +61,15 @@ export function CourseHome({
   artifact: (id: string) => void;
   capture: () => void;
   change: (w: Workspace) => void;
+  recordPractice: (w: Workspace) => void;
+  generatePractice: (source: import("./model").ContextItem, objective: string) => void;
+  generateIntake: (sources: import("./model").ContextItem[], request: string, format: string, target: "course" | "nremt-emt") => void;
   children: ReactNode;
 }) {
   const r = courseResources(w, course),
     links = courseWebsites(w, course);
   const [filter, setFilter] = useState("");
+  const [topic, setTopic] = useState("");
   const [copied, setCopied] = useState("");
   const [editing, setEditing] = useState(false),
     [description, setDescription] = useState(course.description);
@@ -77,6 +90,12 @@ export function CourseHome({
         ),
       ),
     ) || r.sets[0];
+  const courseNotes = organizedNotes(w, {
+    courseId: course.id,
+    query: filter,
+    tag: topic,
+  });
+  const topics = [...new Set(r.notes.flatMap((n) => tagsOf(n.body)))].sort();
   const examples = r.notes.filter((n) => exampleStep(n.body) !== null);
   return (
     <div className="course-home" data-tone={courseTone(course.id)}>
@@ -212,6 +231,7 @@ export function CourseHome({
             and exam emphasis appear only when you supply them.
           </p>
           <h2>Recent notes</h2>
+          {!r.notes.length && <p>No notes yet. <button onClick={capture}>Add a course note</button></p>}
           <div className="source-grid">
             {r.notes
               .slice()
@@ -228,10 +248,7 @@ export function CourseHome({
                 >
                   <span className="eyebrow">NOTE</span>
                   <h3>{n.title}</h3>
-                  <p>
-                    {n.excerpt?.slice(0, 160) ||
-                      n.body.replace(/\[Course:[^\n]+\n*/, "").slice(0, 100)}
-                  </p>
+                  <p>{noteSummary(n)}</p>
                 </button>
               ))}
           </div>
@@ -259,18 +276,42 @@ export function CourseHome({
                 </button>
               ))}
           </div>
-          <h2>Notes</h2>
-          <div className="source-grid">
-            {r.notes
-              .filter((n) => find(n.title + " " + n.body))
-              .map((n) => (
-                <button className="panel" key={n.id} onClick={() => note(n)}>
-                  <span className="badge">{n.authorship}</span>
-                  <h3>{n.title}</h3>
-                  <p>{n.excerpt?.slice(0, 160) || n.body.slice(0, 110)}</p>
-                </button>
-              ))}
+          <div className="row between wrap">
+            <h2>
+              Notes{" "}
+              <span className="muted small">
+                {courseNotes.length} · recently edited first
+              </span>
+            </h2>
+            <button onClick={capture}>New course note</button>
           </div>
+          {topics.length > 0 && (
+            <label>
+              Filter notes by topic
+              <select value={topic} onChange={(e) => setTopic(e.target.value)}>
+                <option value="">All topics</option>
+                {topics.map((t) => (
+                  <option key={t} value={t}>
+                    #{t}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <div className="source-grid">
+            {courseNotes.map((n) => (
+              <button className="panel" key={n.id} onClick={() => note(n)}>
+                <span className="badge">{n.authorship}</span>
+                <h3>{n.title}</h3>
+                <p>{noteSummary(n)}</p>
+              </button>
+            ))}
+          </div>
+          {r.notes.length > 0 && !courseNotes.length && (
+            <p className="muted" role="status">
+              No notes match this phrase or topic.
+            </p>
+          )}
           {!r.sources.length && !r.notes.length && (
             <Empty title="Give this course a starting point">
               <button onClick={capture}>Capture a note or source</button>
@@ -280,6 +321,7 @@ export function CourseHome({
       )}
       {tab === "Practice & questions" && (
         <>
+          <CoursePractice key={course.id} w={w} course={course} change={recordPractice} read={read} generate={generatePractice} />
           <h2>Study sets</h2>
           <div className="source-grid">
             {r.sets
@@ -315,9 +357,19 @@ export function CourseHome({
           )}
         </>
       )}
+      {tab === "Practice & questions" && <details className="panel">
+        <summary>Add practice from course materials</summary>
+        <p>Save your syllabus or reading in Sources & notes, then select it here.</p>
+        <button onClick={capture}>Add course material</button>
+        <CourseIntake key={course.id + ":intake"} w={w} course={course} change={change} generate={generateIntake} />
+      </details>}
       {tab === "Lessons & artifacts" && (
         <>
           <div className="course-lessons">{children}</div>
+          <details className="panel">
+            <summary>Edit course structure</summary>
+            <CourseGraphEditor key={course.id} w={w} course={course} change={change} artifact={artifact} read={read} note={note} />
+          </details>
           <h2>Saved artifacts</h2>
           <div className="source-grid">
             {r.artifacts.map((a) => (

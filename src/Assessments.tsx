@@ -463,6 +463,10 @@ export default function Assessments({
         </section>
       ) : (
         <>
+          <section className="panel">
+            <h2>Questions from your material</h2>
+            <p>Collections hold questions with answer keys and source-linked explanations. Study sets hold cards for quick recall. Start with a source passage below, then review the questions before practice.</p>
+          </section>
           <details open={!w.questionCollections?.length}>
             <summary>Create from a source passage</summary>
             {SourceControls({})}
@@ -510,7 +514,9 @@ export default function Assessments({
               </button>
             </div>
           </details>
-          <section className="panel">
+          <details className="panel">
+            <summary>Import questions and reviewed collections</summary>
+          <section>
             <h2>Import an authoring draft</h2>
             <p className="muted">
               Imported questions always arrive as drafts with an unconfirmed
@@ -591,6 +597,7 @@ export default function Assessments({
                 }} />
             </label>
           </section>
+          </details>
           {!!w.questionDrafts?.length && (
             <details className="panel">
               <summary>Manage unfinished drafts ({w.questionDrafts.length})</summary>

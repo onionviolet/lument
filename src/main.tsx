@@ -1,14 +1,18 @@
+import { prepareDesktopWorkspace } from "./tauri-desktop";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./style.css";
 import "katex/dist/katex.min.css";
-createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>,
-);
-if ("serviceWorker" in navigator && import.meta.env.PROD)
+prepareDesktopWorkspace().then(() => {
+  createRoot(document.getElementById("root")!).render(<React.StrictMode><App /></React.StrictMode>);
+}).catch(error => {
+  const root = document.getElementById("root")!;
+  const heading = document.createElement("h1"); heading.textContent = "Workspace transfer paused";
+  const detail = document.createElement("p"); detail.textContent = String(error);
+  root.replaceChildren(heading, detail);
+});
+if (!window.lumenDesktop && "serviceWorker" in navigator && import.meta.env.PROD)
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   });

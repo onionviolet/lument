@@ -156,6 +156,8 @@ export interface ItemMeta {
   batchId?: string;
   origin?: { file: string; label: string };
   trainingVariant?: boolean;
+  // Learner-reviewed objective links bind to both source revision and question content.
+  objectiveLinks?: { sourceId: string; revision: string; objectiveId: string; objectiveText: string; questionFingerprint: string }[];
   // Learner's own mark. Like status it never changes revision, demand or history.
   starred?: boolean;
 }
@@ -525,6 +527,7 @@ const META_KEYS = [
   "batchId",
   "origin",
   "trainingVariant",
+  "objectiveLinks",
   "starred",
 ];
 export function validateMeta(m: unknown): ItemMeta {
@@ -554,6 +557,17 @@ export function validateMeta(m: unknown): ItemMeta {
     })
   )
     throw new Error("Invalid item metadata.");
+  if (v.objectiveLinks !== undefined) {
+    if (!Array.isArray(v.objectiveLinks) || v.objectiveLinks.length > 100)
+      throw new Error("Invalid objective links.");
+    for (const link of v.objectiveLinks) {
+      fields(link, ["sourceId", "revision", "objectiveId", "objectiveText", "questionFingerprint"]);
+      if (![link.sourceId, link.revision, link.objectiveId, link.objectiveText, link.questionFingerprint].every(nonempty))
+        throw new Error("Objective links require a source revision, objective and question fingerprint.");
+    }
+    if (!unique(v.objectiveLinks.map((link) => JSON.stringify([link.sourceId, link.objectiveId]))))
+      throw new Error("Duplicate objective links.");
+  }
   if (v.authority !== undefined) {
     if (!Array.isArray(v.authority) || !unique(v.authority.map((a) => a?.id)))
       throw new Error("Invalid authority records.");
@@ -1021,6 +1035,14 @@ export function disclose(
     ],
   });
 }
+// A definition is assistance. Reuse the existing feedback disclosure event so old
+// backups remain readable and independent retrieval is not credited.
+export function discloseDefinition(w: Workspace, runId: string, itemId: string, term: string): Workspace {
+  const next = disclose(w, runId, itemId, "feedback");
+  const r = runFor(next, runId);
+  return replaceRun(next, { ...r, events: r.events.map((e, i) =>
+    i === r.events.length - 1 ? { ...e, text: `Definition opened: ${term}` } : e) });
+}
 // Position, flags and similar quiz-runner state; never touches responses or grading.
 export function setRunProgress(
   w: Workspace,
@@ -1283,6 +1305,7 @@ export function parseAssessmentDraft(
       "prompt",
       "format",
       "options",
+      "rows",
       "key",
       "rule",
       "explanation",
@@ -1290,6 +1313,8 @@ export function parseAssessmentDraft(
       "sourceId",
       "meta",
     ]);
+    if (!["single-choice", "multiple-response", "category-sort", "options-table", "build-list", "exact-text"].includes(q.format))
+      throw new Error("Unsupported generated question format.");
     if (
       new Set(
         context
@@ -1309,6 +1334,7 @@ export function parseAssessmentDraft(
       prompt: q.prompt,
       format: q.format,
       options: q.options,
+      ...(q.rows === undefined ? {} : { rows: q.rows }),
       key: q.key,
       rule: q.rule,
       explanation: q.explanation,

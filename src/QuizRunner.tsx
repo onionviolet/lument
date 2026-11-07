@@ -1,4 +1,5 @@
 import CategorySort from "./CategorySort";
+import MedicalTerms, { type TermEntry } from "./MedicalTerms";
 import { useEffect, useRef, useState } from "react";
 import { Flag, Star, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useCountdown, useClock } from "./useCountdown";
@@ -7,6 +8,7 @@ import {
   answerRun,
   checkPractice,
   disclose,
+  discloseDefinition,
   isSequence,
   isClassification,
   isTyped,
@@ -90,6 +92,7 @@ export default function QuizRunner({
   openSource,
   openRun,
   exit,
+  glossary,
 }: {
   w: Workspace;
   runId: string;
@@ -97,6 +100,7 @@ export default function QuizRunner({
   openSource: (id: string, revision?: string, page?: number) => void;
   openRun: (id: string) => void;
   exit: () => void;
+  glossary?: TermEntry[];
 }) {
   const run = w.assessmentRuns?.find((r) => r.id === runId);
   const latest = useRef({ w, change });
@@ -108,6 +112,7 @@ export default function QuizRunner({
   const [drag, setDrag] = useState(-1);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [crossed, setCrossed] = useState<Record<string, string[]>>({});
+  const definitionSeen = useRef(new Set<string>());
   const heading = useRef<HTMLHeadingElement>(null);
   const promptBox = useRef<HTMLDivElement>(null);
   const result = useRef<HTMLDivElement>(null);
@@ -520,6 +525,7 @@ export default function QuizRunner({
       item.key.includes(oid) || item.key.some((k) => k.endsWith("=" + oid));
     return (
       <div className="quiz-rationale">
+        <div className="answer-line">
         <p>
           <strong>Correct answer:</strong>{" "}
           {isSequence(item.format) ? (
@@ -539,6 +545,7 @@ export default function QuizRunner({
             ))
           )}
         </p>
+        </div>
         {isClassification(item.format) && (
           <ul className="quiz-compare" aria-label="Row by row">
             {item.rows!.map((r) => {
@@ -572,7 +579,12 @@ export default function QuizRunner({
             </ol>
           </div>
         )}
-        {item.explanation && <Rich text={item.explanation} />}
+        {item.explanation && (
+          <div className="teach-callout">
+            <span className="teach-label">Teach</span>
+            <Rich text={item.explanation} />
+          </div>
+        )}
         {isTyped(item.format) || isClassification(item.format) ? null : (
           <ul className="quiz-options-why">
             {item.options.map((o) => {
@@ -580,7 +592,7 @@ export default function QuizRunner({
                 (r) => r === o.id || r.endsWith("=" + o.id),
               );
               return (
-                <li key={o.id}>
+                <li key={o.id} className={isKey(o.id) ? "is-key" : undefined}>
                   <strong>
                     <RichInline text={o.text} />
                   </strong>
@@ -780,7 +792,7 @@ export default function QuizRunner({
     const text = orderText,
       setText = setOrderText;
     const move = (from: number, to: number) => {
-      if (to < 0 || to >= response.length) return;
+      if (locked || from < 0 || from >= response.length || to < 0 || to >= response.length) return;
       const next = [...response];
       const [x] = next.splice(from, 1);
       next.splice(to, 0, x);
@@ -815,7 +827,8 @@ export default function QuizRunner({
               <li
                 key={oid}
                 draggable={!locked}
-                onDragStart={() => setDrag(i)}
+                onDragStart={() => { if (!locked) setDrag(i); }}
+                onDragEnd={() => setDrag(-1)}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={() => {
                   if (drag >= 0) move(drag, i);
@@ -1073,6 +1086,12 @@ export default function QuizRunner({
             />
           )}
         </div>
+        {!exam && !isChecked && <MedicalTerms entries={glossary} openSource={openSource} text={[q.case?.text || "", q.prompt].join(" ")} onOpen={(term) => {
+          const key = q.id + ":" + term;
+          if (definitionSeen.current.has(key)) return;
+          definitionSeen.current.add(key);
+          act(() => change(discloseDefinition(w, run.id, q.id, term)));
+        }} />}
         <div className="row wrap quiz-marks">
           <button onClick={highlight}>Highlight selected text</button>
           {(run.highlights?.[q.id] || []).map((t) => (
@@ -1177,7 +1196,7 @@ export default function QuizRunner({
         )}
       </nav>
       <p className="muted quiz-keys">
-        {q?.format === "category-sort" ? "Keys: Tab to category menus" : "Keys: 1–9 choose"} · Enter {exam ? "next" : "check, then next"} · N next
+        {q?.format === "category-sort" ? "Keys: Tab to tokens and destinations · Space selects · Escape cancels" : "Keys: 1–9 choose"} · Enter {exam ? "next" : "check, then next"} · N next
         {run.nav === "forward" ? "" : " · P back"}
         {exam ? " · F flag" : ""}
       </p>

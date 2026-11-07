@@ -444,12 +444,18 @@ export default function Study({
                 {at.correct !== null && (
                   <Rich text={"Expected: " + at.expected} />
                 )}
-                <Rich
-                  text={
-                    s.questions.find((q) => q.card.id === at.cardId)?.card
-                      .explanation || ""
-                  }
-                />
+                {s.questions.find((q) => q.card.id === at.cardId)?.card
+                  .explanation && (
+                  <div className="teach-callout">
+                    <span className="teach-label">Teach</span>
+                    <Rich
+                      text={
+                        s.questions.find((q) => q.card.id === at.cardId)?.card
+                          .explanation || ""
+                      }
+                    />
+                  </div>
+                )}
                 {at.correct === false && !at.override && (
                   <button
                     onClick={() =>
@@ -945,7 +951,12 @@ export default function Study({
                         only.
                       </p>
                       <Rich text={"Expected: " + q.expected} />
-                      <Rich text={q.card.explanation} />
+                      {q.card.explanation && (
+                        <div className="teach-callout">
+                          <span className="teach-label">Teach</span>
+                          <Rich text={q.card.explanation} />
+                        </div>
+                      )}
                       <button
                         onClick={() =>
                           change({

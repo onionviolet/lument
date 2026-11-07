@@ -439,9 +439,10 @@ export default function Editor({
                     Source
                     <select
                       value={c.sourceId || ""}
-                      onChange={(e) =>
-                        change(c, { sourceId: e.target.value || undefined })
-                      }
+                      onChange={(e) => {
+                        const source = w.sources.find((s) => s.id === e.target.value);
+                        change(c, { sourceId: source?.id, sourceRevision: source?.current, sourcePage: undefined });
+                      }}
                     >
                       <option value="">No source</option>
                       {w.sources.map((s) => (
@@ -451,6 +452,11 @@ export default function Editor({
                       ))}
                     </select>
                   </label>
+                  {c.sourceId && w.sources.some((s) => s.id === c.sourceId && s.current !== c.sourceRevision) && (
+                    <button type="button" onClick={() => change(c, { sourceRevision: w.sources.find((s) => s.id === c.sourceId)!.current, sourcePage: undefined })}>
+                      Bind card to current source revision
+                    </button>
+                  )}
                 </div>
               </details>
             </article>

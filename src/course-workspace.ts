@@ -1,17 +1,112 @@
 import type { Course, Note, Workspace, Mode } from "./model";
+import { hasTag } from "./note-links";
 
-export const courseLink = (course: Course) =>
-  `[Course: ${course.title.replace(/[\[\]\n]/g, " ")}](#course=${encodeURIComponent(course.id)})`;
+import { courseLink } from "./course-reference";
+export { courseLink } from "./course-reference";
+import { readCourseGraph } from "./course-graph";
+
 export const belongsToCourse = (note: Note, course: Course) =>
   note.body.includes(`](#course=${encodeURIComponent(course.id)})`) ||
   (!!note.sourceId &&
     course.objectives.some((o) => o.sourceId === note.sourceId));
 
+// Course membership lives in portable Markdown; source-derived membership remains intact.
+export function linkNoteToCourse(note: Note, course: Course): Note {
+  return belongsToCourse(note, course)
+    ? note
+    : { ...note, body: courseLink(course) + "\n\n" + note.body };
+}
+
+export function unlinkNoteFromCourse(note: Note, course: Course): Note {
+  const target = `](#course=${encodeURIComponent(course.id)})`;
+  return {
+    ...note,
+    body: note.body
+      .replace(/\[Course: [^\]\n]*\]\(#course=[^\s)]*\)/g, (link) =>
+        link.endsWith(target) ? "" : link,
+      )
+      .replace(/^\s*\n/, ""),
+  };
+}
+
+export function noteSummary(note: Note, length = 150) {
+  return (
+    note.excerpt ||
+    note.body
+      .replace(/\[Course: [^\]\n]*\]\(#course=[^\s)]*\)/g, "")
+      .replace(/\{\{([^|{}]+)\|[^{}]*\}\}/g, "$1")
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+      .replace(/[#*`>]/g, "")
+      .trim()
+  ).slice(0, length);
+}
+
+export type NoteFilter = {
+  courseId?: string;
+  query?: string;
+  tag?: string;
+  sort?: "updated" | "title" | "created";
+};
+export function organizedNotes(w: Workspace, filter: NoteFilter = {}) {
+  const query = (filter.query || "").trim().toLocaleLowerCase();
+  const course = w.courses.find((c) => c.id === filter.courseId);
+  const courseNoteIds = course
+    ? new Set(courseResources(w, course).notes.map((n) => n.id))
+    : undefined;
+  const assignedNoteIds =
+    filter.courseId === "inbox"
+      ? new Set(
+          w.courses.flatMap((c) =>
+            courseResources(w, c).notes.map((n) => n.id),
+          ),
+        )
+      : undefined;
+  return w.notes
+    .filter((n) => {
+      if (filter.courseId === "inbox" && assignedNoteIds?.has(n.id))
+        return false;
+      if (course && !courseNoteIds?.has(n.id)) return false;
+      if (filter.tag && !hasTag(n, filter.tag)) return false;
+      const source = w.sources.find((s) => s.id === n.sourceId);
+      return (
+        !query ||
+        [n.title, n.body, n.excerpt, source?.title]
+          .filter(Boolean)
+          .join(" ")
+          .toLocaleLowerCase()
+          .includes(query)
+      );
+    })
+    .sort((a, b) =>
+      filter.sort === "title"
+        ? a.title.localeCompare(b.title) || b.updated - a.updated
+        : filter.sort === "created"
+          ? b.created - a.created
+          : b.updated - a.updated,
+    );
+}
+
 // Relationships are derived from existing records. No second content store.
 export function courseResources(w: Workspace, course: Course) {
-  const notes = w.notes.filter((n) => belongsToCourse(n, course));
+  let graph: ReturnType<typeof readCourseGraph>["graph"] | undefined;
+  try {
+    graph = readCourseGraph(w, course, true).graph;
+  } catch {
+    /* Invalid structure stays visible in its editor; legacy resources remain usable. */
+  }
+  const graphNoteIds = new Set((graph?.objectives || []).map((o) => o.noteId));
+  const graphArtifactIds = new Set(
+    Object.values(graph?.artifacts || {}).flat(),
+  );
+  const graphObjectiveIds = new Set((graph?.objectives || []).map((o) => o.id));
+  const notes = w.notes.filter(
+    (n) => belongsToCourse(n, course) || graphNoteIds.has(n.id),
+  );
   const sourceIds = new Set([
     ...course.objectives.map((o) => o.sourceId),
+    ...(graph?.objectives || [])
+      .map((o) => o.sourceId)
+      .filter((id): id is string => !!id),
     ...notes.map((n) => n.sourceId).filter((s): s is string => !!s),
   ]);
   const sources = w.sources.filter((s) => sourceIds.has(s.id));
@@ -25,15 +120,18 @@ export function courseResources(w: Workspace, course: Course) {
     c.items.some(
       (q) =>
         sourceIds.has(q.source.id) ||
-        course.objectives.some((o) => o.id === q.objectiveId),
+        course.objectives.some((o) => o.id === q.objectiveId) ||
+        graphObjectiveIds.has(q.objectiveId || ""),
     ),
   );
-  const artifacts = (w.artifacts || []).filter((a) =>
-    a.context.some(
-      (c) =>
-        sourceIds.has(c.sourceId || c.id) ||
-        course.objectives.some((o) => o.id === c.id),
-    ),
+  const artifacts = (w.artifacts || []).filter(
+    (a) =>
+      graphArtifactIds.has(a.id) ||
+      a.context.some(
+        (c) =>
+          sourceIds.has(c.sourceId || c.id) ||
+          course.objectives.some((o) => o.id === c.id),
+      ),
   );
   const sessions = w.sessions.filter(
     (s) => !s.done && s.setIds.some((id) => sets.some((set) => set.id === id)),

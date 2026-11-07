@@ -35,6 +35,8 @@ import {
   type Placed,
 } from "./emt";
 import ItemMetaEditor from "./ItemMetaEditor";
+import { practiceRunGlossary } from "./course-practice";
+import { chapterObjectives, objectiveCandidates, objectiveLinkState, reviewedObjectiveLink } from "./emt-objectives";
 import QuizRunner from "./QuizRunner";
 import { Rich } from "./ui";
 
@@ -44,12 +46,19 @@ export default function QuizHub({
   change,
   openSource,
   openQuestions,
+  generateChapter,
+  openCourse,
+  browseSets,
 }: {
   w: Workspace;
   change: (w: Workspace) => void;
   openSource: (id: string, revision?: string, page?: number) => void;
   openQuestions: () => void;
+  openCourse: (id: string) => void;
+  browseSets: () => void;
+  generateChapter: (chapter: number, source: import("./model").ContextItem, objective?: string) => void;
 }) {
+  const [target, setTarget] = useState<"course" | "emt">("course");
   const [tab, setTab] = useState<Tab>("start");
   const [runId, setRunId] = useState(activeTest(w)?.id || "");
   const [error, setError] = useState("");
@@ -64,6 +73,9 @@ export default function QuizHub({
   const [starredOnly, setStarredOnly] = useState(false);
   const [mockCount, setMockCount] = useState(MOCK_MAX);
   const [query, setQuery] = useState("");
+  const [chapter, setChapter] = useState(1);
+  const [chapterSource, setChapterSource] = useState("");
+  const [objectiveId, setObjectiveId] = useState("");
   const [statusFilter, setStatusFilter] = useState<ItemStatus | "any">("any");
   const [openItem, setOpenItem] = useState("");
   const test = activeTest(w);
@@ -108,6 +120,7 @@ export default function QuizHub({
         key={runId}
         w={w}
         runId={runId}
+        glossary={practiceRunGlossary(w, w.assessmentRuns!.find((r) => r.id === runId)!.collectionId)}
         change={change}
         openSource={openSource}
         openRun={setRunId}
@@ -141,6 +154,37 @@ export default function QuizHub({
           ready. Drafts, disputed and retired items never run.
         </p>
       </div>
+      <section className="panel" aria-label="Practice options">
+        <label>Practice target
+          <select aria-label="Practice target" value={target} onChange={(e) => { setTarget(e.target.value as "course" | "emt"); setError(""); }}>
+            <option value="course">My courses and study material</option>
+            <option value="emt">EMT · AAOS chapters and NREMT exam tools</option>
+          </select>
+        </label>
+      </section>
+      {!!unfinished.length && <section className="panel" aria-label="Resume">
+        <h2>Pick up where you left off</h2>
+        {unfinished.map((r) => <button key={r.id} onClick={() => setRunId(r.id)}>Resume {r.title} · question {(r.position ?? 0) + 1} of {r.items.length}</button>)}
+      </section>}
+      {target === "course" ? <>
+        <section className="panel">
+          <h2>Practice your material</h2>
+          <p>Use study sets for card practice. Open a course for source-linked questions and practice by objective.</p>
+          <div className="row wrap">
+            <button className="primary" onClick={browseSets}>Practice study sets</button>
+            <button onClick={openQuestions}>{eligible ? "Open question collections" : "Create questions from material"}</button>
+          </div>
+          {!eligible && <p>No reviewed questions yet. You can practice a sample study set now, or create and review questions from a saved source.</p>}
+        </section>
+        <div className="source-grid">{w.courses.map((c) => <button className="panel" key={c.id} onClick={() => openCourse(c.id)}>
+          <span className="badge">{c.demo ? "Sample course" : c.subject}</span><h2>{c.title}</h2><p>Open course practice</p>
+        </button>)}</div>
+      </> : <>
+      {!eligible && <section className="panel">
+        <h2>Add reviewed EMT questions to begin</h2>
+        <p>Save your course sources, create questions and review their keys before starting a quiz. Chapter and exam tools below show what will be available.</p>
+        <button className="primary" onClick={openQuestions}>Create or review questions</button>
+      </section>}
       <div role="tablist" aria-label="Quiz sections" className="quiz-tabs">
         {tabs.map(([id, label]) => (
           <button
@@ -161,17 +205,94 @@ export default function QuizHub({
       )}
       {tab === "start" && (
         <>
-          {!!unfinished.length && (
-            <section className="panel" aria-label="Resume">
-              <h2>Pick up where you left off</h2>
-              {unfinished.map((r) => (
-                <button key={r.id} onClick={() => setRunId(r.id)}>
-                  Resume {r.title} · {r.mode === "test" ? "exam" : "instant"} ·
-                  question {(r.position ?? 0) + 1} of {r.items.length}
-                </button>
-              ))}
-            </section>
-          )}
+          <section className="panel" aria-label="Chapter practice">
+            <h2>Practice by chapter</h2>
+            <p>Choose an AAOS chapter to practice its reviewed questions or draft more from an existing source. Counts do not establish objective coverage.</p>
+            <label>Chapter
+              <select aria-label="Practice chapter" value={chapter} onChange={(e) => { setChapter(Number(e.target.value)); setChapterSource(""); setObjectiveId(""); }}>
+                {Array.from({ length: 41 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>Chapter {n}</option>)}
+              </select>
+            </label>
+            {(() => {
+              const matches = pool(w, { chapters: [chapter] });
+              const chapterPattern = new RegExp(`\\b(?:ch(?:apter)?[ .-]*0*${chapter})(?!\\d)`, "i");
+              const savedSources = w.sources.flatMap((s) => {
+                const revision = s.revisions.find((r) => r.id === s.current);
+                return chapterPattern.test(s.title) && revision?.text
+                  ? [{ id: s.id, revision: revision.id, title: s.title, excerpt: revision.text, page: undefined as number | undefined }]
+                  : [];
+              });
+              const sources = [...matches.map((p) => p.q.source), ...savedSources].filter((source, i, all) => all.findIndex((v) => v.id === source.id && v.revision === source.revision && v.excerpt === source.excerpt) === i && w.sources.some((s) => s.id === source.id && s.revisions.some((r) => r.id === source.revision && r.text.includes(source.excerpt))));
+              const source = sources[Number(chapterSource)] || sources[0];
+              return <>
+                <p>{matches.length} chapter questions ready · {new Set(matches.map((p) => p.collectionId)).size} collections. Drafts and held items are excluded.</p>
+                <label>Questions per practice <input type="number" min="1" max="200" value={count} onChange={(e) => setCount(Math.max(1, Math.min(200, Number(e.target.value) || 1)))} /></label>
+                {sources.length > 0 && <label>Source for new draft <select aria-label="Chapter draft source" value={chapterSource || "0"} onChange={(e) => setChapterSource(e.target.value)}>{sources.map((s, i) => <option key={i} value={String(i)}>{s.title}{s.page ? ` · page ${s.page}` : ""}</option>)}</select></label>}
+                <button disabled={!matches.length} onClick={() => act(() => launch(`Chapter ${chapter} practice`, `chapter-${chapter}`, buildPractice(w, { chapters: [chapter] }, count, "even"), "practice", 0))}>Start chapter practice (up to {count})</button>{" "}
+                <button disabled={!source} onClick={() => source && generateChapter(chapter, { kind: "source", id: source.id, title: source.title, text: source.excerpt, revision: source.revision, ...(source.page ? { sourcePage: source.page } : {}) })}>Draft more from this chapter</button>
+                {!source && <p className="muted">No saved source with this chapter tag or title was found. Open Learning studio to select one.</p>}
+                {(() => {
+                  const map = chapterObjectives(w, chapter);
+                  if (!map) return <p>No extractable knowledge objectives found in a saved chapter outline. Add the course outline to the library.</p>;
+                  const objective = map.objectives.find((o) => o.id === objectiveId);
+                  const candidates = objective ? objectiveCandidates(objective, map.items) : [];
+                  const linked = objective ? map.items.filter((p) => objectiveLinkState(p, objective, map.source.id, map.revision.id) !== "none") : [];
+                  const shownItems = [...linked, ...candidates.filter((p) => !linked.some((x) => x.q.id === p.q.id))];
+                  const currentLinks = objective ? linked.filter((p) => objectiveLinkState(p, objective, map.source.id, map.revision.id) === "current") : [];
+                  return <section aria-label="Chapter objectives">
+                    <h3>Course objectives</h3>
+                    <p>From {map.source.title}, current saved revision. Text matches below are suggestions to review, not proof of coverage. Skills require observed performance. Once you save links, use this Lumen version or newer; older versions may not open the updated workspace. Backups containing links use version 4.</p>
+                    <details><summary>Show chapter objective map ({map.objectives.length})</summary>
+                      <ul>{map.objectives.map((o) => {
+                        const countLinked = map.items.filter((p) => objectiveLinkState(p, o, map.source.id, map.revision.id) === "current").length;
+                        const countStale = map.items.filter((p) => objectiveLinkState(p, o, map.source.id, map.revision.id) === "stale").length;
+                        return <li key={o.id}><button onClick={() => setObjectiveId(o.id)}>{o.kind === "skill" ? "Skill" : "Knowledge"} {o.id.split("-")[1]}: {o.text}</button>{" "}<span>{o.kind === "skill" ? "Hands-on assessment" : `${countLinked} reviewed links${countStale ? `; ${countStale} need review again` : ""}`}</span></li>;
+                      })}</ul>
+                    </details>
+                    <label>Choose an objective <select aria-label="Chapter objective" value={objectiveId} onChange={(e) => setObjectiveId(e.target.value)}>
+                      <option value="">Choose an objective</option>
+                      {map.objectives.map((o) => <option key={o.id} value={o.id}>{o.kind === "skill" ? "Skill" : "Knowledge"} {o.id.split("-")[1]} · {o.text.slice(0, 115)}</option>)}
+                    </select></label>
+                    {objective && <>
+                      <p>{objective.text}</p>
+                      {objective.kind === "skill" ? <p>Physical skill: practice questions cannot establish hands-on competence.</p> : <>
+                        <p>{currentLinks.length} learner-reviewed question links. {candidates.length ? `${candidates.length} possible text matches need inspection.` : "No text matches found; coverage is unknown."} A link is not proof of complete coverage or mastery.</p>
+                        {shownItems.length > 0 && <details><summary>Review question matches</summary><ul>{shownItems.map((p) => {
+                          const state = objectiveLinkState(p, objective, map.source.id, map.revision.id);
+                          return <li key={p.q.id}><strong>{state === "current" ? "Linked" : state === "stale" ? "Changed: review again" : "Suggested"}</strong> · {p.q.prompt} <span className="muted">({p.collection})</span>{" "}
+                            <details><summary>Inspect question, key and source</summary>
+                              {p.q.case && <p>Case: {p.q.case.text}</p>}
+                              <ul>{p.q.options.map((o) => <li key={o.id}>{o.id}: {o.text} · {o.rationale}</li>)}</ul>
+                              {p.q.rows && <ul>{p.q.rows.map((r) => <li key={r.id}>{r.id}: {r.text} · {r.rationale}</li>)}</ul>}
+                              <p>Key: {p.q.key.join(", ")}. Explanation: {p.q.explanation}</p>
+                              <p>Question source: {p.q.source.title}, revision {p.q.source.revision}</p>
+                              <details><summary>Read bound question source passage</summary><p>{p.q.source.excerpt}</p></details>
+                            </details>
+                            <button onClick={() => act(() => {
+                              const old = p.q.meta?.objectiveLinks || [];
+                              const rest = old.filter((x) => x.sourceId !== map.source.id || x.objectiveId !== objective.id);
+                              const next = state === "current" ? rest : [...rest, reviewedObjectiveLink(p, objective, map.source.id, map.revision.id)];
+                              change(setItemMeta(w, p.q.id, { objectiveLinks: next }));
+                            })}>{state === "current" ? "Remove link" : "I reviewed this match"}</button>
+                          </li>;
+                        })}</ul></details>}
+                        <button disabled={!currentLinks.length} onClick={() => act(() => {
+                          const base = buildPractice(w, { chapters: [chapter] }, count, "even");
+                          launch(`Chapter ${chapter} objective practice`, `chapter-${chapter}-objective`, { ...base, items: currentLinks.slice(0, count) }, "practice", 0);
+                        })}>Practice reviewed links</button>{" "}
+                        <button onClick={() => {
+                          const sourceText = map.revision.text;
+                          const position = sourceText.indexOf(objective.text.slice(0, 50));
+                          const start = Math.max(0, position < 0 ? 0 : position - 2500);
+                          generateChapter(chapter, { kind: "source", id: map.source.id, revision: map.revision.id, title: map.source.title, text: sourceText.slice(start, start + 12000) }, objective.text);
+                        }}>Draft for this objective</button><p className="muted">Review and adjust the selected source passage in Learning studio before generating. The default is a short excerpt, not proof it supports the whole objective.</p>
+                      </>}
+                    </>}
+                  </section>;
+                })()}
+              </>;
+            })()}
+          </section>
           <section className="panel">
             <h2>Quick quiz</h2>
             <div className="quiz-form">
@@ -288,7 +409,7 @@ export default function QuizHub({
                 </>
               )}
             </div>
-            <button
+            <button disabled={!eligible || !!test}
               className="primary"
               onClick={() =>
                 act(() => {
@@ -367,7 +488,7 @@ export default function QuizHub({
               It is a targeting rule from your own history, not an ability
               estimate.
             </p>
-            <button
+            <button disabled={!eligible || !!test}
               onClick={() =>
                 act(() =>
                   launch(
@@ -382,7 +503,7 @@ export default function QuizHub({
             >
               Start targeted practice ({count})
             </button>
-            <button
+            <button disabled={!eligible || !!test}
               onClick={() =>
                 act(() => {
                   const due = pool(w).filter(
@@ -711,6 +832,7 @@ export default function QuizHub({
           })()}
         </section>
       )}
+      </>}
     </>
   );
   function itemRow(p: Placed, open: boolean, toggle: () => void) {

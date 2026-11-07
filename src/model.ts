@@ -330,7 +330,9 @@ export type AIAction =
   | "assessment"
   | "course"
   | "critique"
-  | "improve";
+  | "improve"
+  | "organize-notes"
+  | "study-sheet";
 export type TutoringStyle =
   "guided" | "socratic" | "concise" | "worked" | "challenge" | "exam";
 export type ArtifactStatus =
@@ -367,7 +369,14 @@ export interface AIConfiguration {
 }
 export interface ContextItem {
   sourcePage?: number;
-  kind: "source" | "note" | "card" | "objective" | "attempt" | "preference";
+  kind:
+    | "source"
+    | "note"
+    | "card"
+    | "objective"
+    | "attempt"
+    | "preference"
+    | "course";
   id: string;
   title: string;
   text: string;

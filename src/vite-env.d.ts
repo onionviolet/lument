@@ -5,6 +5,7 @@ declare module "mammoth/mammoth.browser" {
 }
 interface Window {
   lumenDesktop?: {
+    saveDownload?: (name: string, blob: Blob) => Promise<boolean>;
     ready: () => Promise<void>;
     info: () => Promise<{ globalCapture: boolean; shortcutAvailable: boolean }>;
     setGlobalCapture: (

@@ -129,8 +129,16 @@ export default function App() {
   >();
   const [aiSeed, setAISeed] = useState<ContextItem[]>([]);
   const [aiArtifact, setAIArtifact] = useState("");
+  const [aiChapter, setAIChapter] = useState("");
+  const [aiObjective, setAIObjective] = useState("");
+  const [aiBatch, setAIBatch] = useState("");
+  const [aiFormat, setAIFormat] = useState("both");
+  const [aiTarget, setAITarget] = useState<"course" | "nremt-emt">("course");
   function assist(context: ContextItem[] = []) {
     setAISeed(context);
+    setAIChapter("");
+    setAIObjective("");
+    setAIBatch(""); setAIFormat("both"); setAITarget("course");
     setAIArtifact("");
     sq("");
     go("ai");
@@ -650,7 +658,7 @@ export default function App() {
           ))}
         </nav>
         <section className="course-rail" aria-label="Your courses">
-          <span className="sidebar-caption">YOUR COURSES</span>
+          <span className="sidebar-caption">{w.courses.length && w.courses.every((c) => c.demo) ? "SAMPLE COURSES" : "YOUR COURSES"}</span>
           {[...w.courses]
             .sort(
               (a, b) =>
@@ -971,6 +979,7 @@ export default function App() {
                     onClick={() => {
                       sq("");
                       setAISeed([]);
+                      setAIChapter(""); setAIObjective(""); setAIBatch(""); setAIFormat("both"); setAITarget("course");
                       setAIArtifact(a.id);
                       go("ai");
                     }}
@@ -1281,6 +1290,20 @@ export default function App() {
                 note={openNote}
                 capture={beginCapture}
                 change={mutate}
+                recordPractice={record}
+                generatePractice={(source, objective) => {
+                  setAISeed([source]);
+                  setAIChapter("");
+                  setAIObjective(objective);
+                  setAIBatch(""); setAIFormat("both"); setAITarget("course");
+                  setAIArtifact("");
+                  go("ai");
+                }}
+                generateIntake={(sources, request, format, target) => {
+                  setAISeed(sources); setAIChapter(""); setAIObjective("");
+                  setAIBatch(request); setAIFormat(format); setAITarget(target);
+                  setAIArtifact(""); go("ai");
+                }}
                 study={(s) => setup("Learn", s.id)}
                 resume={(s) => {
                   sSession(s.id);
@@ -1294,6 +1317,7 @@ export default function App() {
                 artifact={(id) => {
                   setAIArtifact(id);
                   setAISeed([]);
+                  setAIChapter(""); setAIObjective(""); setAIBatch(""); setAIFormat("both"); setAITarget("course");
                   go("ai");
                 }}
               >
@@ -1332,7 +1356,17 @@ export default function App() {
               w={w}
               change={record}
               openSource={openSource}
-              openQuestions={() => go("questions")}
+              openQuestions={() => { setCollectionId(""); setQuestionSeed(undefined); go("questions"); }}
+              openCourse={(id) => { openCourse(id); setNavigation((n) => ({ ...n, tabs: { ...n.tabs, [id]: "Practice & questions" } })); }}
+              browseSets={() => { sScope("all"); go("sets"); }}
+              generateChapter={(chapter, source, objective) => {
+                setAISeed([source]);
+                setAIChapter(String(chapter));
+                setAIObjective(objective || "");
+                setAIBatch(""); setAIFormat("both"); setAITarget("course");
+                setAIArtifact("");
+                go("ai");
+              }}
             />
           ) : page === "questions" ? (
             <Assessments
@@ -1346,7 +1380,7 @@ export default function App() {
             />
           ) : page === "ai" ? (
             <AIWorkspace
-              key={JSON.stringify(aiSeed) + aiArtifact}
+              key={JSON.stringify(aiSeed) + aiArtifact + aiChapter + aiObjective + aiBatch + aiFormat + aiTarget}
               w={w}
               change={mutate}
               saveArtifact={(a) =>
@@ -1357,6 +1391,10 @@ export default function App() {
               }
               seed={aiSeed}
               initialArtifact={aiArtifact}
+              initialChapter={aiChapter}
+              initialRequest={aiBatch || (aiObjective ? `Create questions for this objective: ${aiObjective}` : "")}
+              initialFormat={aiFormat}
+              initialTarget={aiTarget}
               openSource={openSource}
               openSet={(id) => {
                 ss(id);
@@ -1364,6 +1402,7 @@ export default function App() {
               }}
               openCourse={openCourse}
               openQuestions={() => go("questions")}
+              openSettings={() => go("settings")}
             />
           ) : page === "stats" ? (
             <ActivityPage

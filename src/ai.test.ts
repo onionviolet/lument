@@ -64,6 +64,58 @@ const practice = JSON.stringify({
     },
   ],
 });
+describe("generated study sheets", () => {
+  const sheet = (q: object = {}) =>
+    JSON.stringify({
+      title: "Counting",
+      styles: [{ id: "s1", name: "Product rule", lesson: { idea: "i", spot: "s", move: "m", why: "w", trap: "t" } }],
+      questions: [
+        { id: "Q1", style: "s1", prompt: "3 shirts, 2 pants: outfits?", steps: ["3 × 2 = **6**"], teach: "Stages multiply.", sourceId: s.id,
+          visual: { kind: "slots", items: [["shirt", 3], ["pants", 2]] }, ...q },
+      ],
+    });
+  it("parses a cited sheet, sets provenance itself, and keeps it without creating learning objects", () => {
+    const a = makeArtifact(p, "study-sheet", context, "Teach counting", sheet());
+    const d = parseDraft(a);
+    expect(d.type).toBe("study-sheet");
+    if (d.type === "study-sheet") {
+      expect(d.sheet.id).toBe(a.id);
+      expect(d.sheet.source.note).toMatch(/Unverified/);
+    }
+    expect(() => acceptArtifact({ ...w, artifacts: [a] }, a)).toThrow(/Review/);
+    const reviewed = { ...a, status: "reviewed" as const };
+    const next = acceptArtifact({ ...w, artifacts: [reviewed] }, reviewed);
+    expect(next.artifacts![0].status).toBe("accepted");
+    expect(next.sets).toEqual(w.sets);
+    expect(next.evidence).toEqual(w.evidence);
+  });
+  it("refuses uncited questions, executable fields and oversized pictures", () => {
+    const make = (b: string) => makeArtifact(p, "study-sheet", context, "", b);
+    expect(() => parseDraft(make(sheet({ sourceId: "invented" })))).toThrow(/selected source/);
+    expect(() => parseDraft(make(sheet({ onclick: "x()" })))).toThrow(/Unknown/);
+    expect(() => parseDraft(make(sheet({ visual: { kind: "pascal", rows: 500 } })))).toThrow(/rows/);
+    expect(() => parseDraft(make(sheet({ visual: { kind: "chips", items: [{ t: "a", bg: "red;x" }] } })))).toThrow(/chips/);
+    expect(() => parseDraft(make(JSON.stringify({ ...JSON.parse(sheet()), source: { label: "x" } })))).toThrow(/Unknown/);
+  });
+});
+describe("generated question format checks", () => {
+  const item = (format: string, count: number, key: string[]) => ({
+    prompt: "Choose the matching entries", format,
+    options: Array.from({length: count}, (_, i) => ({id: String(i), text: `Option ${i}`, rationale: `Reason ${i}`})),
+    key, rule: "exact-set-v1", hints: [], explanation: "Review against the source.", sourceId: s.id,
+  });
+  const draft = (q: object, request: string) => makeArtifact(p, "assessment", context, request, JSON.stringify({title:"Draft", items:[q]}));
+  it("rejects formats outside the requested batch", () => {
+    expect(() => parseDraft(draft(item("single-choice", 4, ["0"]), "[Lumen-formats:options-table]"))).toThrow(/requested formats/);
+  });
+  it("checks NREMT option counts without imposing those counts on a general course", () => {
+    const question = item("multiple-response", 4, ["0", "1"]);
+    expect(() => parseDraft(draft(question, "[Lumen-formats:multiple-response]"))).not.toThrow();
+    expect(() => parseDraft(draft(question, "[Lumen-formats:multiple-response] [Lumen-target:nremt-emt]"))).toThrow(/NREMT/);
+    expect(() => parseDraft(draft(item("single-choice", 3, ["0"]), "[Lumen-target:nremt-emt]"))).toThrow(/NREMT/);
+    expect(() => parseDraft(draft(item("multiple-response", 5, ["0", "1"]), "[Lumen-target:nremt-emt]"))).not.toThrow();
+  });
+});
 afterEach(() => vi.unstubAllGlobals());
 describe("AI authority and privacy boundaries", () => {
   it("routes by capability and privacy; no remote fallback under local only or offline", () => {

@@ -621,6 +621,8 @@ export function currentMissed(w: Workspace, lines: RunLine[]) {
 // ---------- advisory lint (never an aggregate score) ----------
 export interface Finding {
   code:
+    | "self-revision"
+    | "build-list-instruction"
     | "position-skew"
     | "near-duplicate"
     | "answer-leak"
@@ -654,6 +656,11 @@ export function lintItems(items: ChoiceItem[]): Finding[] {
   const out: Finding[] = [];
   const label = (q: ChoiceItem, i: number) => `Question ${i + 1}`;
   items.forEach((q, i) => {
+    const generatedText = [q.prompt, q.explanation, ...q.options.map((o) => o.rationale), ...(q.rows || []).map((r) => r.rationale)].join(" ");
+    if (/\b(?:let['’]s (?:replace|change|revise|refine|look)|(?:revised|updated) (?:key|rationale|token|row)|actually,? (?:let|use|replace))\b/i.test(generatedText))
+      out.push({ code: "self-revision", itemId: q.id, message: `${label(q, i)}: the draft appears to contain model self-revision. Check the final rows, key and explanation for contradictions.` });
+    if (q.format === "build-list" && /\b(?:include|use|place|select|arrange|order)\s+(?:all|every)\b/i.test(q.prompt))
+      out.push({ code: "build-list-instruction", itemId: q.id, message: `${label(q, i)}: the prompt says to use all options, but this build list requires at least one option to be left out.` });
     const prompt = new Set(words(q.prompt));
     // Answer leak: most content words of a keyed option already sit in the stem.
     if (q.format === "single-choice" || q.format === "multiple-response")
@@ -681,7 +688,7 @@ export function lintItems(items: ChoiceItem[]): Finding[] {
         itemId: q.id,
         message: `${label(q, i)}: ${missing.length} distractor(s) have no rationale naming the misconception.`,
       });
-    if (!mrShapeOk(q))
+    if ((q.meta?.target === "nremt" || q.meta?.target === "both") && !mrShapeOk(q))
       out.push({
         code: "mr-shape",
         itemId: q.id,

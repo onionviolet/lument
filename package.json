@@ -8,13 +8,19 @@
     "build": "tsc -b && vite build && node scripts/service-worker.mjs",
     "preview": "vite preview --host 127.0.0.1 --port 5173 --strictPort",
     "test": "vitest run",
-    "desktop": "npm run build && node node_modules/electron/install.js && electron desktop/main.cjs",
-    "desktop:package": "npm run build && node scripts/package-desktop.mjs"
+    "desktop": "tauri dev",
+    "desktop:package": "npm run build && tauri build",
+    "desktop:electron": "npm run build && node node_modules/electron/install.js && electron desktop/main.cjs",
+    "desktop:package:electron": "npm run build && node scripts/package-desktop.mjs",
+    "tauri": "tauri",
+    "proof": "npm run build && node scripts/verify/proof.mjs"
   },
   "dependencies": {
+    "@tauri-apps/api": "^2.12.4",
     "lucide-react": "^0.468.0",
     "mammoth": "^1.13.0",
     "pdfjs-dist": "^6.4.299",
+    "pinyin-pro": "^3.29.5",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-markdown": "^10.1.0",
@@ -24,6 +30,7 @@
   "devDependencies": {
     "@electron/packager": "20.3.0",
     "@playwright/test": "^1.51.1",
+    "@tauri-apps/cli": "^2.12.4",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "@vitejs/plugin-react": "^4.4.1",

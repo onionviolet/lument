@@ -2051,6 +2051,13 @@ summary {
   line-height: 1.7;
   font-family: inherit;
 }
+.chinese-word { position: relative; cursor: pointer; border-radius: 3px; }
+.chinese-word:hover, .chinese-word:focus, .chinese-word.active { background: #dcefe5; color: #174c39; outline: 2px solid #548a70; }
+.chinese-word:hover::after, .chinese-word:focus-visible::after, .chinese-word.active::after {
+  content: attr(data-pinyin); position: absolute; bottom: 100%; left: 0; z-index: 4;
+  white-space: pre-line; width: max-content; max-width: min(19rem, 75vw); overflow-wrap: anywhere; background: #234b3c; color: white; padding: 7px 10px;
+  border-radius: 5px; font: 14px/1.4 system-ui, sans-serif; pointer-events: none;
+}
 .import-document-preview {
   max-height: 320px;
   overflow: auto;
@@ -3132,6 +3139,37 @@ kbd {
   font-size: 0.85em;
 }
 
+/* Reading and organization surfaces share the course palette. */
+.chinese-word[data-dismissed]::after { display: none !important; }
+.note-preview { padding: clamp(1rem, 3vw, 1.75rem); border-radius: 14px; background: var(--surface); }
+.note-preview .rich { max-width: 72ch; line-height: 1.75; }
+.course-home .source-grid > button, .note-card { transition: border-color 120ms ease, transform 120ms ease; }
+.course-home .source-grid > button:hover, .note-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+@media (prefers-reduced-motion: reduce) { .course-home .source-grid > button, .note-card { transition: none; } .course-home .source-grid > button:hover, .note-card:hover { transform: none; } }
+
+.medical-terms { margin: .75rem 0; padding: .6rem .8rem; border: 1px solid var(--border); border-radius: .5rem; }
+.medical-terms p { margin: 0 0 .35rem; font-size: .9rem; }
+.medical-terms details { display: inline-block; margin: .15rem .6rem .15rem 0; vertical-align: top; max-width: 32rem; }
+.medical-terms summary { cursor: pointer; text-decoration: underline dotted; }
+.medical-terms details[open] { display: block; }
+
+.medical-term { display: inline-block; margin: .15rem .5rem .15rem 0; vertical-align: top; }
+.medical-term > button { text-decoration: underline dotted; }
+.medical-definition { display: block; max-width: 32rem; padding: .5rem; }
+
+/* Mode descriptions remain readable inside the optional chooser. */
+.mode-grid button > small {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-weight: 400;
+  text-align: left;
+  line-height: 1.5;
+}
+@media (max-width: 480px) {
+  .dashboard-stats { grid-template-columns: 1fr; }
+  .dashboard-stats .stat { padding: 16px 20px; }
+}
+
 /* Study entry: full titles, native keyboard buttons and compact responsive decks. */
 .deck-search { display: block; max-width: 42rem; margin-bottom: 1.5rem; }
 .deck-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 1rem; margin-bottom: 2rem; }
@@ -3154,3 +3192,96 @@ kbd {
 .deck-section > summary { cursor: pointer; padding: .75rem 0; font-weight: 650; }
 .deck-card, .deck-section > summary, .deck-subject > summary, #deck-list-heading { scroll-margin-top: 11rem; }
 @media (max-height: 600px), (max-width: 600px) { .study-toolbar { position: static; } }
+
+/* Taught-explanation cards (shared with the illustrated study sheets): lesson card,
+   question card, answer line and Teach callout. Built on the app's theme variables. */
+.lesson-card {
+  border: 1.5px solid var(--accent);
+  background: var(--soft);
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin: 10px 0 14px;
+  font-size: 0.95em;
+}
+.lesson-card p { margin: 4px 0; }
+.lesson-card b, .lesson-card strong { color: var(--accent); }
+.q-card {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin: 10px 0;
+  background: var(--surface);
+}
+.q-card.flagged { border-color: #e8590c; background: color-mix(in srgb, #e8590c 7%, var(--surface)); }
+.q-card .q-id {
+  display: inline-block;
+  background: var(--accent);
+  color: var(--surface);
+  border-radius: 5px;
+  padding: 0 7px;
+  margin-right: 6px;
+  font-weight: 600;
+}
+.answer-line {
+  border-left: 4px solid var(--accent);
+  background: var(--soft);
+  border-radius: 0 8px 8px 0;
+  padding: 6px 12px;
+  margin: 8px 0;
+}
+.answer-line p { margin: 0; }
+.teach-callout {
+  border-radius: 8px;
+  padding: 6px 12px;
+  margin: 8px 0;
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--line));
+}
+.teach-callout > .teach-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.teach-callout > :not(.teach-label) { margin: 2px 0; }
+.quiz-rationale .quiz-options-why { list-style: none; padding-left: 0; display: grid; gap: 4px; }
+.quiz-rationale .quiz-options-why li {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 4px 10px;
+}
+.quiz-rationale .quiz-options-why li.is-key {
+  border-color: var(--accent);
+  background: var(--soft);
+}
+
+/* Sorting: large destinations, dedicated grips so touch scrolling stays available. */
+.category-heading { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; }
+.category-heading h4 { margin-bottom: .5rem; }
+.category-heading > span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.category-grid > .category-bucket { margin: 0; }
+.category-bucket { background: var(--surface); transition: border-color 120ms, background 120ms; }
+.category-bucket.category-over { border-color: var(--accent); background: var(--surface-2, var(--surface)); outline: 3px solid var(--accent); outline-offset: 2px; }
+.category-place { width: 100%; min-height: 44px; margin: 0 0 .8rem; }
+.category-token { background: var(--bg); padding: .5rem; }
+.category-token.category-selected { outline: 3px solid var(--accent); outline-offset: 2px; }
+.category-token-main { display: flex; align-items: stretch; gap: .3rem; }
+.category-handle { flex-shrink: 0; min-width: 44px; min-height: 44px; touch-action: none; cursor: grab; font-size: 1.5rem; }
+.category-handle:active { cursor: grabbing; }
+.category-pick { flex: 1; min-width: 0; min-height: 44px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.category-menu summary { cursor: pointer; padding: .4rem; font-size: .85rem; }
+.category-menu label { display: block; padding: .3rem; }
+.category-preview { position: fixed; z-index: 10000; pointer-events: none; max-width: min(20rem, 70vw); padding: .8rem; border: 2px solid var(--accent); border-radius: .7rem; background: var(--surface); color: var(--text); box-shadow: 0 8px 25px #0004; }
+.category-status { min-height: 1.5em; }
+.category-progress { font-weight: 600; }
+.category-empty { padding: 1rem .2rem; }
+@media (prefers-reduced-motion: reduce) { .category-bucket { transition: none; } }
+
+.category-destinations { position: sticky; top: 0; z-index: 15; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: .8rem; margin: .8rem 0; border: 2px solid var(--accent); border-radius: .7rem; background: var(--surface); }
+.category-destinations strong { width: 100%; overflow-wrap: anywhere; }
+.category-destinations button { min-height: 44px; }
+
+.category-pick { touch-action: pan-y; cursor: grab; }
+.category-token.category-dragging { opacity: .45; }

@@ -104,7 +104,7 @@ export function Courses({
             </button>
           )}
           <div className="course-intro">
-            <span className="badge">{c.subject}</span>
+            <span className="badge">{c.demo ? "Sample · " : ""}{c.subject}</span>
             <p>{c.description}</p>
             <p className="muted">
               Self-paced. No instructor dates or exam emphasis have been
@@ -483,7 +483,7 @@ export function Courses({
               onClick={() => open(c.id)}
             >
               <BookOpen size={24} />
-              <span className="badge">{c.subject}</span>
+              <span className="badge">{c.demo ? "Sample · " : ""}{c.subject}</span>
               <h2>{c.title}</h2>
               <p>{c.description}</p>
               <span className="badge">
@@ -496,7 +496,7 @@ export function Courses({
                 }{" "}
                 objectives due for review
               </span>
-              <span className="link-text">Continue learning →</span>
+              <span className="link-text">{w.evidence.some((e) => e.courseId === c.id) ? "Continue learning" : "Start learning"} →</span>
             </button>
           ))}
         </div>

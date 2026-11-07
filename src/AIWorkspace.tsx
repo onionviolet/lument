@@ -26,16 +26,27 @@ import {
 import { Modal, Rich } from "./ui";
 import { download } from "./storage";
 import { primitives } from "./primitives";
+import { StudySheetView, readSheetFile } from "./StudySheetView";
+import type { StudySheet } from "./study-sheet";
+import {
+  organizationContext,
+  parseNoteOrganization,
+} from "./note-organization";
 
 export default function AIWorkspace({
   w,
   change,
   seed = [],
   initialArtifact = "",
+  initialChapter = "",
+  initialRequest = "",
+  initialFormat = "both",
+  initialTarget = "course",
   openSource,
   openSet,
   openCourse,
   openQuestions,
+  openSettings,
   saveArtifact,
 }: {
   w: Workspace;
@@ -43,15 +54,25 @@ export default function AIWorkspace({
   saveArtifact: (a: AIArtifact) => void;
   seed?: ContextItem[];
   initialArtifact?: string;
+  initialChapter?: string;
+  initialRequest?: string;
+  initialFormat?: string;
+  initialTarget?: "course" | "nremt-emt";
   openSource: (id: string, revision?: string) => void;
   openSet: (id: string) => void;
   openCourse: (id: string) => void;
   openQuestions: (id: string) => void;
+  openSettings: () => void;
 }) {
   const [query, setQuery] = useState(seed[0]?.title || ""),
     [selected, setSelected] = useState<ContextItem[]>(seed),
-    [action, setAction] = useState<AIAction>("explain"),
-    [request, setRequest] = useState(""),
+    [action, setAction] = useState<AIAction>(
+      initialChapter || initialRequest ? "assessment" : seed.some((c) => c.kind === "note") &&
+        seed.every((c) => c.kind === "note" || c.kind === "course")
+        ? "organize-notes"
+        : "explain",
+    ),
+    [request, setRequest] = useState(initialRequest),
     [localOnly, setLocalOnly] = useState(false),
     [mode, setMode] = useState<
       "learning" | "practice" | "review" | "research" | "assessment"
@@ -61,11 +82,13 @@ export default function AIWorkspace({
     [busy, setBusy] = useState(false),
     [approvedOffDevice, setApprovedOffDevice] = useState(false),
     [discardAck, setDiscardAck] = useState(""),
-    [artifactId, setArtifactId] = useState(initialArtifact);
+    [artifactId, setArtifactId] = useState(initialArtifact),
+    [fileSheet, setFileSheet] = useState<StudySheet | null>(null);
   const [questionCount, setQuestionCount] = useState(5);
-  const [questionFormat, setQuestionFormat] = useState("both");
+  const [questionFormat, setQuestionFormat] = useState(initialFormat);
+  const [assessmentTarget, setAssessmentTarget] = useState(initialTarget);
   const [cellDomain, setCellDomain] = useState("");
-  const [cellChapter, setCellChapter] = useState("");
+  const [cellChapter, setCellChapter] = useState(initialChapter);
   const [cellAction, setCellAction] = useState("");
   const config = configuration(w),
     latest = useRef(w),
@@ -125,7 +148,7 @@ export default function AIWorkspace({
       );
     const scopedRequest =
       action === "assessment"
-        ? `${request}\nGenerate ${questionCount} questions. Formats: ${questionFormat}.${
+        ? `${request}\n[Lumen-formats:${questionFormat === "both" ? "single-choice,multiple-response" : questionFormat}]${assessmentTarget === "nremt-emt" ? " [Lumen-target:nremt-emt] For NREMT EMT, single-choice items have exactly four options; multiple-response items use two correct out of five or three correct out of six. Do not use typed responses as NREMT items." : ""}\nGenerate ${questionCount} questions. Formats: ${questionFormat}.${
             cellDomain || cellChapter || cellAction
               ? ` Blueprint cell: ${[
                   cellDomain && "NREMT domain " + cellDomain,
@@ -143,17 +166,19 @@ export default function AIWorkspace({
       throw new Error("Enable optional AI in Settings first.");
     if (!selected.length)
       throw new Error("Select a passage or saved object first.");
+    const scopedContext =
+      action === "organize-notes" ? organizationContext(w, selected) : selected;
     const size = utf8Bytes(
       JSON.stringify({
         request: scopedRequest,
-        context: selected,
+        context: scopedContext,
       }),
     );
     const initial = route(config, action, size, localOnly, navigator.onLine);
     const payload = buildPayload(
       initial.provider,
       action,
-      selected,
+      scopedContext,
       scopedRequest,
       config.style,
       mode,
@@ -168,7 +193,7 @@ export default function AIWorkspace({
     const finalPayload = buildPayload(
       chosen.provider,
       action,
-      selected,
+      scopedContext,
       scopedRequest,
       config.style,
       mode,
@@ -177,7 +202,7 @@ export default function AIWorkspace({
     return {
       ...chosen,
       payload: finalPayload,
-      context: structuredClone(selected),
+      context: structuredClone(scopedContext),
       request: scopedRequest,
       action,
     };
@@ -293,6 +318,32 @@ export default function AIWorkspace({
           model proposes.
         </p>
       </div>
+      {!w.preferences.aiEnabled && <section className="panel" aria-label="AI setup">
+        <h2>AI assistance is off</h2>
+        <p>You can select material and keep reviewing saved drafts. To prepare a model request, enable assistance and configure a permitted model in Settings. Reading and practice work without AI.</p>
+        <button onClick={openSettings}>Set up AI assistance</button>
+      </section>}
+      <details className="panel">
+        <summary>Open a study sheet file</summary>
+        <p className="muted small">View a sheet (.sheet.json) in the same illustrated format as the PDF. Nothing is stored.</p>
+        <input
+          type="file"
+          accept=".json,application/json"
+          aria-label="Study sheet file"
+          onChange={async (e) => {
+            const f = e.target.files?.[0];
+            if (!f) return;
+            try {
+              setFileSheet(await readSheetFile(f));
+              setError("");
+            } catch (err) {
+              setFileSheet(null);
+              setError((err as Error).message);
+            }
+          }}
+        />
+        {fileSheet && <StudySheetView sheet={fileSheet} />}
+      </details>
       <div className="ai-layout">
         <section className="panel">
           <h2>1 · Find and select</h2>
@@ -308,6 +359,12 @@ export default function AIWorkspace({
             Local keyword search. Only saved Lumen sources, notes, sets and
             objectives are searched. No folder or web access.
           </p>
+          {!query && <div className="panel">
+            <h3>Start with saved material</h3>
+            <p>Choose a source to find passages. Nothing is included in a request until you select it.</p>
+            {w.sources.slice(-3).map((s) => <button key={s.id} onClick={() => setQuery(s.title)}>{s.title}</button>)}
+            {!w.sources.length && <p>Add a source in Sources & notes, or select a saved note.</p>}
+          </div>}
           <div className="preview-list">
             {results.map((c, i) => (
               <article className="panel" key={c.kind + c.id + i}>
@@ -368,54 +425,73 @@ export default function AIWorkspace({
         <section className="panel">
           <h2>2 · Inspect context and action</h2>
           <p className="muted small">
-            Personal notes, related sources and previous mistakes are excluded
-            until you select them. Edit the passage below to use only the part
-            you need.
+            {action === "organize-notes"
+              ? "Organization uses complete saved notes and selected course descriptions. These read-only snapshots are shown below and in the request preview. Other selected material is excluded. Edit a note in the library before preparing a fresh request."
+              : "Personal notes, related sources and previous mistakes are excluded until you select them. Edit the passage below to use only the part you need."}
           </p>
-          {selected.map((c, i) => (
-            <div className="panel" key={i}>
-              <span className="badge">
-                {c.kind} · {c.title}
-              </span>
-              <label>
-                Selected context
-                <textarea
-                  value={c.text}
-                  onChange={(e) =>
-                    setSelected(
-                      selected.map((x, j) =>
-                        j === i ? { ...x, text: e.target.value } : x,
-                      ),
-                    )
+          {selected.map((c, i) =>
+            action === "organize-notes" &&
+            c.kind !== "note" &&
+            c.kind !== "course" ? null : (
+              <div className="panel" key={i}>
+                <span className="badge">
+                  {c.kind} · {c.title}
+                </span>
+                <label>
+                  {action === "organize-notes"
+                    ? "Complete saved context (read only)"
+                    : "Selected context"}
+                  <textarea
+                    readOnly={action === "organize-notes"}
+                    value={
+                      action === "organize-notes"
+                        ? c.kind === "note"
+                          ? (w.notes.find((n) => n.id === c.id)?.body ??
+                            "Selected note is missing.")
+                          : (w.courses.find((course) => course.id === c.id)
+                              ?.description ?? "Selected course is missing.")
+                        : c.text
+                    }
+                    onChange={(e) =>
+                      setSelected(
+                        selected.map((x, j) =>
+                          j === i ? { ...x, text: e.target.value } : x,
+                        ),
+                      )
+                    }
+                  />
+                </label>
+                {c.revision && (
+                  <p className="muted small">Revision {c.revision}</p>
+                )}
+                <button
+                  onClick={() =>
+                    setSelected(selected.filter((_, j) => j !== i))
                   }
-                />
-              </label>
-              {c.revision && (
-                <p className="muted small">Revision {c.revision}</p>
-              )}
+                >
+                  Remove from context
+                </button>
+              </div>
+            ),
+          )}
+          {action !== "organize-notes" && (
+            <div className="row wrap">
               <button
-                onClick={() => setSelected(selected.filter((_, j) => j !== i))}
+                onClick={() =>
+                  setSelected(selected.filter((c) => c.kind === "source"))
+                }
               >
-                Remove from context
+                Use passages only
+              </button>
+              <button
+                onClick={() =>
+                  setSelected(selected.filter((c) => c.kind !== "note"))
+                }
+              >
+                Do not use personal notes
               </button>
             </div>
-          ))}
-          <div className="row wrap">
-            <button
-              onClick={() =>
-                setSelected(selected.filter((c) => c.kind === "source"))
-              }
-            >
-              Use passages only
-            </button>
-            <button
-              onClick={() =>
-                setSelected(selected.filter((c) => c.kind !== "note"))
-              }
-            >
-              Do not use personal notes
-            </button>
-          </div>
+          )}
           <label>
             Learning action
             <select
@@ -430,6 +506,41 @@ export default function AIWorkspace({
               ))}
             </select>
           </label>
+          {action === "organize-notes" && (
+            <div className="panel">
+              <p>
+                Select saved notes above, then choose courses the proposal may
+                use. The request preview includes complete note text. Acceptance
+                adds only course links and topic tags; your original text and
+                source links stay intact.
+              </p>
+              {w.courses.map((course) => (
+                <label className="check" key={course.id}>
+                  <input
+                    type="checkbox"
+                    checked={selected.some(
+                      (c) => c.kind === "course" && c.id === course.id,
+                    )}
+                    onChange={(e) =>
+                      e.target.checked
+                        ? add({
+                            kind: "course",
+                            id: course.id,
+                            title: course.title,
+                            text: course.description,
+                          })
+                        : setSelected(
+                            selected.filter(
+                              (c) => c.kind !== "course" || c.id !== course.id,
+                            ),
+                          )
+                    }
+                  />
+                  {course.title}
+                </label>
+              ))}
+            </div>
+          )}
           {action === "assessment" && (
             <div className="panel">
               <label>
@@ -447,17 +558,35 @@ export default function AIWorkspace({
                 />
               </label>
               <label>
+                Assessment target
+                <select aria-label="Assessment target" value={assessmentTarget} onChange={(e) => {
+                  const target = e.target.value as "course" | "nremt-emt";
+                  setAssessmentTarget(target);
+                  if (target === "nremt-emt" && questionFormat === "exact-text") setQuestionFormat("category-sort");
+                }}>
+                  <option value="course">Course practice or unconfirmed target</option>
+                  <option value="nremt-emt">NREMT EMT (verified target)</option>
+                </select>
+              </label>
+              <p className="muted small">Choose the certification target only when it matches your current exam. Course format and coverage remain subject to instructor materials.</p>
+              <label>
                 Generated formats
                 <select
                   aria-label="Generated formats"
                   value={questionFormat}
                   onChange={(e) => setQuestionFormat(e.target.value)}
                 >
-                  <option value="both">Both formats</option>
+                  <option value="both">Both choice formats</option>
                   <option value="single-choice">Single choice</option>
                   <option value="multiple-response">Multiple response</option>
+                  <option value="category-sort">Drag-and-drop categories</option>
+                  <option value="options-table">Options table</option>
+                  <option value="build-list">Build list</option>
+                  <option value="exact-text" disabled={assessmentTarget === "nremt-emt"}>Exact output / text</option>
                 </select>
               </label>
+              <details open={!!initialChapter}>
+                <summary>EMT blueprint tags (optional)</summary>
               <label>
                 Blueprint domain (optional)
                 <select
@@ -497,6 +626,7 @@ export default function AIWorkspace({
                   ))}
                 </select>
               </label>
+              </details>
               <p>
                 Generation scope is the selected passages below. Review every
                 key and rationale before acceptance.
@@ -544,6 +674,7 @@ export default function AIWorkspace({
           </p>
           <button
             className="primary"
+            disabled={!w.preferences.aiEnabled}
             onClick={() => {
               try {
                 setError("");
@@ -564,7 +695,7 @@ export default function AIWorkspace({
         </section>
       </div>
       <section className="panel">
-        <h2>Your durable drafts</h2>
+        <h2>Your saved AI drafts</h2>
         <p>
           Generated drafts are kept here and included in backups. Review and
           accept to create learner-owned notes, study sets or courses.
@@ -629,20 +760,17 @@ export default function AIWorkspace({
         )}
       </details>
       <details className="panel">
-        <summary>Implemented learning primitives</summary>
+        <summary>Supported practice formats</summary>
         {primitives.map((p) => (
           <article key={p.kind}>
             <h3>{p.title}</h3>
             <p>
-              Input: {p.input}. Checking: {p.grading}. Saved state:{" "}
-              {p.persisted}. Accessible fallback: {p.accessibility}. Export:{" "}
-              {p.export}. Phone supported.
+              {p.input}. Answers: {p.grading}.
             </p>
           </article>
         ))}
         <p>
           Cards and the six direct study modes remain available in Study sets.
-          No generated executable code is installed.
         </p>
       </details>
       {preview && (
@@ -764,7 +892,9 @@ export default function AIWorkspace({
               }
             />
           </label>
-          {["course", "practice", "assessment"].includes(artifact.action) ? (
+          {["course", "practice", "assessment", "organize-notes", "study-sheet"].includes(
+            artifact.action,
+          ) ? (
             <button
               onClick={() => {
                 try {
@@ -782,6 +912,60 @@ export default function AIWorkspace({
           ) : (
             <Rich text={artifact.body} />
           )}
+          {artifact.action === "study-sheet" &&
+            (() => {
+              try {
+                const draft = parseDraft(artifact);
+                return draft.type === "study-sheet" ? <StudySheetView sheet={draft.sheet} /> : null;
+              } catch (e) {
+                return <p role="alert" className="error">{(e as Error).message}</p>;
+              }
+            })()}
+          {artifact.action === "organize-notes" &&
+            (() => {
+              try {
+                const draft = parseNoteOrganization(artifact);
+                return (
+                  <section className="panel">
+                    <h3>Proposed note organization</h3>
+                    <p>
+                      Apply adds the listed links and tags to existing notes. It
+                      creates no notes or courses.
+                    </p>
+                    {draft.proposals.map((p) => (
+                      <article key={p.noteId}>
+                        <h4>
+                          {
+                            artifact.context.find(
+                              (c) => c.kind === "note" && c.id === p.noteId,
+                            )?.title
+                          }
+                        </h4>
+                        <p>
+                          Courses:{" "}
+                          {p.courseIds
+                            .map(
+                              (id) =>
+                                artifact.context.find(
+                                  (c) => c.kind === "course" && c.id === id,
+                                )?.title,
+                            )
+                            .join(", ") || "No additions"}
+                        </p>
+                        <p>
+                          Topics:{" "}
+                          {p.tags.map((t) => "#" + t).join(" ") ||
+                            "No additions"}
+                        </p>
+                        <p>{p.reason}</p>
+                      </article>
+                    ))}
+                  </section>
+                );
+              } catch (e) {
+                return <p role="alert">{(e as Error).message}</p>;
+              }
+            })()}
           {artifact.action === "assessment" &&
             (() => {
               try {
@@ -869,9 +1053,13 @@ export default function AIWorkspace({
               onClick={() => {
                 try {
                   if (
-                    ["course", "practice", "assessment"].includes(
-                      artifact.action,
-                    )
+                    [
+                      "course",
+                      "practice",
+                      "assessment",
+                      "organize-notes",
+                      "study-sheet",
+                    ].includes(artifact.action)
                   )
                     parseDraft(artifact);
                   updateArtifact({
@@ -899,7 +1087,11 @@ export default function AIWorkspace({
                 try {
                   change(acceptArtifact(w, artifact));
                   setError(
-                    "Accepted. Find the new material in Sources & notes, Study sets or Courses.",
+                    artifact.action === "organize-notes"
+                      ? "Organization applied to the existing notes. Original text is kept in note history."
+                      : artifact.action === "study-sheet"
+                        ? "Kept as a study sheet in this artifact. It creates no cards or learning evidence."
+                        : "Accepted. Find the new material in Sources & notes, Study sets or Courses.",
                   );
                 } catch (e) {
                   setError((e as Error).message);

@@ -1,0 +1,105 @@
+// Keep the browser/Electron contract while moving native privileges into bounded Rust commands.
+import { isTauri, invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { listen } from "@tauri-apps/api/event";
+if (isTauri()) {
+  const subscriptions = new Set<Promise<unknown>>();
+  const subscribe = <T>(event: string, callback: (payload: T) => void) => {
+    let cancelled = false;
+    const pending = listen<T>(event, (e) => {
+      if (!cancelled) callback(e.payload);
+    });
+    subscriptions.add(pending);
+    void pending.finally(() => subscriptions.delete(pending));
+    return () => {
+      cancelled = true;
+      void pending.then((unlisten) => unlisten());
+    };
+  };
+  window.lumenDesktop = {
+    saveDownload: async (name, blob) =>
+      invoke("save_download", await blob.arrayBuffer(), {
+        headers: { "x-lumen-name": encodeURIComponent(name) },
+      }),
+    ready: async () => {
+      await Promise.all([...subscriptions]);
+      await invoke("desktop_ready");
+    },
+    info: () => invoke("desktop_info"),
+    setGlobalCapture: (enabled) => invoke("global_capture", { enabled }),
+    revealData: () => invoke("reveal_data"),
+    onCapture: (callback) => subscribe("lumen:capture", callback),
+    onFile: (callback) =>
+      subscribe<{ name: string; bytes: number[] }>("lumen:file", (f) =>
+        callback({ name: f.name, bytes: new Uint8Array(f.bytes) }),
+      ),
+  };
+  const requestQuit = () => {
+    // Use the existing storage owner's pending-save gate for both window close and Cmd+Q.
+    const before = new Event("beforeunload", { cancelable: true });
+    if (!window.dispatchEvent(before))
+      window.alert(
+        "Your latest changes are still saving or could not be saved. Check the save status before closing.",
+      );
+    else void invoke("desktop_quit");
+  };
+  void getCurrentWindow().onCloseRequested((event) => {
+    event.preventDefault();
+    requestQuit();
+  });
+  void listen("lumen:quit-request", requestQuit);
+  document.addEventListener("click", (e) => {
+    const a = (e.target as Element).closest<HTMLAnchorElement>("a[href]");
+    if (!a) return;
+    const u = new URL(a.href, location.href);
+    if (u.origin !== location.origin) {
+      e.preventDefault();
+      void invoke("external_url", { url: u.href }).catch((error) =>
+        window.alert(String(error)),
+      );
+    }
+  });
+  void listen<string>("lumen:error", (e) => window.alert(e.payload));
+}
+
+// Run before React can seed a demo workspace. Never merge or overwrite an existing profile.
+export async function prepareDesktopWorkspace() {
+  if (!isTauri()) return;
+  const bytes = await invoke<ArrayBuffer>("migration_backup");
+  if (!bytes?.byteLength) return;
+  const { load, save, putBlobs, getBlob, stable } = await import("./db");
+  const { readBackup } = await import("./backup");
+  const { sha256, externalize } = await import("./media");
+  const backup = await readBackup(new Blob([bytes]));
+  const normalized = await externalize(backup.workspace);
+  const expected = normalized.workspace;
+  const blobs = new Map([...backup.blobs, ...normalized.blobs]);
+  const existing = await load();
+  if (existing && stable(existing) !== stable(expected)) {
+    throw new Error(
+      "A workspace already exists here. Transfer paused to protect it. Your Electron workspace and transfer backup are unchanged.",
+    );
+  }
+  await putBlobs(blobs);
+  if (!existing) await save(expected);
+  if (stable(await load()) !== stable(expected))
+    throw new Error(
+      "Transfer verification failed. Keep using Electron; the original is unchanged.",
+    );
+  for (const [hash, original] of blobs) {
+    const copied = await getBlob(hash);
+    if (
+      !copied ||
+      copied.type !== original.type ||
+      copied.size !== original.size ||
+      (await sha256(await copied.blob.arrayBuffer())) !== hash
+    )
+      throw new Error("Transferred media did not match the backup.");
+  }
+  const navigation = await invoke<string | null>("migration_navigation");
+  if (navigation && !localStorage.getItem("lumen.navigation.v1")) {
+    JSON.parse(navigation); // Validate the JSON before preserving the known navigation key.
+    localStorage.setItem("lumen.navigation.v1", navigation);
+  }
+  await invoke("migration_complete");
+}

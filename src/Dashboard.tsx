@@ -48,6 +48,8 @@ export default function Dashboard({
   setCard: (s: SetData) => ReactNode;
   openCourse: (id?: string) => void;
 }) {
+  const firstSet = w.sets.find((s) => !s.archived && s.cards.length);
+  const samplesOnly = w.sets.length > 0 && w.sets.every((s) => s.demo);
   return (
     <>
       <div className="page-top home-heading">
@@ -77,19 +79,21 @@ export default function Dashboard({
           <p>
             {unfinished.length
               ? `Continue ${unfinished.at(-1)!.title}. Your card, answers and session settings are saved.`
-              : "Create a small set, bring in a passage, or try an original sample. You can organize later."}
+              : "Bring in course material, try a short practice session, or create your own cards. You can organize later."}
           </p>
-          <div className="row">
+          <div className="row wrap">
             <button
               className="primary"
               onClick={() => {
                 if (unfinished.length) {
                   sSession(unfinished.at(-1)!.id);
                   go("study");
-                } else create();
+                } else if (firstSet) {
+                  start(createSession(w, [firstSet.id], "Learn", { ...defaults, count: 5 }));
+                } else go("sources");
               }}
             >
-              {unfinished.length ? "Resume studying" : "Create your first set"}
+              {unfinished.length ? "Resume studying" : firstSet ? (samplesOnly ? "Try sample practice" : "Practice a study set") : "Add learning material"}
               <ArrowRight size={18} />
             </button>
             <button
@@ -101,6 +105,8 @@ export default function Dashboard({
             >
               Browse sets
             </button>
+            <button className="quiet" onClick={() => go("sources")}>Bring course material</button>
+            <button className="quiet" onClick={create}>Create cards</button>
           </div>
         </div>
         <div className="hero-art" aria-hidden="true">
@@ -175,7 +181,7 @@ export default function Dashboard({
       </div>
       <section>
         <div className="row between section-heading">
-          <h2>Recent study sets</h2>
+          <h2>{samplesOnly ? "Sample study sets" : "Recent study sets"}</h2>
           <button
             className="quiet link-text"
             onClick={() => {

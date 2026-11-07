@@ -2,6 +2,10 @@ import { describe, it, expect } from "vitest";
 import { blank, id, newSet, type Course, type Note } from "./model";
 import {
   courseLink,
+  linkNoteToCourse,
+  unlinkNoteFromCourse,
+  organizedNotes,
+  noteSummary,
   courseResources,
   courseWebsites,
   safeWebsite,
@@ -66,6 +70,54 @@ describe("course relationships and portable examples", () => {
     expect(
       validate({ format: "lumen-backup", version: 1, workspace: w }).notes,
     ).toEqual(w.notes);
+  });
+  it("organizes course and Inbox notes without copying records or losing provenance", () => {
+    const w = blank();
+    const sourceCourse = {
+      ...course,
+      objectives: [{ id: "objective", sourceId: "source-a" }],
+    } as Course;
+    const loose = {
+      ...note,
+      id: "loose",
+      title: "Loose",
+      body: "#math/counting Keep $x^2$",
+      sourceId: undefined,
+      updated: 3,
+    };
+    w.courses = [sourceCourse];
+    w.notes = [note, loose];
+    expect(organizedNotes(w, { courseId: "inbox" })).toEqual([loose]);
+    expect(organizedNotes(w, { courseId: course.id, query: "canvas" })).toEqual(
+      [note],
+    );
+    expect(organizedNotes(w, { tag: "math" })).toEqual([loose]);
+    expect(organizedNotes(w).map((n) => n.id)).toEqual(["loose", note.id]);
+    expect(organizedNotes(w, { sort: "title" }).map((n) => n.id)).toEqual([
+      note.id,
+      "loose",
+    ]);
+    const linked = linkNoteToCourse(loose, course);
+    expect(linkNoteToCourse(linked, course)).toBe(linked);
+    expect(unlinkNoteFromCourse(linked, course).body).toBe(loose.body);
+    expect(unlinkNoteFromCourse(note, course).sourceRevision).toBe(
+      "revision-a",
+    );
+    expect(
+      organizedNotes(
+        { ...w, notes: [unlinkNoteFromCourse(note, course)] },
+        { courseId: course.id },
+      ),
+    ).toHaveLength(1);
+    expect(w.notes).toEqual([note, loose]);
+  });
+  it("keeps course routing and Mandarin markup out of short note previews", () => {
+    expect(
+      noteSummary({
+        ...note,
+        body: courseLink(course) + "\n\n{{银行|yín háng|bank}} and **math**",
+      }),
+    ).toBe("银行 and math");
   });
   it("accepts only web links without credentials", () => {
     for (const url of [

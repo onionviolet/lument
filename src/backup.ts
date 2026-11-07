@@ -34,6 +34,10 @@ export interface MediaEntry {
   type: string;
   size: number;
 }
+// Objective-link metadata is new to this build; older v3 readers must reject
+// such backups rather than silently discarding their reviewed links.
+export const needsObjectiveModel = (w: Workspace) =>
+  /\\?"objectiveLinks\\?":/.test(JSON.stringify([w.questionCollections, w.questionDrafts, w.assessmentRuns, w.questionAttempts]));
 export async function exportBackup(w: Workspace, getMedia = getBlob) {
   const media: MediaEntry[] = [],
     missing: string[] = [],
@@ -50,7 +54,7 @@ export async function exportBackup(w: Workspace, getMedia = getBlob) {
   }
   const json = JSON.stringify({
     format: "lumen-backup",
-    version: needsModel2(w) ? 3 : 2,
+    version: needsObjectiveModel(w) ? 4 : needsModel2(w) ? 3 : 2,
     exported: new Date().toISOString(),
     media,
     missing,
@@ -75,7 +79,7 @@ export interface ReadBackup {
   workspace: Workspace;
   blobs: Map<string, StoredBlob>;
   missing: string[];
-  version: 1 | 2 | 3;
+  version: 1 | 2 | 3 | 4;
 }
 // Validates everything before returning; the caller writes nothing on failure.
 export async function readBackup(file: Blob): Promise<ReadBackup> {
@@ -115,7 +119,7 @@ export async function readBackup(file: Blob): Promise<ReadBackup> {
     throw new Error(
       "The backup's media list is not valid. Nothing was changed.",
     );
-  const envelope = manifest?.version === 3 ? 3 : 2;
+  const envelope = manifest?.version === 4 ? 4 : manifest?.version === 3 ? 3 : 2;
   const workspace = validate(manifest, {
     version: envelope,
     media: [...media.map((e) => e.hash), ...missing],

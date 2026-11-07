@@ -1,4 +1,14 @@
 import { InteractiveExample } from "./InteractiveExample";
+import { compareFolder, type FolderCompare } from "./vault-folder";
+import { ChineseReader } from "./ChineseReader";
+import {
+  belongsToCourse,
+  linkNoteToCourse,
+  unlinkNoteFromCourse,
+  organizedNotes,
+  noteSummary,
+  type NoteFilter,
+} from "./course-workspace";
 import { useEffect, useRef, useState } from "react";
 import { Plus, ArrowLeft, BookOpen, FileText, Save } from "lucide-react";
 import {
@@ -18,13 +28,7 @@ import { getBlob, storeMedia } from "./db";
 import { isRef, refHash } from "./media";
 import { readSourceFile, type ImportedDocument } from "./documents";
 import { sourceFileAccept, supportedSourceFile } from "./document-contract";
-import {
-  backlinks,
-  hasTag,
-  resolveWikilinks,
-  tagsOf,
-  withHistory,
-} from "./note-links";
+import { backlinks, resolveWikilinks, tagsOf, withHistory } from "./note-links";
 export function Sources({
   w,
   selected,
@@ -60,11 +64,20 @@ export function Sources({
       () => w.notes.find((n) => n.id === initialNoteId) || null,
     ),
     [inventory, si] = useState<File[]>([]),
+    [folderCompare, setFolderCompare] = useState<FolderCompare | null>(null),
     [revision, sr] = useState(initialRevision || "");
   const [pageNumber, setPageNumber] = useState(initialPage || 1);
   const [reading, setReading] = useState("");
+  const [chineseReading, setChineseReading] = useState(false);
   const [notePreview, setNotePreview] = useState(false);
+  const [noteChinese, setNoteChinese] = useState(false);
+  const [librarySection, setLibrarySection] = useState<"notes" | "sources">(
+    w.notes.length || !w.sources.length ? "notes" : "sources",
+  );
   const [tagFilter, setTagFilter] = useState("");
+  const [courseFilter, setCourseFilter] = useState("");
+  const [noteQuery, setNoteQuery] = useState("");
+  const [noteSort, setNoteSort] = useState<NoteFilter["sort"]>("updated");
   const [importError, setImportError] = useState("");
   const [pending, setPending] = useState<{
     file: ImportedDocument;
@@ -207,7 +220,8 @@ export function Sources({
     });
   }
   function newNote(excerpt = "") {
-    sn({
+    const course = w.courses.find((c) => c.id === courseFilter);
+    const draft: Note = {
       id: id(),
       title: s ? "Notes · " + s.title : "Untitled note",
       body: "",
@@ -219,13 +233,18 @@ export function Sources({
       updated: Date.now(),
       authorship: "learner",
       reviewed: true,
-    });
+    };
+    sn(course ? linkNoteToCourse(draft, course) : draft);
+    setNotePreview(false);
   }
   const notes = w.notes.filter((n) => !selected || n.sourceId === selected);
   const allTags = [...new Set(notes.flatMap((n) => tagsOf(n.body)))].sort();
-  const shownNotes = tagFilter
-    ? notes.filter((n) => hasTag(n, tagFilter))
-    : notes;
+  const shownNotes = organizedNotes(w, {
+    courseId: courseFilter,
+    query: noteQuery,
+    tag: tagFilter,
+    sort: noteSort,
+  });
   return (
     <>
       <div className="row between page-top">
@@ -273,7 +292,22 @@ export function Sources({
           )}
           <div className="reading-layout">
             <div>
-              <div className="panel source-meta">
+              {r && r.id !== s.current && (
+                <p className="warning">
+                  Reading a preserved older revision.{" "}
+                  <button onClick={() => open(s.id, s.current, 1)}>
+                    Read current revision
+                  </button>
+                </p>
+              )}
+              {s.missing && (
+                <p className="warning">
+                  The external original is marked missing. This saved copy
+                  remains available.
+                </p>
+              )}
+              <details className="panel source-meta" key={s.id}>
+                <summary>Source details and revisions</summary>
                 <span className="badge">{s.kind} · original preserved</span>
                 <label>
                   Title
@@ -414,7 +448,7 @@ export function Sources({
                   are never modified. Browser copies cannot automatically detect
                   later filesystem changes.
                 </p>
-              </div>
+              </details>
               {r?.extraction && (
                 <div className="panel extraction-details">
                   <h2>Reading extracted text</h2>
@@ -451,8 +485,46 @@ export function Sources({
                   </button>
                 </div>
               )}
+              {r?.text && /[\u3400-\u9fff]/.test(r.text) && (
+                <div className="row wrap">
+                  <button
+                    aria-pressed={chineseReading}
+                    onClick={() => setChineseReading(!chineseReading)}
+                  >
+                    {chineseReading
+                      ? "Close Chinese reading aid"
+                      : "Chinese reading aid"}
+                  </button>
+                  {chineseReading && (
+                    <p className="muted small">
+                      Hover, tap or focus a word for automatic pinyin and
+                      dictionary senses. Meanings may not fit the context. This
+                      view shows plain source text. Dictionary:{" "}
+                      <a
+                        href="https://www.mdbg.net/chinese/dictionary?page=cc-cedict"
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        CC-CEDICT / MDBG
+                      </a>
+                      , CC BY-SA 4.0.
+                    </p>
+                  )}
+                </div>
+              )}
               <article ref={container} className="panel source-reader">
-                {r?.extraction ? (
+                {chineseReading && r?.text ? (
+                  <ChineseReader
+                    key={`${r.id}-${pageNumber}`}
+                    text={
+                      r.extraction?.pages
+                        ? r.extraction.pages.find(
+                            (p) => p.number === pageNumber,
+                          )?.text || "No text found on this page."
+                        : r.text
+                    }
+                  />
+                ) : r?.extraction ? (
                   <>
                     {r.extraction.pages && <h2>Page {pageNumber}</h2>}
                     <div className="document-text">
@@ -582,7 +654,7 @@ export function Sources({
                       {!n.reviewed ? " · unreviewed" : ""}
                     </span>
                     <h3>{n.title}</h3>
-                    <p>{n.body.slice(0, 130) || n.excerpt}</p>
+                    <p>{noteSummary(n)}</p>
                     {n.sourceRevision !== s.current && (
                       <span className="warning small">
                         Source has a newer revision. This note retains its
@@ -601,70 +673,173 @@ export function Sources({
         </>
       ) : (
         <>
-          <div className="source-grid">
-            {w.sources.map((s) => (
-              <button
-                className="panel source-card"
-                key={s.id}
-                onClick={() => {
-                  sr("");
-                  open(s.id);
-                }}
-              >
-                <FileText size={22} />
-                <span className="badge">{s.kind}</span>
-                <h2>{s.title}</h2>
-                <p className="muted truncate">{s.location}</p>
-                <span>
-                  {s.revisions.length} preserved revision
-                  {s.revisions.length !== 1 ? "s" : ""}
-                  {s.missing ? " · external original missing" : ""}
-                </span>
-              </button>
-            ))}
+          <div className="row wrap" role="group" aria-label="Library sections">
+            <button
+              className={librarySection === "notes" ? "primary" : ""}
+              aria-pressed={librarySection === "notes"}
+              onClick={() => setLibrarySection("notes")}
+            >
+              Notes · {w.notes.length}
+            </button>
+            <button
+              className={librarySection === "sources" ? "primary" : ""}
+              aria-pressed={librarySection === "sources"}
+              onClick={() => setLibrarySection("sources")}
+            >
+              Sources · {w.sources.length}
+            </button>
           </div>
-          {!w.sources.length && (
-            <Empty title="Bring something you want to understand">
-              <p>
-                Bring PDF, Word, Markdown or plain text. Your originals and your
-                notes remain separate.
-              </p>
-            </Empty>
+          {librarySection === "sources" && (
+            <>
+              <div className="source-grid">
+                {w.sources.map((s) => (
+                  <button
+                    className="panel source-card"
+                    key={s.id}
+                    onClick={() => {
+                      sr("");
+                      open(s.id);
+                    }}
+                  >
+                    <FileText size={22} />
+                    <span className="badge">{s.kind}</span>
+                    <h2>{s.title}</h2>
+                    <p className="muted truncate">{s.location}</p>
+                    <span>
+                      {s.revisions.length} preserved revision
+                      {s.revisions.length !== 1 ? "s" : ""}
+                      {s.missing ? " · external original missing" : ""}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              {!w.sources.length && (
+                <Empty title="Bring something you want to understand">
+                  <p>
+                    Bring PDF, Word, Markdown or plain text. Your originals and
+                    your notes remain separate.
+                  </p>
+                </Empty>
+              )}
+            </>
           )}
-          <h2>Your notes</h2>
-          {allTags.length > 0 && (
-            <div className="row wrap small" aria-label="Filter notes by tag">
-              <button
-                className={tagFilter ? "" : "primary"}
-                onClick={() => setTagFilter("")}
-              >
-                All
-              </button>
-              {allTags.map((t) => (
-                <button
-                  key={t}
-                  className={tagFilter === t ? "primary" : ""}
-                  aria-pressed={tagFilter === t}
-                  onClick={() => setTagFilter(tagFilter === t ? "" : t)}
+          {librarySection === "notes" && (
+            <>
+              <div className="row between wrap">
+                <div>
+                  <h2>Your notes</h2>
+                  <p className="muted small">
+                    {shownNotes.length} of {w.notes.length} notes · Inbox holds
+                    notes without a course.
+                  </p>
+                </div>
+              </div>
+              <div className="panel row wrap note-library-tools">
+                <label>
+                  Find a note
+                  <input
+                    type="search"
+                    value={noteQuery}
+                    onChange={(e) => setNoteQuery(e.target.value)}
+                    placeholder="Title, text or source"
+                  />
+                </label>
+                <label>
+                  Course
+                  <select
+                    value={courseFilter}
+                    onChange={(e) => {
+                      setCourseFilter(e.target.value);
+                      setTagFilter("");
+                    }}
+                  >
+                    <option value="">All courses</option>
+                    <option value="inbox">Inbox · no course</option>
+                    {w.courses.map((c) => (
+                      <option value={c.id} key={c.id}>
+                        {c.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Sort notes
+                  <select
+                    value={noteSort}
+                    onChange={(e) =>
+                      setNoteSort(e.target.value as NoteFilter["sort"])
+                    }
+                  >
+                    <option value="updated">Recently edited</option>
+                    <option value="created">Recently created</option>
+                    <option value="title">Title A to Z</option>
+                  </select>
+                </label>
+              </div>
+              {allTags.length > 0 && (
+                <div
+                  className="row wrap small"
+                  aria-label="Filter notes by tag"
                 >
-                  #{t}
-                </button>
-              ))}
-            </div>
+                  <button
+                    className={tagFilter ? "" : "primary"}
+                    onClick={() => setTagFilter("")}
+                  >
+                    All
+                  </button>
+                  {allTags.map((t) => (
+                    <button
+                      key={t}
+                      className={tagFilter === t ? "primary" : ""}
+                      aria-pressed={tagFilter === t}
+                      onClick={() => setTagFilter(tagFilter === t ? "" : t)}
+                    >
+                      #{t}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="source-grid">
+                {shownNotes.map((n) => (
+                  <button
+                    className="panel note-card"
+                    key={n.id}
+                    onClick={() => sn(n)}
+                  >
+                    <span className="badge">{n.authorship}</span>
+                    <h3>{n.title}</h3>
+                    <p>{noteSummary(n)}</p>
+                    <span className="muted small">
+                      {w.courses
+                        .filter((c) => belongsToCourse(n, c))
+                        .map((c) => c.title)
+                        .join(" · ") || "Inbox"}{" "}
+                      · {date(n.updated)}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              {!shownNotes.length && (
+                <Empty
+                  title={
+                    w.notes.length ? "No notes match" : "Start with a note"
+                  }
+                >
+                  <p>
+                    {w.notes.length
+                      ? "Try another course, topic or phrase."
+                      : "Write first, then link a course or source when useful."}
+                  </p>
+                  <button onClick={() => newNote()}>
+                    New note
+                    {w.courses.find((c) => c.id === courseFilter)
+                      ? " for this course"
+                      : ""}
+                  </button>
+                </Empty>
+              )}
+            </>
           )}
-          <div className="source-grid">
-            {shownNotes.map((n) => (
-              <button
-                className="panel note-card"
-                key={n.id}
-                onClick={() => sn(n)}
-              >
-                <span className="badge">{n.authorship}</span>
-                <h3>{n.title}</h3>
-                <p>{n.body.slice(0, 130)}</p>
-              </button>
-            ))}
-          </div>
         </>
       )}
       {adding && (
@@ -697,13 +872,28 @@ export function Sources({
               type="file"
               {...({ webkitdirectory: "" } as any)}
               multiple
-              onChange={(e) =>
-                si(
-                  Array.from(e.target.files || []).filter((f) =>
-                    supportedSourceFile(f.name),
-                  ),
-                )
-              }
+              onChange={async (e) => {
+                const files = Array.from(e.target.files || []).filter((f) =>
+                  supportedSourceFile(f.name),
+                );
+                si(files);
+                setFolderCompare(null);
+                try {
+                  setFolderCompare(
+                    await compareFolder(
+                      await Promise.all(
+                        files.map(async (f) => ({
+                          path: f.webkitRelativePath || f.name,
+                          bytes: await f.arrayBuffer(),
+                        })),
+                      ),
+                      latest.current.sources,
+                    ),
+                  );
+                } catch {
+                  setFolderCompare(null);
+                }
+              }}
             />
           </label>
           {inventory.length > 0 && (
@@ -712,17 +902,37 @@ export function Sources({
                 {inventory.length} supported files found. Select one to copy
                 into Lumen.
               </p>
-              {inventory.map((f, i) => (
-                <button
-                  key={i}
-                  onClick={() => {
-                    sl(f.webkitRelativePath);
-                    ingest(f);
-                  }}
-                >
-                  {f.webkitRelativePath || f.name}
-                </button>
-              ))}
+              {inventory.map((f, i) => {
+                const path = f.webkitRelativePath || f.name;
+                const entry = folderCompare?.entries.find(
+                  (x) => x.path === path,
+                );
+                const existing = entry?.sourceId
+                  ? latest.current.sources.find((x) => x.id === entry.sourceId)
+                  : undefined;
+                return (
+                  <button
+                    key={i}
+                    disabled={entry?.status === "unchanged"}
+                    onClick={() => {
+                      sl(f.webkitRelativePath);
+                      ingest(
+                        f,
+                        entry?.status === "changed" ? existing : undefined,
+                      );
+                    }}
+                  >
+                    {path}
+                    {entry && ` (${entry.status})`}
+                  </button>
+                );
+              })}
+              {folderCompare && folderCompare.absent.length > 0 && (
+                <p>
+                  Not in this folder (kept in Lumen):{" "}
+                  {folderCompare.absent.map((a) => a.path).join(", ")}
+                </p>
+              )}
             </div>
           )}
           <hr />
@@ -854,6 +1064,54 @@ export function Sources({
               onChange={(e) => keepNote({ ...note, title: e.target.value })}
             />
           </label>
+          <label>
+            Add to a course
+            <select
+              value=""
+              onChange={(e) => {
+                const course = w.courses.find((c) => c.id === e.target.value);
+                if (course && !belongsToCourse(note, course))
+                  keepNote(linkNoteToCourse(note, course));
+              }}
+            >
+              <option value="">Choose a course</option>
+              {w.courses.map((c) => (
+                <option
+                  key={c.id}
+                  value={c.id}
+                  disabled={belongsToCourse(note, c)}
+                >
+                  {c.title}
+                  {belongsToCourse(note, c) ? " · already linked" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="row wrap small" aria-label="Linked courses">
+            {w.courses
+              .filter((c) => belongsToCourse(note, c))
+              .map((c) => {
+                const inherited =
+                  !!note.sourceId &&
+                  c.objectives.some((o) => o.sourceId === note.sourceId);
+                return (
+                  <span className="badge" key={c.id}>
+                    {c.title}
+                    {inherited ? (
+                      " · from source"
+                    ) : (
+                      <button
+                        className="quiet"
+                        aria-label={`Remove course link: ${c.title}`}
+                        onClick={() => keepNote(unlinkNoteFromCourse(note, c))}
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </span>
+                );
+              })}
+          </div>
           <InteractiveExample note={note} change={keepNote} />
           {note.excerpt && <blockquote>{note.excerpt}</blockquote>}
           <div className="row wrap" role="tablist" aria-label="Note view">
@@ -885,7 +1143,31 @@ export function Sources({
           </div>
           {notePreview ? (
             <div className="note-preview">
+              <button
+                aria-pressed={noteChinese}
+                onClick={() => setNoteChinese(!noteChinese)}
+              >
+                {noteChinese
+                  ? "Hide Chinese reading aid"
+                  : "Chinese reading aid"}
+              </button>
+              {noteChinese && (
+                <p className="muted small">
+                  Hover, tap or focus for help. Explicit annotations supply
+                  readings and meanings; other text uses automatic pinyin and
+                  dictionary senses, which may not fit the context. Dictionary:{" "}
+                  <a
+                    href="https://www.mdbg.net/chinese/dictionary?page=cc-cedict"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    CC-CEDICT / MDBG
+                  </a>
+                  , CC BY-SA 4.0.
+                </p>
+              )}
               <Rich
+                chineseReading={noteChinese}
                 text={
                   resolveWikilinks(note.body, w.notes) ||
                   "*Nothing written yet.*"
@@ -902,6 +1184,16 @@ export function Sources({
                 onChange={(e) => keepNote({ ...note, body: e.target.value })}
               />
             </label>
+          )}
+          {!notePreview && (
+            <details className="muted small">
+              <summary>Formatting, tags and Mandarin help</summary>
+              Organize with #topic or #topic/subtopic. For Mandarin help, write{" "}
+              <code>{"{{汉字|hàn zì|Chinese characters}}"}</code>. Preview with
+              the Chinese reading aid to show your reading and meaning;
+              unannotated text has automatic pinyin and available dictionary
+              senses.
+            </details>
           )}
           {tagsOf(note.body).length > 0 && (
             <p className="row wrap small" aria-label="Tags">
@@ -979,7 +1271,7 @@ export function Sources({
                 closeNote();
               }}
             >
-              Save note
+              Done
             </button>
             <button
               onClick={() => {
@@ -988,6 +1280,32 @@ export function Sources({
               }}
             >
               Create a card from this note
+            </button>
+            <button
+              disabled={
+                !w.preferences.aiEnabled ||
+                !w.notes.some((n) => n.id === note.id)
+              }
+              title={
+                !w.preferences.aiEnabled
+                  ? "Enable AI assistance in Settings first"
+                  : "Review an organization proposal in Learning studio"
+              }
+              onClick={() => {
+                assist([
+                  {
+                    kind: "note",
+                    id: note.id,
+                    title: note.title,
+                    text: note.body.slice(0, 6000),
+                    sourceId: note.sourceId,
+                    revision: note.sourceRevision,
+                  },
+                ]);
+                closeNote();
+              }}
+            >
+              Organize with assistance
             </button>
             <button
               onClick={() =>
@@ -1035,7 +1353,8 @@ export function Sources({
           </div>
           <p className="muted small">
             Note edits autosave on this device. Watch the save bar before
-            closing the app. Save note closes this editor.
+            closing the app. Done closes this editor; it does not change review
+            status.
           </p>
         </Modal>
       )}

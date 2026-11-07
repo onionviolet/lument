@@ -1,0 +1,50 @@
+// Explicit opt-in automation for the real WKWebView. Absent from normal builds.
+// A separate WebKit data-store identifier and data directory isolate synthetic fixtures.
+use std::{fs, thread, time::Duration};
+use tauri::Manager;
+pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    let dir = std::path::PathBuf::from(std::env::var("LUMEN_PROOF_DIR")?);
+    if !dir.is_absolute() || !dir.starts_with(std::env::current_dir()?.join("work")) {
+        return Err("Proof directory must be inside this checkout's work directory".into());
+    }
+    fs::create_dir_all(&dir)?;
+    let server = tiny_http::Server::http("127.0.0.1:0").map_err(|e| e.to_string())?;
+    let endpoint = format!("http://{}", server.server_addr());
+    fs::write(dir.join("endpoint"), &endpoint)?;
+    let output = dir.clone();
+    thread::spawn(move || {
+        for mut request in server.incoming_requests() {
+            if request.url() != "/result" || request.method() != &tiny_http::Method::Post {
+                let _ = request.respond(tiny_http::Response::empty(404));
+                continue;
+            }
+            let mut body = String::new();
+            if request.as_reader().read_to_string(&mut body).is_ok() {
+                let _ = fs::write(output.join("result.json"), body);
+            }
+            let _ = request.respond(tiny_http::Response::empty(200).with_header(
+                tiny_http::Header::from_bytes("Access-Control-Allow-Origin", "*").unwrap(),
+            ));
+        }
+    });
+    let window = app.get_webview_window("main").unwrap();
+    thread::spawn(move || {
+        let mut previous = String::new();
+        loop {
+            if let Ok(command) = fs::read_to_string(dir.join("command.json")) {
+                if command != previous {
+                    if let Ok(value) = serde_json::from_str::<serde_json::Value>(&command) {
+                        let id = value["id"].to_string();
+                        if let Some(script) = value["script"].as_str() {
+                            let js = format!("Promise.resolve().then(async()=>{{{script}\n}}).then(value=>({{id:{id},value}}),error=>({{id:{id},error:String(error),stack:error.stack}})).then(result=>fetch('{endpoint}/result',{{method:'POST',body:JSON.stringify(result)}}));");
+                            let _ = window.eval(&js);
+                        }
+                    }
+                    previous = command;
+                }
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+    });
+    Ok(())
+}

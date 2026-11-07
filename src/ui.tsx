@@ -6,13 +6,48 @@ import { getBlob } from "./db";
 import { isRef, refHash } from "./media";
 import { createPortal } from "react-dom";
 import { protectCurrency } from "./note-links";
-export function Rich({ text, image }: { text: string; image?: string }) {
+import { ChineseWord, chineseSegments } from "./ChineseReader";
+import { useChineseDictionary, type ChineseDictionary } from "./chinese-dictionary";
+// Decode explicit vocabulary in prose even with help off, so the note stays readable.
+// Links, code and rendered math retain their original behavior.
+function readingAid({ enabled = false, dictionary }: { enabled?: boolean; dictionary?: ChineseDictionary } = {}) {
+  return (tree: any) => {
+    function visit(node: any) {
+      const skip = ["a", "code", "pre", "math", "svg"].includes(node.tagName) ||
+        (node.properties?.className || []).some?.((c: string) => c.startsWith("katex"));
+      if (!node.children || skip) return;
+      node.children = node.children.flatMap((child: any) => {
+        if (child.type !== "text" || !/\p{Script=Han}/u.test(child.value)) {
+          visit(child);
+          return [child];
+        }
+        return chineseSegments(child.value, dictionary).map((part) => enabled && part.reading ? {
+          type: "element", tagName: "span",
+          properties: { dataChineseText: part.text, dataReading: part.reading,
+            dataMeaning: part.meaning, dataReadingSource: part.source },
+          children: [{ type: "text", value: part.text }],
+        } : { type: "text", value: part.text });
+      });
+    }
+    visit(tree);
+  };
+}
+export function Rich({ text, image, chineseReading = false }: { text: string; image?: string; chineseReading?: boolean }) {
+  const dictionary = useChineseDictionary(chineseReading);
   return (
     <div className="rich">
       <Markdown
         remarkPlugins={[remarkMath]}
-        rehypePlugins={[rehypeKatex]}
+        rehypePlugins={[rehypeKatex, [readingAid, { enabled: chineseReading, dictionary }]]}
         components={{
+          span: ({ node, children, ...props }) => {
+            const data = node?.properties;
+            return typeof data?.dataReading === "string" ? (
+              <ChineseWord part={{ text: String(data.dataChineseText), reading: data.dataReading,
+                meaning: typeof data.dataMeaning === "string" ? data.dataMeaning : undefined,
+                source: data.dataReadingSource === "annotation" ? "annotation" : data.dataReadingSource === "dictionary" ? "dictionary" : "automatic" }} />
+            ) : <span {...props}>{children}</span>;
+          },
           img: ({ src, alt }) => (
             <span className="warning small">
               External image omitted: {alt || src}. Add an image attachment to

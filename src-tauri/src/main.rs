@@ -1,0 +1,335 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+use std::{fs, sync::Mutex};
+use tauri::{Emitter, Manager};
+use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use tauri_plugin_opener::OpenerExt;
+const SHORTCUT: &str = "CommandOrControl+Shift+Space";
+#[derive(Clone, serde::Serialize, serde::Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
+struct Info {
+    global_capture: bool,
+    shortcut_available: bool,
+}
+#[derive(Default)]
+struct Desktop {
+    info: Mutex<Info>,
+    pending: Mutex<Vec<String>>,
+    ready: Mutex<bool>,
+}
+fn data_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    #[cfg(feature = "proof")]
+    if let Some(dir) = std::env::var_os("LUMEN_PROOF_DIR") {
+        return Ok(std::path::PathBuf::from(dir));
+    }
+    app.path().app_data_dir().map_err(|e| e.to_string())
+}
+#[tauri::command]
+async fn save_download(
+    app: tauri::AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<bool, String> {
+    let encoded = request
+        .headers()
+        .get("x-lumen-name")
+        .and_then(|v| v.to_str().ok())
+        .ok_or("Missing filename")?;
+    let decoded = percent_encoding::percent_decode_str(encoded)
+        .decode_utf8()
+        .map_err(|e| e.to_string())?;
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Expected binary download data".into());
+    };
+    let name = std::path::Path::new(decoded.as_ref())
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    let Some(file) = app.dialog().file().set_file_name(name).blocking_save_file() else {
+        return Ok(false);
+    };
+    let path = file.into_path().map_err(|e| e.to_string())?;
+    // Write alongside the destination and rename, leaving a prior backup intact on failure.
+    let temp = path.with_extension(format!("{}.lumen-tmp", std::process::id()));
+    fs::write(&temp, bytes).map_err(|e| e.to_string())?;
+    fs::rename(&temp, path).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+#[tauri::command]
+fn migration_backup(app: tauri::AppHandle) -> Result<tauri::ipc::Response, String> {
+    let path = data_dir(&app)?.join("electron-transfer.lumen.zip");
+    if !path.exists() {
+        return Ok(tauri::ipc::Response::new(Vec::<u8>::new()));
+    }
+    fs::read(path)
+        .map(tauri::ipc::Response::new)
+        .map_err(|e| e.to_string())
+}
+#[tauri::command]
+fn migration_navigation(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    let path = data_dir(&app)?.join("electron-navigation.json");
+    if !path.exists() {
+        return Ok(None);
+    }
+    fs::read_to_string(path)
+        .map(Some)
+        .map_err(|e| e.to_string())
+}
+#[tauri::command]
+fn migration_complete(app: tauri::AppHandle) -> Result<(), String> {
+    let dir = data_dir(&app)?;
+    let navigation = dir.join("electron-navigation.json");
+    if navigation.exists() {
+        fs::rename(&navigation, dir.join("electron-navigation.imported.json"))
+            .map_err(|e| e.to_string())?;
+    }
+    fs::rename(
+        dir.join("electron-transfer.lumen.zip"),
+        dir.join("electron-transfer.imported.lumen.zip"),
+    )
+    .map_err(|e| e.to_string())
+}
+fn preferences(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    let dir = data_dir(app)?;
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir.join("desktop-preferences.json"))
+}
+fn capture(app: &tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+    let _ = app.emit("lumen:capture", ());
+}
+#[tauri::command]
+fn desktop_quit(app: tauri::AppHandle) {
+    app.exit(0);
+}
+#[tauri::command]
+fn desktop_info(state: tauri::State<Desktop>) -> Info {
+    state.info.lock().unwrap().clone()
+}
+#[tauri::command]
+fn global_capture(app: tauri::AppHandle, enabled: bool) -> Result<Info, String> {
+    let state = app.state::<Desktop>();
+    let old = state.info.lock().unwrap().clone();
+    if old.shortcut_available {
+        app.global_shortcut()
+            .unregister(SHORTCUT)
+            .map_err(|e| e.to_string())?;
+    }
+    let available = enabled && app.global_shortcut().register(SHORTCUT).is_ok();
+    let next = Info {
+        global_capture: enabled,
+        shortcut_available: available,
+    };
+    let path = preferences(&app)?;
+    let save = fs::write(
+        path.with_extension("tmp"),
+        serde_json::to_vec(&next).unwrap(),
+    )
+    .and_then(|_| fs::rename(path.with_extension("tmp"), &path));
+    if let Err(e) = save {
+        if available {
+            let _ = app.global_shortcut().unregister(SHORTCUT);
+        }
+        if old.shortcut_available {
+            let _ = app.global_shortcut().register(SHORTCUT);
+        }
+        return Err(e.to_string());
+    }
+    *state.info.lock().unwrap() = next.clone();
+    Ok(next)
+}
+#[tauri::command]
+fn reveal_data(app: tauri::AppHandle) -> Result<(), String> {
+    app.opener()
+        .open_path(
+            app.path()
+                .app_data_dir()
+                .map_err(|e| e.to_string())?
+                .to_string_lossy(),
+            None::<&str>,
+        )
+        .map_err(|e| e.to_string())
+}
+fn deliver(app: &tauri::AppHandle, path: &str) -> Result<(), String> {
+    let path = std::path::Path::new(path);
+    let meta = fs::metadata(path).map_err(|e| e.to_string())?;
+    if !meta.is_file() || meta.len() > 20 * 1024 * 1024 {
+        return Err("Choose a file up to 20 MB.".into());
+    }
+    let bytes = fs::read(path).map_err(|e| e.to_string())?;
+    app.emit("lumen:file", serde_json::json!({"name": path.file_name().unwrap_or_default().to_string_lossy(), "bytes": bytes})).map_err(|e| e.to_string())
+}
+fn open_document(app: &tauri::AppHandle) {
+    let app = app.clone();
+    app.clone().dialog().file().pick_file(move |file| {
+        if let Some(file) = file {
+            match file.into_path() {
+                Ok(path) => {
+                    if let Err(e) = deliver(&app, &path.to_string_lossy()) {
+                        let _ = app.emit("lumen:error", e);
+                    }
+                }
+                Err(e) => {
+                    let _ = app.emit("lumen:error", e.to_string());
+                }
+            }
+        }
+    });
+}
+#[tauri::command]
+fn desktop_ready(app: tauri::AppHandle) -> Result<(), String> {
+    let state = app.state::<Desktop>();
+    *state.ready.lock().unwrap() = true;
+    let paths = std::mem::take(&mut *state.pending.lock().unwrap());
+    for path in paths {
+        deliver(&app, &path)?;
+    }
+    Ok(())
+}
+#[tauri::command]
+fn external_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
+    let parsed = url::Url::parse(&url).map_err(|e| e.to_string())?;
+    if !["https", "http"].contains(&parsed.scheme())
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+    {
+        return Err("External URL denied.".into());
+    }
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| e.to_string())
+}
+#[cfg(feature = "proof")]
+mod proof;
+fn main() {
+    let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+        }))
+        .manage(Desktop::default())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _, event| {
+                    if event.state() == ShortcutState::Pressed {
+                        capture(app);
+                    }
+                })
+                .build(),
+        )
+        .invoke_handler(tauri::generate_handler![
+            desktop_quit,
+            desktop_info,
+            global_capture,
+            reveal_data,
+            desktop_ready,
+            external_url,
+            save_download,
+            migration_backup,
+            migration_navigation,
+            migration_complete
+        ])
+        .on_page_load(|app, payload| {
+            if payload.event() == tauri::webview::PageLoadEvent::Started {
+                *app.state::<Desktop>().ready.lock().unwrap() = false;
+            }
+        })
+        .setup(|app| {
+            let handle = app.handle();
+            let config = &app.config().app.windows[0];
+            let opener = handle.clone();
+            let window =
+                tauri::WebviewWindowBuilder::from_config(app, config)?.on_navigation(move |url| {
+                    let local = (url.scheme() == "tauri" && url.host_str() == Some("localhost"))
+                        || (["http", "https"].contains(&url.scheme())
+                            && url.host_str() == Some("tauri.localhost"))
+                        || (cfg!(debug_assertions)
+                            && url.as_str().starts_with("http://127.0.0.1:5173/"));
+                    if !local && ["http", "https"].contains(&url.scheme()) {
+                        let _ = opener.opener().open_url(url.as_str(), None::<&str>);
+                    }
+                    local
+                });
+            #[cfg(all(feature = "proof", target_os = "macos"))]
+            let window = window.data_store_identifier([0x7b; 16]);
+            window.build()?;
+            let prefs = preferences(handle)
+                .ok()
+                .and_then(|p| fs::read(p).ok())
+                .and_then(|b| serde_json::from_slice::<Info>(&b).ok())
+                .unwrap_or_default();
+            let available =
+                prefs.global_capture && handle.global_shortcut().register(SHORTCUT).is_ok();
+            *app.state::<Desktop>().info.lock().unwrap() = Info {
+                global_capture: prefs.global_capture,
+                shortcut_available: available,
+            };
+            use tauri::menu::{Menu, MenuItem, Submenu};
+            let menu = Menu::default(app.handle())?;
+            let capture_item = MenuItem::with_id(
+                app,
+                "capture",
+                "Quick capture",
+                true,
+                Some("CmdOrCtrl+Shift+C"),
+            )?;
+            let open_item = MenuItem::with_id(
+                app,
+                "open",
+                "Open document or photo…",
+                true,
+                Some("CmdOrCtrl+O"),
+            )?;
+            let file = Submenu::with_items(app, "Capture", true, &[&capture_item, &open_item])?;
+            menu.append(&file)?;
+            app.set_menu(menu)?;
+            #[cfg(feature = "proof")]
+            proof::setup(app)?;
+            Ok(())
+        })
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "capture" => capture(app),
+            "open" => open_document(app),
+            _ => {}
+        });
+    builder
+        .build(tauri::generate_context!())
+        .expect("Could not start Lumen")
+        .run(|app, event| {
+            if let tauri::RunEvent::ExitRequested {
+                code: None, api, ..
+            } = &event
+            {
+                api.prevent_exit();
+                let _ = app.emit("lumen:quit-request", ());
+            }
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            if let tauri::RunEvent::Opened { urls } = event {
+                for url in urls {
+                    if let Ok(path) = url.to_file_path() {
+                        let state = app.state::<Desktop>();
+                        if *state.ready.lock().unwrap() {
+                            if let Err(e) = deliver(app, &path.to_string_lossy()) {
+                                let _ = app.emit("lumen:error", e);
+                            }
+                        } else {
+                            state
+                                .pending
+                                .lock()
+                                .unwrap()
+                                .push(path.to_string_lossy().into_owned());
+                        }
+                    }
+                }
+            }
+        });
+}

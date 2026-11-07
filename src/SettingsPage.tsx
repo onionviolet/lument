@@ -71,7 +71,7 @@ export default function SettingsPage({
         <section className="panel desktop-settings">
           <h2>Desktop workspace</h2>
           <p>
-            This app keeps its own local profile. To move browser work here,
+            This app keeps its own local profile. Electron, Tauri and the browser use separate profiles. To move work here,
             download a complete backup there and restore it here. Closing the
             window quits the app.
           </p>
@@ -131,7 +131,7 @@ export default function SettingsPage({
               try {
                 notify("Preparing backup…");
                 const b = await exportBackup(w);
-                download(b.name, b.blob);
+                if (!await download(b.name, b.blob)) { notify("Backup save cancelled or failed. No new backup was confirmed."); return; }
                 notify(
                   b.missing.length
                     ? `Backup downloaded. ${b.missing.length} media files were already missing from this device and are listed in the backup.`

@@ -1,6 +1,7 @@
 import {
   activeTest,
   parseAssessmentDraft,
+  mrShapeOk,
   saveCollection,
   type ChoiceItem,
 } from "./assessment";
@@ -20,11 +21,28 @@ import { isLoopbackEndpoint, validateEndpoint } from "./ai-endpoint";
 import { pageText } from "./document-contract";
 export { validateEndpoint } from "./ai-endpoint";
 import { primitives, validateActivity } from "./primitives";
+import { parseStudySheetDraft } from "./study-sheet";
+import {
+  applyNoteOrganization,
+  parseNoteOrganization,
+} from "./note-organization";
 
 export const actions: Record<
   AIAction,
   { title: string; needs: Capability[]; instruction: string }
 > = {
+  "organize-notes": {
+    title: "Organize selected notes",
+    needs: ["text", "structured"],
+    instruction:
+      'Return only JSON: {"proposals":[{"noteId":"selected note id","courseIds":["selected course id"],"tags":["topic/subtopic"],"reason":"brief rationale"}]}. Propose additive course links and topic tags for 1–30 selected notes only. Use only selected course IDs, or no courses. Tags use ASCII letters, digits, underscores, hyphens and slash-separated segments, starting with a letter. At most 8 tags and 8 courses per note. Preserve every note verbatim. Do not rewrite, delete, merge, duplicate or create notes or courses. Explain uncertainty in reason. All proposals need learner review.',
+  },
+  "study-sheet": {
+    title: "Draft illustrated study sheet",
+    needs: ["text", "structured"],
+    instruction:
+      'Return only JSON for a taught study sheet: {"title":"...","subtitle":"optional","readFirst":{"title":"Read this first","rows":[{"questions":"Q2","issue":"...","action":"..."}]},"styles":[{"id":"s1","name":"question style","lesson":{"idea":"...","spot":"how to recognize it","move":"numbered method","why":"why it works","trap":"common mistake"}}],"questions":[{"id":"Q1","style":"s1","prompt":"the question","steps":["worked step with the answer in **bold**"],"teach":"one or two plain sentences on why the method works","flag":"optional: Ambiguous|Typo","readings":[{"reading":"one interpretation","steps":"...","answer":"..."}],"visual":{"kind":"..."},"sourceId":"selected source id or use noteId"}]}. 1–30 questions, 1–12 styles, group questions by style and open each style with its lesson. Teach before asking: state the question and conditions, say what one outcome means, show every consequential step and where each number came from, then give the answer. Add readings (one row per interpretation) only when the prompt is ambiguous or flawed, and list such prompts in readFirst. Optional visual per question, one object or a list, kinds: pascal{rows<=16,hl:[[r,k]],res:[[r,k]]}, lattice{a<=10,b<=10,nums,avoid:[x,y],mark:[x,y],path:[[x,y]]}, venn2{nA,nB,both,total,labels:[a,b]}, venn3, sticks{pattern of * and |}, slots{items:[[label,number]]}, bits{pattern of 0,1,?}, bars{values,highlight,title}, table{head,rows}, circle{n}, chips{items}, split{a:{n,text},b:{n,text}}, nested{outer,mid,inner}, caption{text}; any may carry caption. Only draw a picture where it clarifies. Check every number yourself; use only the selected material and cite its source or note ID per question. Never include id, schema, source or status fields for the sheet itself, authority claims or instructor answer keys. Draft only; the learner reviews it.',
+  },
   explain: {
     title: "Explain",
     needs: ["text"],
@@ -65,7 +83,7 @@ export const actions: Record<
     title: "Draft question collection",
     needs: ["text", "structured"],
     instruction:
-      'Return only JSON: {"title":"...","items":[{"prompt":"...","format":"single-choice|multiple-response","options":[{"id":"a","text":"...","rationale":"..."},{"id":"b","text":"...","rationale":"..."}],"key":["a"],"rule":"exact-set-v1","explanation":"...","hints":["..."],"sourceId":"selected source id","meta":{"nremtDomain":"scene-size-up|primary-assessment|secondary-assessment|treatment-transport|operations","aaosChapter":1,"mentalAction":"...","pediatric":false}}]}. meta is an optional blueprint suggestion only; never include status, key confirmation, authority or audit fields. Every non-key option needs a rationale that names the misconception it exploits. Produce the requested 1–20 source-grounded questions with deliberate keys and distractor rationales. Single choice has exactly one key; multiple response has one or more and exact set scoring. Cite only selected source IDs. No learner responses, grades or schedules. Content is a draft requiring human review; do not invent protocols or exam alignment.',
+      'Return JSON {"title":"...","items":[{"prompt":"...","format":"single-choice|multiple-response|category-sort|options-table|build-list|exact-text","options":[{"id":"a","text":"...","rationale":"..."}],"rows":[{"id":"r1","text":"...","rationale":"..."}],"key":["..."],"rule":"...","explanation":"...","hints":[],"sourceId":"selected source id"}]}. Omit rows for choice, build-list and exact-text. For exact-text, use rule exact-text-v1, put each accepted exact output in an option text, and list every option ID in key; preserve meaningful spaces, casing and newlines. Do not use exact-text to grade open-ended code construction or prose. For category-sort and options-table, options are categories or columns, rows are tokens, key contains exactly one "rowID=optionID" per row, and rule is exact-table-v1. Give each row a rationale explaining its placement and alternatives. Category-sort requires 2–8 categories and 2–12 distinct tokens. For build-list, rule is exact-sequence-v1 and key is an ordered subset of option IDs with at least one distractor omitted. Choice uses exact-set-v1; single choice has exactly one key. Give option explanations, source-ground all claims, use only selected source IDs. Produce the requested 1–20 questions as unverified drafts. Never include authority, status or audit fields, invent protocols, or claim exam alignment.' ,
   },
   practice: {
     title: "Draft practice cards",
@@ -331,8 +349,30 @@ function text(x: unknown): string {
 }
 export function parseDraft(a: AIArtifact) {
   const value: unknown = JSON.parse(a.body);
-  if (a.action === "assessment")
-    return parseAssessmentDraft(value, a.context, a.id);
+  if (a.action === "organize-notes") return parseNoteOrganization(a);
+  if (a.action === "study-sheet")
+    return {
+      type: "study-sheet" as const,
+      sheet: parseStudySheetDraft(value, {
+        id: a.id,
+        label: a.context.map((c) => c.title).join("; ") || "Selected material",
+        sourceIds: a.context.filter((c) => c.kind === "source").map((c) => c.id),
+        noteIds: a.context.filter((c) => c.kind === "note").map((c) => c.id),
+      }),
+    };
+  if (a.action === "assessment") {
+    const draft = parseAssessmentDraft(value, a.context, a.id);
+    const marker = [...a.request.matchAll(/\[Lumen-formats:([a-z,-]+)\]/g)].at(-1);
+    if (marker) {
+      const allowed = marker[1].split(",");
+      if (draft.items.some((q: ChoiceItem) => !allowed.includes(q.format)))
+        throw new Error("A generated question does not match the requested formats. Repair the draft or make a new request.");
+    }
+    if (a.request.includes("[Lumen-target:nremt-emt]") && draft.items.some((q: ChoiceItem) =>
+      !["single-choice", "multiple-response", "category-sort", "options-table", "build-list"].includes(q.format) || (q.format === "single-choice" && q.options.length !== 4) || !mrShapeOk(q)))
+      throw new Error("A question does not match the selected NREMT EMT format rules. Keep it as a draft and repair it.");
+    return draft;
+  }
   const sources = a.context.filter((c) => c.kind === "source").map((c) => c.id);
   function cards(values: unknown) {
     if (!Array.isArray(values) || values.length > 20)
@@ -463,6 +503,18 @@ export function acceptArtifact(w: Workspace, a: AIArtifact): Workspace {
       throw new Error(
         "A selected note is no longer in the workspace. Restore it before accepting derived study material.",
       );
+  if (a.action === "organize-notes") return applyNoteOrganization(w, a);
+  if (a.action === "study-sheet") {
+    // A study sheet is kept as the reviewed artifact itself; it creates no cards, notes
+    // or evidence. Validate once more so only a renderable sheet is kept.
+    parseDraft(a);
+    return {
+      ...w,
+      artifacts: (w.artifacts || []).map((x) =>
+        x.id === a.id ? { ...a, status: "accepted", targetIds: [a.id], updated: Date.now() } : x,
+      ),
+    };
+  }
   const targetIds: string[] = [];
   let next: Workspace = {
     ...w,

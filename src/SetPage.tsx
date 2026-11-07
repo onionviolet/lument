@@ -47,15 +47,6 @@ export default function SetPage({
           Edit set
         </button>
       </div>
-      <div className="mode-grid">
-        {modes.map((m, i) => (
-          <button key={m} onClick={() => setup(m)}>
-            <span aria-hidden="true">{["▣", "✦", "✓", "✎", "♫", "⋈"][i]}</span>
-            <b>{m}</b>
-            <ChevronRight size={18} />
-          </button>
-        ))}
-      </div>
       {unfinished
         .filter((s) => s.setIds.includes(set.id))
         .map((s) => (
@@ -77,6 +68,24 @@ export default function SetPage({
             <ArrowRight size={20} />
           </button>
         ))}
+      <section className="panel">
+        <h2>Start a short session</h2>
+        <p>Learn mixes recall and checked answers. Flashcards lets you review at your own pace.</p>
+        <button className="primary" onClick={() => setup("Learn")}>Start learning</button>
+      </section>
+      <details className="panel">
+        <summary>Choose a study mode</summary>
+      <div className="mode-grid">
+        {modes.map((m, i) => (
+          <button key={m} onClick={() => setup(m)}>
+            <span aria-hidden="true">{["▣", "✦", "✓", "✎", "♫", "⋈"][i]}</span>
+            <b>{m}</b>
+            <small>{({ Flashcards: "Flip and self-check", Learn: "Mixed recall practice", Test: "Feedback after submission", Write: "Type your answer", Spell: "Listen and type", Match: "Pair terms and answers" })[m]}</small>
+            <ChevronRight size={18} />
+          </button>
+        ))}
+      </div>
+      </details>
       <SetPreview set={set} />
       <div className="row wrap set-actions">
         <button onClick={() => updateSet({ ...set, favorite: !set.favorite })}>

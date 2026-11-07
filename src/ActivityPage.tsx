@@ -35,6 +35,11 @@ export default function ActivityPage({
           efficacy.
         </p>
       </div>
+      {!allAttempts.length && <section className="panel">
+        <h2>Your first session starts here</h2>
+        <p>Complete a practice response to begin your activity history. Self-checks and checked answers are tracked separately.</p>
+        <button className="primary" onClick={() => go("sets")}>Find a study set</button>
+      </section>}
       <div className="dashboard-stats">
         <div className="stat">
           <div>

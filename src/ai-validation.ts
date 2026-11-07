@@ -116,9 +116,15 @@ export function validContext(c: unknown): c is ContextItem {
       "sourceId",
       "sourcePage",
     ]) &&
-    ["source", "note", "card", "objective", "attempt", "preference"].includes(
-      String(c.kind),
-    ) &&
+    [
+      "source",
+      "note",
+      "card",
+      "objective",
+      "attempt",
+      "preference",
+      "course",
+    ].includes(String(c.kind)) &&
     ["id", "title", "text"].every((k) => str(c[k])) &&
     ["revision", "sourceId"].every((k) => c[k] === undefined || str(c[k]))
   );

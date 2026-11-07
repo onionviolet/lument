@@ -135,6 +135,8 @@ export function StudySetup({
           />
           Shuffle cards
         </label>
+        <details>
+          <summary>Answer checking options</summary>
         <label className="check">
           <input
             type="checkbox"
@@ -152,6 +154,7 @@ export function StudySetup({
           />
           Ignore ending sentence punctuation
         </label>
+        </details>
         {(mode === "Test" || mode === "Learn") && (
           <fieldset>
             <legend>Question types</legend>
