@@ -8,8 +8,11 @@ import {
   ChevronRight,
   RefreshCw,
   ArrowRight,
+  Download,
 } from "lucide-react";
 import type { Workspace, SetData, Session, Mode, Page } from "./model";
+import { ankiExport, ankiFileName } from "./anki-export";
+import { download } from "./storage";
 import { Rich, Empty } from "./ui";
 export default function SetPage({
   set,
@@ -21,6 +24,7 @@ export default function SetPage({
   updateSet,
   duplicate,
   deleteSet,
+  notify,
 }: {
   set: SetData;
   w: Workspace;
@@ -31,6 +35,7 @@ export default function SetPage({
   updateSet: (s: SetData) => void;
   duplicate: (s: SetData) => void;
   deleteSet: (s: SetData) => void;
+  notify: (message: string) => void;
 }) {
   return (
     <>
@@ -96,6 +101,29 @@ export default function SetPage({
           <Copy size={16} />
           Duplicate
         </button>
+        {!set.demo && (
+          <button
+            onClick={async () => {
+              const out = ankiExport(set);
+              if (!out.exported) {
+                notify("Nothing to export: every card was skipped (images or empty sides).");
+                return;
+              }
+              const saved = await download(ankiFileName(set), out.text, "text/plain");
+              notify(
+                saved
+                  ? `Anki file saved with ${out.exported} card${out.exported === 1 ? "" : "s"}.` +
+                      (out.skipped.length
+                        ? ` ${out.skipped.length} skipped (images or empty sides). In Anki use File > Import; importing again updates the same notes.`
+                        : " In Anki use File > Import; importing again updates the same notes.")
+                  : "Anki file save cancelled or failed.",
+              );
+            }}
+          >
+            <Download size={16} />
+            Export for Anki
+          </button>
+        )}
         <button onClick={() => updateSet({ ...set, archived: !set.archived })}>
           <Archive size={16} />
           {set.archived ? "Unarchive" : "Archive"}

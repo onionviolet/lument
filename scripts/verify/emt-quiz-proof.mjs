@@ -3,7 +3,7 @@
 // Run against a production preview: LUMEN_URL=http://127.0.0.1:5192 node scripts/verify/emt-quiz-proof.mjs
 import { chromium } from "playwright";
 import { expect } from "@playwright/test";
-import { writeFile, mkdir } from "node:fs/promises";
+import { writeFile, mkdir, readFile } from "node:fs/promises";
 const base = (process.env.LUMEN_URL || "http://127.0.0.1:5192").replace(/\/$/, "");
 const FIX = "work/emt-proof";
 const results = [], errors = [];
@@ -547,6 +547,24 @@ await drafts.locator("button").first().click();
   await expect(first.getByLabel("Correct value")).toHaveCount(0);
   await expect(first.getByLabel("Option rationale 1")).toBeVisible();
   record("Authoring: switch an item to Calculation with units and back");
+  await ctx.close();
+}
+// ---------- E. Anki export of a study set ----------
+{
+  const base = JSON.parse(await readFile(`${FIX}/old-v1-backup.json`, "utf8"));
+  base.workspace.sets = [{ id: "anki-set", title: "Anki probe", description: "", favorite: false, archived: false, updated: 1,
+    cards: [{ id: "card-1", revision: 1, term: "Probe $x^2$", definition: 'Back "quoted"', alternatives: [], explanation: "", notes: "", tags: "limits", starred: false }] }];
+  await writeFile(`${OUT}/anki-set-backup.json`, JSON.stringify(base));
+  const { ctx, page } = await fresh();
+  await restore(page, `${OUT}/anki-set-backup.json`);
+  await nav(page, "Study sets");
+  await page.getByText("Anki probe").first().click();
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export for Anki" }).click()]);
+  expect(dl.suggestedFilename()).toBe("Anki-probe.anki.txt");
+  const text = await readFile(await dl.path(), "utf8");
+  expect(text).toContain("#guid column:1");
+  expect(text).toContain('"card-1"\t"Probe \\(x^2\\)"\t"Back ""quoted"""\t"lumen limits"');
+  record("A set exports as an Anki text file with the card ID as GUID, converted math and quoted fields");
   await ctx.close();
 }
 expect(errors.filter((e) => !/favicon|ERR_FAILED|404 .*\/(favicon|icon|manifest)/.test(e))).toEqual([]);

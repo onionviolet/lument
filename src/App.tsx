@@ -1156,6 +1156,7 @@ export default function App() {
               updateSet={updateSet}
               duplicate={duplicate}
               deleteSet={deleteSet}
+              notify={notify}
             />
           ) : page === "editor" && set ? (
             <Editor
