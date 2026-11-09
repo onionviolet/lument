@@ -65,7 +65,7 @@ import { StudySetup, modes } from "./StudySetup";
 import type { ReaderState } from "./FolderReader";
 import {
   StudyDecks, SetPage, Editor, Study, FolderReader, Sources, CourseHome, Courses,
-  QuizHub, Assessments, AIWorkspace, ActivityPage, SettingsPage,
+  QuizHub, Assessments, AIWorkspace, ActivityPage, SettingsPage, preloadPages,
 } from "./pages";
 import { Rich, Modal, Empty, date, TextEntry } from "./ui";
 const navIcons: Partial<Record<Page, typeof Home>> = {
@@ -277,6 +277,11 @@ export default function App() {
     mode,
     navigation,
   ]);
+  useEffect(() => {
+    if (!w) return;
+    const t = setTimeout(preloadPages, 0);
+    return () => clearTimeout(t);
+  }, [!!w]);
   // Browser history: every place in the app has a URL fragment (routes.ts), so
   // back/forward, reload and copied links return to it. Older single-key links
   // in notes (#course=…) still open through the original handlers.
