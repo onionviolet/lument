@@ -113,6 +113,14 @@ This UI plan refines existing workflows rather than creating more destinations. 
 
 Related opportunities are already accounted for: a “used in” view is C2's reference query, a source-repair queue is C10's change review, and a compact recovery panel is C8's status UI. Avoid separate libraries, dashboards or agent control centers for each. Panel widths/theme settings belong to UI preferences; responses, selected semantic controls and disclosure belong to learner runs. UI routes must preserve existing assessment restrictions.
 
+### UX6 · Direct interaction
+
+- **Start on the object.** Choose the primary interaction by what the learner is handling. Scroll the document, pinch the page to zoom, and drag the divider to resize. Use familiar gestures where the input device supports them.
+- **Keep the point of attention stable.** Show changes as they happen. Anchor zoom to the point between the fingers and keep the reader on the same passage. Let ordinary two-finger scrolling, text selection, and system gestures work in their usual contexts.
+- **Keep actions discoverable and accessible.** Offer labeled controls and keyboard equivalents for essential actions. Keep secondary controls out of the reading area until needed, and make reset or fit easy to find.
+
+**First implementation.** Original PDF supports trackpad pinch and spread and keeps native two-axis scrolling for panning. Physical trackpad feel and touchscreen behavior still need hands-on checks. Prioritize a calmer reader toolbar and passage-level resume before adding more controls. [Reader decisions and follow-ups](docs/READER-OPTIONS-2026-11-09.md#direct-pdf-interaction)
+
 ## Course-centered UI, desktop features and visual character
 
 At the user's October 21 request, adapt the strongest parts of Tartan while retaining Lumen's learning core. [Source comparison and design scouting](docs/TARTAN-COMPARISON-2026-10-21.md#planning-integration-and-design-scouting) distinguish inspected code, browser observations and promotional claims. These T entries refine UX1-UX5 and C1-C10, not a replacement app or a parallel roadmap. The later authorized slice now uses Electron for a local desktop trial with explicit backup transfer. Persistent external-root access remains undecided; the delivered bounds are recorded below.

@@ -2,11 +2,24 @@
 // A separate WebKit data-store identifier and data directory isolate synthetic fixtures.
 use std::{fs, thread, time::Duration};
 use tauri::Manager;
-pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+fn directory() -> Result<std::path::PathBuf, Box<dyn std::error::Error>> {
     let dir = std::path::PathBuf::from(std::env::var("LUMEN_PROOF_DIR")?);
     if !dir.is_absolute() || !dir.starts_with(std::env::current_dir()?.join("work")) {
         return Err("Proof directory must be inside this checkout's work directory".into());
     }
+    Ok(dir)
+}
+
+pub fn validate(identifier: &str) -> Result<(), Box<dyn std::error::Error>> {
+    if identifier == "local.lumen.learning.tauri" {
+        return Err("Build proof bundles with --config src-tauri/tauri.proof.conf.json to keep the learner identity separate.".into());
+    }
+    directory()?;
+    Ok(())
+}
+
+pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    let dir = directory()?;
     fs::create_dir_all(&dir)?;
     let server = tiny_http::Server::http("127.0.0.1:0").map_err(|e| e.to_string())?;
     let endpoint = format!("http://{}", server.server_addr());

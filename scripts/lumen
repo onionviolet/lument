@@ -1,0 +1,16 @@
+#!/bin/sh
+# Submit a file or folder to the repo-local macOS desktop app.
+set -eu
+if [ "$#" -ne 2 ] || { [ "$1" != open ] && [ "$1" != link ]; }; then
+    printf 'Usage: %s open READER_FILE | link FOLDER\n' "$0" >&2
+    exit 2
+fi
+case "$1" in
+    open) test -f "$2" || { printf 'File does not exist: %s\n' "$2" >&2; exit 1; };;
+    link) test -d "$2" || { printf 'Folder does not exist: %s\n' "$2" >&2; exit 1; };;
+esac
+case "$2" in /*) path=$2;; *) path=$PWD/$2;; esac
+repo=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
+app=${LUMEN_APP:-"$repo/work/desktop-packages/Lumen-Tauri/Lumen.app"}
+# A new process forwards its arguments to the existing Tauri instance, if any.
+exec /usr/bin/open -n -a "$app" --args "$1" "$path"

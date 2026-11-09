@@ -1,0 +1,301 @@
+import { useEffect, useRef, useState } from "react";
+import type { PDFViewer } from "pdfjs-dist/web/pdf_viewer.mjs";
+import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import "pdfjs-dist/web/pdf_viewer.css";
+import { getBlob } from "./db";
+import { dataUrlBytes, isDataUrl, isRef, refHash } from "./media";
+import { bindPdfGestures, PDF_MAX_ZOOM, PDF_MIN_ZOOM } from "./pdf-gestures";
+
+const zoomLevels = Array.from(
+  { length: (PDF_MAX_ZOOM - PDF_MIN_ZOOM) / 0.25 + 1 },
+  (_, index) => PDF_MIN_ZOOM + index * 0.25,
+);
+
+async function originalBytes(original: string) {
+  if (isRef(original)) {
+    const stored = await getBlob(refHash(original));
+    if (stored) return new Uint8Array(await stored.blob.arrayBuffer());
+  } else if (isDataUrl(original)) {
+    return dataUrlBytes(original).bytes;
+  }
+  throw new Error("The saved PDF could not be found.");
+}
+
+export function PdfOriginal({
+  original,
+  page,
+  onPage,
+}: {
+  original: string;
+  page: number;
+  onPage: (page: number) => void;
+}) {
+  const container = useRef<HTMLDivElement>(null);
+  const viewerElement = useRef<HTMLDivElement>(null);
+  const current = useRef<PDFViewer | null>(null);
+  const directionModes = useRef<{
+    VERTICAL: number;
+    HORIZONTAL: number;
+  } | null>(null);
+  const lastReported = useRef(page);
+  const initialPage = useRef(page);
+  const onPageRef = useRef(onPage);
+  onPageRef.current = onPage;
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState("");
+  const [horizontal, setHorizontal] = useState(false);
+  const [scale, setScale] = useState("page-width");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    let destroy: (() => Promise<void>) | undefined;
+    let viewer: PDFViewer | undefined;
+    let observer: ResizeObserver | undefined;
+    async function load() {
+      try {
+        // The viewer module reads the PDF.js API from the global set by this import.
+        const pdfjs = await import("pdfjs-dist");
+        const { EventBus, PDFLinkService, PDFViewer, ScrollMode } =
+          await import("pdfjs-dist/web/pdf_viewer.mjs");
+        const data = await originalBytes(original);
+        if (signal.aborted || !container.current || !viewerElement.current)
+          return;
+        pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+        const task = pdfjs.getDocument({ data, useSystemFonts: true });
+        destroy = () => task.destroy();
+        task.onPassword = () => {
+          void task.destroy();
+        };
+        const doc = await task.promise;
+        if (signal.aborted) return;
+        const eventBus = new EventBus();
+        const linkService = new PDFLinkService({ eventBus });
+        linkService.externalLinkEnabled = false;
+        const options = {
+          container: container.current,
+          viewer: viewerElement.current,
+          eventBus,
+          linkService,
+          abortSignal: signal,
+          annotationMode: pdfjs.AnnotationMode.ENABLE,
+          annotationEditorMode: pdfjs.AnnotationEditorType.DISABLE,
+          maxCanvasPixels: 4_194_304,
+        };
+        viewer = new PDFViewer(options);
+        linkService.setViewer(viewer);
+        linkService.setDocument(doc);
+        directionModes.current = ScrollMode;
+        eventBus.on(
+          "pagesinit",
+          () => {
+            if (signal.aborted || !viewer) return;
+            const initialized = viewer;
+            initialized.currentScaleValue = "page-width";
+            // The first layout can still contain estimated page heights.
+            void initialized.pagesPromise.then(
+              () => {
+                if (signal.aborted) return;
+                initialized.currentPageNumber = Math.min(
+                  doc.numPages,
+                  Math.max(1, initialPage.current),
+                );
+                current.current = initialized;
+                if (container.current)
+                  bindPdfGestures(
+                    container.current,
+                    initialized,
+                    setScale,
+                    signal,
+                  );
+                lastReported.current = initialized.currentPageNumber;
+                onPageRef.current(initialized.currentPageNumber);
+                setReady(true);
+              },
+              () => {
+                /* The document load handler reports this error. */
+              },
+            );
+          },
+          { signal },
+        );
+        eventBus.on(
+          "pagechanging",
+          ({ pageNumber }: { pageNumber: number }) => {
+            if (current.current !== viewer) return;
+            lastReported.current = pageNumber;
+            onPageRef.current(pageNumber);
+          },
+          { signal },
+        );
+        viewer.setDocument(doc);
+        void viewer.pagesPromise?.catch(() => {
+          if (!signal.aborted) setError("Couldn’t lay out the saved PDF.");
+        });
+        observer = new ResizeObserver(() => {
+          if (!current.current) return;
+          const fit = current.current.currentScaleValue;
+          if (fit === "page-width" || fit === "page-fit")
+            current.current.currentScaleValue = fit;
+        });
+        observer.observe(container.current);
+      } catch {
+        if (!signal.aborted)
+          setError(
+            "Couldn’t open the saved PDF. Try Reading text or download the original.",
+          );
+      }
+    }
+    void load();
+    return () => {
+      current.current = null;
+      observer?.disconnect();
+      viewer?.setDocument(null);
+      controller.abort();
+      void destroy?.().catch(() => {});
+    };
+  }, [original]);
+
+  useEffect(() => {
+    initialPage.current = page;
+    const viewer = current.current;
+    if (
+      !viewer ||
+      page === lastReported.current ||
+      page === viewer.currentPageNumber
+    )
+      return;
+    viewer.currentPageNumber = page;
+  }, [page]);
+
+  function changeDirection(next: boolean) {
+    const viewer = current.current;
+    const modes = directionModes.current;
+    if (!viewer || !modes) return;
+    const activePage = viewer.currentPageNumber;
+    viewer.scrollMode = next ? modes.HORIZONTAL : modes.VERTICAL;
+    const nextScale = Number(scale) ? scale : next ? "page-fit" : "page-width";
+    viewer.currentScaleValue = nextScale;
+    viewer.currentPageNumber = activePage;
+    setHorizontal(next);
+    setScale(nextScale);
+  }
+
+  function changeZoom(next: string) {
+    if (!current.current) return;
+    current.current.currentScaleValue = next;
+    setScale(next);
+  }
+
+  function stepZoom(direction: 1 | -1) {
+    if (!current.current) return;
+    const value = current.current.currentScale;
+    const next =
+      direction > 0
+        ? (zoomLevels.find((level) => level > value + 0.001) ??
+          zoomLevels.at(-1)!)
+        : (zoomLevels.filter((level) => level < value - 0.001).at(-1) ??
+          zoomLevels[0]);
+    changeZoom(String(next));
+  }
+
+  function rotateClockwise() {
+    const viewer = current.current;
+    if (!viewer) return;
+    const activePage = viewer.currentPageNumber;
+    viewer.pagesRotation = (viewer.pagesRotation + 90) % 360;
+    viewer.currentPageNumber = activePage;
+  }
+
+  return (
+    <section className="pdf-original" aria-label="Original PDF">
+      <div
+        className="row wrap pdf-scroll-tools"
+        role="group"
+        aria-label="PDF layout"
+      >
+        <button
+          disabled={!ready}
+          aria-pressed={!horizontal}
+          onClick={() => changeDirection(false)}
+        >
+          Vertical scroll
+        </button>
+        <button
+          disabled={!ready}
+          aria-pressed={horizontal}
+          onClick={() => changeDirection(true)}
+        >
+          Horizontal scroll
+        </button>
+        <button
+          disabled={
+            !ready || (Number(scale) > 0 && Number(scale) <= PDF_MIN_ZOOM)
+          }
+          aria-label="Zoom out"
+          onClick={() => stepZoom(-1)}
+        >
+          −
+        </button>
+        <label>
+          Zoom
+          <select
+            aria-label="Zoom"
+            disabled={!ready}
+            value={scale}
+            onChange={(event) => changeZoom(event.target.value)}
+          >
+            <option value="page-width">Fit width</option>
+            <option value="page-fit">Fit page</option>
+            {Number(scale) > 0 && !zoomLevels.includes(Number(scale)) && (
+              <option value={scale}>{Math.round(Number(scale) * 100)}%</option>
+            )}
+            {zoomLevels.map((level) => (
+              <option key={level} value={level}>
+                {Math.round(level * 100)}%
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          disabled={!ready || Number(scale) >= PDF_MAX_ZOOM}
+          aria-label="Zoom in"
+          onClick={() => stepZoom(1)}
+        >
+          +
+        </button>
+        <button disabled={!ready} onClick={rotateClockwise}>
+          Rotate
+        </button>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {!ready && !error && <p role="status">Opening original PDF…</p>}
+      <div className="pdf-scroll-frame" hidden={!!error}>
+        <div
+          className="pdf-scroll-viewport"
+          ref={container}
+          tabIndex={0}
+          aria-label="Scrollable PDF pages"
+          aria-description="Pinch to zoom. Scroll in either direction to pan. Use plus and minus to zoom, or zero to reset."
+          onKeyDown={(event) => {
+            if (
+              event.altKey ||
+              event.ctrlKey ||
+              event.metaKey ||
+              event.target !== event.currentTarget
+            )
+              return;
+            if (event.key === "+" || event.key === "=") stepZoom(1);
+            else if (event.key === "-") stepZoom(-1);
+            else if (event.key === "0")
+              changeZoom(horizontal ? "page-fit" : "page-width");
+            else return;
+            event.preventDefault();
+          }}
+        >
+          <div ref={viewerElement} className="pdfViewer" />
+        </div>
+      </div>
+    </section>
+  );
+}

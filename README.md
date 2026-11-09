@@ -32,9 +32,24 @@ npm run desktop
 npm run desktop:package
 ```
 
-The desktop commands use Tauri 2 with the platform WebView. Rust and platform build tools are required. `desktop` uses the existing strict development origin; `desktop:package` produces an unsigned native app under `src-tauri/target/release/bundle/`. The delivered Apple silicon app is at `work/desktop-packages/Lumen-Tauri/Lumen.app`, with the same normal release also copied to the previous repo-local launcher path. It needs no preview server. Enable optional global capture in Settings; **Capture → Open document or photo** opens reviewable capture.
+The desktop commands use Tauri 2 with the platform WebView. Rust and platform build tools are required. `desktop` uses the existing strict development origin; `desktop:package` produces a native app under `src-tauri/target/release/bundle/`. The delivered Apple silicon app is at `work/desktop-packages/Lumen-Tauri/Lumen.app`, with the same normal release also copied to the previous repo-local launcher path. It needs no preview server. Enable optional global capture in Settings; **Capture → Open document or photo** opens reviewable capture.
 
-Tauri, Electron and the browser have separate profiles. This delivery transferred the existing Electron workspace through a validated complete backup and compared the normal Tauri export exactly. Future moves still require an explicit backup/restore into an empty target. The original Electron profile and recovery app remain available; there is no synchronization. The local app is unsigned and has not been installed in Applications. [Delivery, preservation checks and limits](docs/SORTING-TAURI-2026-11-06.md). The `desktop:electron` scripts retain the fallback shell.
+Tauri, Electron and the browser have separate profiles. This delivery transferred the existing Electron workspace through a validated complete backup and compared the normal Tauri export exactly. Future moves still require an explicit backup/restore into an empty target. The original Electron profile and recovery app remain available; there is no synchronization. On macOS the package command seals the local app ad hoc and verifies it; it is not Developer ID signed or notarized and has not been installed in Applications. [Delivery, preservation checks and limits](docs/SORTING-TAURI-2026-11-06.md). The `desktop:electron` scripts retain the fallback shell.
+
+The [learner quiz-flow delivery](docs/LEARNER-QUIZ-FLOW-2026-11-07.md) adds direct practice/test setup across collections, searchable past results, filtered answer review and incomplete-submission confirmation. The full nine-format flow was checked in WKWebView with synthetic data; it does not establish clinical content quality or calibrated adaptive mastery.
+
+### Read lessons from a local folder
+
+In the desktop app, choose **Lesson reader → Link lesson folder**. Browse subfolders and open a Markdown lesson. Lumen resumes the last lesson on launch, and edits saved to the file on disk appear in the reader. The Chinese reading aid starts enabled and honors the lesson’s explicit pinyin and meaning annotations. Use **A−** and **A+** to adjust the reading size. **Focus view** hides workspace navigation and **Esc** brings it back.
+
+On macOS, a shell-capable agent can link a folder and open a lesson directly using the repo-local launcher. Wait for the initial folder link before sending the first open.
+
+```sh
+./scripts/lumen link "/absolute/path/to/Lessons"
+./scripts/lumen open "/absolute/path/to/Lessons/lesson.md"
+```
+
+An open request targets a Markdown file in the linked folder. The command dispatches to the desktop app and works when Lumen is already running. macOS may ask for access when the linked folder is under Documents, including after an ad-hoc update. The folder remains the owner of the lesson files, so back it up alongside the Lumen workspace. [Folder reader delivery and verification](docs/FOLDER-READER-2026-11-09.md).
 
 ## Start studying
 

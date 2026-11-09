@@ -1,13 +1,16 @@
 import Markdown from "react-markdown";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { getBlob } from "./db";
 import { isRef, refHash } from "./media";
 import { createPortal } from "react-dom";
 import { protectCurrency } from "./note-links";
 import { ChineseWord, chineseSegments } from "./ChineseReader";
 import { useChineseDictionary, type ChineseDictionary } from "./chinese-dictionary";
+import { ReadingMark, readingGlossary, rehypeReadingAnnotations } from "./ReadingAnnotations";
+import type { PassageAnnotation } from "./reading-anchors";
+const noAnnotations: PassageAnnotation[] = [];
 // Decode explicit vocabulary in prose even with help off, so the note stays readable.
 // Links, code and rendered math retain their original behavior.
 function readingAid({ enabled = false, dictionary }: { enabled?: boolean; dictionary?: ChineseDictionary } = {}) {
@@ -32,16 +35,29 @@ function readingAid({ enabled = false, dictionary }: { enabled?: boolean; dictio
     visit(tree);
   };
 }
-export function Rich({ text, image, chineseReading = false }: { text: string; image?: string; chineseReading?: boolean }) {
+export function Rich({ text, image, chineseReading = false, readingTerms = false, annotations = noAnnotations }: {
+  text: string;
+  image?: string;
+  chineseReading?: boolean;
+  readingTerms?: boolean;
+  annotations?: PassageAnnotation[];
+}) {
   const dictionary = useChineseDictionary(chineseReading);
+  const glossary = useMemo(() => readingTerms ? readingGlossary(text) : new Map<string, string>(), [readingTerms, text]);
   return (
     <div className="rich">
       <Markdown
         remarkPlugins={[remarkMath]}
-        rehypePlugins={[rehypeKatex, [readingAid, { enabled: chineseReading, dictionary }]]}
+        rehypePlugins={[
+          rehypeKatex,
+          [readingAid, { enabled: chineseReading, dictionary }],
+          [rehypeReadingAnnotations, { glossary, annotations }],
+        ]}
         components={{
           span: ({ node, children, ...props }) => {
             const data = node?.properties;
+            if (typeof data?.dataReadingAnnotation === "string")
+              return <ReadingMark text={String(children)} detail={data.dataReadingAnnotation} />;
             return typeof data?.dataReading === "string" ? (
               <ChineseWord part={{ text: String(data.dataChineseText), reading: data.dataReading,
                 meaning: typeof data.dataMeaning === "string" ? data.dataMeaning : undefined,

@@ -9,6 +9,7 @@ import { storeMedia } from "./db";
 
 export function Capture({
   initialFile,
+  reading = false,
   w,
   courseId,
   sourceId,
@@ -19,6 +20,7 @@ export function Capture({
   close,
 }: {
   initialFile?: File;
+  reading?: boolean;
   w: Workspace;
   courseId?: string;
   sourceId?: string;
@@ -94,7 +96,7 @@ export function Capture({
     if (initialFile) void read(initialFile);
   }, [initialFile]);
   async function save() {
-    if (pending.current) return;
+    if (pending.current || (reading && !file)) return;
     if (link && !safeWebsite(link)) {
       setError("Use a complete http or https link.");
       return;
@@ -118,7 +120,9 @@ export function Capture({
                 ? "PDF"
                 : file.extraction?.adapter === "mammoth"
                   ? "Word"
-                  : "Plain text",
+                  : /\.(md|markdown)$/i.test(file.name)
+                    ? "Markdown"
+                    : "Plain text",
             location: file.name,
             author: file.author || "",
             missing: false,
@@ -184,15 +188,47 @@ export function Capture({
   function dismiss() {
     if (!saving) close();
   }
+  const attachment = (
+    <div
+      className="capture-drop"
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault();
+        const f = e.dataTransfer.files[0];
+        if (f && !saving) void read(f);
+      }}
+    >
+      <label>
+        {reading ? "Choose a reading file" : "Attach a document or photo"}
+        <input
+          type="file"
+          disabled={saving}
+          accept={sourceFileAccept + ",.png,.jpg,.jpeg,.gif,.webp"}
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) void read(f);
+            e.target.value = "";
+          }}
+        />
+      </label>
+      <p className="muted small">
+        {reading
+          ? "Drop one file here. Lumen keeps a copy of the original."
+          : "Drop one file here. Originals stay preserved. Photos need transcription before they can become questions."}
+      </p>
+    </div>
+  );
   return (
-    <Modal title="Quick capture" close={dismiss}>
+    <Modal title={reading ? "Add reading" : "Quick capture"} close={dismiss}>
       <fieldset disabled={saving} className="capture-fields">
         <p className="muted">
-          Keep a thought, passage, link or file. Review the destination before
-          saving.
+          {reading
+            ? "Choose a file and confirm which course it belongs to."
+            : "Keep a thought, passage, link or file. Review the destination before saving."}
         </p>
+        {reading && attachment}
         <label>
-          Capture title
+          {reading ? "Reading title" : "Capture title"}
           <input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
@@ -217,21 +253,23 @@ export function Capture({
               ))}
             </select>
           </label>
-          <label>
-            Source context
-            <select
-              value={source}
-              disabled={!!file}
-              onChange={(e) => setSource(e.target.value)}
-            >
-              <option value="">Standalone note</option>
-              {w.sources.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.title}
-                </option>
-              ))}
-            </select>
-          </label>
+          {!reading && (
+            <label>
+              Source context
+              <select
+                value={source}
+                disabled={!!file}
+                onChange={(e) => setSource(e.target.value)}
+              >
+                <option value="">Standalone note</option>
+                {w.sources.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
         {quote && source === sourceId && !file && (
           <blockquote>
@@ -259,33 +297,7 @@ export function Capture({
             onChange={(e) => setLink(e.target.value)}
           />
         </label>
-        <div
-          className="capture-drop"
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => {
-            e.preventDefault();
-            const f = e.dataTransfer.files[0];
-            if (f && !saving) void read(f);
-          }}
-        >
-          <label>
-            Attach a document or photo
-            <input
-              type="file"
-              disabled={saving}
-              accept={sourceFileAccept + ",.png,.jpg,.jpeg,.gif,.webp"}
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) void read(f);
-                e.target.value = "";
-              }}
-            />
-          </label>
-          <p className="muted small">
-            Drop one file here. Originals stay preserved. Photos need
-            transcription before they can become questions.
-          </p>
-        </div>
+        {!reading && attachment}
         {busy && (
           <p role="status">
             {busy}{" "}
@@ -333,13 +345,18 @@ export function Capture({
             className="primary"
             disabled={
               !title.trim() ||
+              (reading && !file) ||
               (!body.trim() && !file && !link.trim() && !quote) ||
               !!busy ||
               saving
             }
             onClick={() => void save()}
           >
-            {saving ? "Preparing capture…" : "Save capture"}
+            {saving
+              ? "Preparing capture…"
+              : reading
+                ? "Save reading"
+                : "Save capture"}
           </button>
           <button disabled={saving} onClick={dismiss}>
             Cancel capture

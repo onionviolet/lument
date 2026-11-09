@@ -1,5 +1,5 @@
 // Native proof of folder backups in the real WKWebView. Needs the proof-feature binary:
-//   npm run build && npx tauri build --features proof --no-bundle
+//   npm run build && npx tauri build --features proof --no-bundle --config src-tauri/tauri.proof.conf.json
 // Never run this against a learner profile: it uses a synthetic data dir under work/ and
 // an isolated WebKit store, and the proof build takes the backup folder from
 // LUMEN_PROOF_BACKUP_DIR instead of opening the native folder dialog.

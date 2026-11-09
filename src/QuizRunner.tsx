@@ -1,3 +1,4 @@
+import { responseComplete } from "./quiz-practice";
 import CategorySort from "./CategorySort";
 import MedicalTerms, { type TermEntry } from "./MedicalTerms";
 import { useEffect, useRef, useState } from "react";
@@ -110,6 +111,10 @@ export default function QuizRunner({
   const [announce, setAnnounce] = useState("");
   const [orderText, setOrderText] = useState("");
   const [drag, setDrag] = useState(-1);
+  const [reviewFilter, setReviewFilter] = useState("all");
+  const [confirmIncomplete, setConfirmIncomplete] = useState(false);
+  const confirmationHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { if (confirmIncomplete) confirmationHeading.current?.focus(); }, [confirmIncomplete]);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [crossed, setCrossed] = useState<Record<string, string[]>>({});
   const definitionSeen = useRef(new Set<string>());
@@ -168,6 +173,7 @@ export default function QuizRunner({
     act(() => {
       if (!run) return;
       setScreen("question");
+      setConfirmIncomplete(false);
       change(setRunProgress(w, run.id, { position: to }));
     });
 
@@ -230,10 +236,7 @@ export default function QuizRunner({
   const response = run.responses[q.id] || [];
   const isChecked = checked(q);
   const locked = !exam && isChecked;
-  const answered = (item: ChoiceItem) =>
-    item.format === "category-sort"
-      ? (run.responses[item.id] || []).length === item.rows!.length
-      : (run.responses[item.id] || []).length > 0;
+  const answered = (item: ChoiceItem) => responseComplete(item, run.responses[item.id] || []);
   const flagged = (item: ChoiceItem) => !!run.flags?.includes(item.id);
   const progressCount = exam
     ? run.items.filter(answered).length
@@ -310,7 +313,7 @@ export default function QuizRunner({
       if (position < run!.items.length - 1) go(position + 1);
       else setScreen("review");
     } else if (!isChecked) {
-      if (response.length) check();
+      if (answered(q!)) check();
     } else if (position < run!.items.length - 1) go(position + 1);
     else act(() => change(submitRun(w, run!.id)));
   }
@@ -323,11 +326,20 @@ export default function QuizRunner({
   function Summary() {
     const lines = runLines(w, run!);
     const missed = currentMissed(w, lines);
-    const domains = [...byDomain(lines)];
+    const hasDomains = lines.some(l => !!l.domain);
+    const collectionGroups = new Map<string, {correct:number;total:number}>();
+    if (!hasDomains) for (const line of lines) {
+      const collectionId = run!.origins?.[line.q.id] || run!.collectionId;
+      const name = w.questionCollections?.find(c => c.id === collectionId)?.title || line.q.source.title;
+      const group = collectionGroups.get(name) || {correct:0,total:0};
+      group.total++; if (line.correct) group.correct++; collectionGroups.set(name,group);
+    }
+    const domains = hasDomains ? [...byDomain(lines)] : [...collectionGroups];
     const correct = lines.filter((l) => l.correct).length;
     const open = reviewOpen,
       setOpen = setReviewOpen;
     const profile = run!.profile;
+    const reviewLines = lines.map((line, index) => ({ line, index })).filter(({line}) => reviewFilter === "all" || (reviewFilter === "missed" && !line.correct) || (reviewFilter === "flagged" && flagged(line.q)) || (reviewFilter === "starred" && live(line.q.id)?.meta?.starred) || (reviewFilter === "notes" && !!run!.notes?.[line.q.id]?.trim()));
     return (
       <section className="quiz-summary" aria-labelledby="quiz-summary-title">
         <div className="panel">
@@ -360,10 +372,10 @@ export default function QuizRunner({
             </p>
           )}
           <table className="quiz-table">
-            <caption>By domain</caption>
+            <caption>{hasDomains ? "By domain" : "By collection or source"}</caption>
             <thead>
               <tr>
-                <th scope="col">Domain</th>
+                <th scope="col">{hasDomains ? "Domain" : "Topic"}</th>
                 <th scope="col">Correct</th>
                 <th scope="col">Of</th>
               </tr>
@@ -372,7 +384,7 @@ export default function QuizRunner({
               {domains.map(([d, v]) => (
                 <tr key={d}>
                   <th scope="row">
-                    {d === "untagged"
+                    {!hasDomains ? d : d === "untagged"
                       ? "No domain set"
                       : DOMAIN_LABEL[d as keyof typeof DOMAIN_LABEL]}
                   </th>
@@ -428,7 +440,13 @@ export default function QuizRunner({
             <button onClick={exit}>Back to quizzes</button>
           </div>
         </div>
-        {open && lines.map((l, i) => ReviewCard(i, l))}
+        {open && <>
+          <label>Show answers<select aria-label="Result review filter" value={reviewFilter} onChange={e => setReviewFilter(e.target.value)}>
+            <option value="all">All questions</option><option value="missed">Missed or unchecked</option><option value="flagged">Flagged</option><option value="starred">Starred</option><option value="notes">With my notes</option>
+          </select></label>
+          <p role="status">{reviewLines.length} of {lines.length} questions shown.</p>
+          {reviewLines.map(({line,index}) => ReviewCard(index,line))}
+        </>}
       </section>
     );
   }
@@ -952,10 +970,16 @@ export default function QuizRunner({
                 Back to questions
               </button>
             )}
-            <button className="primary" onClick={submit}>
+            <button className="primary" onClick={() => unanswered ? setConfirmIncomplete(true) : submit()}>
               Submit exam
             </button>
           </div>
+          {confirmIncomplete && <div className="quiz-confirm" role="alertdialog" aria-modal="false" aria-labelledby="incomplete-title">
+            <h3 id="incomplete-title" tabIndex={-1} ref={confirmationHeading}>Submit with incomplete answers?</h3>
+            <p>{unanswered} question{unanswered === 1 ? " is" : "s are"} incomplete. Missing or incorrect responses count as missed under this quiz's existing scoring rules.</p>
+            <button onClick={() => { setConfirmIncomplete(false); go(run.items.findIndex(item => !answered(item))); }}>Continue working</button>
+            <button className="primary" onClick={submit}>Submit incomplete exam</button>
+          </div>}
           {error && (
             <p role="alert" className="error">
               {error}
@@ -1034,6 +1058,13 @@ export default function QuizRunner({
           {error}
         </p>
       )}
+      {run.nav !== "forward" && <details className="quiz-question-nav"><summary>Questions in this run · {progressCount} of {run.items.length} {exam ? "complete" : "checked"}</summary>
+        <ol className="quiz-grid" aria-label="Question navigator">{run.items.map((item,i) => <li key={item.id}><button
+          aria-current={i === position ? "step" : undefined}
+          className={(answered(item) ? "answered " : "") + (flagged(item) ? "flagged" : "")}
+          aria-label={`Go to question ${i+1}: ${checked(item) ? "checked" : answered(item) ? "complete" : (run.responses[item.id]?.length ? "incomplete" : "not answered")}${flagged(item) ? ", flagged" : ""}`}
+          onClick={() => go(i)}>{i+1}{flagged(item) && <Flag size={12} aria-hidden="true" />}</button></li>)}</ol>
+      </details>}
       <article className="panel quiz-card">
         <div className="row between wrap">
           <span className="badge">
@@ -1177,7 +1208,7 @@ export default function QuizRunner({
         {!exam && !isChecked ? (
           <button
             className="primary"
-            disabled={!response.length}
+            disabled={!answered(q)}
             onClick={check}
           >
             Check answer

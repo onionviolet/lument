@@ -38,10 +38,10 @@ export function readingHint(part: ChineseSegment) {
   return `${part.reading}\n${part.meaning || "Meaning unavailable; add a note annotation."}\n${part.source === "annotation" ? "Note annotation" : part.source === "dictionary" ? "CC-CEDICT dictionary senses; context not selected. Pronunciation above is automatic." : "Automatic pronunciation; check context"}`;
 }
 
-export function ChineseWord({ part }: { part: ChineseSegment }) {
+export function ChineseWord({ part, pinyinOnly = false }: { part: ChineseSegment; pinyinOnly?: boolean }) {
   const [active, setActive] = useState(false);
   const [dismissed, setDismissed] = useState(false);
-  const hint = readingHint(part);
+  const hint = pinyinOnly ? part.reading : readingHint(part);
   return (
     <span
       className={`chinese-word${active ? " active" : ""}`}

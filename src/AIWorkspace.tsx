@@ -40,6 +40,7 @@ export default function AIWorkspace({
   initialArtifact = "",
   initialChapter = "",
   initialRequest = "",
+  initialAction,
   initialFormat = "both",
   initialTarget = "course",
   openSource,
@@ -56,9 +57,10 @@ export default function AIWorkspace({
   initialArtifact?: string;
   initialChapter?: string;
   initialRequest?: string;
+  initialAction?: AIAction;
   initialFormat?: string;
   initialTarget?: "course" | "nremt-emt";
-  openSource: (id: string, revision?: string) => void;
+  openSource: (id: string, revision?: string, page?: number) => void;
   openSet: (id: string) => void;
   openCourse: (id: string) => void;
   openQuestions: (id: string) => void;
@@ -67,10 +69,10 @@ export default function AIWorkspace({
   const [query, setQuery] = useState(seed[0]?.title || ""),
     [selected, setSelected] = useState<ContextItem[]>(seed),
     [action, setAction] = useState<AIAction>(
-      initialChapter || initialRequest ? "assessment" : seed.some((c) => c.kind === "note") &&
+      initialAction ?? (initialChapter || initialRequest ? "assessment" : seed.some((c) => c.kind === "note") &&
         seed.every((c) => c.kind === "note" || c.kind === "course")
         ? "organize-notes"
-        : "explain",
+        : "explain"),
     ),
     [request, setRequest] = useState(initialRequest),
     [localOnly, setLocalOnly] = useState(false),
@@ -166,6 +168,13 @@ export default function AIWorkspace({
       throw new Error("Enable optional AI in Settings first.");
     if (!selected.length)
       throw new Error("Select a passage or saved object first.");
+    if (action === "annotate") {
+      const [source] = selected;
+      const saved = w.sources.find((item) => item.id === source.id)?.revisions.find((r) => r.id === source.revision);
+      if (selected.length !== 1 || source.kind !== "source" || !saved ||
+          (saved.extraction?.pages && !saved.extraction.pages.some((p) => p.number === source.sourcePage)))
+        throw new Error("Open one saved passage in Sources & notes and use Draft annotations from its reading view.");
+    }
     const scopedContext =
       action === "organize-notes" ? organizationContext(w, selected) : selected;
     const size = utf8Bytes(
@@ -892,7 +901,7 @@ export default function AIWorkspace({
               }
             />
           </label>
-          {["course", "practice", "assessment", "organize-notes", "study-sheet"].includes(
+          {["course", "practice", "assessment", "organize-notes", "study-sheet", "annotate"].includes(
             artifact.action,
           ) ? (
             <button
@@ -1017,7 +1026,7 @@ export default function AIWorkspace({
                   key={i}
                   onClick={() => {
                     setArtifactId("");
-                    openSource(c.id, c.revision);
+                    openSource(c.id, c.revision, c.sourcePage);
                   }}
                 >
                   Open source: {c.title}
@@ -1059,6 +1068,7 @@ export default function AIWorkspace({
                       "assessment",
                       "organize-notes",
                       "study-sheet",
+                      "annotate",
                     ].includes(artifact.action)
                   )
                     parseDraft(artifact);
@@ -1091,6 +1101,8 @@ export default function AIWorkspace({
                       ? "Organization applied to the existing notes. Original text is kept in note history."
                       : artifact.action === "study-sheet"
                         ? "Kept as a study sheet in this artifact. It creates no cards or learning evidence."
+                        : artifact.action === "annotate"
+                          ? "Saved as source-linked annotations. Open the original passage to read them."
                         : "Accepted. Find the new material in Sources & notes, Study sets or Courses.",
                   );
                 } catch (e) {

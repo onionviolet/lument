@@ -117,8 +117,14 @@ async function answerOne(correct, page = globalThis.__page) {
   if (/Choose one column/.test(text)) {
     for (const lab of await page.locator(".quiz-choice-table tbody tr").all()) await lab.locator("input").first().check();
   } else if (/Put every step|Build the list/.test(text)) {
-    await page.keyboard.press("1"); await page.keyboard.press("1");
-  } else if (/Type the answer/.test(text)) await page.getByLabel("Your answer").fill(correct ? "color" : "nope");
+    const count = /Put every step/.test(text) ? await page.locator('.quiz-seq ul button').count() : 2;
+    for (let i = 0; i < count; i++) await page.keyboard.press("1");
+  } else if (/Select \d+/.test(text)) {
+    const count = Number(text.match(/Select (\d+)/)[1]);
+    for (let i = 1; i <= count; i++) await page.keyboard.press(String(i));
+  } else if (/Enter a number/.test(text)) await page.getByLabel("Your answer").fill("42");
+  else if (/Type exact output/.test(text)) await page.getByLabel("Your answer").fill("SYNTHETIC");
+  else if (/Type the answer/.test(text)) await page.getByLabel("Your answer").fill(correct ? "color" : "nope");
   else await page.keyboard.press(correct ? "2" : "1");
 }
 await answerOne(false);
@@ -150,8 +156,9 @@ await expect(page.getByRole("heading", { name: "Question 2 of 5" })).toBeVisible
 record("Resume after reload returns to the same question");
 for (let i = 2; i <= 5; i++) {
   await answerOne(i % 2 === 0);
-  await page.keyboard.press("Enter");
-  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Check answer", exact: true }).press("Enter");
+  await expect(page.locator(".quiz-result")).toBeVisible();
+  await page.getByRole("button", { name: i === 5 ? "Finish" : "Next", exact: true }).press("Enter");
 }
 await expect(page.getByRole("heading", { name: /of 5 correct/ })).toBeVisible();
 await expect(page.locator(".quiz-summary")).toContainText("By domain");
@@ -198,6 +205,8 @@ await nav(page, "Practice quizzes");
 await expect(page.getByRole("heading", { name: /Question \d of 4|Review before/ })).toBeVisible();
 if (await page.getByRole("button", { name: "Review", exact: true }).count()) await page.getByRole("button", { name: "Review", exact: true }).click();
 await page.getByRole("button", { name: "Submit exam" }).click();
+await expect(page.getByRole("alertdialog", { name: "Submit with incomplete answers?" })).toBeVisible();
+await page.getByRole("button", { name: "Submit incomplete exam", exact: true }).click();
 await expect(page.getByRole("heading", { name: /of 4 correct/ })).toBeVisible();
 await page.getByRole("button", { name: "Review answers" }).click();
 await expect(page.locator(".quiz-review").first()).toContainText("Correct answer");

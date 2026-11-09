@@ -41,6 +41,8 @@ import ItemMetaEditor from "./ItemMetaEditor";
 import { practiceRunGlossary } from "./course-practice";
 import { chapterObjectives, objectiveCandidates, objectiveLinkState, reviewedObjectiveLink } from "./emt-objectives";
 import QuizRunner from "./QuizRunner";
+import LearnerPractice from "./LearnerPractice";
+import { runLines } from "./emt";
 import { Rich } from "./ui";
 
 type Tab = "start" | "coverage" | "items" | "evidence";
@@ -63,6 +65,8 @@ export default function QuizHub({
   notify: (message: string) => void;
   generateChapter: (chapter: number, source: import("./model").ContextItem, objective?: string) => void;
 }) {
+  const [resultSearch, setResultSearch] = useState("");
+  const [resultLimit, setResultLimit] = useState(10);
   const [target, setTarget] = useState<"course" | "emt">("course");
   const missedCount = useMemo(() => missedQuestions(w).length, [w]);
   const [tab, setTab] = useState<Tab>("start");
@@ -134,6 +138,7 @@ export default function QuizHub({
         exit={() => setRunId("")}
       />
     );
+  const completed = (w.assessmentRuns || []).filter(r => r.submitted !== undefined && r.title.toLocaleLowerCase().includes(resultSearch.trim().toLocaleLowerCase())).sort((a,b) => b.submitted! - a.submitted!);
   const cov = coverage(w);
   const evidence = domainEvidence(w);
   const placed = placedItems(w);
@@ -169,11 +174,23 @@ export default function QuizHub({
           </select>
         </label>
       </section>
+      {error && <p role="alert" className="error">{error}</p>}
+      {!!w.assessmentRuns?.some(r => r.submitted !== undefined) && <details className="panel quiz-past">
+        <summary>Past quizzes and results</summary>
+        <label>Find past quizzes<input type="search" value={resultSearch} onChange={e => { setResultSearch(e.target.value); setResultLimit(10); }} /></label>
+        {!completed.length && <p>No completed quizzes match this search.</p>}
+        <ul className="quiz-history-list">{completed.slice(0, resultLimit).map(r => {
+          const lines = runLines(w,r);
+          return <li key={r.id}><button onClick={() => setRunId(r.id)}>Review results: {r.title}</button><span>{r.mode === "test" ? "Test" : "Practice"} · {lines.filter(l => l.correct).length} of {lines.length} correct · {new Date(r.submitted!).toLocaleString()}</span></li>;
+        })}</ul>
+        {completed.length > resultLimit && <button onClick={() => setResultLimit(n => n + 10)}>Show more results</button>}
+      </details>}
       {!!unfinished.length && <section className="panel" aria-label="Resume">
         <h2>Pick up where you left off</h2>
         {unfinished.map((r) => <button key={r.id} onClick={() => setRunId(r.id)}>Resume {r.title} · question {(r.position ?? 0) + 1} of {r.items.length}</button>)}
       </section>}
       {target === "course" ? <>
+        <LearnerPractice w={w} blocked={!!test} launch={(title, built, kind, timer) => act(() => launch(title, "learner", built, kind, timer))} />
         <section className="panel">
           <h2>Practice your material</h2>
           <p>Use study sets for card practice. Open a course for source-linked questions and practice by objective.</p>
@@ -220,16 +237,11 @@ export default function QuizHub({
           </button>
         ))}
       </div>
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
       {tab === "start" && (
         <>
           <section className="panel" aria-label="Chapter practice">
             <h2>Practice by chapter</h2>
-            <p>Choose an AAOS chapter to practice its reviewed questions or draft more from an existing source. Counts do not establish objective coverage.</p>
+            <p>Open an AAOS chapter source, practice its reviewed questions, or draft from a saved passage. Counts do not establish objective coverage.</p>
             <label>Chapter
               <select aria-label="Practice chapter" value={chapter} onChange={(e) => { setChapter(Number(e.target.value)); setChapterSource(""); setObjectiveId(""); }}>
                 {Array.from({ length: 41 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>Chapter {n}</option>)}
@@ -249,7 +261,8 @@ export default function QuizHub({
               return <>
                 <p>{matches.length} chapter questions ready · {new Set(matches.map((p) => p.collectionId)).size} collections. Drafts and held items are excluded.</p>
                 <label>Questions per practice <input type="number" min="1" max="200" value={count} onChange={(e) => setCount(Math.max(1, Math.min(200, Number(e.target.value) || 1)))} /></label>
-                {sources.length > 0 && <label>Source for new draft <select aria-label="Chapter draft source" value={chapterSource || "0"} onChange={(e) => setChapterSource(e.target.value)}>{sources.map((s, i) => <option key={i} value={String(i)}>{s.title}{s.page ? ` · page ${s.page}` : ""}</option>)}</select></label>}
+                {sources.length > 0 && <label>Chapter source <select value={chapterSource || "0"} onChange={(e) => setChapterSource(e.target.value)}>{sources.map((s, i) => <option key={i} value={String(i)}>{s.title}{s.page ? ` · page ${s.page}` : ""}</option>)}</select></label>}
+                {source && <button onClick={() => openSource(source.id, source.revision, source.page)}>Read selected source</button>}{" "}
                 <button disabled={!matches.length} onClick={() => act(() => launch(`Chapter ${chapter} practice`, `chapter-${chapter}`, buildPractice(w, { chapters: [chapter] }, count, "even"), "practice", 0))}>Start chapter practice (up to {count})</button>{" "}
                 <button disabled={!source} onClick={() => source && generateChapter(chapter, { kind: "source", id: source.id, title: source.title, text: source.excerpt, revision: source.revision, ...(source.page ? { sourcePage: source.page } : {}) })}>Draft more from this chapter</button>
                 {!source && <p className="muted">No saved source with this chapter tag or title was found. Open Learning studio to select one.</p>}
@@ -262,6 +275,7 @@ export default function QuizHub({
                   const shownItems = [...linked, ...candidates.filter((p) => !linked.some((x) => x.q.id === p.q.id))];
                   const currentLinks = objective ? linked.filter((p) => objectiveLinkState(p, objective, map.source.id, map.revision.id) === "current") : [];
                   return <section aria-label="Chapter objectives">
+                    <button onClick={() => openSource(map.source.id, map.revision.id)}>Read chapter outline</button>
                     <h3>Course objectives</h3>
                     <p>From {map.source.title}, current saved revision. Text matches below are suggestions to review, not proof of coverage. Skills require observed performance. Once you save links, use this Lumen version or newer; older versions may not open the updated workspace. Backups containing links use version 4.</p>
                     <details><summary>Show chapter objective map ({map.objectives.length})</summary>

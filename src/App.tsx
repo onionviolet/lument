@@ -1,10 +1,13 @@
+import { PanelResize, usePanelWidth } from "./PanelResize";
+import { readPdfResume, writePdfResume } from "./pdf-resume";
 import { Capture } from "./Capture";
 import { CommandPalette } from "./CommandPalette";
 import { CourseHome } from "./CourseHome";
+import { CourseRail } from "./CourseRail";
 import {
   readNavigation,
   writeNavigation,
-  courseTone,
+  unlinkNoteFromCourse,
   type Navigation,
 } from "./course-workspace";
 import Assessments from "./Assessments";
@@ -44,12 +47,14 @@ import {
 } from "lucide-react";
 import {
   type Workspace,
+  type Course,
   type SetData,
   type Session,
   type Mode,
   type Note,
   type Source,
   type ContextItem,
+  type AIAction,
   newSet,
   newCard,
   id,
@@ -67,6 +72,7 @@ import Editor from "./Editor";
 import Study from "./Study";
 import { StudySetup, modes } from "./StudySetup";
 import { Sources } from "./Library";
+import { FolderReader, type ReaderState } from "./FolderReader";
 import { Courses } from "./Courses";
 import { Rich, Modal, Empty, date, TextEntry } from "./ui";
 export default function App() {
@@ -85,6 +91,10 @@ export default function App() {
     [restoreSettings, sRestoreSettings] = useState(false),
     [estimate, sEstimate] = useState(""),
     [persistent, sPersistent] = useState("Unknown");
+  const sidebarWidth = usePanelWidth("lumen.sidebar.width", 238, 176, 360);
+  const [readerState, setReaderState] = useState<ReaderState>({ folder: null, last: null });
+  const [readerRequest, setReaderRequest] = useState(0);
+  const [readerFocus, setReaderFocus] = useState(false);
   const [navigation, setNavigation] = useState(readNavigation);
   const [capture, setCapture] = useState(false),
     [palette, setPalette] = useState(false),
@@ -92,8 +102,10 @@ export default function App() {
   const [captureQuote, setCaptureQuote] = useState("");
   const hashOpened = useRef(false);
   const [captureFile, setCaptureFile] = useState<File | undefined>();
+  const [captureReading, setCaptureReading] = useState(false);
   const [noteId, setNoteId] = useState<string | undefined>();
   const [collectionId, setCollectionId] = useState("");
+  const [courseRename, setCourseRename] = useState<{ id: string; title: string } | null>(null);
   const [folderPrompt, setFolderPrompt] = useState<{
     action: "new" | "rename" | "duplicate";
     id?: string;
@@ -136,8 +148,10 @@ export default function App() {
   const [aiBatch, setAIBatch] = useState("");
   const [aiFormat, setAIFormat] = useState("both");
   const [aiTarget, setAITarget] = useState<"course" | "nremt-emt">("course");
-  function assist(context: ContextItem[] = []) {
+  const [aiAction, setAIAction] = useState<AIAction>();
+  function assist(context: ContextItem[] = [], action?: AIAction) {
     setAISeed(context);
+    setAIAction(action);
     setAIChapter("");
     setAIObjective("");
     setAIBatch(""); setAIFormat("both"); setAITarget("course");
@@ -157,13 +171,24 @@ export default function App() {
     revert,
     persist,
   } = useWorkspace((state) => {
+    const { current, positions } = readNavigation();
+    for (const saved of [current, ...Object.values(positions)]) {
+      if (saved?.page !== "sources" || saved.noteId || !saved.courseId || !saved.sourcePage) continue;
+      const source = state.sources.find((item) => item.id === saved.sourceId);
+      const revision = source?.revisions.find((item) => item.id === (saved.sourceRevision ?? source.current));
+      const pages = revision?.extraction?.pages;
+      if (source && revision && pages?.some((page) => page.number === saved.sourcePage) &&
+          !readPdfResume(saved.courseId, source.id, revision.id, pages.length)) {
+        writePdfResume(saved.courseId, source.id, revision.id, { page: saved.sourcePage, view: "original" });
+      }
+    }
     const pendingSetTest = state.sessions.find(lockedSetTest);
-    if (activeTest(state)) sp("questions");
+    if (activeTest(state)) sp("quiz");
     else if (pendingSetTest) {
       sSession(pendingSetTest.id);
       sp("study");
     } else {
-      const n = readNavigation().current;
+      const n = current;
       if (
         n &&
         (!n.courseId || state.courses.some((c) => c.id === n.courseId)) &&
@@ -176,8 +201,11 @@ export default function App() {
     if (storageNotice()) sNotice(storageNotice());
   });
   useEffect(() => {
-    if (w) document.documentElement.dataset.theme = w.preferences.theme;
-  }, [w?.preferences.theme]);
+    if (w) {
+      document.documentElement.dataset.theme = w.preferences.theme;
+      document.documentElement.dataset.palette = w.preferences.palette ?? "indigo";
+    }
+  }, [w?.preferences.theme, w?.preferences.palette]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -210,6 +238,7 @@ export default function App() {
         setShortcuts(true);
       }
       if (e.key === "Escape") {
+        setReaderFocus(false);
         sMenu(false);
         sq("");
       }
@@ -278,6 +307,33 @@ export default function App() {
     window.addEventListener("hashchange", visit);
     return () => window.removeEventListener("hashchange", visit);
   });
+  useEffect(() => window.lumenDesktop?.reader?.onOpen(() => setReaderRequest((request) => request + 1)), []);
+  useEffect(() => window.lumenDesktop?.reader?.onError(sNotice), []);
+  useEffect(() => {
+    const reader = window.lumenDesktop?.reader;
+    if (!reader || !w) return;
+    let active = true;
+    void reader.state().then((state) => {
+      if (!active) return;
+      setReaderState(state);
+      if (!state.folder && !readerRequest) return;
+      if (!readerRequest && location.hash.length > 1) return;
+      if (!allowed()) {
+        if (readerRequest) sNotice("Finish the active test before opening a lesson.");
+        return;
+      }
+      if (document.querySelector("[role=dialog]")) {
+        if (readerRequest) sNotice("Close the current dialog before opening a lesson.");
+        return;
+      }
+      sCourse(undefined);
+      setNoteId(undefined);
+      go("reader");
+    }, (message) => {
+      if (active) sNotice(String(message));
+    });
+    return () => { active = false; };
+  }, [!!w, readerRequest]);
   useEffect(() => window.lumenDesktop?.onCapture(() => beginCapture()));
   useEffect(() =>
     window.lumenDesktop?.onFile((file) => {
@@ -292,7 +348,7 @@ export default function App() {
   useEffect(() => {
     if (w) window.lumenDesktop?.ready().catch((e) => sNotice(e.message));
   }, [!!w]);
-  function beginCapture() {
+  function beginCapture(reading = false) {
     if (document.querySelector("[role=dialog]") && !palette) {
       sNotice("Close the current dialog before opening quick capture.");
       return;
@@ -312,6 +368,7 @@ export default function App() {
         : "",
     );
     setPalette(false);
+    setCaptureReading(reading);
     setCapture(true);
   }
   function keepCapture(note: Note, source?: Source) {
@@ -358,6 +415,7 @@ export default function App() {
       return;
     }
     sp(p);
+    if (p !== "ai") setAIAction(undefined);
     sMenu(false);
     sq("");
     window.scrollTo(0, 0);
@@ -381,6 +439,16 @@ export default function App() {
     setSourceRevision(revision);
     setSourcePage(page);
     go("sources");
+  }
+  function openCourseTab(course: Course, tab: string) {
+    if (!allowed()) return;
+    sCourse(course.id);
+    setNavigation((n) => ({
+      ...n,
+      tabs: { ...n.tabs, [course.id]: tab },
+      recent: [course.id, ...n.recent.filter((id) => id !== course.id)],
+    }));
+    go("courses");
   }
   function openCourse(course?: string) {
     if (!allowed()) return;
@@ -452,6 +520,37 @@ export default function App() {
     mutate({ ...w, sets: w.sets.filter((x) => x.id !== s.id) });
     go("sets");
     notify("Set deleted. Undo is available in the save bar.");
+  }
+  function toggleCoursePin(course: Course) {
+    setNavigation((n) => ({
+      ...n,
+      pins: n.pins.includes(course.id)
+        ? n.pins.filter((id) => id !== course.id)
+        : [...n.pins, course.id],
+    }));
+  }
+  function deleteCourse(course: Course) {
+    if (
+      !w ||
+      !allowed() ||
+      !confirm(
+        `Delete “${course.title}” from your courses? Its sources, notes, study sets and past responses stay in your workspace. You can undo this change.`,
+      )
+    )
+      return;
+    const link = `](#course=${encodeURIComponent(course.id)})`;
+    mutate({
+      ...w,
+      courses: w.courses.filter((item) => item.id !== course.id),
+      notes: w.notes.map((note) =>
+        note.body.includes(link) ? unlinkNoteFromCourse(note, course) : note,
+      ),
+    }, true);
+    if (courseId === course.id) {
+      sCourse(undefined);
+      go("courses");
+    }
+    notify("Course deleted. Undo is available in the save bar.");
   }
   async function storageStatus() {
     try {
@@ -612,11 +711,11 @@ export default function App() {
     </article>
   );
   return (
-    <div className="app-shell">
+    <div className="app-shell" style={{ "--sidebar-width": `${sidebarWidth.width}px` } as React.CSSProperties} data-reading-focus={page === "reader" && readerFocus && !matches && !!readerState.last || undefined}>
       <a className="skip-link" href="#main-content">
         Skip to learning content
       </a>
-      <aside className={"sidebar " + (menu ? "open" : "")}>
+      <aside id="workspace-sidebar" className={"sidebar " + (menu ? "open" : "")}>
         <button className="brand" onClick={() => go("home")}>
           <img className="brand-mark brand-art" src="/icons/lumen-192.png" alt="" />Lumen
           <span className="brand-dot">.</span>
@@ -631,6 +730,7 @@ export default function App() {
               ["quiz", CheckSquare, "Practice quizzes"],
               ["questions", Layers, "Question collections"],
               ["sources", FileText, "Sources & notes"],
+              ...(window.lumenDesktop?.reader ? [["reader", BookOpen, "Lesson reader"]] as const : []),
               ["stats", RefreshCw, "Study activity"],
               ["ai", BookOpen, "Learning studio"],
             ] as const
@@ -660,50 +760,19 @@ export default function App() {
             </button>
           ))}
         </nav>
-        <section className="course-rail" aria-label="Your courses">
-          <span className="sidebar-caption">{w.courses.length && w.courses.every((c) => c.demo) ? "SAMPLE COURSES" : "YOUR COURSES"}</span>
-          {[...w.courses]
-            .sort(
-              (a, b) =>
-                Number(navigation.pins.includes(b.id)) -
-                  Number(navigation.pins.includes(a.id)) ||
-                (navigation.recent.indexOf(a.id) < 0
-                  ? 99
-                  : navigation.recent.indexOf(a.id)) -
-                  (navigation.recent.indexOf(b.id) < 0
-                    ? 99
-                    : navigation.recent.indexOf(b.id)),
-            )
-            .map((c) => (
-              <button
-                key={c.id}
-                className={
-                  courseId === c.id
-                    ? "course-rail-link active"
-                    : "course-rail-link"
-                }
-                disabled={!allowed()}
-                onClick={() => openCourse(c.id)}
-              >
-                <span
-                  data-tone={courseTone(c.id)}
-                  className="course-initial"
-                  aria-hidden="true"
-                >
-                  {c.title.slice(0, 1)}
-                </span>
-                <span>{c.title}</span>
-                {navigation.pins.includes(c.id) && (
-                  <span aria-label="Pinned">•</span>
-                )}
-              </button>
-            ))}
-          {!w.courses.length && (
-            <p className="muted small">
-              Create a course to bring your material together.
-            </p>
-          )}
-        </section>
+        <CourseRail
+          courses={w.courses}
+          selected={courseId}
+          pins={navigation.pins}
+          recent={navigation.recent}
+          disabled={!allowed()}
+          open={(course) => openCourse(course.id)}
+          readings={(course) => openCourseTab(course, "Sources & notes")}
+          todayReadings={(course) => openCourseTab(course, "Reading schedule")}
+          pin={toggleCoursePin}
+          rename={(course) => setCourseRename({ id: course.id, title: course.title })}
+          remove={deleteCourse}
+        />
         <div className="row between sidebar-folders">
           <span className="sidebar-caption">FOLDERS</span>
           <button
@@ -744,15 +813,8 @@ export default function App() {
                 </button>
               </div>
             ))}
-          {!w.folders.length && (
-            <p className="muted small">A place for related sets.</p>
-          )}
         </div>
         <div className="sidebar-bottom">
-          <div className="local-badge">
-            <span className="status-dot" />
-            Private, on this device<p>No account. No tracking.</p>
-          </div>
           <button
             className={page === "settings" ? "nav-active" : ""}
             onClick={() => go("settings")}
@@ -762,6 +824,7 @@ export default function App() {
           </button>
         </div>
       </aside>
+      <PanelResize panel={sidebarWidth} label="Resize navigation panel" controls="workspace-sidebar" side="left" className="sidebar-resize" />
       <div className="main-shell">
         <header className="app-header">
           <button
@@ -794,7 +857,7 @@ export default function App() {
             <button
               className="capture-button"
               disabled={!allowed()}
-              onClick={beginCapture}
+              onClick={() => beginCapture()}
             >
               Quick capture
             </button>
@@ -1226,12 +1289,27 @@ export default function App() {
                 })
               }
             />
+          ) : page === "reader" && window.lumenDesktop?.reader ? (
+            <FolderReader
+              key={readerState.folder}
+              state={readerState}
+              change={setReaderState}
+              focused={readerFocus}
+              toggleFocus={() => setReaderFocus((focused) => !focused)}
+            />
           ) : page === "sources" ? (
             <Sources
+              activeCourseId={courseId}
+              onReadingSchedule={courseId ? () => {
+                const course = w.courses.find((entry) => entry.id === courseId);
+                if (course) openCourseTab(course, "Reading schedule");
+              } : undefined}
+              onAddCourseSource={courseId ? () => beginCapture(true) : undefined}
+              onPageChange={setSourcePage}
               key={
+                (courseId || "") +
                 (sourceId || "") +
                 (sourceRevision || "") +
-                (sourcePage || "") +
                 (noteId || "")
               }
               onNoteClose={() => setNoteId(undefined)}
@@ -1287,17 +1365,12 @@ export default function App() {
                   }))
                 }
                 pinned={navigation.pins.includes(courseId)}
-                onPin={() =>
-                  setNavigation((n) => ({
-                    ...n,
-                    pins: n.pins.includes(courseId)
-                      ? n.pins.filter((x) => x !== courseId)
-                      : [...n.pins, courseId],
-                  }))
-                }
+                onPin={() => toggleCoursePin(w.courses.find((c) => c.id === courseId)!)}
                 read={openSource}
                 note={openNote}
                 capture={beginCapture}
+                addReading={() => beginCapture(true)}
+                onDelete={deleteCourse}
                 change={mutate}
                 recordPractice={record}
                 generatePractice={(source, objective) => {
@@ -1390,7 +1463,7 @@ export default function App() {
             />
           ) : page === "ai" ? (
             <AIWorkspace
-              key={JSON.stringify(aiSeed) + aiArtifact + aiChapter + aiObjective + aiBatch + aiFormat + aiTarget}
+              key={JSON.stringify(aiSeed) + aiArtifact + aiChapter + aiObjective + aiBatch + aiFormat + aiTarget + aiAction}
               w={w}
               change={mutate}
               saveArtifact={(a) =>
@@ -1403,6 +1476,7 @@ export default function App() {
               initialArtifact={aiArtifact}
               initialChapter={aiChapter}
               initialRequest={aiBatch || (aiObjective ? `Create questions for this objective: ${aiObjective}` : "")}
+              initialAction={aiAction}
               initialFormat={aiFormat}
               initialTarget={aiTarget}
               openSource={openSource}
@@ -1454,6 +1528,7 @@ export default function App() {
       {capture && allowed() && (
         <Capture
           initialFile={captureFile}
+          reading={captureReading}
           w={w}
           courseId={courseId}
           sourceId={page === "sources" ? sourceId : undefined}
@@ -1504,6 +1579,28 @@ export default function App() {
               </div>
             ))}
           </dl>
+        </Modal>
+      )}
+      {courseRename && allowed() && (
+        <Modal title="Rename course" close={() => setCourseRename(null)}>
+          <form onSubmit={(event) => {
+            event.preventDefault();
+            const title = courseRename.title.trim();
+            if (!title) return;
+            mutate({
+              ...w,
+              courses: w.courses.map((course) => course.id === courseRename.id ? { ...course, title } : course),
+            }, true);
+            setCourseRename(null);
+          }}>
+            <label>
+              Course title
+              <input maxLength={300} value={courseRename.title} onChange={(event) =>
+                setCourseRename({ ...courseRename, title: event.target.value })
+              } />
+            </label>
+            <button className="primary" disabled={!courseRename.title.trim()}>Save name</button>
+          </form>
         </Modal>
       )}
       {folderPrompt && (

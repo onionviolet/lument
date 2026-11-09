@@ -30,6 +30,9 @@
     "targets": [
       "app"
     ],
+    "fileAssociations": [
+      { "ext": ["md", "markdown"], "name": "Markdown lesson", "role": "Viewer", "rank": "Alternate" }
+    ],
     "icon": [
       "../desktop/assets/lumen.icns",
       "../desktop/assets/lumen.png"

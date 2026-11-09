@@ -87,9 +87,9 @@ export function useWorkspace(onLoaded?: (w: Workspace) => void) {
     return () => window.removeEventListener("beforeunload", before);
   }, []);
   // An undoable edit. Edits within 1.5 s share one snapshot.
-  const mutate = (next: Workspace) => {
+  const mutate = (next: Workspace, separateUndo = false) => {
     const now = Date.now();
-    if (w && (!undo || now - lastMutate.current > 1500)) setUndo(w);
+    if (w && (separateUndo || !undo || now - lastMutate.current > 1500)) setUndo(w);
     lastMutate.current = now;
     setW(next);
   };

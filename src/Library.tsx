@@ -1,8 +1,18 @@
+import { readPdfResume, writePdfResume, type PdfView } from "./pdf-resume";
+import {
+  assignedPdfPages,
+  assignedReadingPosition,
+  localClassDate,
+} from "./reading-schedule";
 import { InteractiveExample } from "./InteractiveExample";
 import { compareFolder, type FolderCompare } from "./vault-folder";
 import { ChineseReader } from "./ChineseReader";
+import { PdfOriginal } from "./PdfOriginal";
+import { PanelResize, usePanelWidth } from "./PanelResize";
+import { AnnotatedText } from "./ReadingAnnotations";
 import {
   belongsToCourse,
+  courseResources,
   linkNoteToCourse,
   unlinkNoteFromCourse,
   organizedNotes,
@@ -13,6 +23,8 @@ import { useEffect, useRef, useState } from "react";
 import { Plus, ArrowLeft, BookOpen, FileText, Save } from "lucide-react";
 import {
   type Workspace,
+  type AIAction,
+  type ContextItem,
   type Source,
   type Note,
   type Course,
@@ -35,6 +47,10 @@ export function Sources({
   initialRevision,
   initialPage,
   initialNoteId,
+  activeCourseId,
+  onReadingSchedule,
+  onAddCourseSource,
+  onPageChange,
   onNoteClose,
   change,
   open,
@@ -48,13 +64,17 @@ export function Sources({
   initialRevision?: string;
   initialPage?: number;
   initialNoteId?: string;
+  activeCourseId?: string;
+  onReadingSchedule?: () => void;
+  onAddCourseSource?: () => void;
+  onPageChange?: (page: number) => void;
   onNoteClose?: () => void;
   change: (w: Workspace) => void;
   open: (id?: string, revision?: string, page?: number) => void;
   notify: (s: string) => void;
   createCards: (n: Note) => void;
   createQuestions: (source: import("./assessment").QuestionSource) => void;
-  assist: (context: import("./model").ContextItem[]) => void;
+  assist: (context: ContextItem[], action?: AIAction) => void;
 }) {
   const [adding, sa] = useState(false),
     [title, st] = useState(""),
@@ -67,12 +87,65 @@ export function Sources({
     [folderCompare, setFolderCompare] = useState<FolderCompare | null>(null),
     [revision, sr] = useState(initialRevision || "");
   const [pageNumber, setPageNumber] = useState(initialPage || 1);
+  const [readingSize, setReadingSize] = useState(() => {
+    const saved =
+      typeof localStorage === "undefined"
+        ? 0
+        : Number(localStorage.getItem("lumen.source-reader.size"));
+    return saved >= 14 && saved <= 30 ? saved : 18;
+  });
+  const notesWidth = usePanelWidth(
+    "lumen.source-reader.notes-width",
+    280,
+    180,
+    430,
+  );
+  const [showNotes, setShowNotes] = useState(
+    () =>
+      typeof localStorage === "undefined" ||
+      localStorage.getItem("lumen.source-reader.notes") !== "hidden",
+  );
+  const [pdfView, setPdfView] = useState<PdfView>(() => {
+    const source = w.sources.find((item) => item.id === selected);
+    const saved = source?.revisions.find(
+      (item) => item.id === (initialRevision || source.current),
+    );
+    const pages = saved?.extraction?.pages;
+    if (!activeCourseId || !source || !saved || !pages?.length) return "text";
+    const resume = readPdfResume(
+      activeCourseId,
+      source.id,
+      saved.id,
+      pages.length,
+    );
+    if (resume) return resume.view;
+    const scheduled = w.courses
+      .find((course) => course.id === activeCourseId)
+      ?.readingSchedule?.some((day) =>
+        day.items.some(
+          (item) => item.kind === "source" && item.target === source.id,
+        ),
+      );
+    return scheduled ? "original" : "text";
+  });
   const [reading, setReading] = useState("");
   const [chineseReading, setChineseReading] = useState(false);
   const [notePreview, setNotePreview] = useState(false);
   const [noteChinese, setNoteChinese] = useState(false);
+  const activeCourse = w.courses.find((course) => course.id === activeCourseId);
+  const courseLibrary = activeCourse
+    ? courseResources(w, activeCourse)
+    : undefined;
+  const librarySources = courseLibrary?.sources ?? w.sources;
+  const libraryNotes = courseLibrary?.notes ?? w.notes;
+  const [sourceQuery, setSourceQuery] = useState("");
+  const [assignmentIndex, setAssignmentIndex] = useState(0);
   const [librarySection, setLibrarySection] = useState<"notes" | "sources">(
-    w.notes.length || !w.sources.length ? "notes" : "sources",
+    activeCourse || (initialPage && !initialNoteId)
+      ? "sources"
+      : w.notes.length || !w.sources.length
+        ? "notes"
+        : "sources",
   );
   const [tagFilter, setTagFilter] = useState("");
   const [courseFilter, setCourseFilter] = useState("");
@@ -88,9 +161,58 @@ export function Sources({
   const latest = useRef(w);
   latest.current = w;
   useEffect(() => () => importController.current?.abort(), []);
+  useEffect(() => setPageNumber(initialPage || 1), [initialPage]);
   const container = useRef<HTMLDivElement>(null);
   const s = w.sources.find((s) => s.id === selected),
     r = s?.revisions.find((r) => r.id === (revision || s.current));
+  const pdfPages = r?.extraction?.pages;
+  const pdfPageIndex =
+    pdfPages?.findIndex((p) => p.number === pageNumber) ?? -1;
+  const showOriginal = !!pdfPages && pdfView === "original";
+  useEffect(() => {
+    if (activeCourseId && s && r && pdfPageIndex >= 0) {
+      writePdfResume(activeCourseId, s.id, r.id, {
+        page: pageNumber,
+        view: pdfView,
+      });
+    }
+  }, [activeCourseId, s?.id, r?.id, pdfPageIndex, pageNumber, pdfView]);
+  const pageText = pdfPages?.find((p) => p.number === pageNumber)?.text;
+  const sourceText = pdfPages ? (pageText ?? "") : (r?.text ?? "");
+  function jumpPdfPage(page: number) {
+    setPageNumber(page);
+    onPageChange?.(page);
+  }
+  function selectedPassage() {
+    const selection = window.getSelection();
+    return selection?.anchorNode &&
+      selection.focusNode &&
+      container.current?.contains(selection.anchorNode) &&
+      container.current.contains(selection.focusNode)
+      ? selection.toString()
+      : "";
+  }
+  function openSourceAssistance(action?: AIAction) {
+    if (!s || !r) return;
+    assist(
+      [
+        {
+          kind: "source",
+          id: s.id,
+          title: s.title + (pdfPages ? ` · page ${pageNumber}` : ""),
+          text: (selectedPassage() || sourceText).slice(0, 6000),
+          revision: r.id,
+          ...(pdfPages ? { sourcePage: pageNumber } : {}),
+        },
+      ],
+      action,
+    );
+  }
+  function adjustReadingSize(delta: number) {
+    const next = Math.max(14, Math.min(30, readingSize + delta));
+    setReadingSize(next);
+    localStorage.setItem("lumen.source-reader.size", String(next));
+  }
   function addText(
     t: string,
     name: string,
@@ -220,7 +342,7 @@ export function Sources({
     });
   }
   function newNote(excerpt = "") {
-    const course = w.courses.find((c) => c.id === courseFilter);
+    const course = activeCourse ?? w.courses.find((c) => c.id === courseFilter);
     const draft: Note = {
       id: id(),
       title: s ? "Notes · " + s.title : "Untitled note",
@@ -238,9 +360,103 @@ export function Sources({
     setNotePreview(false);
   }
   const notes = w.notes.filter((n) => !selected || n.sourceId === selected);
-  const allTags = [...new Set(notes.flatMap((n) => tagsOf(n.body)))].sort();
+  const currentNotes = notes.filter(
+    (n) =>
+      (!n.sourceRevision || n.sourceRevision === r?.id) &&
+      (!pdfPages || !n.sourcePage || n.sourcePage === pageNumber),
+  );
+  const otherNotes = notes.filter((n) => !currentNotes.includes(n));
+  const pageNotes = pdfPages
+    ? currentNotes.filter((n) => n.sourcePage)
+    : currentNotes;
+  const documentNotes = pdfPages
+    ? currentNotes.filter((n) => !n.sourcePage)
+    : [];
+  const inlineAnnotations = currentNotes.flatMap((n) => {
+    if (
+      !n.reviewed ||
+      !n.excerpt ||
+      !r ||
+      n.sourceRevision !== r.id ||
+      (pdfPages && n.sourcePage !== pageNumber)
+    )
+      return [];
+    const detail = noteSummary({ ...n, excerpt: undefined }, 600);
+    return detail ? [{ quote: n.excerpt, detail }] : [];
+  });
+  function sourceNoteCard(n: Note) {
+    return (
+      <details className="source-note-entry" key={n.id}>
+        <summary>
+          <span>{n.title}</span>
+          {n.sourcePage && <small>PDF p. {n.sourcePage}</small>}
+        </summary>
+        <div className="source-note-content">
+          {n.authorship === "AI draft" && (
+            <small className="muted">
+              {n.reviewed ? "AI · reviewed" : "AI · unreviewed"}
+            </small>
+          )}
+          {n.sourceRevision && n.sourceRevision !== r?.id && (
+            <p className="muted small">Saved on another revision</p>
+          )}
+          {n.excerpt && <blockquote>{n.excerpt}</blockquote>}
+          {n.body && <Rich text={n.body} />}
+          <button className="quiet" onClick={() => sn(n)}>
+            Open note
+          </button>
+        </div>
+      </details>
+    );
+  }
+  const assignments = s
+    ? w.courses
+        .filter((course) => !activeCourseId || course.id === activeCourseId)
+        .flatMap((course) =>
+          (course.readingSchedule ?? []).flatMap((day) =>
+            day.items
+              .filter((item) => item.kind === "source" && item.target === s.id)
+              .map((item) => ({ course, day, item })),
+          ),
+        )
+    : [];
+  const totalPdfPages = pdfPages?.length ?? 0;
+  const today = localClassDate();
+  const positionableAssignments =
+    r?.id === s?.current
+      ? assignments
+          .flatMap((entry) => {
+            const amount = assignedPdfPages(entry.item.scope, totalPdfPages);
+            if (!amount) return [];
+            const ranges = amount.ranges.length
+              ? amount.ranges
+              : [{ start: 1, end: totalPdfPages }];
+            return [{ ...entry, ranges }];
+          })
+          .sort(
+            (a, b) =>
+              Number(b.day.date === today) - Number(a.day.date === today) ||
+              b.day.date.localeCompare(a.day.date),
+          )
+      : [];
+  const focusedAssignment =
+    positionableAssignments[assignmentIndex] ?? positionableAssignments[0];
+  const readingPosition =
+    focusedAssignment &&
+    assignedReadingPosition(focusedAssignment.ranges, pageNumber);
+  const allTags = [
+    ...new Set(
+      (selected ? notes : libraryNotes).flatMap((n) => tagsOf(n.body)),
+    ),
+  ].sort();
+  const sourceTerm = sourceQuery.trim().toLowerCase();
+  const shownSources = librarySources.filter((source) =>
+    `${source.title} ${source.author} ${source.location}`
+      .toLowerCase()
+      .includes(sourceTerm),
+  );
   const shownNotes = organizedNotes(w, {
-    courseId: courseFilter,
+    courseId: activeCourse?.id ?? courseFilter,
     query: noteQuery,
     tag: tagFilter,
     sort: noteSort,
@@ -250,11 +466,25 @@ export function Sources({
       <div className="row between page-top">
         <div>
           <span className="eyebrow">YOUR MATERIAL, PRESERVED</span>
-          <h1>{s ? s.title : "Sources & notes"}</h1>
+          <h1>
+            {s
+              ? s.title
+              : activeCourse
+                ? `${activeCourse.title} · Sources & notes`
+                : "Sources & notes"}
+          </h1>
         </div>
         <div className="row">
-          <button onClick={() => newNote()}>New note</button>
-          <button className="primary" onClick={() => sa(true)}>
+          <button onClick={() => newNote()}>
+            {pdfPages ? "Note on this page" : "New note"}
+          </button>
+          {!s && onReadingSchedule && (
+            <button onClick={onReadingSchedule}>Reading schedule</button>
+          )}
+          <button
+            className="primary"
+            onClick={() => (onAddCourseSource ? onAddCourseSource() : sa(true))}
+          >
             <Plus size={18} />
             Add source
           </button>
@@ -281,8 +511,175 @@ export function Sources({
             }}
           >
             <ArrowLeft size={18} />
-            All sources
+            {activeCourse ? "Course sources" : "All sources"}
           </button>
+          {assignments.length > 0 && (
+            <section
+              className="panel source-assignment"
+              aria-label="Required reading"
+            >
+              <h2>Required reading</h2>
+              {assignments.map(({ course, day, item }, index) => {
+                const amount =
+                  r?.id === s.current
+                    ? assignedPdfPages(item.scope, pdfPages?.length ?? 0)
+                    : undefined;
+                const instructions = amount?.ranges.length
+                  ? item.scope.split(/\bPDF\s+pp?\./i)[0].replace(/[·\s]+$/, "")
+                  : item.scope;
+                const [scope, excluded] = instructions.split(
+                  /(?:^|\s)Skip\s+/i,
+                  2,
+                );
+                const printedRanges =
+                  /^Printed pp?\.\s*([\d,–—\-\s]+(?:and[\d,–—\-\s]+)*)\.?$/i
+                    .exec(scope.trim())?.[1]
+                    .split(/\s*,\s*|\s+and\s+/i)
+                    .map((range) => range.replace(/^and\s+/i, "").trim())
+                    .filter(Boolean);
+                const date = day.date
+                  ? new Intl.DateTimeFormat(undefined, {
+                      month: "short",
+                      day: "numeric",
+                      year: "numeric",
+                      timeZone: "UTC",
+                    }).format(new Date(day.date))
+                  : "Unscheduled";
+                return (
+                  <div
+                    key={`${course.id}:${day.id}:${index}`}
+                    className="source-assignment-item"
+                  >
+                    <div className="row between wrap source-assignment-heading">
+                      <div>
+                        <h3>{day.topic}</h3>
+                        <p className="muted small">
+                          {date} · {course.title}
+                        </p>
+                      </div>
+                      {amount && (
+                        <span className="source-assignment-count">
+                          <strong>
+                            {amount.count}{" "}
+                            {amount.count === 1 ? "page" : "pages"} assigned
+                          </strong>
+                          <small>{pdfPages?.length} pages in the PDF</small>
+                          <meter
+                            aria-label="Share of PDF assigned"
+                            min={0}
+                            max={pdfPages?.length}
+                            value={amount.count}
+                          />
+                        </span>
+                      )}
+                    </div>
+                    <div className="source-assignment-details">
+                      {(scope || excluded) && (
+                        <dl>
+                          {scope && (
+                            <>
+                              <dt>
+                                {printedRanges
+                                  ? "Printed pages"
+                                  : "Reading scope"}
+                              </dt>
+                              <dd>
+                                {printedRanges ? (
+                                  <ul className="printed-page-list">
+                                    {printedRanges.map((range, at) => (
+                                      <li key={at}>{range}</li>
+                                    ))}
+                                  </ul>
+                                ) : (
+                                  scope
+                                )}
+                              </dd>
+                            </>
+                          )}
+                          {excluded && (
+                            <>
+                              <dt>Skip</dt>
+                              <dd>{excluded}</dd>
+                            </>
+                          )}
+                        </dl>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </section>
+          )}
+          {focusedAssignment && readingPosition && (
+            <section
+              className="reader-assignment-bar"
+              aria-label="Assigned PDF navigation"
+            >
+              <div className="row between wrap">
+                <div>
+                  {positionableAssignments.length > 1 && (
+                    <select
+                      aria-label="Reading assignment"
+                      value={positionableAssignments.indexOf(focusedAssignment)}
+                      onChange={(event) =>
+                        setAssignmentIndex(Number(event.target.value))
+                      }
+                    >
+                      {positionableAssignments.map(({ day, course }, index) => (
+                        <option key={index} value={index}>
+                          {day.topic} · {day.date || course.title}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <strong>
+                    {readingPosition.remaining} assigned{" "}
+                    {readingPosition.remaining === 1 ? "page" : "pages"} left
+                    from here
+                  </strong>
+                  <small>
+                    PDF p. {pageNumber} ·{" "}
+                    {readingPosition.currentAssigned
+                      ? "Assigned"
+                      : "Outside assigned ranges"}
+                  </small>
+                </div>
+                <button
+                  className="primary"
+                  disabled={readingPosition.nextSection === undefined}
+                  onClick={() => {
+                    if (readingPosition.nextSection !== undefined)
+                      jumpPdfPage(readingPosition.nextSection);
+                  }}
+                >
+                  {readingPosition.nextSection === undefined
+                    ? "No next assigned section"
+                    : "Next assigned section"}
+                </button>
+              </div>
+              <div
+                className="row wrap"
+                role="group"
+                aria-label="Assigned PDF ranges"
+              >
+                {focusedAssignment.ranges.map(({ start, end }, index) => (
+                  <button
+                    key={index}
+                    onClick={() => jumpPdfPage(start)}
+                    aria-current={
+                      pageNumber >= start && pageNumber <= end
+                        ? "location"
+                        : undefined
+                    }
+                  >
+                    {start === end
+                      ? `PDF p. ${start}`
+                      : `PDF pp. ${start}–${end}`}
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
           {s.kind === "Image" && r && (
             <MediaImage
               className="captured-original"
@@ -290,7 +687,52 @@ export function Sources({
               alt={s.title}
             />
           )}
-          <div className="reading-layout">
+          <div
+            className="row wrap source-reading-controls"
+            role="group"
+            aria-label="Reading layout"
+          >
+            {!showOriginal && (
+              <>
+                <button
+                  aria-label="Decrease source text size"
+                  disabled={readingSize <= 14}
+                  onClick={() => adjustReadingSize(-2)}
+                >
+                  A−
+                </button>
+                <button
+                  aria-label="Increase source text size"
+                  disabled={readingSize >= 30}
+                  onClick={() => adjustReadingSize(2)}
+                >
+                  A+
+                </button>
+              </>
+            )}
+            <button
+              aria-controls="source-context-notes"
+              aria-expanded={showNotes}
+              onClick={() => {
+                localStorage.setItem(
+                  "lumen.source-reader.notes",
+                  showNotes ? "hidden" : "shown",
+                );
+                setShowNotes(!showNotes);
+              }}
+            >
+              {showNotes ? "Hide notes" : `Show notes (${notes.length})`}
+            </button>
+          </div>
+          <div
+            className="reading-layout"
+            data-notes-hidden={!showNotes || undefined}
+            style={
+              {
+                "--notes-width": `${notesWidth.width}px`,
+              } as React.CSSProperties
+            }
+          >
             <div>
               {r && r.id !== s.current && (
                 <p className="warning">
@@ -451,30 +893,70 @@ export function Sources({
               </details>
               {r?.extraction && (
                 <div className="panel extraction-details">
-                  <h2>Reading extracted text</h2>
-                  {r.extraction.warnings.map((warning, i) => (
-                    <p className="muted small" key={i}>
-                      {warning}
-                    </p>
-                  ))}
-                  {r.extraction.pages && (
-                    <label>
-                      PDF page
-                      <select
-                        aria-label="PDF page"
-                        value={pageNumber}
-                        onChange={(e) =>
-                          open(s.id, r?.id, Number(e.target.value))
+                  <h2>{pdfPages ? "PDF reader" : "Reading extracted text"}</h2>
+                  {pdfPages && (
+                    <div
+                      className="row wrap"
+                      role="group"
+                      aria-label="PDF view"
+                    >
+                      <button
+                        aria-pressed={!showOriginal}
+                        onClick={() => setPdfView("text")}
+                      >
+                        Reading text
+                      </button>
+                      <button
+                        aria-pressed={showOriginal}
+                        onClick={() => setPdfView("original")}
+                      >
+                        Original page
+                      </button>
+                    </div>
+                  )}
+                  {!showOriginal &&
+                    r.extraction.warnings.map((warning, i) => (
+                      <p className="muted small" key={i}>
+                        {warning}
+                      </p>
+                    ))}
+                  {pdfPages && (
+                    <div className="row wrap pdf-page-controls">
+                      <button
+                        disabled={pdfPageIndex <= 0}
+                        onClick={() =>
+                          jumpPdfPage(pdfPages[pdfPageIndex - 1].number)
                         }
                       >
-                        {r.extraction.pages.map((p) => (
-                          <option key={p.number} value={p.number}>
-                            Page {p.number}
-                            {!p.text ? " · no text found" : ""}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                        Previous page
+                      </button>
+                      <label>
+                        PDF page
+                        <select
+                          aria-label="PDF page"
+                          value={pageNumber}
+                          onChange={(e) => jumpPdfPage(Number(e.target.value))}
+                        >
+                          {pdfPages.map((p) => (
+                            <option key={p.number} value={p.number}>
+                              Page {p.number}
+                              {!p.text ? " · no text found" : ""}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <button
+                        disabled={
+                          pdfPageIndex < 0 ||
+                          pdfPageIndex >= pdfPages.length - 1
+                        }
+                        onClick={() =>
+                          jumpPdfPage(pdfPages[pdfPageIndex + 1].number)
+                        }
+                      >
+                        Next page
+                      </button>
+                    </div>
                   )}
                   <button
                     onClick={() =>
@@ -485,7 +967,7 @@ export function Sources({
                   </button>
                 </div>
               )}
-              {r?.text && /[\u3400-\u9fff]/.test(r.text) && (
+              {!showOriginal && r?.text && /[\u3400-\u9fff]/.test(r.text) && (
                 <div className="row wrap">
                   <button
                     aria-pressed={chineseReading}
@@ -512,60 +994,76 @@ export function Sources({
                   )}
                 </div>
               )}
-              <article ref={container} className="panel source-reader">
-                {chineseReading && r?.text ? (
-                  <ChineseReader
-                    key={`${r.id}-${pageNumber}`}
-                    text={
-                      r.extraction?.pages
-                        ? r.extraction.pages.find(
-                            (p) => p.number === pageNumber,
-                          )?.text || "No text found on this page."
-                        : r.text
-                    }
-                  />
-                ) : r?.extraction ? (
-                  <>
-                    {r.extraction.pages && <h2>Page {pageNumber}</h2>}
-                    <div className="document-text">
-                      {r.extraction.pages
-                        ? r.extraction.pages.find(
-                            (p) => p.number === pageNumber,
-                          )?.text ||
-                          "No text found on this page. Read the downloaded original for images or scanned content."
-                        : r.text}
-                    </div>
-                  </>
-                ) : (
-                  <Rich
-                    text={
-                      r?.text ||
-                      "This is a link-only source. Open its location to read the original."
-                    }
-                  />
-                )}
-              </article>
-              <div className="row wrap">
-                <button
-                  onClick={() => {
-                    const selection = window.getSelection();
-                    const excerpt = selection?.toString() || "";
-                    if (
-                      !excerpt ||
-                      !container.current?.contains(
-                        selection?.anchorNode || null,
-                      )
-                    ) {
-                      notify(
-                        "Select a passage in the source first, then save it as a highlight.",
-                      );
-                      return;
-                    }
-                    newNote(excerpt);
-                  }}
+              {showOriginal && r ? (
+                <PdfOriginal
+                  key={r.id}
+                  original={r.original}
+                  page={pageNumber}
+                  onPage={jumpPdfPage}
+                />
+              ) : (
+                <article
+                  ref={container}
+                  className="panel source-reader"
+                  style={{ fontSize: readingSize }}
                 >
-                  Save selected passage / highlight
-                </button>
+                  {chineseReading && r?.text ? (
+                    <ChineseReader
+                      key={`${r.id}-${pageNumber}`}
+                      text={
+                        r.extraction?.pages
+                          ? r.extraction.pages.find(
+                              (p) => p.number === pageNumber,
+                            )?.text || "No text found on this page."
+                          : r.text
+                      }
+                    />
+                  ) : r?.extraction ? (
+                    <>
+                      {r.extraction.pages && <h2>Page {pageNumber}</h2>}
+                      <div className="document-text">
+                        {sourceText ? (
+                          <AnnotatedText
+                            text={sourceText}
+                            annotations={inlineAnnotations}
+                          />
+                        ) : (
+                          "No text found on this page. Use Original page to see the scan."
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    <Rich
+                      readingTerms={
+                        s.kind === "Markdown" ||
+                        /\.(md|markdown)$/i.test(r?.name || "")
+                      }
+                      annotations={inlineAnnotations}
+                      text={
+                        r?.text ||
+                        "This is a link-only source. Open its location to read the original."
+                      }
+                    />
+                  )}
+                </article>
+              )}
+              <div className="row wrap">
+                {!showOriginal && (
+                  <button
+                    onClick={() => {
+                      const excerpt = selectedPassage();
+                      if (!excerpt.trim()) {
+                        notify(
+                          "Select a passage in the source first, then save it as a highlight.",
+                        );
+                        return;
+                      }
+                      newNote(excerpt);
+                    }}
+                  >
+                    Annotate selected text
+                  </button>
+                )}
                 <button
                   disabled={!r?.text}
                   onClick={() => {
@@ -596,77 +1094,60 @@ export function Sources({
                   Take a source-linked note
                 </button>
                 <button
-                  disabled={!w.preferences.aiEnabled || !r?.text}
-                  onClick={() => {
-                    const selection = window.getSelection();
-                    const passage = container.current?.contains(
-                      selection?.anchorNode || null,
-                    )
-                      ? selection?.toString()
-                      : "";
-                    assist([
-                      {
-                        kind: "source",
-                        id: s.id,
-                        title:
-                          s.title +
-                          (r?.extraction?.pages ? ` · page ${pageNumber}` : ""),
-                        text:
-                          passage ||
-                          (
-                            r!.extraction?.pages?.find(
-                              (p) => p.number === pageNumber,
-                            )?.text ?? r!.text
-                          )
-                            .split(/\n\s*\n/)
-                            .filter(Boolean)
-                            .slice(0, 2)
-                            .join("\n\n")
-                            .slice(0, 6000) ||
-                          "",
-                        revision: r!.id,
-                        ...(r?.extraction?.pages
-                          ? { sourcePage: pageNumber }
-                          : {}),
-                      },
-                    ]);
-                  }}
+                  disabled={!w.preferences.aiEnabled || !sourceText}
+                  onClick={() => openSourceAssistance()}
                 >
                   Explore with AI
                 </button>
-              </div>
-              <p className="muted small">
-                AI is optional and disabled by default. Configure permitted
-                models in Settings.
-              </p>
-            </div>
-            <aside>
-              <h2>Notes in context</h2>
-              {notes.length ? (
-                notes.map((n) => (
-                  <button
-                    className="panel note-card"
-                    key={n.id}
-                    onClick={() => sn(n)}
-                  >
-                    <span className="badge">
-                      {n.authorship}
-                      {!n.reviewed ? " · unreviewed" : ""}
-                    </span>
-                    <h3>{n.title}</h3>
-                    <p>{noteSummary(n)}</p>
-                    {n.sourceRevision !== s.current && (
-                      <span className="warning small">
-                        Source has a newer revision. This note retains its
-                        original context.
-                      </span>
-                    )}
+                {w.preferences.aiEnabled && !!sourceText && (
+                  <button onClick={() => openSourceAssistance("annotate")}>
+                    Draft annotations
                   </button>
-                ))
-              ) : (
-                <p className="muted">
-                  Keep your own wording, questions and highlights here.
+                )}
+              </div>
+            </div>
+            {showNotes && (
+              <PanelResize
+                panel={notesWidth}
+                label="Resize notes panel"
+                controls="source-context-notes"
+                side="right"
+                className="notes-resize"
+              />
+            )}
+            <aside
+              id="source-context-notes"
+              hidden={!showNotes}
+              aria-label="Source notes"
+            >
+              <div className="row between wrap source-notes-heading">
+                <h2>Notes in context</h2>
+                <button className="quiet" onClick={() => newNote()}>
+                  {pdfPages ? "Add page note" : "Add note"}
+                </button>
+              </div>
+              {pdfPages && <h3>PDF page {pageNumber}</h3>}
+              {pageNotes.map(sourceNoteCard)}
+              {!pageNotes.length && (
+                <p className="muted small">
+                  {pdfPages
+                    ? "No notes on this page."
+                    : "No notes for this source."}
                 </p>
+              )}
+              {documentNotes.length > 0 && (
+                <details className="source-other-notes">
+                  <summary>Whole document ({documentNotes.length})</summary>
+                  {documentNotes.map(sourceNoteCard)}
+                </details>
+              )}
+              {otherNotes.length > 0 && (
+                <details className="source-other-notes">
+                  <summary>
+                    Other pages or revisions ({otherNotes.length})
+                  </summary>
+                  {otherNotes.map(sourceNoteCard)}
+                </details>
               )}
             </aside>
           </div>
@@ -679,20 +1160,29 @@ export function Sources({
               aria-pressed={librarySection === "notes"}
               onClick={() => setLibrarySection("notes")}
             >
-              Notes · {w.notes.length}
+              Notes · {libraryNotes.length}
             </button>
             <button
               className={librarySection === "sources" ? "primary" : ""}
               aria-pressed={librarySection === "sources"}
               onClick={() => setLibrarySection("sources")}
             >
-              Sources · {w.sources.length}
+              Sources · {librarySources.length}
             </button>
           </div>
           {librarySection === "sources" && (
             <>
+              <label className="source-library-search">
+                Find a source
+                <input
+                  type="search"
+                  value={sourceQuery}
+                  onChange={(event) => setSourceQuery(event.target.value)}
+                  placeholder="Title, author or file"
+                />
+              </label>
               <div className="source-grid">
-                {w.sources.map((s) => (
+                {shownSources.map((s) => (
                   <button
                     className="panel source-card"
                     key={s.id}
@@ -713,8 +1203,16 @@ export function Sources({
                   </button>
                 ))}
               </div>
-              {!w.sources.length && (
-                <Empty title="Bring something you want to understand">
+              {!shownSources.length && (
+                <Empty
+                  title={
+                    sourceTerm
+                      ? "No sources match"
+                      : activeCourse
+                        ? "No sources for this course"
+                        : "Bring something you want to understand"
+                  }
+                >
                   <p>
                     Bring PDF, Word, Markdown or plain text. Your originals and
                     your notes remain separate.
@@ -729,8 +1227,8 @@ export function Sources({
                 <div>
                   <h2>Your notes</h2>
                   <p className="muted small">
-                    {shownNotes.length} of {w.notes.length} notes · Inbox holds
-                    notes without a course.
+                    {shownNotes.length} of {libraryNotes.length} notes
+                    {!activeCourse && " · Inbox holds notes without a course."}
                   </p>
                 </div>
               </div>
@@ -744,24 +1242,26 @@ export function Sources({
                     placeholder="Title, text or source"
                   />
                 </label>
-                <label>
-                  Course
-                  <select
-                    value={courseFilter}
-                    onChange={(e) => {
-                      setCourseFilter(e.target.value);
-                      setTagFilter("");
-                    }}
-                  >
-                    <option value="">All courses</option>
-                    <option value="inbox">Inbox · no course</option>
-                    {w.courses.map((c) => (
-                      <option value={c.id} key={c.id}>
-                        {c.title}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                {!activeCourse && (
+                  <label>
+                    Course
+                    <select
+                      value={courseFilter}
+                      onChange={(e) => {
+                        setCourseFilter(e.target.value);
+                        setTagFilter("");
+                      }}
+                    >
+                      <option value="">All courses</option>
+                      <option value="inbox">Inbox · no course</option>
+                      {w.courses.map((c) => (
+                        <option value={c.id} key={c.id}>
+                          {c.title}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <label>
                   Sort notes
                   <select
@@ -822,12 +1322,14 @@ export function Sources({
               {!shownNotes.length && (
                 <Empty
                   title={
-                    w.notes.length ? "No notes match" : "Start with a note"
+                    libraryNotes.length ? "No notes match" : "Start with a note"
                   }
                 >
                   <p>
-                    {w.notes.length
-                      ? "Try another course, topic or phrase."
+                    {libraryNotes.length
+                      ? activeCourse
+                        ? "Try another topic or phrase."
+                        : "Try another course, topic or phrase."
                       : "Write first, then link a course or source when useful."}
                   </p>
                   <button onClick={() => newNote()}>

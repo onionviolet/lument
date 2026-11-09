@@ -9,13 +9,14 @@
     "preview": "vite preview --host 127.0.0.1 --port 5173 --strictPort",
     "test": "vitest run",
     "desktop": "tauri dev",
-    "desktop:package": "npm run build && tauri build",
+    "desktop:package": "npm run build && tauri build && node scripts/sign-local-tauri.mjs",
     "desktop:electron": "npm run build && node node_modules/electron/install.js && electron desktop/main.cjs",
     "desktop:package:electron": "npm run build && node scripts/package-desktop.mjs",
     "tauri": "tauri",
     "proof": "npm run build && node scripts/verify/proof.mjs"
   },
   "dependencies": {
+    "@modelcontextprotocol/server": "2.4.0",
     "@tauri-apps/api": "^2.12.4",
     "lucide-react": "^0.468.0",
     "mammoth": "^1.13.0",
@@ -25,7 +26,8 @@
     "react-dom": "^19.1.0",
     "react-markdown": "^10.1.0",
     "rehype-katex": "^7.0.1",
-    "remark-math": "^6.0.0"
+    "remark-math": "^6.0.0",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",

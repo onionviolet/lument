@@ -10,6 +10,15 @@ interface Window {
     chooseBackupFolder?: () => Promise<string | null>;
     clearBackupFolder?: () => Promise<void>;
     saveToBackupFolder?: (name: string, blob: Blob) => Promise<string>;
+    reader?: {
+      state: () => Promise<import("./FolderReader").ReaderState>;
+      choose: () => Promise<import("./FolderReader").ReaderState | null>;
+      list: (directory: string) => Promise<import("./FolderReader").ReaderEntry[]>;
+      open: (path: string) => Promise<import("./FolderReader").ReaderState>;
+      read: (path: string) => Promise<string>;
+      onOpen: (callback: () => void) => () => void;
+      onError: (callback: (message: string) => void) => () => void;
+    };
     ready: () => Promise<void>;
     info: () => Promise<{ globalCapture: boolean; shortcutAvailable: boolean }>;
     setGlobalCapture: (

@@ -14,14 +14,16 @@ import {
   newExample,
   InteractiveExample,
 } from "./InteractiveExample";
-import { Rich, Empty } from "./ui";
+import { Rich } from "./ui";
 import { tagsOf } from "./note-links";
 import { CourseGraphEditor } from "./CourseGraphEditor";
 import { CoursePractice } from "./CoursePractice";
 import { CourseIntake } from "./CourseIntake";
+import { CourseReadingSchedule } from "./CourseReadingSchedule";
 
 const tabs = [
   "Overview",
+  "Reading schedule",
   "Sources & notes",
   "Lessons & artifacts",
   "Practice & questions",
@@ -41,6 +43,8 @@ export function CourseHome({
   questions,
   artifact,
   capture,
+  addReading,
+  onDelete,
   change,
   recordPractice,
   generatePractice,
@@ -60,6 +64,8 @@ export function CourseHome({
   questions: (id: string) => void;
   artifact: (id: string) => void;
   capture: () => void;
+  addReading?: () => void;
+  onDelete?: (course: Course) => void;
   change: (w: Workspace) => void;
   recordPractice: (w: Workspace) => void;
   generatePractice: (source: import("./model").ContextItem, objective: string) => void;
@@ -151,7 +157,7 @@ export function CourseHome({
           </button>
         ))}
       </div>
-      {tab !== "Overview" && tab !== "Lessons & artifacts" && (
+      {tab !== "Overview" && tab !== "Lessons & artifacts" && tab !== "Reading schedule" && (
         <label className="course-filter">
           Find in this course
           <input
@@ -213,6 +219,12 @@ export function CourseHome({
               </button>
             </div>
           </section>
+          {onDelete && (
+            <details className="panel">
+              <summary>Course options</summary>
+              <button className="danger" onClick={() => onDelete(course)}>Delete course</button>
+            </details>
+          )}
           <div className="course-summary">
             {[
               [r.sources.length, "sources"],
@@ -254,9 +266,29 @@ export function CourseHome({
           </div>
         </>
       )}
+      {tab === "Reading schedule" && (
+        <CourseReadingSchedule
+          days={course.readingSchedule ?? []}
+          courseId={course.id}
+          sources={w.sources}
+          notes={w.notes}
+          read={read}
+          openNote={note}
+          save={(readingSchedule) => change({
+            ...w,
+            courses: w.courses.map((entry) => entry.id === course.id ? { ...entry, readingSchedule } : entry),
+          })}
+        />
+      )}
       {tab === "Sources & notes" && (
         <>
-          <h2>Sources</h2>
+          <div className="row between wrap">
+            <h2>Sources</h2>
+            <button className="primary" onClick={addReading ?? capture}>Add reading</button>
+          </div>
+          {!r.sources.length && (
+            <p className="muted">Attach a PDF, Markdown file or other document to keep it with this course.</p>
+          )}
           <div className="source-grid">
             {r.sources
               .filter((s) => find(s.title))
@@ -311,11 +343,6 @@ export function CourseHome({
             <p className="muted" role="status">
               No notes match this phrase or topic.
             </p>
-          )}
-          {!r.sources.length && !r.notes.length && (
-            <Empty title="Give this course a starting point">
-              <button onClick={capture}>Capture a note or source</button>
-            </Empty>
           )}
         </>
       )}

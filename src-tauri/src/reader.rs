@@ -1,0 +1,260 @@
+// Folder-backed lessons stay on disk. The desktop stores only the linked folder and last file.
+use std::{
+    fs::{self, File},
+    io::{ErrorKind, Read},
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
+use tauri::{AppHandle, Emitter, Manager};
+use tauri_plugin_dialog::DialogExt;
+
+const MAX_LESSON_BYTES: u64 = 1024 * 1024;
+const MAX_SCAN_BYTES: u64 = 16 * 1024 * 1024;
+
+#[derive(Default)]
+pub struct Reader(Mutex<()>);
+
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
+pub struct ReaderState {
+    folder: Option<PathBuf>,
+    last: Option<PathBuf>,
+}
+
+#[derive(serde::Serialize)]
+pub struct Entry {
+    path: PathBuf,
+    name: String,
+    directory: bool,
+}
+
+fn error(e: impl std::fmt::Display) -> String {
+    e.to_string()
+}
+
+fn state_path(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(super::data_dir(app)?.join("reader.json"))
+}
+
+fn load(app: &AppHandle) -> Result<ReaderState, String> {
+    match fs::read(state_path(app)?) {
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(error),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(ReaderState::default()),
+        Err(e) => Err(error(e)),
+    }
+}
+
+fn update(
+    app: &AppHandle,
+    change: impl FnOnce(&mut ReaderState) -> Result<(), String>,
+) -> Result<ReaderState, String> {
+    let reader = app.state::<Reader>();
+    let _guard = reader.0.lock().unwrap();
+    let mut state = load(app)?;
+    change(&mut state)?;
+    let path = state_path(app)?;
+    fs::create_dir_all(
+        path.parent()
+            .ok_or("Reader preferences folder unavailable.")?,
+    )
+    .map_err(error)?;
+    let temp = path.with_extension("tmp");
+    fs::write(&temp, serde_json::to_vec(&state).map_err(error)?).map_err(error)?;
+    fs::rename(temp, path).map_err(error)?;
+    Ok(state)
+}
+
+fn resolve(folder: &Path, relative: &Path) -> Result<PathBuf, String> {
+    if relative
+        .components()
+        .any(|c| !matches!(c, std::path::Component::Normal(_)))
+    {
+        return Err("Choose a path within the linked folder.".into());
+    }
+    let resolved = folder.join(relative).canonicalize().map_err(error)?;
+    if !resolved.starts_with(folder) {
+        return Err("That path points outside the linked folder.".into());
+    }
+    Ok(resolved)
+}
+
+fn is_markdown(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown"))
+}
+
+fn is_scan(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.ends_with(".pinyin.json"))
+}
+
+fn folder(state: &ReaderState) -> Result<&Path, String> {
+    state
+        .folder
+        .as_deref()
+        .ok_or_else(|| "Link a lesson folder first.".into())
+}
+
+fn read(folder: &Path, relative: &Path) -> Result<String, String> {
+    let path = resolve(folder, relative)?;
+    if !(is_markdown(relative) || is_scan(relative)) || !path.is_file() {
+        return Err("Choose a Markdown lesson or a pinyin book section.".into());
+    }
+    let limit = if is_scan(relative) {
+        MAX_SCAN_BYTES
+    } else {
+        MAX_LESSON_BYTES
+    };
+    let mut text = String::new();
+    File::open(path)
+        .map_err(error)?
+        .take(limit + 1)
+        .read_to_string(&mut text)
+        .map_err(error)?;
+    if text.len() as u64 > limit {
+        return Err(format!(
+            "Reader files of this type must be at most {} MiB.",
+            limit / 1024 / 1024
+        ));
+    }
+    Ok(text)
+}
+
+fn link(app: &AppHandle, dir: &Path) -> Result<ReaderState, String> {
+    let dir = dir.canonicalize().map_err(error)?;
+    if !dir.is_dir() {
+        return Err("Choose a folder of Markdown lessons.".into());
+    }
+    update(app, |state| {
+        if state.folder.as_ref() != Some(&dir) {
+            state.folder = Some(dir);
+            state.last = None;
+        }
+        Ok(())
+    })
+}
+
+fn select(app: &AppHandle, path: &Path) -> Result<ReaderState, String> {
+    update(app, |state| {
+        let root = folder(state)?;
+        let absolute;
+        let relative = if path.is_absolute() {
+            absolute = path.canonicalize().map_err(error)?;
+            absolute
+                .strip_prefix(root)
+                .map_err(|_| "The lesson is outside the linked folder.")?
+        } else {
+            path
+        };
+        if is_scan(relative) {
+            let path = resolve(root, relative)?;
+            let metadata = path.metadata().map_err(error)?;
+            if !metadata.is_file() || metadata.len() > MAX_SCAN_BYTES {
+                return Err("Choose a pinyin book section of at most 16 MiB.".into());
+            }
+        } else {
+            read(root, relative)?;
+        }
+        state.last = Some(relative.into());
+        Ok(())
+    })
+}
+
+#[tauri::command]
+pub fn reader_state(app: AppHandle) -> Result<ReaderState, String> {
+    load(&app)
+}
+
+#[tauri::command]
+pub async fn reader_choose(app: AppHandle) -> Result<Option<ReaderState>, String> {
+    let Some(dir) = app.dialog().file().blocking_pick_folder() else {
+        return Ok(None);
+    };
+    link(&app, &dir.into_path().map_err(error)?).map(Some)
+}
+
+#[tauri::command]
+pub fn reader_list(app: AppHandle, directory: PathBuf) -> Result<Vec<Entry>, String> {
+    let state = load(&app)?;
+    let root = folder(&state)?;
+    let dir = resolve(root, &directory)?;
+    let mut entries = Vec::new();
+    for entry in fs::read_dir(dir).map_err(error)? {
+        let entry = entry.map_err(error)?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') {
+            continue;
+        }
+        let path = directory.join(entry.file_name());
+        let Ok(resolved) = resolve(root, &path) else {
+            continue;
+        };
+        let directory = resolved.is_dir();
+        if directory || ((is_markdown(&path) || is_scan(&path)) && resolved.is_file()) {
+            entries.push(Entry {
+                path,
+                name,
+                directory,
+            });
+        }
+    }
+    entries.sort_by(|a, b| {
+        b.directory
+            .cmp(&a.directory)
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    Ok(entries)
+}
+
+#[tauri::command]
+pub fn reader_open(app: AppHandle, path: PathBuf) -> Result<ReaderState, String> {
+    if path.is_absolute() {
+        return Err("Choose a path within the linked folder.".into());
+    }
+    select(&app, &path)
+}
+
+#[tauri::command]
+pub fn reader_read(app: AppHandle, path: PathBuf) -> Result<String, String> {
+    read(folder(&load(&app)?)?, &path)
+}
+
+pub fn arguments(app: &AppHandle, args: &[String], cwd: &Path) {
+    let [command, path] = args else { return };
+    let path = cwd.join(path);
+    let result = match command.as_str() {
+        "link" => link(app, &path),
+        "open" => select(app, &path),
+        _ => return,
+    };
+    match result {
+        Ok(_) => {
+            let _ = app.emit("lumen:reader", ());
+        }
+        Err(message) => {
+            let _ = app.emit("lumen:reader-error", &message);
+            eprintln!("{message}");
+        }
+    }
+}
+
+// Preserve the general capture path for documents outside the linked folder.
+pub fn open_document(app: &AppHandle, path: &Path) -> Result<bool, String> {
+    if !is_markdown(path) {
+        return Ok(false);
+    }
+    let state = load(app)?;
+    let Some(root) = state.folder else {
+        return Ok(false);
+    };
+    if !path
+        .canonicalize()
+        .is_ok_and(|path| path.starts_with(&root))
+    {
+        return Ok(false);
+    }
+    select(app, path)?;
+    let _ = app.emit("lumen:reader", ());
+    Ok(true)
+}

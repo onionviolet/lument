@@ -1,11 +1,11 @@
 import { readFile, writeFile, rename } from "node:fs/promises";
 // Only connects to builds compiled with the proof feature and a synthetic profile.
 const dir = process.env.LUMEN_PROOF_DIR || "work/drag-tauri/native-proof";
-export async function run(script) {
+export async function run(script, timeoutMs = 20000) {
   const id = String(Date.now()) + "-" + String(Math.random());
   await writeFile(dir + "/command.tmp", JSON.stringify({ id, script }));
   await rename(dir + "/command.tmp", dir + "/command.json");
-  for (let i = 0; i < 400; i++) {
+  for (let i = 0; i < Math.ceil(timeoutMs / 50); i++) {
     try {
       const r = JSON.parse(await readFile(dir + "/result.json", "utf8"));
       if (r.id === id) {

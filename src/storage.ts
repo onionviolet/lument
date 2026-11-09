@@ -1,6 +1,7 @@
+import { validReadingSchedule } from "./reading-schedule";
 import { validateAssessmentWorkspace } from "./assessment";
 import { validArtifact, validConfiguration } from "./ai-validation";
-import { blank, type Workspace, type SetData } from "./model";
+import { blank, palettes, type Workspace, type SetData } from "./model";
 import { validExtraction, validSourcePage } from "./document-contract";
 import { validateActivity } from "./primitives";
 export { open, load, save, loadOrSeed } from "./db";
@@ -220,6 +221,7 @@ export function validate(
       (c) =>
         isObject(c) &&
         ["id", "title", "subject", "description"].every((k) => string(c[k])) &&
+        (c.readingSchedule === undefined || validReadingSchedule(c.readingSchedule)) &&
         list(
           c.objectives,
           (o) =>
@@ -260,6 +262,7 @@ export function validate(
     !isObject(w.preferences) ||
     !number(w.preferences.goal) ||
     !["light", "dark"].includes(w.preferences.theme) ||
+    (w.preferences.palette !== undefined && !palettes.includes(w.preferences.palette)) ||
     !bool(w.preferences.aiEnabled) ||
     !string(w.preferences.aiEndpoint) ||
     !string(w.preferences.aiModel)

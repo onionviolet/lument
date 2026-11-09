@@ -28,6 +28,15 @@ if (isTauri()) {
       invoke<string>("backup_to_folder", await blob.arrayBuffer(), {
         headers: { "x-lumen-name": encodeURIComponent(name) },
       }),
+    reader: {
+      state: () => invoke("reader_state"),
+      choose: () => invoke("reader_choose"),
+      list: (directory) => invoke("reader_list", { directory }),
+      open: (path) => invoke("reader_open", { path }),
+      read: (path) => invoke("reader_read", { path }),
+      onOpen: (callback) => subscribe("lumen:reader", callback),
+      onError: (callback) => subscribe<string>("lumen:reader-error", callback),
+    },
     ready: async () => {
       await Promise.all([...subscriptions]);
       await invoke("desktop_ready");

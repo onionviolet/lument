@@ -22,6 +22,7 @@ import { pageText } from "./document-contract";
 export { validateEndpoint } from "./ai-endpoint";
 import { primitives, validateActivity } from "./primitives";
 import { parseStudySheetDraft } from "./study-sheet";
+import { passageMarks } from "./reading-anchors";
 import {
   applyNoteOrganization,
   parseNoteOrganization,
@@ -31,6 +32,12 @@ export const actions: Record<
   AIAction,
   { title: string; needs: Capability[]; instruction: string }
 > = {
+  annotate: {
+    title: "Draft reading annotations",
+    needs: ["text", "structured"],
+    instruction:
+      'Return only JSON: {"annotations":[{"quote":"short exact phrase from the selected passage","note":"brief explanation in context"}]}. Draft up to eight annotations for unfamiliar terms, definitions, or argument moves. Each quote must appear once in the passage, with exact spelling and capitalization. Choose nonoverlapping phrases. Ground notes in the passage and flag uncertainty. Never infer clinical instructions or change the source.',
+  },
   "organize-notes": {
     title: "Organize selected notes",
     needs: ["text", "structured"],
@@ -349,6 +356,25 @@ function text(x: unknown): string {
 }
 export function parseDraft(a: AIArtifact) {
   const value: unknown = JSON.parse(a.body);
+  if (a.action === "annotate") {
+    const [source] = a.context;
+    if (a.context.length !== 1 || source?.kind !== "source" || !source.revision)
+      throw new Error("Annotations need one saved source passage and revision.");
+    fields(value, ["annotations"]);
+    if (!Array.isArray(value.annotations) || !value.annotations.length || value.annotations.length > 8)
+      throw new Error("Provide one to eight annotations.");
+    const annotations = value.annotations.map((entry) => {
+      fields(entry, ["quote", "note"]);
+      const quote = text(entry.quote);
+      const detail = text(entry.note).trim();
+      if (quote.length > 180 || detail.length > 600)
+        throw new Error("Use quotes up to 180 characters and notes up to 600 characters.");
+      return { quote, detail };
+    });
+    if (passageMarks(source.text, annotations).length !== annotations.length)
+      throw new Error("Each quote must be exact, unique, and nonoverlapping in the selected passage.");
+    return { type: "annotate" as const, source, annotations };
+  }
   if (a.action === "organize-notes") return parseNoteOrganization(a);
   if (a.action === "study-sheet")
     return {
@@ -485,7 +511,7 @@ export function acceptArtifact(w: Workspace, a: AIArtifact): Workspace {
     );
   if (a.status !== "reviewed")
     throw new Error("Review the draft before accepting it.");
-  if (a.targetIds.length)
+  if (a.targetIds.length || w.artifacts?.some((item) => item.id === a.id && item.targetIds.length))
     throw new Error(
       "This artifact has already been accepted. Revise its learner-owned objects directly.",
     );
@@ -549,6 +575,26 @@ export function acceptArtifact(w: Workspace, a: AIArtifact): Workspace {
       };
     else next = saveCollection(next, collection);
     targetIds.push(collection.id);
+  } else if (a.action === "annotate") {
+    const draft = parseDraft(a);
+    if (draft.type !== "annotate") throw new Error("Invalid annotation draft.");
+    const { source, annotations } = draft;
+    const revision = w.sources.find((item) => item.id === source.id)?.revisions.find((item) => item.id === source.revision);
+    const page = revision?.extraction?.pages;
+    const fullText = page ? page.find((item) => item.number === source.sourcePage)?.text : revision?.text;
+    if (!fullText || passageMarks(fullText, annotations).length !== annotations.length)
+      throw new Error("A quote is missing or ambiguous on its saved page or revision. Edit the draft and review it again.");
+    const now = Date.now();
+    for (const { quote, detail } of annotations) {
+      const note = {
+        id: id(), title: quote, body: detail, excerpt: quote,
+        sourceId: source.id, sourceRevision: source.revision, sourcePage: source.sourcePage,
+        created: now, updated: now, authorship: "AI draft" as const,
+        reviewed: true, artifactId: a.id,
+      };
+      next.notes.push(note);
+      targetIds.push(note.id);
+    }
   } else if (a.action === "practice" || a.action === "course") {
     const draft = parseDraft(a);
     const addSet = (title: string, cards: ReturnType<typeof newCard>[]) => {

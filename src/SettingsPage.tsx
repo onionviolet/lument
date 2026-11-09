@@ -2,7 +2,7 @@ import { optionalJblCleanup, csRubricCleanup } from "./optional-jbl-cleanup";
 import { Modal } from "./ui";
 import AISettings from "./AISettings";
 import { Download, Upload } from "lucide-react";
-import { blank, type Workspace, type Review, type Page } from "./model";
+import { blank, palettes, type Palette, type Workspace, type Review, type Page } from "./model";
 import { useEffect, useState } from "react";
 import { download } from "./storage";
 import { deleteBlobs, listBlobs, storageMode } from "./db";
@@ -294,6 +294,24 @@ export default function SettingsPage({
             >
               <option value="light">Light</option>
               <option value="dark">Dark</option>
+            </select>
+          </label>
+          <label>
+            Color palette
+            <select
+              value={w.preferences.palette ?? "indigo"}
+              onChange={(e) =>
+                mutate({
+                  ...w,
+                  preferences: { ...w.preferences, palette: e.target.value as Palette },
+                })
+              }
+            >
+              {palettes.map((palette) => (
+                <option key={palette} value={palette}>
+                  {palette[0].toUpperCase() + palette.slice(1)}
+                </option>
+              ))}
             </select>
           </label>
           <button

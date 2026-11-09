@@ -1,3 +1,4 @@
+import type { ReadingDay } from "./reading-schedule";
 import type {
   QuestionCollection,
   QuestionDraft,
@@ -186,6 +187,7 @@ export interface Course {
   subject: string;
   description: string;
   objectives: Objective[];
+  readingSchedule?: ReadingDay[];
   demo?: boolean;
 }
 export interface Evidence {
@@ -204,6 +206,9 @@ export interface Evidence {
   settled?: boolean;
   feedback: string;
 }
+export const palettes = ["indigo", "forest", "parchment"] as const;
+export type Palette = (typeof palettes)[number];
+
 export interface Workspace {
   questionCollections?: QuestionCollection[];
   questionDrafts?: QuestionDraft[];
@@ -224,6 +229,7 @@ export interface Workspace {
   preferences: {
     goal: number;
     theme: "light" | "dark";
+    palette?: Palette;
     aiEnabled: boolean;
     aiEndpoint: string;
     aiModel: string;
@@ -290,6 +296,7 @@ export type Page =
   | "setup"
   | "study"
   | "sources"
+  | "reader"
   | "courses"
   | "settings"
   | "stats"
@@ -323,6 +330,7 @@ export type AIPolicy =
   | "ask-external";
 export type AIAction =
   | "explain"
+  | "annotate"
   | "hint"
   | "question"
   | "feedback"

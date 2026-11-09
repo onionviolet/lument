@@ -4,6 +4,8 @@ use tauri::{Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_plugin_opener::OpenerExt;
+mod reader;
+
 const SHORTCUT: &str = "CommandOrControl+Shift+Space";
 #[derive(Clone, serde::Serialize, serde::Deserialize, Default)]
 #[serde(default, rename_all = "camelCase")]
@@ -244,13 +246,30 @@ fn deliver(app: &tauri::AppHandle, path: &str) -> Result<(), String> {
     let bytes = fs::read(path).map_err(|e| e.to_string())?;
     app.emit("lumen:file", serde_json::json!({"name": path.file_name().unwrap_or_default().to_string_lossy(), "bytes": bytes})).map_err(|e| e.to_string())
 }
+fn accept_document(app: &tauri::AppHandle, path: &std::path::Path) -> Result<(), String> {
+    if reader::open_document(app, path)? {
+        return Ok(());
+    }
+    let desktop = app.state::<Desktop>();
+    let ready = desktop.ready.lock().unwrap();
+    if *ready {
+        deliver(app, &path.to_string_lossy())?;
+    } else {
+        desktop
+            .pending
+            .lock()
+            .unwrap()
+            .push(path.to_string_lossy().into_owned());
+    }
+    Ok(())
+}
 fn open_document(app: &tauri::AppHandle) {
     let app = app.clone();
     app.clone().dialog().file().pick_file(move |file| {
         if let Some(file) = file {
             match file.into_path() {
                 Ok(path) => {
-                    if let Err(e) = deliver(&app, &path.to_string_lossy()) {
+                    if let Err(e) = accept_document(&app, &path) {
                         let _ = app.emit("lumen:error", e);
                     }
                 }
@@ -287,19 +306,42 @@ fn external_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
 #[cfg(feature = "proof")]
 mod proof;
 fn main() {
+    let context = tauri::generate_context!();
+    #[cfg(feature = "proof")]
+    if let Err(message) = proof::validate(&context.config().identifier) {
+        eprintln!("{message}");
+        std::process::exit(2);
+    }
     let builder = tauri::Builder::default();
-    // The proof build must run beside a learner's open app, so it skips the single-instance
-    // hand-off; it uses its own data directory and WebKit store.
+    let single_instance = tauri_plugin_single_instance::init(|app, args, cwd| {
+        let app = app.clone();
+        let handle = app.clone();
+        let _ = handle.run_on_main_thread(move || {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+            reader::arguments(
+                &app,
+                args.get(1..).unwrap_or_default(),
+                std::path::Path::new(&cwd),
+            );
+        });
+    });
+    // Proofs normally run independently. The reader proof exercises argument forwarding
+    // using a separate bundle identifier.
+    #[cfg(feature = "proof")]
+    let builder = if std::env::var_os("LUMEN_PROOF_SINGLE_INSTANCE").is_some() {
+        builder.plugin(single_instance)
+    } else {
+        builder
+    };
     #[cfg(not(feature = "proof"))]
-    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
-        if let Some(w) = app.get_webview_window("main") {
-            let _ = w.unminimize();
-            let _ = w.show();
-            let _ = w.set_focus();
-        }
-    }));
+    let builder = builder.plugin(single_instance);
     let builder = builder
         .manage(Desktop::default())
+        .manage(reader::Reader::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(
@@ -325,7 +367,12 @@ fn main() {
             backup_to_folder,
             migration_backup,
             migration_navigation,
-            migration_complete
+            migration_complete,
+            reader::reader_state,
+            reader::reader_choose,
+            reader::reader_list,
+            reader::reader_open,
+            reader::reader_read
         ])
         .on_page_load(|app, payload| {
             if payload.event() == tauri::webview::PageLoadEvent::Started {
@@ -334,6 +381,10 @@ fn main() {
         })
         .setup(|app| {
             let handle = app.handle();
+            let args: Vec<_> = std::env::args().skip(1).collect();
+            if let Ok(cwd) = std::env::current_dir() {
+                reader::arguments(handle, &args, &cwd);
+            }
             let config = &app.config().app.windows[0];
             let opener = handle.clone();
             let window =
@@ -391,7 +442,7 @@ fn main() {
             _ => {}
         });
     builder
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("Could not start Lumen")
         .run(|app, event| {
             if let tauri::RunEvent::ExitRequested {
@@ -405,17 +456,8 @@ fn main() {
             if let tauri::RunEvent::Opened { urls } = event {
                 for url in urls {
                     if let Ok(path) = url.to_file_path() {
-                        let state = app.state::<Desktop>();
-                        if *state.ready.lock().unwrap() {
-                            if let Err(e) = deliver(app, &path.to_string_lossy()) {
-                                let _ = app.emit("lumen:error", e);
-                            }
-                        } else {
-                            state
-                                .pending
-                                .lock()
-                                .unwrap()
-                                .push(path.to_string_lossy().into_owned());
+                        if let Err(e) = accept_document(app, &path) {
+                            let _ = app.emit("lumen:error", e);
                         }
                     }
                 }

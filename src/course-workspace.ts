@@ -99,10 +99,20 @@ export function courseResources(w: Workspace, course: Course) {
     Object.values(graph?.artifacts || {}).flat(),
   );
   const graphObjectiveIds = new Set((graph?.objectives || []).map((o) => o.id));
+  const scheduled = (course.readingSchedule ?? []).flatMap((day) => day.items);
+  const scheduledNotes = new Set(
+    scheduled.filter((item) => item.kind === "note").map((item) => item.target),
+  );
   const notes = w.notes.filter(
-    (n) => belongsToCourse(n, course) || graphNoteIds.has(n.id),
+    (n) =>
+      belongsToCourse(n, course) ||
+      graphNoteIds.has(n.id) ||
+      scheduledNotes.has(n.id),
   );
   const sourceIds = new Set([
+    ...scheduled
+      .filter((item) => item.kind === "source")
+      .map((item) => item.target),
     ...course.objectives.map((o) => o.sourceId),
     ...(graph?.objectives || [])
       .map((o) => o.sourceId)
@@ -199,6 +209,7 @@ const pages = new Set([
   "setup",
   "study",
   "sources",
+  "reader",
   "courses",
   "settings",
   "stats",
@@ -247,6 +258,7 @@ export function readNavigation(): NavigationPreferences {
                   typeof entry[1] === "string" &&
                   [
                     "Overview",
+                    "Reading schedule",
                     "Sources & notes",
                     "Lessons & artifacts",
                     "Practice & questions",
