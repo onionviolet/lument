@@ -1,0 +1,105 @@
+import type { Mode, Page } from "./model";
+import type { Navigation } from "./course-workspace";
+
+// One table for every top-level page: its sidebar label, whether a course
+// remembers it as that course's last position, and whether it stays reachable
+// while a timed test is open.
+export type Route = {
+  label: string;
+  nav?: boolean;
+  courseScoped?: boolean;
+  duringTest?: boolean;
+  desktopOnly?: boolean;
+};
+
+export const routes: Record<Page, Route> = {
+  home: { label: "Study", nav: true },
+  sets: { label: "Study sets", nav: true },
+  courses: { label: "Courses", nav: true, courseScoped: true },
+  quiz: { label: "Practice quizzes", nav: true, courseScoped: true, duringTest: true },
+  questions: { label: "Question collections", nav: true, courseScoped: true, duringTest: true },
+  sources: { label: "Sources & notes", nav: true, courseScoped: true },
+  reader: { label: "Lesson reader", nav: true, desktopOnly: true },
+  stats: { label: "Study activity", nav: true },
+  ai: { label: "Learning studio", nav: true, courseScoped: true },
+  set: { label: "Study set", courseScoped: true },
+  editor: { label: "Edit set", courseScoped: true },
+  setup: { label: "Study setup", courseScoped: true },
+  study: { label: "Study session", courseScoped: true },
+  settings: { label: "Settings" },
+};
+
+export const navOrder: Page[] = [
+  "home", "sets", "courses", "quiz", "questions", "sources", "reader", "stats", "ai",
+];
+
+export const isPage = (p: unknown): p is Page =>
+  typeof p === "string" && Object.prototype.hasOwnProperty.call(routes, p);
+
+// URL fragment form: #page=sources&course=c1&source=s1&rev=r2&p=4.
+// Older single-key links (#course=, #source=, #note=, #set=, #capture) stay
+// valid; parseHash reports them as legacy so the caller can open them through
+// the same handlers notes and course links have always used.
+const keys = {
+  selected: "set",
+  sourceId: "source",
+  sourceRevision: "rev",
+  sourcePage: "p",
+  courseId: "course",
+  sessionId: "session",
+  noteId: "note",
+  mode: "mode",
+} as const;
+
+export function toHash(n: Navigation): string {
+  const params = new URLSearchParams({ page: n.page });
+  for (const [field, key] of Object.entries(keys) as [keyof typeof keys, string][]) {
+    const value = n[field];
+    if (value === undefined || value === "") continue;
+    if (field === "mode" && !["setup", "study"].includes(n.page)) continue;
+    if (field === "selected" && !["set", "editor", "setup", "study"].includes(n.page)) continue;
+    if (field === "sessionId" && n.page !== "study") continue;
+    if ((field === "sourceId" || field === "sourceRevision" || field === "sourcePage" || field === "noteId") && n.page !== "sources") continue;
+    params.set(key, String(value));
+  }
+  return "#" + params.toString();
+}
+
+export type ParsedHash =
+  | { kind: "none" }
+  | { kind: "legacy"; params: URLSearchParams }
+  | { kind: "position"; position: Navigation };
+
+export function parseHash(hash: string): ParsedHash {
+  const raw = hash.startsWith("#") ? hash.slice(1) : hash;
+  if (!raw) return { kind: "none" };
+  const params = new URLSearchParams(raw);
+  const page = params.get("page");
+  if (!page) return { kind: "legacy", params };
+  if (!isPage(page)) return { kind: "none" };
+  const position: Navigation = { page };
+  for (const [field, key] of Object.entries(keys) as [keyof typeof keys, string][]) {
+    const value = params.get(key);
+    if (value === null || value === "") continue;
+    if (field === "sourcePage") {
+      const n = Number(value);
+      if (Number.isInteger(n) && n > 0) position.sourcePage = n;
+    } else if (field === "mode") position.mode = value as Mode;
+    else position[field] = value;
+  }
+  return { kind: "position", position };
+}
+
+// A new history entry for a change of place; scrolling a PDF page or switching
+// study mode only replaces the current entry.
+export function isNewPlace(a: Navigation | undefined, b: Navigation): boolean {
+  if (!a) return false;
+  return (
+    a.page !== b.page ||
+    a.courseId !== b.courseId ||
+    (a.selected || "") !== (b.selected || "") ||
+    a.sourceId !== b.sourceId ||
+    a.noteId !== b.noteId ||
+    (a.sessionId || "") !== (b.sessionId || "")
+  );
+}

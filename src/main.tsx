@@ -2,6 +2,9 @@ import { prepareDesktopWorkspace } from "./tauri-desktop";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+// PDF.js viewer styles must precede Lumen's own so style.css wins the cascade.
+// Kept in the entry so lazy page loading cannot reorder them.
+import "pdfjs-dist/web/pdf_viewer.css";
 import "./style.css";
 import "katex/dist/katex.min.css";
 prepareDesktopWorkspace().then(() => {

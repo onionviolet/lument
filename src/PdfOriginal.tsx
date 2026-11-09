@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { PDFViewer } from "pdfjs-dist/web/pdf_viewer.mjs";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import "pdfjs-dist/web/pdf_viewer.css";
 import { getBlob } from "./db";
 import { dataUrlBytes, isDataUrl, isRef, refHash } from "./media";
 import { bindPdfGestures, PDF_MAX_ZOOM, PDF_MIN_ZOOM } from "./pdf-gestures";

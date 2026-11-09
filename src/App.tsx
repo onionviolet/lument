@@ -2,7 +2,6 @@ import { PanelResize, usePanelWidth } from "./PanelResize";
 import { readPdfResume, writePdfResume } from "./pdf-resume";
 import { Capture } from "./Capture";
 import { CommandPalette } from "./CommandPalette";
-import { CourseHome } from "./CourseHome";
 import { CourseRail } from "./CourseRail";
 import {
   readNavigation,
@@ -10,17 +9,11 @@ import {
   unlinkNoteFromCourse,
   type Navigation,
 } from "./course-workspace";
-import Assessments from "./Assessments";
-import QuizHub from "./QuizHub";
 import { activeTest, type QuestionSource } from "./assessment";
-import AIWorkspace from "./AIWorkspace";
 import { version as appVersion } from "../package.json";
 import { type Page } from "./model";
-import StudyDecks from "./StudyDecks";
-import ActivityPage from "./ActivityPage";
-import SettingsPage from "./SettingsPage";
-import SetPage from "./SetPage";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { routes, navOrder, parseHash, toHash, isNewPlace } from "./routes";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   Home,
   Layers,
@@ -68,13 +61,22 @@ import { useAutoBackup } from "./AutoBackup";
 import { createSession, lockedSetTest } from "./engine";
 import { useWorkspace } from "./useWorkspace";
 import { workspaceStats, noStats } from "./stats";
-import Editor from "./Editor";
-import Study from "./Study";
 import { StudySetup, modes } from "./StudySetup";
-import { Sources } from "./Library";
-import { FolderReader, type ReaderState } from "./FolderReader";
-import { Courses } from "./Courses";
+import type { ReaderState } from "./FolderReader";
+import {
+  StudyDecks, SetPage, Editor, Study, FolderReader, Sources, CourseHome, Courses,
+  QuizHub, Assessments, AIWorkspace, ActivityPage, SettingsPage,
+} from "./pages";
 import { Rich, Modal, Empty, date, TextEntry } from "./ui";
+const navIcons: Partial<Record<Page, typeof Home>> = {
+  home: Home,
+  sets: Layers,
+  courses: BookOpen,
+  quiz: CheckSquare,
+  questions: Layers,
+  sources: FileText,
+  stats: RefreshCw,
+};
 export default function App() {
   const [page, sp] = useState<Page>("home"),
     [selected, ss] = useState(""),
@@ -100,7 +102,11 @@ export default function App() {
     [palette, setPalette] = useState(false),
     [shortcuts, setShortcuts] = useState(false);
   const [captureQuote, setCaptureQuote] = useState("");
-  const hashOpened = useRef(false);
+  const hashOpened = useRef(false),
+    launchHash = useRef(location.hash),
+    lastHash = useRef(""),
+    lastPlace = useRef<Navigation | undefined>(undefined);
+  const [hashReady, setHashReady] = useState(false);
   const [captureFile, setCaptureFile] = useState<File | undefined>();
   const [captureReading, setCaptureReading] = useState(false);
   const [noteId, setNoteId] = useState<string | undefined>();
@@ -254,18 +260,7 @@ export default function App() {
       ...navigation,
       current,
       positions:
-        courseId &&
-        [
-          "courses",
-          "sources",
-          "set",
-          "editor",
-          "setup",
-          "study",
-          "questions",
-          "quiz",
-          "ai",
-        ].includes(page)
+        courseId && routes[page].courseScoped
           ? { ...old.positions, [courseId]: current }
           : old.positions,
     });
@@ -282,31 +277,79 @@ export default function App() {
     mode,
     navigation,
   ]);
+  // Browser history: every place in the app has a URL fragment (routes.ts), so
+  // back/forward, reload and copied links return to it. Older single-key links
+  // in notes (#course=…) still open through the original handlers.
   useEffect(() => {
     if (!w) return;
     const visit = () => {
-      if (activeTest(w) || w.sessions.some(lockedSetTest)) return;
-      const params = new URLSearchParams(location.hash.slice(1));
-      const course = params.get("course"),
-        source = params.get("source"),
-        note = params.get("note"),
-        set = params.get("set");
-      if (course && w.courses.some((c) => c.id === course)) openCourse(course);
-      else if (source && w.sources.some((s) => s.id === source))
-        openSource(source);
-      else if (note && w.notes.some((n) => n.id === note))
-        openNote(w.notes.find((n) => n.id === note)!);
-      else if (set && w.sets.some((s) => s.id === set))
-        openSet(w.sets.find((s) => s.id === set)!);
-      else if (params.has("capture")) beginCapture();
+      if (location.hash === lastHash.current) return;
+      const parsed = parseHash(location.hash);
+      if (parsed.kind === "none") return;
+      if (activeTest(w) || w.sessions.some(lockedSetTest)) {
+        if (hashOpened.current) {
+          sNotice("Submit the active test before moving on.");
+          history.replaceState(history.state, "", lastHash.current || location.pathname + location.search);
+        }
+        return;
+      }
+      if (parsed.kind === "legacy") {
+        const params = parsed.params;
+        const course = params.get("course"),
+          source = params.get("source"),
+          note = params.get("note"),
+          set = params.get("set");
+        if (course && w.courses.some((c) => c.id === course)) openCourse(course);
+        else if (source && w.sources.some((s) => s.id === source))
+          openSource(source);
+        else if (note && w.notes.some((n) => n.id === note))
+          openNote(w.notes.find((n) => n.id === note)!);
+        else if (set && w.sets.some((s) => s.id === set))
+          openSet(w.sets.find((s) => s.id === set)!);
+        else if (params.has("capture")) beginCapture();
+        return;
+      }
+      const n = { ...parsed.position };
+      if (n.courseId && !w.courses.some((c) => c.id === n.courseId)) n.courseId = undefined;
+      if (n.sourceId && !w.sources.some((s) => s.id === n.sourceId)) {
+        n.sourceId = n.sourceRevision = n.noteId = undefined;
+        n.sourcePage = undefined;
+      }
+      if (n.noteId && !w.notes.some((x) => x.id === n.noteId)) n.noteId = undefined;
+      if (n.sessionId && !w.sessions.some((x) => x.id === n.sessionId)) n.sessionId = undefined;
+      if (n.selected && !w.sets.some((x) => x.id === n.selected)) n.selected = undefined;
+      if (["set", "editor", "setup", "study"].includes(n.page) && !n.selected) n.page = "sets";
+      if (n.page === "study" && !n.sessionId) n.page = n.selected ? "set" : "sets";
+      if (n.page === "reader" && !window.lumenDesktop?.reader) n.page = "home";
+      restorePosition(n);
+      if (n.page !== "ai") setAIAction(undefined);
+      sMenu(false);
+      sq("");
     };
     if (!hashOpened.current) {
-      hashOpened.current = true;
       visit();
+      hashOpened.current = true;
+      setHashReady(true);
     }
     window.addEventListener("hashchange", visit);
-    return () => window.removeEventListener("hashchange", visit);
+    window.addEventListener("popstate", visit);
+    return () => {
+      window.removeEventListener("hashchange", visit);
+      window.removeEventListener("popstate", visit);
+    };
   });
+  useEffect(() => {
+    if (!w || !hashReady) return;
+    const current = position(),
+      hash = toHash(current);
+    if (hash !== location.hash) {
+      if (parseHash(location.hash).kind === "position" && isNewPlace(lastPlace.current, current))
+        history.pushState(null, "", hash);
+      else history.replaceState(history.state, "", hash);
+    }
+    lastHash.current = hash;
+    lastPlace.current = current;
+  }, [w, hashReady, page, selected, sourceId, sourceRevision, sourcePage, courseId, sessionId, noteId, mode]);
   useEffect(() => window.lumenDesktop?.reader?.onOpen(() => setReaderRequest((request) => request + 1)), []);
   useEffect(() => window.lumenDesktop?.reader?.onError(sNotice), []);
   useEffect(() => {
@@ -317,7 +360,7 @@ export default function App() {
       if (!active) return;
       setReaderState(state);
       if (!state.folder && !readerRequest) return;
-      if (!readerRequest && location.hash.length > 1) return;
+      if (!readerRequest && launchHash.current.length > 1) return;
       if (!allowed()) {
         if (readerRequest) sNotice("Finish the active test before opening a lesson.");
         return;
@@ -401,7 +444,7 @@ export default function App() {
   useAutoBackup(w, notify);
   const openSetTest = w?.sessions.find(lockedSetTest);
   const go = (p: Page) => {
-    if (w && activeTest(w) && p !== "questions" && p !== "quiz") {
+    if (w && activeTest(w) && !routes[p].duringTest) {
       sNotice(
         "Submit the active test before opening sources, editing or tutoring.",
       );
@@ -722,24 +765,15 @@ export default function App() {
         </button>
         <span className="sidebar-caption">MAKE ROOM FOR LEARNING</span>
         <nav>
-          {(
-            [
-              ["home", Home, "Study"],
-              ["sets", Layers, "Study sets"],
-              ["courses", BookOpen, "Courses"],
-              ["quiz", CheckSquare, "Practice quizzes"],
-              ["questions", Layers, "Question collections"],
-              ["sources", FileText, "Sources & notes"],
-              ...(window.lumenDesktop?.reader ? [["reader", BookOpen, "Lesson reader"]] as const : []),
-              ["stats", RefreshCw, "Study activity"],
-              ["ai", BookOpen, "Learning studio"],
-            ] as const
-          ).map(([p, Icon, label]) => (
+          {navOrder
+            .filter((p) => !routes[p].desktopOnly || window.lumenDesktop?.reader)
+            .map((p) => [p, navIcons[p] ?? BookOpen, routes[p].label] as const)
+            .map(([p, Icon, label]) => (
             <button
               key={p}
               className={page === p ? "nav-active" : ""}
               onClick={() => {
-                if (!allowed() && p !== "questions" && p !== "quiz") {
+                if (!allowed() && !routes[p].duringTest) {
                   go(p);
                   return;
                 }
@@ -992,6 +1026,7 @@ export default function App() {
               Explore this set with AI
             </button>
           )}
+          <Suspense fallback={<p className="muted page-loading" role="status">Loading…</p>}>
           {matches ? (
             <>
               <div className="page-top">
@@ -1519,6 +1554,7 @@ export default function App() {
               <button onClick={() => go("home")}>Return to overview</button>
             </Empty>
           )}
+          </Suspense>
         </main>
         <footer>
           Lumen {appVersion} · A little room for big ideas.
