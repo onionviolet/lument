@@ -29,8 +29,36 @@ export const routes: Record<Page, Route> = {
   settings: { label: "Settings" },
 };
 
+// The sidebar's verbs. Each one owns a group of existing pages; a hub with
+// more than one page shows its pages as tabs, labelled with the page labels
+// above so in-app references ("Open Learning studio") still name a real place.
+export type Verb = {
+  id: "study" | "practice" | "library" | "progress";
+  label: string;
+  pages: Page[];
+  tabs?: Page[];
+};
+export const verbs: Verb[] = [
+  { id: "study", label: "Study", pages: ["home"] },
+  {
+    id: "practice",
+    label: "Practice",
+    pages: ["sets", "quiz", "questions", "set", "editor", "setup", "study"],
+    tabs: ["sets", "quiz", "questions"],
+  },
+  {
+    id: "library",
+    label: "Library",
+    pages: ["sources", "reader", "ai"],
+    tabs: ["sources", "reader", "ai"],
+  },
+  { id: "progress", label: "Progress", pages: ["stats"] },
+];
+export const verbOf = (p: Page) => verbs.find((v) => v.pages.includes(p));
+
+// Every page reachable from the sidebar: a verb, a hub tab or the course list.
 export const navOrder: Page[] = [
-  "home", "sets", "courses", "quiz", "questions", "sources", "reader", "stats", "ai",
+  "home", "sets", "quiz", "questions", "sources", "reader", "ai", "stats", "courses",
 ];
 
 export const isPage = (p: unknown): p is Page =>

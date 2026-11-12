@@ -6,19 +6,34 @@ import {
   type MouseEvent,
 } from "react";
 import { createPortal } from "react-dom";
-import { Ellipsis } from "lucide-react";
+import { ChevronDown, ChevronRight, Ellipsis } from "lucide-react";
 import { courseTone } from "./course-workspace";
 import type { Course } from "./model";
 
 type Menu = { course: Course; x: number; y: number; returnTo: HTMLElement };
 
+// The course page's own tabs, in the order the sidebar lists them.
+export const courseSections = [
+  "Overview",
+  "Reading schedule",
+  "Sources & notes",
+  "Lessons & artifacts",
+  "Practice & questions",
+] as const;
+
 export function CourseRail({
   courses,
   selected,
+  activeTab,
   pins,
   recent,
+  expanded,
   disabled,
+  listActive,
+  openList,
   open,
+  toggle,
+  openTab,
   readings,
   todayReadings,
   pin,
@@ -27,10 +42,16 @@ export function CourseRail({
 }: {
   courses: Course[];
   selected?: string;
+  activeTab?: string;
   pins: string[];
   recent: string[];
+  expanded: string[];
   disabled: boolean;
+  listActive: boolean;
+  openList: () => void;
   open: (course: Course) => void;
+  toggle: (course: Course) => void;
+  openTab: (course: Course, tab: string) => void;
   readings: (course: Course) => void;
   todayReadings: (course: Course) => void;
   pin: (course: Course) => void;
@@ -84,8 +105,19 @@ export function CourseRail({
   }
 
   function row(course: Course) {
+    const isOpen = expanded.includes(course.id) || selected === course.id;
     return (
-      <div className="course-rail-row" key={course.id}>
+      <div className="course-rail-item" key={course.id}>
+      <div className={"course-rail-row" + (isOpen ? " expanded" : "")}>
+        <button
+          className="quiet icon course-caret"
+          aria-label={`${isOpen ? "Collapse" : "Expand"} ${course.title}`}
+          aria-expanded={isOpen}
+          disabled={disabled || selected === course.id}
+          onClick={() => toggle(course)}
+        >
+          {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+        </button>
         <button
           className={
             selected === course.id
@@ -124,12 +156,41 @@ export function CourseRail({
           <Ellipsis size={17} />
         </button>
       </div>
+      {isOpen && (
+        <div className="course-sections" role="group" aria-label={`${course.title} sections`}>
+          {courseSections.map((tab) => {
+            const current = selected === course.id && activeTab === tab;
+            return (
+              <button
+                key={tab}
+                className={current ? "active" : ""}
+                aria-current={current ? "page" : undefined}
+                disabled={disabled}
+                onClick={() => openTab(course, tab)}
+              >
+                {tab}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      </div>
     );
   }
 
   return (
     <section className="course-rail" aria-label="Your courses">
-      <span className="sidebar-caption">YOUR COURSES</span>
+      <div className="course-rail-head">
+        <span className="sidebar-caption">YOUR COURSES</span>
+        <button
+          className={"quiet small" + (listActive ? " active" : "")}
+          aria-current={listActive ? "page" : undefined}
+          disabled={disabled}
+          onClick={openList}
+        >
+          All courses
+        </button>
+      </div>
       {pinned.length > 0 && (
         <div className="course-rail-group" aria-label="Pinned courses">
           <small>Pinned</small>

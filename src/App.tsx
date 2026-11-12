@@ -12,13 +12,10 @@ import {
 import { activeTest, type QuestionSource } from "./assessment";
 import { version as appVersion } from "../package.json";
 import { type Page } from "./model";
-import { routes, navOrder, parseHash, toHash, isNewPlace } from "./routes";
+import { routes, verbs, verbOf, parseHash, toHash, isNewPlace, type Verb } from "./routes";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   Home,
-  Layers,
-  BookOpen,
-  FileText,
   Settings,
   Search,
   Plus,
@@ -35,8 +32,9 @@ import {
   Download,
   Upload,
   Menu,
-  RefreshCw,
   CheckSquare,
+  BookOpenText,
+  ChartColumn,
 } from "lucide-react";
 import {
   type Workspace,
@@ -68,14 +66,11 @@ import {
   QuizHub, Assessments, AIWorkspace, ActivityPage, SettingsPage, preloadPages,
 } from "./pages";
 import { Rich, Modal, Empty, date, TextEntry } from "./ui";
-const navIcons: Partial<Record<Page, typeof Home>> = {
-  home: Home,
-  sets: Layers,
-  courses: BookOpen,
-  quiz: CheckSquare,
-  questions: Layers,
-  sources: FileText,
-  stats: RefreshCw,
+const verbIcons: Record<Verb["id"], typeof Home> = {
+  study: Home,
+  practice: CheckSquare,
+  library: BookOpenText,
+  progress: ChartColumn,
 };
 export default function App() {
   const [page, sp] = useState<Page>("home"),
@@ -98,6 +93,14 @@ export default function App() {
   const [readerRequest, setReaderRequest] = useState(0);
   const [readerFocus, setReaderFocus] = useState(false);
   const [navigation, setNavigation] = useState(readNavigation);
+  // The last tab used in each sidebar hub, so Practice reopens where you were.
+  const [hubTabs, setHubTabs] = useState<Partial<Record<Verb["id"], Page>>>({});
+  function setCourseExpanded(id: string, open: boolean) {
+    setNavigation((n) => {
+      const rest = (n.expanded ?? []).filter((x) => x !== id);
+      return { ...n, expanded: open ? [...rest, id] : rest };
+    });
+  }
   const [capture, setCapture] = useState(false),
     [palette, setPalette] = useState(false),
     [shortcuts, setShortcuts] = useState(false);
@@ -468,6 +471,10 @@ export default function App() {
     sq("");
     window.scrollTo(0, 0);
   };
+  useEffect(() => {
+    const v = verbOf(page);
+    if (v?.tabs?.includes(page)) setHubTabs((t) => (t[v.id] === page ? t : { ...t, [v.id]: page }));
+  }, [page]);
   function openSet(s: SetData) {
     if (!allowed()) return;
     ss(s.id);
@@ -758,6 +765,37 @@ export default function App() {
       </div>
     </article>
   );
+  // One highlight at a time: an open course owns it (in the course list);
+  // otherwise the verb whose group holds the current page.
+  const inCourse = !!courseId && !!w?.courses.some((c) => c.id === courseId);
+  const activeVerb = inCourse ? undefined : verbOf(page);
+  const hubOf = activeVerb?.tabs?.includes(page) ? activeVerb : undefined;
+  const reachable = (p: Page) => !routes[p].desktopOnly || !!window.lumenDesktop?.reader;
+  function openPage(p: Page) {
+    if (!allowed() && !routes[p].duringTest) {
+      go(p);
+      return;
+    }
+    sCourse(undefined);
+    setNoteId(undefined);
+    if (p === "sets") sScope("all");
+    if (p === "sources") sSource(undefined);
+    if (p === "ai") {
+      assist();
+      return;
+    }
+    go(p);
+  }
+  function openVerb(v: Verb) {
+    if (!v.tabs) return openPage(v.pages[0]);
+    const tabs = v.tabs.filter(reachable);
+    const remembered = hubTabs[v.id];
+    const target = !allowed()
+      ? tabs.find((p) => routes[p].duringTest) ?? tabs[0]
+      : remembered && tabs.includes(remembered) ? remembered : tabs[0];
+    openPage(target);
+  }
+  const backup = backupStatus(w);
   return (
     <div className="app-shell" style={{ "--sidebar-width": `${sidebarWidth.width}px` } as React.CSSProperties} data-reading-focus={page === "reader" && readerFocus && !matches && !!readerState.last || undefined}>
       <a className="skip-link" href="#main-content">
@@ -768,44 +806,60 @@ export default function App() {
           <img className="brand-mark brand-art" src="/icons/lumen-192.png" alt="" />Lumen
           <span className="brand-dot">.</span>
         </button>
-        <span className="sidebar-caption">MAKE ROOM FOR LEARNING</span>
-        <nav>
-          {navOrder
-            .filter((p) => !routes[p].desktopOnly || window.lumenDesktop?.reader)
-            .map((p) => [p, navIcons[p] ?? BookOpen, routes[p].label] as const)
-            .map(([p, Icon, label]) => (
-            <button
-              key={p}
-              className={page === p ? "nav-active" : ""}
-              onClick={() => {
-                if (!allowed() && !routes[p].duringTest) {
-                  go(p);
-                  return;
-                }
-                sCourse(undefined);
-                setNoteId(undefined);
-                if (p === "sets") sScope("all");
-                if (p === "sources") sSource(undefined);
-                if (p === "courses") sCourse(undefined);
-                if (p === "ai") {
-                  assist();
-                  return;
-                }
-                go(p);
-              }}
-            >
-              <Icon size={19} />
-              {label}
-            </button>
-          ))}
+        <div className="sidebar-actions">
+          <button
+            className="sidebar-search"
+            disabled={!allowed()}
+            onClick={() => setPalette(true)}
+          >
+            <Search size={15} aria-hidden="true" />
+            <span>Search or do…</span>
+            <kbd aria-hidden="true">⌘K</kbd>
+          </button>
+          <button
+            className="sidebar-capture"
+            aria-label="Quick capture"
+            disabled={!allowed()}
+            onClick={() => beginCapture()}
+          >
+            <Plus size={17} />
+          </button>
+        </div>
+        <nav className="sidebar-nav" aria-label="Workspace">
+          {verbs.map((v) => {
+            const Icon = verbIcons[v.id];
+            const active = activeVerb?.id === v.id;
+            return (
+              <button
+                key={v.id}
+                className={active ? "nav-active" : ""}
+                aria-current={active ? "page" : undefined}
+                onClick={() => openVerb(v)}
+              >
+                <Icon size={18} />
+                {v.label}
+              </button>
+            );
+          })}
         </nav>
         <CourseRail
           courses={w.courses}
           selected={courseId}
+          activeTab={page === "courses" && courseId ? navigation.tabs[courseId] || "Overview" : undefined}
           pins={navigation.pins}
           recent={navigation.recent}
+          expanded={navigation.expanded ?? []}
           disabled={!allowed()}
-          open={(course) => openCourse(course.id)}
+          listActive={page === "courses" && !inCourse}
+          openList={() => openPage("courses")}
+          open={(course) => {
+            openCourse(course.id);
+            setCourseExpanded(course.id, true);
+          }}
+          toggle={(course) =>
+            setCourseExpanded(course.id, !(navigation.expanded ?? []).includes(course.id))
+          }
+          openTab={(course, tab) => openCourseTab(course, tab)}
           readings={(course) => openCourseTab(course, "Sources & notes")}
           todayReadings={(course) => openCourseTab(course, "Reading schedule")}
           pin={toggleCoursePin}
@@ -855,7 +909,16 @@ export default function App() {
         </div>
         <div className="sidebar-bottom">
           <button
+            className="sidebar-backup"
+            data-stale={backup.stale || undefined}
+            onClick={() => go("settings")}
+          >
+            <span className="status-dot" aria-hidden="true" />
+            {backup.label}
+          </button>
+          <button
             className={page === "settings" ? "nav-active" : ""}
+            aria-current={page === "settings" ? "page" : undefined}
             onClick={() => go("settings")}
           >
             <Settings size={18} />
@@ -1012,6 +1075,20 @@ export default function App() {
           </div>
         )}
         <main id="main-content" tabIndex={-1}>
+          {hubOf && !matches && (
+            <div className="hub-tabs" role="group" aria-label={`${hubOf.label} sections`}>
+              {hubOf.tabs!.filter(reachable).map((p) => (
+                <button
+                  key={p}
+                  aria-pressed={page === p}
+                  className={page === p ? "active" : ""}
+                  onClick={() => openPage(p)}
+                >
+                  {routes[p].label}
+                </button>
+              ))}
+            </div>
+          )}
           {page === "set" && set && !matches && (
             <button
               onClick={() =>

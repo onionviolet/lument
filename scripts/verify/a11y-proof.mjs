@@ -3,6 +3,7 @@
 // serves a production build on its own port, or set LUMEN_URL. axe finds only part of what
 // assistive technology users hit: a clean scan is not a screen-reader review.
 import { chromium } from "playwright";
+import { openSidebarPage } from "./sidebar-nav.mjs";
 import { expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -33,9 +34,7 @@ async function saved(page) {
   await expect(page.locator(".save-bar")).toContainText("Saved on this device");
 }
 async function nav(page, label) {
-  const t = page.getByRole("button", { name: "Toggle navigation" });
-  if (await t.isVisible()) await t.click();
-  await page.locator(".sidebar").getByRole("button", { name: label, exact: true }).click();
+  await openSidebarPage(page, label);
   if (label === "Practice quizzes") {
     const target = page.getByLabel("Practice target");
     await target.waitFor();

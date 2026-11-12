@@ -3990,3 +3990,151 @@ kbd {
 .source-reader .document-text.chinese-reader {
   font-family: "Songti SC", "Noto Serif CJK SC", Georgia, serif;
 }
+
+/* Sidebar shell: search and capture, four verbs, expandable courses,
+   backup state at the foot. Dense rows keep the course list in view. */
+.brand {
+  margin-bottom: 18px;
+}
+.sidebar-actions {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.sidebar-search {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg, transparent);
+  color: var(--muted);
+  font-size: 13px;
+}
+.sidebar-search > span {
+  flex: 1;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sidebar-search kbd {
+  font: inherit;
+  font-size: 11px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 0 5px;
+}
+.sidebar-capture {
+  width: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--surface);
+}
+.sidebar-nav {
+  gap: 2px;
+}
+.sidebar-nav button {
+  padding: 9px 12px;
+  border-radius: 9px;
+  font-size: 14px;
+}
+.sidebar-nav button:not(.nav-active):hover,
+.course-sections button:not(.active):hover {
+  background: var(--soft);
+  color: var(--text);
+}
+.course-rail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 0 10px;
+  margin-bottom: 4px;
+}
+.course-rail-head > button {
+  font-size: 12px;
+  padding: 4px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+.course-rail-head > button.active {
+  background: var(--soft);
+  color: var(--accent);
+}
+.course-rail-row {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.course-caret {
+  width: 22px;
+  height: 28px;
+  padding: 0;
+  color: var(--muted);
+}
+.course-rail-row.expanded .course-rail-link.active {
+  background: transparent;
+  font-weight: 650;
+}
+.course-sections {
+  display: grid;
+  gap: 1px;
+  margin: 1px 0 6px 34px;
+  padding-left: 8px;
+  border-left: 1px solid var(--line);
+}
+.course-sections button {
+  justify-content: flex-start;
+  border: 0;
+  background: transparent;
+  padding: 6px 8px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  color: var(--muted);
+  text-align: left;
+}
+.course-sections button.active {
+  background: var(--soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.sidebar-bottom {
+  display: grid;
+  gap: 2px;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.sidebar-bottom > .sidebar-backup {
+  font-size: 12px;
+  padding: 7px 14px;
+  text-align: left;
+  line-height: 1.35;
+}
+.sidebar-backup .status-dot {
+  flex: none;
+}
+.sidebar-backup[data-stale] .status-dot {
+  background: var(--bad, #b5591e);
+}
+.hub-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 22px;
+  padding-bottom: 9px;
+}
+.hub-tabs button {
+  white-space: nowrap;
+  border: 0;
+  background: transparent;
+  font-size: 13px;
+}
+.hub-tabs button.active {
+  background: var(--soft);
+  color: var(--accent);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}

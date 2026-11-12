@@ -194,6 +194,8 @@ export type NavigationPreferences = {
   current?: Navigation;
   tabs: Record<string, string>;
   positions: Record<string, Navigation>;
+  // Courses whose sidebar row is expanded. Per device, like pins.
+  expanded?: string[];
 };
 const emptyNavigation = (): NavigationPreferences => ({
   pins: [],
@@ -250,6 +252,13 @@ export function readNavigation(): NavigationPreferences {
         ? x.recent.filter((v: unknown) => typeof v === "string").slice(0, 12)
         : [],
       current: validPosition(x.current) ? x.current : undefined,
+      ...(Array.isArray(x.expanded)
+        ? {
+            expanded: x.expanded
+              .filter((v: unknown) => typeof v === "string")
+              .slice(0, 100),
+          }
+        : {}),
       tabs:
         x.tabs && typeof x.tabs === "object"
           ? Object.fromEntries(

@@ -2,6 +2,7 @@
 // synthetic data only (generate with: EMT_PROOF_OUT=work/emt-proof npx vitest run src/emt-proof-fixture.test.ts).
 // Run against a production preview: LUMEN_URL=http://127.0.0.1:5192 node scripts/verify/emt-quiz-proof.mjs
 import { chromium } from "playwright";
+import { openSidebarPage } from "./sidebar-nav.mjs";
 import { expect } from "@playwright/test";
 import { writeFile, mkdir, readFile } from "node:fs/promises";
 const base = (process.env.LUMEN_URL || "http://127.0.0.1:5192").replace(/\/$/, "");
@@ -29,9 +30,7 @@ async function saved(page) {
   await expect(page.locator(".save-bar")).toContainText("Saved on this device");
 }
 async function nav(page, label) {
-  const t = page.getByRole("button", { name: "Toggle navigation" });
-  if (await t.isVisible()) await t.click();
-  await page.locator(".sidebar").getByRole("button", { name: label, exact: true }).click();
+  await openSidebarPage(page, label);
   // Practice target defaults to general courses since the first-use UI update; these flows are EMT.
   // An open exam redirects straight into the runner, which has no target control.
   if (label === "Practice quizzes") {
