@@ -2,7 +2,7 @@ import { optionalJblCleanup, csRubricCleanup } from "./optional-jbl-cleanup";
 import { Modal } from "./ui";
 import AISettings from "./AISettings";
 import { Download, Upload } from "lucide-react";
-import { blank, palettes, type Palette, type Workspace, type Review, type Page } from "./model";
+import { blank, defaultPalette, palettes, type Palette, type Workspace, type Review, type Page } from "./model";
 import { useEffect, useState } from "react";
 import { download } from "./storage";
 import { deleteBlobs, listBlobs, storageMode } from "./db";
@@ -67,7 +67,6 @@ export default function SettingsPage({
   return (
     <>
       <div className="page-top">
-        <span className="eyebrow">YOUR WORK BELONGS TO YOU</span>
         <h1>Settings & backup</h1>
       </div>
       {window.lumenDesktop && (
@@ -299,7 +298,7 @@ export default function SettingsPage({
           <label>
             Color palette
             <select
-              value={w.preferences.palette ?? "indigo"}
+              value={w.preferences.palette ?? defaultPalette}
               onChange={(e) =>
                 mutate({
                   ...w,

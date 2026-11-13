@@ -1,3 +1,4 @@
+import { peeks } from "./today";
 import SelectionToolbar from "./SelectionToolbar";
 import { readPdfResume, writePdfResume, type PdfView } from "./pdf-resume";
 import {
@@ -466,7 +467,6 @@ export function Sources({
     <>
       <div className="row between page-top">
         <div>
-          <span className="eyebrow">YOUR MATERIAL, PRESERVED</span>
           <h1>
             {s
               ? s.title
@@ -1213,6 +1213,7 @@ export function Sources({
                   <button
                     className="panel source-card"
                     key={s.id}
+                    data-tip={peeks(w).source(s)}
                     onClick={() => {
                       sr("");
                       open(s.id);
@@ -1815,7 +1816,7 @@ export function Sources({
                 !w.preferences.aiEnabled ||
                 !w.notes.some((n) => n.id === note.id)
               }
-              title={
+              data-tip={
                 !w.preferences.aiEnabled
                   ? "Enable AI assistance in Settings first"
                   : "Review an organization proposal in Learning studio"

@@ -40,7 +40,9 @@ export function CourseRail({
   pin,
   rename,
   remove,
+  peek,
 }: {
+  peek?: (course: Course) => string;
   courses: Course[];
   selected?: string;
   activeTab?: string;
@@ -126,7 +128,7 @@ export function CourseRail({
               : "course-rail-link"
           }
           disabled={disabled}
-          title={course.title}
+          data-tip={peek?.(course) ?? course.title}
           onClick={() => open(course)}
           onContextMenu={(event) => show(course, event)}
           onKeyDown={(event) => {
@@ -182,7 +184,7 @@ export function CourseRail({
   return (
     <section className="course-rail" aria-label="Your courses">
       <div className="course-rail-head">
-        <span className="sidebar-caption">YOUR COURSES</span>
+        <span className="sidebar-caption">Your courses</span>
         <button
           className={"quiet small" + (listActive ? " active" : "")}
           aria-current={listActive ? "page" : undefined}

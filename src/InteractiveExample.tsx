@@ -74,7 +74,6 @@ export function InteractiveExample({
       className="interactive-example panel"
       aria-label="Interactive secant example"
     >
-      <span className="eyebrow">SEE THE RELATIONSHIP</span>
       <h2>{note.title}</h2>
       <Rich text={note.body.replace(marker, "")} />
       <div className="example-grid">

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { blank } from "./model";
-import { todayOf } from "./today";
+import { peeks, todayOf } from "./today";
 
 const now = new Date(2026, 10, 12, 15, 0);
 const item = (title: string, done = false, kind: "source" | "note" = "source") => ({
@@ -64,5 +64,17 @@ describe("today", () => {
 
   it("says so when nothing is scheduled", () => {
     expect(todayOf(base(), now).headline).toBe("Nothing scheduled for today.");
+  });
+  it("writes hover peeks for a course with and without readings", () => {
+    const w = base();
+    const course = { ...(w.courses[0] ?? {}), id: "c1", title: "POL", readingSchedule: [
+      { id: "d1", date: "2026-11-12", topic: "Now", items: [item("one"), item("two", true)] },
+      { id: "d2", date: "2026-11-14", topic: "Next", items: [item("three")] },
+    ] } as (typeof w.courses)[number];
+    w.courses = [course, { ...course, id: "c2", title: "Empty", readingSchedule: [] }];
+    const p = peeks(w, now);
+    expect(p.course(w.courses[0]).split("\n").slice(0, 2)).toEqual(["POL", "1 reading to do"]);
+    expect(p.course(w.courses[0])).toMatch(/Next class .*14/);
+    expect(p.course(w.courses[1])).toBe("Empty\nNo readings scheduled");
   });
 });

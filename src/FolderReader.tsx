@@ -98,7 +98,6 @@ export function FolderReader({
   return (
     <div className="folder-reader">
       <div className="page-top" hidden={!!state.last && !browsing}>
-        <span className="eyebrow">READ FROM DISK</span>
         <h1>Lesson reader</h1>
         <p className="muted">
           {state.folder ||

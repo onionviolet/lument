@@ -1,0 +1,48 @@
+// Guards for docs/UI-FEEL-RULES.md. Each check names the rule it protects, so a
+// failure says what to do instead.
+import { readdirSync, readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const css = readFileSync("src/style.css", "utf8");
+const views = readdirSync("src")
+  .filter((f) => f.endsWith(".tsx") && !f.includes(".test."))
+  .map((f) => ({ file: f, text: readFileSync("src/" + f, "utf8") }));
+const where = (text: string, index: number) => text.slice(0, index).split("\n").length;
+
+describe("UI feel rules", () => {
+  it("R1: corners use the three radius tokens", () => {
+    const stray = [...css.matchAll(/border-radius: (\d+)px;/g)]
+      .filter((m) => Number(m[1]) > 4 && Number(m[1]) < 20)
+      .map((m) => `style.css:${where(css, m.index!)} ${m[0]} (use var(--r-s), var(--r-m) or var(--r-l))`);
+    expect(stray).toEqual([]);
+  });
+
+  it("R2: motion uses the shared tokens and never `transition: all`", () => {
+    expect(css).not.toMatch(/transition:\s*all\b/);
+    for (const token of ["--ease:", "--fast:", "--base:"]) expect(css).toContain(token);
+    // Every control answers a press.
+    expect(css).toMatch(/button:not\(:disabled\):active[^{]*\{\s*scale:/);
+    expect(css).toContain("prefers-reduced-motion: reduce");
+  });
+
+  it("R3: no browser tooltips; use data-tip", () => {
+    const native = views.flatMap(({ file, text }) =>
+      [...text.matchAll(/(?<![\w-])title=/g)]
+        .filter((m) => {
+          const tag = [...text.slice(0, m.index).matchAll(/<([A-Za-z][\w.]*)/g)].at(-1)?.[1] ?? "";
+          // Components take a title prop; an iframe needs one for its accessible name.
+          return /^[a-z]/.test(tag) && tag !== "iframe" && tag !== "svg";
+        })
+        .map((m) => `${file}:${where(text, m.index!)} title= on a page element (use data-tip)`),
+    );
+    expect(native).toEqual([]);
+  });
+
+  it("R4: no all-caps slogans in the interface", () => {
+    const shout = /(?:>\s*|")([A-Z][A-Z]+(?:[ ,·&]+[A-Z]{2,})+)(?:\s*<|")/g;
+    const found = views.flatMap(({ file, text }) =>
+      [...text.matchAll(shout)].map((m) => `${file}:${where(text, m.index!)} "${m[1]}"`),
+    );
+    expect(found).toEqual([]);
+  });
+});

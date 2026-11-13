@@ -271,11 +271,10 @@ export default function Assessments({
   return (
     <>
       <div className="page-top">
-        <span className="eyebrow">AUTHOR · PRACTICE · RETURN</span>
         <h1>Question collections</h1>
         <p>
-          Deliberate choices, editable keys and source-linked feedback. AI is
-          optional.
+          Write questions from a passage, check each against its source, then
+          practice them.
         </p>
       </div>
       {error && (

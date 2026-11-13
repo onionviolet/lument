@@ -321,7 +321,6 @@ export default function AIWorkspace({
   return (
     <>
       <div className="page-top">
-        <span className="eyebrow">OPTIONAL CAPABILITIES, DURABLE WORK</span>
         <h1>Learning studio</h1>
         <p>
           Find what you already own, select a small context, and review what a

@@ -159,7 +159,6 @@ export default function QuizHub({
   return (
     <>
       <div className="page-top">
-        <span className="eyebrow">PRACTICE · EXAM · REVIEW</span>
         <h1>Practice quizzes</h1>
         <p>
           {eligible} reviewed or verified question{eligible === 1 ? "" : "s"}{" "}

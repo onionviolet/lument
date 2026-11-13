@@ -1216,7 +1216,7 @@ export default function QuizRunner({
         <div className="row between wrap">
           <div>
             <span className="eyebrow">
-              {exam ? "EXAM MODE" : "INSTANT FEEDBACK"}
+              {exam ? "Test · answers after you submit" : "Practice · answer shown after each check"}
             </span>
             <strong>{run!.title}</strong>
           </div>

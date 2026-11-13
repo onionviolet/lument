@@ -54,10 +54,9 @@ export default function Dashboard({
     <>
       <div className="page-top home-heading">
         <div>
-          <span className="eyebrow">YOUR LEARNING WORKSPACE</span>
-          <h1>A little progress, every day.</h1>
+          <h1>Progress</h1>
           <p className="muted">
-            Pick up where you left off, or follow a new thread.
+            What you have studied, and what is due next.
           </p>
         </div>
         <span className="date-pill">
@@ -70,16 +69,15 @@ export default function Dashboard({
       </div>
       <div className="dashboard-hero">
         <div>
-          <span className="eyebrow">KEEP THE IDEAS THAT MATTER</span>
           <h2>
             {unfinished.length
-              ? "Your next step is already here."
-              : "What will you learn today?"}
+              ? `Continue ${unfinished.at(-1)!.title}`
+              : "Nothing in progress"}
           </h2>
           <p>
             {unfinished.length
-              ? `Continue ${unfinished.at(-1)!.title}. Your card, answers and session settings are saved.`
-              : "Bring in course material, try a short practice session, or create your own cards. You can organize later."}
+              ? "Your place, answers and session settings are saved."
+              : "Add course material, start a practice session, or make a set of cards."}
           </p>
           <div className="row wrap">
             <button

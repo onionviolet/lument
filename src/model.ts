@@ -207,6 +207,8 @@ export interface Evidence {
   feedback: string;
 }
 export const palettes = ["indigo", "forest", "parchment"] as const;
+// What a workspace with no saved choice shows.
+export const defaultPalette = "parchment" as const;
 export type Palette = (typeof palettes)[number];
 
 export interface Workspace {

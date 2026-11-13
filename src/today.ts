@@ -1,7 +1,7 @@
 // What the Today page shows: today's readings and the next class days from
 // every course's reading schedule, and cards whose review has come due.
 // Read-only over the workspace; nothing here is stored.
-import type { Course, SetData, Workspace } from "./model";
+import type { Course, SetData, Source, Workspace } from "./model";
 import {
   isStudyAid,
   localClassDate,
@@ -97,4 +97,33 @@ export function classDayLabel(date: string) {
     month: "short",
     day: "numeric",
   });
+}
+
+// Hover peeks: a title line, then what you would otherwise have to open the thing to learn.
+export function peeks(w: Workspace, now = new Date()) {
+  const today = todayOf(w, now);
+  const due = new Map(today.due.map((d) => [d.set.id, d.count]));
+  return {
+    set: (s: SetData) =>
+      [
+        s.title,
+        `${plural(s.cards.length, "card")} · ${due.has(s.id) ? due.get(s.id) + " due now" : "nothing due"}`,
+      ].join("\n"),
+    course(c: Course) {
+      const unread = today.readings.filter((r) => r.course.id === c.id && !r.item.done).length;
+      const next = today.upcoming.find((u) => u.course.id === c.id);
+      return [
+        c.title,
+        unread ? `${plural(unread, "reading")} to do` : "",
+        next ? `Next class ${classDayLabel(next.day.date)}` : "",
+        !unread && !next ? "No readings scheduled" : "",
+      ]
+        .filter(Boolean)
+        .join("\n");
+    },
+    source(s: Source) {
+      const notes = w.notes.filter((n) => n.sourceId === s.id).length;
+      return [s.title, `${s.kind} · ${notes ? plural(notes, "note") : "no notes yet"}`].join("\n");
+    },
+  };
 }

@@ -358,12 +358,12 @@ export default function Study({
       {s.done ? (
         <>
           <div className="result-hero panel" ref={resultRef} tabIndex={-1}>
-            <span className="eyebrow">SESSION SAVED</span>
+            <span className="eyebrow">Session saved</span>
             <h1>
               {s.mode === "Match"
-                ? "Pairs connected."
+                ? "All pairs matched"
                 : score === null
-                  ? "A little more familiar."
+                  ? "Session complete"
                   : `${score}% correct`}
             </h1>
             <p>
@@ -577,7 +577,7 @@ export default function Study({
                   }}
                 >
                   <span className="eyebrow">
-                    {isPrompt ? "PROMPT" : "ANSWER"}
+                    {isPrompt ? "Prompt" : "Answer"}
                   </span>
                   <Rich
                     text={isPrompt ? q.prompt : q.expected}
@@ -605,10 +605,10 @@ export default function Study({
           {s.questions.map((q, i) => (
             <article className="panel test-question" key={q.id}>
               <span className="eyebrow">
-                QUESTION {i + 1} ·{" "}
+                Question {i + 1} ·{" "}
                 {q.kind === "matching"
-                  ? "MATCH TO AN ANSWER"
-                  : q.kind.toUpperCase()}
+                  ? "match to an answer"
+                  : q.kind}
               </span>
               <Rich
                 text={q.prompt}
@@ -751,7 +751,7 @@ export default function Study({
                 }
               >
                 <span className="eyebrow">
-                  {s.flipped ? "ANSWER" : "PROMPT"}
+                  {s.flipped ? "Answer" : "Prompt"}
                 </span>
                 <Rich
                   text={s.flipped ? q.expected : q.prompt}
@@ -837,10 +837,10 @@ export default function Study({
             <article className="panel practice-card">
               <span className="eyebrow">
                 {s.mode === "Spell"
-                  ? "LISTEN AND WRITE"
+                  ? "Listen and write"
                   : q.kind === "choice"
-                    ? "RECOGNIZE THE ANSWER"
-                    : "RECALL THE ANSWER"}
+                    ? "Choose the answer"
+                    : "Type the answer"}
               </span>
               {s.mode === "Spell" ? (
                 <>

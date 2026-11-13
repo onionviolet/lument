@@ -107,7 +107,6 @@ export function CourseHome({
     <div className="course-home" data-tone={courseTone(course.id)}>
       <div className="course-hero">
         <div>
-          <span className="eyebrow">YOUR COURSE, IN ONE PLACE</span>
           <span className="badge">{course.subject}</span>
           <h1>{course.title}</h1>
           <Rich text={course.description} />
@@ -171,7 +170,6 @@ export function CourseHome({
       {tab === "Overview" && (
         <>
           <section className="course-next panel">
-            <span className="eyebrow">PICK UP WHERE YOU LEFT OFF</span>
             <h2>
               {r.sessions.length
                 ? "Continue your practice"
@@ -258,7 +256,7 @@ export function CourseHome({
                     note(n);
                   }}
                 >
-                  <span className="eyebrow">NOTE</span>
+                  <span className="eyebrow">Note</span>
                   <h3>{n.title}</h3>
                   <p>{noteSummary(n)}</p>
                 </button>

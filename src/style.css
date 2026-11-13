@@ -38,7 +38,7 @@ a.button {
   cursor: pointer;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: var(--r-m);
   padding: 10px 16px;
   color: var(--text);
   font-size: 14px;
@@ -49,7 +49,7 @@ a.button {
 button:hover,
 a.button:hover {
   background: var(--soft);
-  border-color: #c8c7ec;
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
 }
 button:disabled {
   opacity: 0.48;
@@ -67,7 +67,7 @@ select {
   background: var(--surface);
   color: var(--text);
   border: 1px solid #d7d9e5;
-  border-radius: 8px;
+  border-radius: var(--r-m);
   padding: 11px 12px;
   max-width: 100%;
   min-width: 0;
@@ -174,7 +174,7 @@ a {
 }
 .badge {
   display: inline-block;
-  border-radius: 6px;
+  border-radius: var(--r-s);
   background: var(--soft);
   color: var(--accent);
   padding: 5px 9px;
@@ -200,7 +200,7 @@ a {
 .panel {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: var(--r-l);
   padding: 24px;
   box-shadow: var(--shadow);
   margin-bottom: 18px;
@@ -243,7 +243,7 @@ a {
   align-items: center;
   width: 36px;
   height: 38px;
-  border-radius: 11px;
+  border-radius: var(--r-m);
   font-size: 26px;
   letter-spacing: 0;
   box-shadow: 0 4px 12px #5353c922;
@@ -393,7 +393,7 @@ nav button,
 .notice {
   margin: 8px 44px;
   background: var(--soft);
-  border-radius: 10px;
+  border-radius: var(--r-m);
   padding: 10px 16px;
   font-size: 13px;
   display: flex;
@@ -432,7 +432,7 @@ main {
 .dashboard-hero {
   background: linear-gradient(110deg, #ececfb, #f1eefc 75%, #f2ecfa);
   border: 1px solid #e8e5f5;
-  border-radius: 17px;
+  border-radius: var(--r-l);
   display: flex;
   padding: 35px 35px 32px;
   position: relative;
@@ -476,7 +476,7 @@ main {
   position: absolute;
   width: 155px;
   height: 174px;
-  border-radius: 13px;
+  border-radius: var(--r-l);
   box-shadow: 0 12px 28px #79729d12;
 }
 .art-card.back {
@@ -512,7 +512,7 @@ main {
   height: 4px;
   width: 55px;
   margin-top: 10px;
-  border-radius: 10px;
+  border-radius: var(--r-m);
 }
 .art-circle {
   position: absolute;
@@ -532,7 +532,7 @@ main {
 .stat {
   padding: 22px 20px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-l);
   background: var(--surface);
   justify-content: flex-start;
   display: flex;
@@ -567,7 +567,7 @@ main {
   justify-content: center;
   height: 41px;
   width: 41px;
-  border-radius: 11px;
+  border-radius: var(--r-m);
   flex-shrink: 0;
 }
 .lavender {
@@ -603,7 +603,7 @@ main {
 }
 .set-tile {
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-l);
   padding: 21px 21px 14px;
   background: var(--surface);
   box-shadow: var(--shadow);
@@ -670,7 +670,7 @@ main {
 .course-teaser {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-l);
   justify-content: flex-start;
   padding: 18px 22px;
   gap: 17px;
@@ -697,7 +697,7 @@ main {
   font-size: 27px;
   width: 43px;
   height: 45px;
-  border-radius: 9px;
+  border-radius: var(--r-m);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -794,7 +794,7 @@ footer {
   padding: 38px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--r-l);
   box-shadow: 0 10px 30px #33365b08;
   display: flex;
   flex-direction: column;
@@ -822,7 +822,7 @@ footer {
   max-width: 100%;
   max-height: 240px;
   object-fit: contain;
-  border-radius: 8px;
+  border-radius: var(--r-m);
   margin-top: 12px;
 }
 .set-actions {
@@ -851,7 +851,7 @@ footer {
 pre {
   background: var(--bg);
   padding: 16px;
-  border-radius: 8px;
+  border-radius: var(--r-m);
   white-space: pre-wrap;
   overflow: auto;
   text-align: left;
@@ -900,7 +900,7 @@ blockquote {
 }
 .edit-card {
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-l);
   background: var(--surface);
   margin-bottom: 22px;
   overflow: hidden;
@@ -951,7 +951,7 @@ summary {
   gap: 8px;
   border: 1px dashed #cac8e8;
   padding: 11px 15px;
-  border-radius: 8px;
+  border-radius: var(--r-m);
   cursor: pointer;
   margin: 12px 8px 12px 0;
   color: var(--accent);
@@ -1006,7 +1006,7 @@ summary {
   width: min(760px, 100%);
   background: var(--surface);
   padding: 30px;
-  border-radius: 18px;
+  border-radius: var(--r-l);
   box-shadow: 0 18px 80px #15183433;
   max-height: calc(100vh - 70px);
   overflow: auto;
@@ -1041,7 +1041,7 @@ summary {
   max-height: 230px;
   overflow: auto;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--r-m);
   margin: 15px 0;
 }
 .preview-list > div {
@@ -1060,7 +1060,7 @@ summary {
 .error,
 .warning {
   padding: 12px 16px;
-  border-radius: 8px;
+  border-radius: var(--r-m);
   background: #fff0e9;
   color: #9d5346;
   font-size: 12px;
@@ -1075,7 +1075,7 @@ summary {
   text-align: center;
   padding: 50px 20px;
   border: 1px dashed var(--line);
-  border-radius: 16px;
+  border-radius: var(--r-l);
   color: var(--muted);
   margin: 20px 0;
 }
@@ -1099,7 +1099,7 @@ summary {
 }
 .setup-grid fieldset {
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--r-m);
   padding: 16px;
 }
 .setup-grid legend {
@@ -1120,7 +1120,7 @@ summary {
 .progress-track {
   height: 5px;
   background: var(--line);
-  border-radius: 5px;
+  border-radius: var(--r-s);
   margin: 15px 0 30px;
   overflow: hidden;
 }
@@ -1155,7 +1155,7 @@ summary {
 .feedback {
   background: var(--soft);
   padding: 20px;
-  border-radius: 10px;
+  border-radius: var(--r-m);
   margin-top: 22px;
   font-size: 13px;
   line-height: 1.7;
@@ -1179,7 +1179,7 @@ summary {
   padding: 15px;
   background: var(--soft);
   font-size: 15px;
-  border-radius: 8px;
+  border-radius: var(--r-m);
 }
 .choices {
   display: grid;
@@ -1192,7 +1192,7 @@ summary {
   text-align: left;
   padding: 17px;
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: var(--r-m);
   display: flex;
   align-items: center;
   gap: 14px;
@@ -1203,7 +1203,7 @@ summary {
   background: var(--soft);
   font-size: 11px;
   padding: 4px 8px;
-  border-radius: 5px;
+  border-radius: var(--r-s);
   color: var(--accent);
 }
 .selected {
@@ -1994,7 +1994,7 @@ summary {
   padding: 14px;
   z-index: 100;
   border: 2px solid var(--accent);
-  border-radius: 8px;
+  border-radius: var(--r-m);
 }
 .skip-link:focus {
   top: 10px;
@@ -2016,7 +2016,7 @@ summary {
 .ai-settings fieldset {
   margin: 16px 0;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-l);
   padding: 12px;
 }
 .ai-layout .preview-list {
@@ -2046,14 +2046,14 @@ summary {
 .chinese-word:hover::after, .chinese-word:focus-visible::after, .chinese-word.active::after {
   content: attr(data-pinyin); position: absolute; bottom: 100%; left: 0; z-index: 4;
   white-space: pre-line; width: max-content; max-width: min(19rem, 75vw); overflow-wrap: anywhere; background: #234b3c; color: white; padding: 7px 10px;
-  border-radius: 5px; font: 14px/1.4 system-ui, sans-serif; pointer-events: none;
+  border-radius: var(--r-s); font: 14px/1.4 system-ui, sans-serif; pointer-events: none;
 }
 .import-document-preview {
   max-height: 320px;
   overflow: auto;
   padding: 16px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-l);
 }
 .extraction-details {
   margin-bottom: 16px;
@@ -2069,7 +2069,7 @@ summary {
   gap: 0.75rem;
   padding: 1rem;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-l);
   margin: 0.5rem 0;
   min-height: 48px;
   cursor: pointer;
@@ -2094,7 +2094,7 @@ summary {
   display: block;
   width: 120px;
   height: 80px;
-  border-radius: 8px;
+  border-radius: var(--r-m);
   background: var(--line, #e5e7f0);
 }
 
@@ -2166,7 +2166,7 @@ summary {
   padding: 5px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: var(--r-m);
   box-shadow: 0 6px 22px #0003;
 }
 .course-context-menu > button {
@@ -2206,7 +2206,7 @@ summary {
   flex: 0 0 25px;
   height: 25px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--r-m);
   font-family: Georgia, serif;
   font-weight: 700;
 }
@@ -2338,7 +2338,7 @@ summary {
 .capture-drop {
   padding: 16px;
   border: 1px dashed var(--muted);
-  border-radius: 12px;
+  border-radius: var(--r-l);
 }
 .capture-drop p {
   margin-bottom: 0;
@@ -2636,7 +2636,7 @@ body {
 }
 .quiz-form fieldset {
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-m);
 }
 .quiz-facts {
   padding-left: 18px;
@@ -2707,7 +2707,7 @@ body {
   padding: 12px 14px;
   margin: 8px 0;
   border: 2px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-l);
   cursor: pointer;
   background: var(--surface);
   font-size: 16px;
@@ -2743,7 +2743,7 @@ body {
   place-items: center;
   min-width: 24px;
   height: 24px;
-  border-radius: 6px;
+  border-radius: var(--r-s);
   border: 1px solid var(--line);
   font-size: 12px;
   font-weight: 650;
@@ -2752,7 +2752,7 @@ body {
 .quiz-tag {
   font-size: 12px;
   font-weight: 650;
-  border-radius: 6px;
+  border-radius: var(--r-s);
   padding: 3px 8px;
   background: var(--surface);
   border: 1px solid currentColor;
@@ -2766,7 +2766,7 @@ body {
 .quiz-result {
   margin-top: 18px;
   padding: 16px;
-  border-radius: 12px;
+  border-radius: var(--r-l);
   background: var(--soft);
   outline: none;
   font-size: 15px;
@@ -2896,7 +2896,7 @@ button.flag-on {
   padding: 10px 12px;
   margin: 6px 0;
   border: 2px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-l);
   background: var(--surface);
 }
 .quiz-seq ol li::before {
@@ -2925,7 +2925,7 @@ button.flag-on {
 .quiz-note {
   background: var(--soft);
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: var(--r-m);
 }
 .quiz-actions {
   margin-top: 14px;
@@ -3025,7 +3025,7 @@ body.quiz-focus .notice {
 .quiz-result:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-  border-radius: 6px;
+  border-radius: var(--r-s);
 }
 .quiz-blank {
   margin-top: 14px;
@@ -3113,7 +3113,7 @@ body.quiz-focus .notice {
   border-left: 4px solid var(--accent);
   background: var(--soft);
   color: var(--text);
-  border-radius: 8px;
+  border-radius: var(--r-m);
   padding: 10px 14px;
   margin: 0 0 12px;
 }
@@ -3125,7 +3125,7 @@ body.quiz-focus .notice {
 .quiz-image {
   max-width: 100%;
   max-height: 360px;
-  border-radius: 8px;
+  border-radius: var(--r-m);
   border: 1px solid var(--line);
   margin: 8px 0;
 }
@@ -3159,7 +3159,7 @@ body.quiz-focus .notice {
   min-height: 12rem;
   padding: 0.75rem 1rem;
   border: 1px solid var(--line, currentColor);
-  border-radius: 8px;
+  border-radius: var(--r-m);
 }
 .shortcut-list { display: grid; gap: 0.5rem; margin: 0; }
 .shortcut-list dt { min-width: 9rem; }
@@ -3174,7 +3174,7 @@ kbd {
 
 /* Reading and organization surfaces share the course palette. */
 .chinese-word[data-dismissed]::after { display: none !important; }
-.note-preview { padding: clamp(1rem, 3vw, 1.75rem); border-radius: 14px; background: var(--surface); }
+.note-preview { padding: clamp(1rem, 3vw, 1.75rem); border-radius: var(--r-l); background: var(--surface); }
 .note-preview .rich { max-width: 72ch; line-height: 1.75; }
 .course-home .source-grid > button, .note-card { transition: border-color 120ms ease, transform 120ms ease; }
 .course-home .source-grid > button:hover, .note-card:hover { border-color: var(--accent); transform: translateY(-2px); }
@@ -3231,7 +3231,7 @@ kbd {
 .lesson-card {
   border: 1.5px solid var(--accent);
   background: var(--soft);
-  border-radius: 10px;
+  border-radius: var(--r-m);
   padding: 10px 14px;
   margin: 10px 0 14px;
   font-size: 0.95em;
@@ -3240,7 +3240,7 @@ kbd {
 .lesson-card b, .lesson-card strong { color: var(--accent); }
 .q-card {
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-m);
   padding: 10px 14px;
   margin: 10px 0;
   background: var(--surface);
@@ -3250,7 +3250,7 @@ kbd {
   display: inline-block;
   background: var(--accent);
   color: var(--surface);
-  border-radius: 5px;
+  border-radius: var(--r-s);
   padding: 0 7px;
   margin-right: 6px;
   font-weight: 600;
@@ -3264,7 +3264,7 @@ kbd {
 }
 .answer-line p { margin: 0; }
 .teach-callout {
-  border-radius: 8px;
+  border-radius: var(--r-m);
   padding: 6px 12px;
   margin: 8px 0;
   background: color-mix(in srgb, var(--accent) 9%, var(--surface));
@@ -3282,7 +3282,7 @@ kbd {
 .quiz-rationale .quiz-options-why { list-style: none; padding-left: 0; display: grid; gap: 4px; }
 .quiz-rationale .quiz-options-why li {
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--r-m);
   padding: 4px 10px;
 }
 .quiz-rationale .quiz-options-why li.is-key {
@@ -4008,7 +4008,7 @@ kbd {
   gap: 8px;
   padding: 8px 10px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-m);
   background: var(--bg, transparent);
   color: var(--muted);
   font-size: 13px;
@@ -4024,14 +4024,14 @@ kbd {
   font: inherit;
   font-size: 11px;
   border: 1px solid var(--line);
-  border-radius: 5px;
+  border-radius: var(--r-s);
   padding: 0 5px;
 }
 .sidebar-capture {
   width: 38px;
   padding: 0;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--r-m);
   background: var(--accent);
   color: var(--surface);
 }
@@ -4040,7 +4040,7 @@ kbd {
 }
 .sidebar-nav button {
   padding: 9px 12px;
-  border-radius: 9px;
+  border-radius: var(--r-m);
   font-size: 14px;
 }
 .sidebar-nav button:not(.nav-active):hover,
@@ -4091,7 +4091,7 @@ kbd {
   border: 0;
   background: transparent;
   padding: 6px 8px;
-  border-radius: 7px;
+  border-radius: var(--r-s);
   font-size: 12.5px;
   color: var(--muted);
   text-align: left;
@@ -4327,7 +4327,7 @@ body[data-quiz-focus] .app-header {
   display: inline-flex;
   gap: 2px;
   padding: 4px;
-  border-radius: 10px;
+  border-radius: var(--r-m);
   background: #23253a;
   box-shadow: 0 6px 18px #23253a2e;
 }
@@ -4336,7 +4336,7 @@ body[data-quiz-focus] .app-header {
   background: transparent;
   color: #fff;
   padding: 7px 10px;
-  border-radius: 7px;
+  border-radius: var(--r-s);
   font-size: 13px;
   white-space: nowrap;
 }
@@ -4367,7 +4367,7 @@ body[data-quiz-focus] .app-header {
   align-items: center;
   padding: 10px 12px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-m);
 }
 .quiz-match select {
   min-height: 44px;
@@ -4450,7 +4450,7 @@ body[data-quiz-focus] .app-header {
 }
 .quiz-rubric {
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-m);
   padding: 12px 14px;
   margin: 0;
   display: grid;
@@ -4494,4 +4494,176 @@ body[data-quiz-focus] .app-header {
   font-size: 13px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+
+/* ---- Feel: one motion scale, one corner scale, and a response to every pointer ----
+   Rules for this block live in docs/UI-FEEL-RULES.md and are checked by src/ui-feel.test.ts. */
+:root {
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --fast: 120ms;
+  --base: 200ms;
+  --r-s: 6px;
+  --r-m: 10px;
+  --r-l: 14px;
+  --display: ui-serif, "New York", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --hover: color-mix(in srgb, var(--accent) 9%, var(--surface));
+  --lift: 0 1px 2px color-mix(in srgb, var(--text) 8%, transparent),
+    0 6px 18px color-mix(in srgb, var(--text) 7%, transparent);
+}
+h1,
+h2,
+.brand,
+.today-count {
+  font-family: var(--display);
+  font-weight: 600;
+  letter-spacing: -0.3px;
+}
+h1 {
+  letter-spacing: -0.6px;
+}
+button,
+a.button,
+input,
+textarea,
+select,
+summary,
+.quiz-option,
+.quiz-match li,
+.set-tile,
+.panel-row,
+.today li {
+  transition:
+    background-color var(--fast) var(--ease),
+    border-color var(--fast) var(--ease),
+    color var(--fast) var(--ease),
+    box-shadow var(--base) var(--ease),
+    scale var(--fast) var(--ease),
+    opacity var(--fast) var(--ease);
+}
+/* Pressing answers at once, before the app does anything. */
+button:not(:disabled):active,
+a.button:active,
+summary:active {
+  scale: 0.97;
+}
+fieldset:not(:disabled) > .quiz-option:active,
+.set-tile:active {
+  scale: 0.99;
+}
+button,
+a.button,
+.quiz-option,
+summary {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+:is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), textarea, select):focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+  outline: none;
+}
+@media (hover: hover) {
+  /* Zero specificity, so a control's own hover rule still wins. */
+  :where(.primary:not(:disabled)):hover {
+    box-shadow: var(--lift);
+  }
+  :is(input, textarea, select):not(:disabled):hover {
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  }
+  fieldset:not(:disabled) > .quiz-option:not(.picked):hover,
+  fieldset:not(:disabled) > .quiz-option-row > .quiz-option:not(.picked):hover {
+    background: var(--hover);
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  }
+  .quiz-match li:hover,
+  .set-tile:hover {
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  }
+  .set-tile:hover {
+    box-shadow: var(--lift);
+  }
+  .quiz-table tbody tr:hover > *,
+  .today li:hover,
+  table.data tbody tr:hover > * {
+    background: var(--hover);
+  }
+  summary:hover {
+    color: var(--accent);
+  }
+}
+.today li {
+  border-radius: var(--r-s);
+  margin-inline: -8px;
+  padding-inline: 8px;
+}
+/* Results arrive from below, where the Check button is. Rare enough to earn motion. */
+.quiz-result,
+.notice,
+.selection-toolbar {
+  animation: rise var(--base) var(--ease);
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+.eyebrow {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+.sidebar-caption {
+  letter-spacing: 0.02em;
+  text-transform: none;
+  font-size: 12px;
+}
+/* The app's one tooltip (src/Tooltip.tsx). */
+.tip {
+  position: fixed;
+  z-index: 1000;
+  translate: -50% -100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(280px, calc(100vw - 24px));
+  padding: 6px 10px;
+  border-radius: var(--r-s);
+  background: var(--text);
+  color: var(--bg);
+  font-size: 12.5px;
+  line-height: 1.4;
+  box-shadow: var(--lift);
+  pointer-events: none;
+  animation: tip-in 125ms var(--ease);
+  transform-origin: bottom center;
+}
+.tip.below {
+  translate: -50% 0;
+  transform-origin: top center;
+}
+.tip-text {
+  display: grid;
+  gap: 2px;
+}
+.tip.peek {
+  padding: 9px 12px;
+  align-items: flex-start;
+}
+.tip.peek span span {
+  opacity: 0.82;
+}
+.tip kbd {
+  font: inherit;
+  font-size: 11px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--bg) 22%, transparent);
+}
+@keyframes tip-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
 }

@@ -68,7 +68,6 @@ export function StudySetup({
         <ArrowLeft size={18} />
         Back to set
       </button>
-      <span className="eyebrow">MAKE IT YOUR SESSION</span>
       <h1>{mode}</h1>
       <p className="muted">
         {mode === "Learn"

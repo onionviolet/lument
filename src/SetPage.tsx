@@ -42,8 +42,8 @@ export default function SetPage({
       <div className="page-top row between">
         <div>
           <span className="eyebrow">
-            {set.cards.length} CARDS ·{" "}
-            {set.demo ? "ORIGINAL DEMO" : "YOUR STUDY SET"}
+            {set.cards.length} cards ·{" "}
+            {set.demo ? "sample set" : "your set"}
           </span>
           <h1>{set.title}</h1>
           <p className="muted">{set.description}</p>
@@ -183,7 +183,7 @@ function SetPreview({ set }: { set: SetData }) {
   return card ? (
     <div className="set-preview">
       <button className="flashcard" onClick={() => sf(!flip)}>
-        <span className="eyebrow">{flip ? "ANSWER" : "PROMPT"}</span>
+        <span className="eyebrow">{flip ? "Answer" : "Prompt"}</span>
         <Rich
           text={flip ? card.definition : card.term}
           image={flip ? card.definitionImage : card.termImage}

@@ -54,7 +54,7 @@ export function PanelResize({
       aria-valuenow={panel.width}
       aria-valuemin={panel.min}
       aria-valuemax={panel.max}
-      title="Drag or use the arrow keys to resize. Double-click to reset."
+      data-tip="Drag or use the arrow keys to resize. Double-click to reset."
       onPointerDown={(event) => {
         if (event.button !== 0) return;
         event.currentTarget.focus();

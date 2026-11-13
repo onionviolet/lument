@@ -1,5 +1,7 @@
 import { PanelResize, usePanelWidth } from "./PanelResize";
 import { readPdfResume, writePdfResume } from "./pdf-resume";
+import Tooltips from "./Tooltip";
+import { peeks } from "./today";
 import { Capture } from "./Capture";
 import { CommandPalette } from "./CommandPalette";
 import { CourseRail } from "./CourseRail";
@@ -11,7 +13,7 @@ import {
 } from "./course-workspace";
 import { activeTest, type QuestionSource } from "./assessment";
 import { version as appVersion } from "../package.json";
-import { type Page } from "./model";
+import { defaultPalette, type Page } from "./model";
 import { routes, verbs, verbOf, parseHash, toHash, isNewPlace, type Verb } from "./routes";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -216,7 +218,7 @@ export default function App() {
   useEffect(() => {
     if (w) {
       document.documentElement.dataset.theme = w.preferences.theme;
-      document.documentElement.dataset.palette = w.preferences.palette ?? "indigo";
+      document.documentElement.dataset.palette = w.preferences.palette ?? defaultPalette;
     }
   }, [w?.preferences.theme, w?.preferences.palette]);
   useEffect(() => {
@@ -570,15 +572,12 @@ export default function App() {
   }
   function deleteSet(s: SetData) {
     if (
-      !w ||
-      !confirm(
-        `Delete “${s.title}”? Its saved responses will remain in history. You can undo this change.`,
-      )
+      !w
     )
       return;
     mutate({ ...w, sets: w.sets.filter((x) => x.id !== s.id) });
     go("sets");
-    notify("Set deleted. Undo is available in the save bar.");
+    notify(`Deleted “${s.title}”. Its saved responses stay in your history.`);
   }
   function toggleCoursePin(course: Course) {
     setNavigation((n) => ({
@@ -755,9 +754,13 @@ export default function App() {
           <Star size={17} fill={s.favorite ? "currentColor" : "none"} />
         </button>
       </div>
-      <button className="set-title-button" onClick={() => openSet(s)}>
+      <button
+        className="set-title-button"
+        data-tip={w ? peeks(w).set(s) : undefined}
+        onClick={() => openSet(s)}
+      >
         <h3>{s.title}</h3>
-        <p>{s.description || "Your next good study session starts here."}</p>
+        {s.description && <p>{s.description}</p>}
       </button>
       <div className="row between tile-footer">
         <span className="muted small">
@@ -803,6 +806,7 @@ export default function App() {
   const rail = !!navigation.collapsed;
   return (
     <div className="app-shell" style={{ "--sidebar-width": `${sidebarWidth.width}px` } as React.CSSProperties} data-reading-focus={page === "reader" && readerFocus && !matches && !!readerState.last || undefined} data-rail={rail || undefined}>
+      <Tooltips />
       <a className="skip-link" href="#main-content">
         Skip to learning content
       </a>
@@ -827,7 +831,8 @@ export default function App() {
           <button
             className="sidebar-search"
             aria-label={rail ? "Search or do…" : undefined}
-            title={rail ? "Search or do…" : undefined}
+            data-tip="Search or run a command"
+            data-keys="⌘K"
             disabled={!allowed()}
             onClick={() => setPalette(true)}
           >
@@ -853,7 +858,7 @@ export default function App() {
                 key={v.id}
                 className={active ? "nav-active" : ""}
                 aria-current={active ? "page" : undefined}
-                title={rail ? v.label : undefined}
+                data-tip={rail ? v.label : undefined}
                 onClick={() => openVerb(v)}
               >
                 <Icon size={18} />
@@ -864,7 +869,7 @@ export default function App() {
           <button
             className={"rail-only" + (page === "courses" ? " nav-active" : "")}
             aria-current={page === "courses" ? "page" : undefined}
-            title="Courses"
+            data-tip="Courses"
             disabled={!allowed()}
             onClick={() => openPage("courses")}
           >
@@ -895,6 +900,7 @@ export default function App() {
           pin={toggleCoursePin}
           rename={(course) => setCourseRename({ id: course.id, title: course.title })}
           remove={deleteCourse}
+          peek={(course) => peeks(w).course(course)}
         />
         <div className="row between sidebar-folders">
           <span className="sidebar-caption">FOLDERS</span>
@@ -941,7 +947,7 @@ export default function App() {
           <button
             className="sidebar-backup"
             aria-label={rail ? backup.label : undefined}
-            title={rail ? backup.label : undefined}
+            data-tip={rail ? backup.label : undefined}
             data-stale={backup.stale || undefined}
             onClick={() => go("settings")}
           >
@@ -952,7 +958,7 @@ export default function App() {
             className={page === "settings" ? "nav-active" : ""}
             aria-current={page === "settings" ? "page" : undefined}
             aria-label={rail ? "Settings & backup" : undefined}
-            title={rail ? "Settings & backup" : undefined}
+            data-tip={rail ? "Settings & backup" : undefined}
             onClick={() => go("settings")}
           >
             <Settings size={18} />
@@ -1064,6 +1070,17 @@ export default function App() {
         {notice && (
           <div className="notice" role="status">
             {notice}
+            {undo && /^Deleted /.test(notice) && (
+              <button
+                className="quiet small"
+                onClick={() => {
+                  revert();
+                  sNotice("");
+                }}
+              >
+                Undo
+              </button>
+            )}
             <button aria-label="Dismiss message" onClick={() => sNotice("")}>
               ✕
             </button>
@@ -1146,7 +1163,6 @@ export default function App() {
           {matches ? (
             <>
               <div className="page-top">
-                <span className="eyebrow">SEARCH YOUR SAVED WORK</span>
                 <h1>Results for “{query}”</h1>
                 <button onClick={() => sq("")}>Clear search</button>
               </div>
@@ -1238,7 +1254,6 @@ export default function App() {
             <>
               <div className="page-top row between">
                 <div>
-                  <span className="eyebrow">MAKE KNOWLEDGE YOUR OWN</span>
                   <h1>
                     {scope === "favorite"
                       ? "Favorites"
@@ -1248,7 +1263,7 @@ export default function App() {
                           "Study sets"}
                   </h1>
                   <p className="muted">
-                    {sets.length} sets · Start small. Keep what helps.
+                    {sets.length} {sets.length === 1 ? "set" : "sets"}
                   </p>
                 </div>
                 <div className="row">

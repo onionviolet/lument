@@ -86,7 +86,6 @@ export function Courses({
       {!embedded && (
         <div className="row between page-top">
           <div>
-            <span className="eyebrow">A PATH THROUGH YOUR MATERIAL</span>
             <h1>{c ? c.title : "Courses"}</h1>
           </div>
           <button className="primary" onClick={() => sa(true)}>

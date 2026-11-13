@@ -28,7 +28,6 @@ export default function ActivityPage({
   return (
     <>
       <div className="page-top">
-        <span className="eyebrow">EVIDENCE OF YOUR PRACTICE</span>
         <h1>Study activity</h1>
         <p className="muted">
           These numbers describe saved attempts, not a claim about learning

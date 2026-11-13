@@ -37,6 +37,7 @@ Claude Code commands that fit this repo:
 
 - Start with `PROJECT.md` §Current state.
 - Do not run `scripts/import/` against real Itembank folders without direction.
+- UI work follows `docs/UI-FEEL-RULES.md` (tokens, hover and press response, tooltips, copy). `src/ui-feel.test.ts` enforces the checkable rules.
 
 
 <!-- BEGIN PORTABLE AGENT RULES v1 -->
