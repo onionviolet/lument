@@ -19,6 +19,7 @@ export const courseSections = [
   "Sources & notes",
   "Lessons & artifacts",
   "Practice & questions",
+  "Websites",
 ] as const;
 
 export function CourseRail({

@@ -1,3 +1,4 @@
+import { draftFormats } from "./formats";
 import { activeTest, MENTAL_ACTIONS, NREMT_DOMAINS } from "./assessment";
 import { lintItems } from "./emt";
 import StructuredDraftEditor from "./StructuredDraftEditor";
@@ -571,7 +572,7 @@ export default function AIWorkspace({
                 <select aria-label="Assessment target" value={assessmentTarget} onChange={(e) => {
                   const target = e.target.value as "course" | "nremt-emt";
                   setAssessmentTarget(target);
-                  if (target === "nremt-emt" && questionFormat === "exact-text") setQuestionFormat("category-sort");
+                  if (target === "nremt-emt" && draftFormats().some((f) => f.value === questionFormat && !f.nremt)) setQuestionFormat("category-sort");
                 }}>
                   <option value="course">Course practice or unconfirmed target</option>
                   <option value="nremt-emt">NREMT EMT (verified target)</option>
@@ -586,12 +587,11 @@ export default function AIWorkspace({
                   onChange={(e) => setQuestionFormat(e.target.value)}
                 >
                   <option value="both">Both choice formats</option>
-                  <option value="single-choice">Single choice</option>
-                  <option value="multiple-response">Multiple response</option>
-                  <option value="category-sort">Drag-and-drop categories</option>
-                  <option value="options-table">Options table</option>
-                  <option value="build-list">Build list</option>
-                  <option value="exact-text" disabled={assessmentTarget === "nremt-emt"}>Exact output / text</option>
+                  {draftFormats().map((f) => (
+                    <option key={f.value} value={f.value} disabled={assessmentTarget === "nremt-emt" && !f.nremt}>
+                      {f.label}
+                    </option>
+                  ))}
                 </select>
               </label>
               <details open={!!initialChapter}>

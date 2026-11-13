@@ -1,3 +1,4 @@
+import { draftFormats } from "./formats";
 import { useState } from "react";
 import type { ContextItem, Course, Workspace } from "./model";
 import { activeTest } from "./assessment";
@@ -274,14 +275,11 @@ export function CourseIntake({
               value={format}
               onChange={(e) => setFormat(e.target.value)}
             >
-              <option value="single-choice">Single choice</option>
-              <option value="multiple-response">Multiple response</option>
-              <option value="category-sort">Drag-and-drop categories</option>
-              <option value="options-table">Options table</option>
-              <option value="build-list">Build list</option>
-              <option value="exact-text" disabled={target === "nremt-emt"}>
-                Exact output / text
-              </option>
+              {draftFormats().map((f) => (
+                <option key={f.value} value={f.value} disabled={target === "nremt-emt" && !f.nremt}>
+                  {f.label}
+                </option>
+              ))}
             </select>
           </label>
           <p className="muted small">

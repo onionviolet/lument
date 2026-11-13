@@ -35,6 +35,9 @@ import {
   CheckSquare,
   BookOpenText,
   ChartColumn,
+  PanelLeftClose,
+  PanelLeftOpen,
+  LibraryBig,
 } from "lucide-react";
 import {
   type Workspace,
@@ -66,6 +69,7 @@ import {
   QuizHub, Assessments, AIWorkspace, ActivityPage, SettingsPage, preloadPages,
 } from "./pages";
 import { Rich, Modal, Empty, date, TextEntry } from "./ui";
+import Today from "./TodayPage";
 const verbIcons: Record<Verb["id"], typeof Home> = {
   study: Home,
   practice: CheckSquare,
@@ -796,24 +800,39 @@ export default function App() {
     openPage(target);
   }
   const backup = backupStatus(w);
+  const rail = !!navigation.collapsed;
   return (
-    <div className="app-shell" style={{ "--sidebar-width": `${sidebarWidth.width}px` } as React.CSSProperties} data-reading-focus={page === "reader" && readerFocus && !matches && !!readerState.last || undefined}>
+    <div className="app-shell" style={{ "--sidebar-width": `${sidebarWidth.width}px` } as React.CSSProperties} data-reading-focus={page === "reader" && readerFocus && !matches && !!readerState.last || undefined} data-rail={rail || undefined}>
       <a className="skip-link" href="#main-content">
         Skip to learning content
       </a>
       <aside id="workspace-sidebar" className={"sidebar " + (menu ? "open" : "")}>
-        <button className="brand" onClick={() => go("home")}>
-          <img className="brand-mark brand-art" src="/icons/lumen-192.png" alt="" />Lumen
-          <span className="brand-dot">.</span>
-        </button>
+        <div className="sidebar-head">
+          <button className="brand" aria-label={rail ? "Lumen" : undefined} onClick={() => go("home")}>
+            <img className="brand-mark brand-art" src="/icons/lumen-192.png" alt="" />
+            <span className="rail-label">Lumen</span>
+            <span className="brand-dot" aria-hidden="true">.</span>
+          </button>
+          <button
+            className="quiet icon sidebar-collapse"
+            aria-label={rail ? "Expand sidebar" : "Collapse sidebar"}
+            aria-controls="workspace-sidebar"
+            aria-expanded={!rail}
+            onClick={() => setNavigation((n) => ({ ...n, collapsed: !rail }))}
+          >
+            {rail ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+          </button>
+        </div>
         <div className="sidebar-actions">
           <button
             className="sidebar-search"
+            aria-label={rail ? "Search or do…" : undefined}
+            title={rail ? "Search or do…" : undefined}
             disabled={!allowed()}
             onClick={() => setPalette(true)}
           >
             <Search size={15} aria-hidden="true" />
-            <span>Search or do…</span>
+            <span className="rail-label">Search or do…</span>
             <kbd aria-hidden="true">⌘K</kbd>
           </button>
           <button
@@ -834,13 +853,24 @@ export default function App() {
                 key={v.id}
                 className={active ? "nav-active" : ""}
                 aria-current={active ? "page" : undefined}
+                title={rail ? v.label : undefined}
                 onClick={() => openVerb(v)}
               >
                 <Icon size={18} />
-                {v.label}
+                <span className="rail-label">{v.label}</span>
               </button>
             );
           })}
+          <button
+            className={"rail-only" + (page === "courses" ? " nav-active" : "")}
+            aria-current={page === "courses" ? "page" : undefined}
+            title="Courses"
+            disabled={!allowed()}
+            onClick={() => openPage("courses")}
+          >
+            <LibraryBig size={18} />
+            <span className="rail-label">Courses</span>
+          </button>
         </nav>
         <CourseRail
           courses={w.courses}
@@ -910,19 +940,23 @@ export default function App() {
         <div className="sidebar-bottom">
           <button
             className="sidebar-backup"
+            aria-label={rail ? backup.label : undefined}
+            title={rail ? backup.label : undefined}
             data-stale={backup.stale || undefined}
             onClick={() => go("settings")}
           >
             <span className="status-dot" aria-hidden="true" />
-            {backup.label}
+            <span className="rail-label">{backup.label}</span>
           </button>
           <button
             className={page === "settings" ? "nav-active" : ""}
             aria-current={page === "settings" ? "page" : undefined}
+            aria-label={rail ? "Settings & backup" : undefined}
+            title={rail ? "Settings & backup" : undefined}
             onClick={() => go("settings")}
           >
             <Settings size={18} />
-            Settings & backup
+            <span className="rail-label">Settings & backup</span>
           </button>
         </div>
       </aside>
@@ -1196,7 +1230,10 @@ export default function App() {
             </>
           ) : page === "home" ? (
             <StudyDecks w={w} change={record} start={start} resumeSession={id => { sSession(id); go("study"); }} openSource={openSource}
-              openCourse={openCourse} manage={() => go("questions")} add={() => go("sources")} />
+              openCourse={openCourse} manage={() => go("questions")} add={() => go("sources")}
+              header={<Today w={w} change={mutate} start={start} read={openSource} openNote={openNote}
+                openSchedule={(course) => openCourseTab(course, "Reading schedule")}
+                manage={() => go("questions")} add={() => go("sources")} />} />
           ) : page === "sets" ? (
             <>
               <div className="page-top row between">

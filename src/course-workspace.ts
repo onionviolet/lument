@@ -196,6 +196,8 @@ export type NavigationPreferences = {
   positions: Record<string, Navigation>;
   // Courses whose sidebar row is expanded. Per device, like pins.
   expanded?: string[];
+  // The sidebar is collapsed to an icon rail on this device.
+  collapsed?: boolean;
 };
 const emptyNavigation = (): NavigationPreferences => ({
   pins: [],
@@ -252,6 +254,7 @@ export function readNavigation(): NavigationPreferences {
         ? x.recent.filter((v: unknown) => typeof v === "string").slice(0, 12)
         : [],
       current: validPosition(x.current) ? x.current : undefined,
+      ...(x.collapsed === true ? { collapsed: true } : {}),
       ...(Array.isArray(x.expanded)
         ? {
             expanded: x.expanded

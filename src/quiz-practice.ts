@@ -1,3 +1,4 @@
+import { FORMATS } from "./formats";
 import type { Workspace } from "./model";
 import {
   isClassification,
@@ -54,13 +55,5 @@ export function buildLearnerPractice(
   };
 }
 // Completion is about response shape, never correctness. Do not reveal a build-list key's length.
-export function responseComplete(q: ChoiceItem, response: string[]) {
-  if (isClassification(q.format))
-    return q.rows!.every((row) =>
-      response.some((x) => x.startsWith(row.id + "=")),
-    );
-  if (q.format === "ordering") return response.length === q.options.length;
-  if (q.format === "multiple-response") return response.length === q.key.length;
-  if (q.format === "exact-text") return response.length === 1;
-  return response.length > 0 && response.some((x) => x.trim().length > 0);
-}
+export const responseComplete = (q: ChoiceItem, response: string[]) =>
+  FORMATS[q.format].complete(q, response);

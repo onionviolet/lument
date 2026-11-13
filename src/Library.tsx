@@ -1,3 +1,4 @@
+import SelectionToolbar from "./SelectionToolbar";
 import { readPdfResume, writePdfResume, type PdfView } from "./pdf-resume";
 import {
   assignedPdfPages,
@@ -1046,6 +1047,32 @@ export function Sources({
                     />
                   )}
                 </article>
+              )}
+              {!showOriginal && r && (
+                <SelectionToolbar
+                  container={container}
+                  actions={[
+                    { label: "Highlight", primary: true, run: (passage) => newNote(passage) },
+                    ...(r.text
+                      ? [
+                          {
+                            label: "Make questions",
+                            run: (passage: string) =>
+                              createQuestions({
+                                id: s.id,
+                                revision: r.id,
+                                title: s.title,
+                                excerpt: passage,
+                                ...(r.extraction?.pages ? { page: pageNumber } : {}),
+                              }),
+                          },
+                        ]
+                      : []),
+                    ...(w.preferences.aiEnabled
+                      ? [{ label: "Ask", run: () => openSourceAssistance() }]
+                      : []),
+                  ]}
+                />
               )}
               <div className="row wrap">
                 {!showOriginal && (

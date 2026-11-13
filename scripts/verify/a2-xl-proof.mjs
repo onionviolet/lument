@@ -6,6 +6,7 @@ import { chromium } from "playwright";
 import { writeFile, stat, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, basename } from "node:path";
+import { openSidebarPage } from "./sidebar-nav.mjs";
 
 const [fixture = "work/a2/media-S.json", out] = process.argv.slice(2);
 const base = process.env.LUMEN_URL || "http://127.0.0.1:5182/";
@@ -30,8 +31,7 @@ const saved = (p) =>
     .locator(".save-bar")
     .getByText("Saved on this device")
     .waitFor({ timeout: LONG });
-const nav = (p, name) =>
-  p.locator(".sidebar").getByRole("button", { name, exact: true }).click();
+const nav = (p, name) => openSidebarPage(p, name);
 const heapMB = async (p) => {
   const cdp = await p.context().newCDPSession(p);
   await cdp.send("HeapProfiler.collectGarbage");

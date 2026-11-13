@@ -11,7 +11,8 @@ import {
   type ItemCase,
   type ItemImage,
 } from "./assessment";
-import { FORMAT_LABEL } from "./emt";
+import { FORMATS } from "./formats";
+import CustomEditor from "./FormatEditors";
 import { storeMedia } from "./db";
 import { MediaImage } from "./ui";
 export type EditableQuestion = Pick<
@@ -28,8 +29,11 @@ export default function QuestionFields({
   cases?: ItemCase[];
 }) {
   const [imageError, setImageError] = useState("");
+  const spec = q && FORMATS[q.format];
+  const nouns = spec?.nouns;
   if (
     !q ||
+    !spec ||
     !Array.isArray(q.options) ||
     !Array.isArray(q.key) ||
     !Array.isArray(q.hints) ||
@@ -182,6 +186,26 @@ export default function QuestionFields({
           value={q.format}
           onChange={(e) => {
             const format = e.target.value as ChoiceFormat;
+            // Formats with their own shape start clean; the prompt and the rest stay.
+            if (FORMATS[format].editor === "custom" || spec.editor === "custom") {
+              const two = [0, 1].map(() => ({ id: id(), text: "", rationale: "" }));
+              const start = FORMATS[format].blank({
+                ...(q as ChoiceItem),
+                format,
+                rule: ruleFor(format),
+                options: two,
+                key: [],
+                rows: undefined,
+              });
+              return edit({
+                ...q,
+                format,
+                rule: start.rule,
+                options: start.options,
+                key: start.key,
+                rows: start.rows,
+              });
+            }
             const options = isTyped(format)
               ? [{ id: id(), text: "", rationale: "" }]
               : isTyped(q.format)
@@ -195,12 +219,7 @@ export default function QuestionFields({
               format,
               rule: ruleFor(format),
               options,
-              key:
-                (format === "fill-blank" || format === "exact-text")
-                  ? options.map((x) => x.id)
-                  : format === "numeric"
-                    ? ["", "0"]
-                    : [],
+              key: FORMATS[format].emptyKey(options),
               rows:
                 isClassification(format)
                   ? q.rows || [
@@ -213,26 +232,20 @@ export default function QuestionFields({
         >
           {CHOICE_FORMATS.map((f) => (
             <option key={f} value={f}>
-              {FORMAT_LABEL[f]}
+              {FORMATS[f].label}
             </option>
           ))}
         </select>
       </label>
       <p className="muted small">
-        {isClassification(q.format)
-          ? q.format === "category-sort" ? "Options are categories; rows are movable tokens. Place every token once. Explain every alternative category in each token rationale. All placements must be right." : "Options are the columns. Pick one correct column for every row. All rows must be right."
-          : isSequence(q.format)
-            ? q.format === "ordering"
-              ? "Number every option for the correct order."
-              : "Number only the options that belong in the list, in order. Leave distractors blank."
-            : "Choose the deliberate key below. Multiple response requires the exact selected set, with no partial credit. Option IDs follow their text when reordered."}
+        {spec.editorHint}
       </p>
-      {isClassification(q.format) &&
+      {spec.editor === "table" && nouns &&
         q.rows?.map((r, ri) => (
           <fieldset className="panel" key={r.id}>
-            <legend>{q.format === "category-sort" ? "Token" : "Row"} {ri + 1}</legend>
+            <legend>{nouns.row} {ri + 1}</legend>
             <label>
-              {q.format === "category-sort" ? "Token text" : "Row text"} {ri + 1}
+              {nouns.rowText} {ri + 1}
               <input
                 value={r.text}
                 onChange={(e) =>
@@ -246,9 +259,9 @@ export default function QuestionFields({
               />
             </label>
             <label>
-              {q.format === "category-sort" ? "Correct category for token" : "Correct column for row"} {ri + 1}
+              {nouns.rowKey} {ri + 1}
               <select
-                aria-label={`${q.format === "category-sort" ? "Correct category for token" : "Correct column for row"} ${ri + 1}`}
+                aria-label={`${nouns.rowKey} ${ri + 1}`}
                 value={
                   q.key.find((k) => k.startsWith(r.id + "="))?.split("=")[1] ||
                   ""
@@ -272,9 +285,9 @@ export default function QuestionFields({
               </select>
             </label>
             <label>
-              {q.format === "category-sort" ? "Placement rationale" : "Row rationale"} {ri + 1}
+              {nouns.rowWhy} {ri + 1}
               <textarea
-                aria-label={`${q.format === "category-sort" ? "Placement rationale" : "Row rationale"} ${ri + 1}`}
+                aria-label={`${nouns.rowWhy} ${ri + 1}`}
                 value={r.rationale}
                 onChange={(e) =>
                   edit({
@@ -300,7 +313,7 @@ export default function QuestionFields({
             </button>
           </fieldset>
         ))}
-      {isClassification(q.format) && (
+      {spec.editor === "table" && (
         <button
           disabled={(q.rows?.length || 0) >= 12}
           onClick={() =>
@@ -310,10 +323,11 @@ export default function QuestionFields({
             })
           }
         >
-          {q.format === "category-sort" ? "Add token" : "Add row"}
+          {nouns?.addRow}
         </button>
       )}
-      {q.format === "numeric" && (
+      {spec.editor === "custom" && <CustomEditor q={q} edit={edit} />}
+      {spec.editor === "numeric" && (
         <div className="quiz-numeric-fields">
           <p className="muted small">
             Use made-up or sourced numbers only. The learner types a number; the
@@ -360,10 +374,10 @@ export default function QuestionFields({
           </div>
         </div>
       )}
-      {(q.format === "fill-blank" || q.format === "exact-text") ? (
+      {spec.editor === "accepted" ? (
         <div>
           <p className="muted small">
-            {q.format === "exact-text" ? "List exact accepted output. Case, spaces and newlines count. Only CRLF and LF are treated alike. Omit the final print newline." : "List accepted wording. Case and extra spaces are ignored; punctuation counts."}
+            {spec.acceptedHint}
           </p>
           {q.options.map((o, i) => (
             <div className="row wrap" key={o.id}>
@@ -407,12 +421,12 @@ export default function QuestionFields({
           </button>
         </div>
       ) : null}
-      {!isTyped(q.format) &&
+      {!isTyped(q.format) && spec.editor !== "custom" &&
         q.options.map((o, i) => (
           <fieldset className="panel" key={o.id}>
             <legend>Option {i + 1}</legend>
             <label>
-              {q.format === "category-sort" ? "Category text" : isClassification(q.format) ? "Column text" : "Option text"}{" "}
+              {nouns?.option ?? "Option text"}{" "}
               {i + 1}
               <input
                 value={o.text}
@@ -510,9 +524,9 @@ export default function QuestionFields({
             </div>
           </fieldset>
         ))}
-      {!isTyped(q.format) && (
+      {!isTyped(q.format) && spec.editor !== "custom" && (
         <button
-          disabled={q.options.length >= (q.format === "category-sort" ? 8 : 30)}
+          disabled={q.options.length >= spec.maxOptions}
           onClick={() =>
             edit({
               ...q,
@@ -524,7 +538,7 @@ export default function QuestionFields({
         </button>
       )}
       <label>
-        Explanation
+        {q.format === "short-answer" ? "Model answer (explanation)" : "Explanation"}
         <textarea
           aria-label="Explanation"
           value={q.explanation}

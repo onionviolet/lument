@@ -1,7 +1,8 @@
+import { FORMATS, MARKED, blankLabel, displayOptions } from "./formats";
 import { responseComplete } from "./quiz-practice";
 import CategorySort from "./CategorySort";
 import MedicalTerms, { type TermEntry } from "./MedicalTerms";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Flag, Star, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useCountdown, useClock } from "./useCountdown";
 import type { Workspace } from "./model";
@@ -20,6 +21,7 @@ import {
   submitRun,
   type AssessmentRun,
   type ChoiceItem,
+  type ChoiceFormat,
 } from "./assessment";
 import { MediaImage, Rich, RichInline } from "./ui";
 import { NoteBox, selectedIn, useMarks } from "./QuizNotes";
@@ -33,55 +35,32 @@ import {
 
 const mmss = (s: number) =>
   `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-const wanted = (q: ChoiceItem) =>
-  q.format === "single-choice"
-    ? "Choose one"
-    : q.format === "multiple-response"
-      ? `Select ${q.key.length}`
-      : q.format === "category-sort"
-        ? "Place every token into one category. Order within categories does not matter"
-      : q.format === "options-table"
-        ? "Choose one column for each row"
-        : q.format === "build-list"
-          ? "Build the list in order. Leave out what does not belong"
-          : q.format === "exact-text"
-            ? "Type exact output. Case, spaces and newlines count; omit the final print newline."
-          : q.format === "fill-blank"
-            ? "Type the answer"
-            : q.format === "numeric"
-              ? `Enter a number in ${q.options[0]?.text}`
-              : "Put every step in order";
+const wanted = (q: ChoiceItem) => FORMATS[q.format].wanted(q);
 // What the learner picked, as readable lines.
-export function responseLines(q: ChoiceItem, response: string[]) {
-  const text = (oid: string) =>
-    q.options.find((o) => o.id === oid)?.text ?? oid;
-  if ((q.format === "fill-blank" || q.format === "exact-text") && response !== q.key) return response;
-  if (q.format === "numeric")
-    return response === q.key
-      ? [`${q.key[0]} ± ${q.key[1]} ${q.options[0].text}`]
-      : response.map((r) =>
-          r.toLowerCase().endsWith(q.options[0].text.toLowerCase())
-            ? r
-            : `${r} ${q.options[0].text}`,
-        );
-  if (isClassification(q.format))
-    return response.map((r) => {
-      const [row, col] = r.split("=");
-      return `${q.rows?.find((x) => x.id === row)?.text}: ${text(col)}`;
-    });
-  return response.map(text);
+export const responseLines = (q: ChoiceItem, response: string[]) =>
+  FORMATS[q.format].lines(q, response);
+export { displayOptions };
+// A row or blank that carries ___ shows its control inside the sentence.
+const BLANK = /_{3,}/;
+function inlineRow(text: string, control: ReactNode) {
+  const at = text.match(BLANK);
+  if (!at)
+    return (
+      <>
+        <span className="quiz-match-prompt">
+          <RichInline text={text} />
+        </span>
+        {control}
+      </>
+    );
+  return (
+    <span className="quiz-inline">
+      <RichInline text={text.slice(0, at.index)} />
+      {control}
+      <RichInline text={text.slice(at.index! + at[0].length)} />
+    </span>
+  );
 }
-// Sequence items must not show their options in key order. A fixed hash of the
-// item and option ids gives a stable shuffle, so resume and review match.
-const hash = (t: string) => {
-  let h = 2166136261;
-  for (const c of t) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
-  return h >>> 0;
-};
-export const displayOptions = (q: ChoiceItem) =>
-  isSequence(q.format)
-    ? [...q.options].sort((a, b) => hash(q.id + a.id) - hash(q.id + b.id))
-    : q.options;
 export function keyLines(q: ChoiceItem) {
   return responseLines(q, q.key);
 }
@@ -123,6 +102,15 @@ export default function QuizRunner({
   const result = useRef<HTMLDivElement>(null);
   const summary = useRef<HTMLHeadingElement>(null);
   const done = run?.submitted !== undefined;
+  // An open run takes the page: the shell tucks the sidebar away until it ends.
+  const focus = !!run && !done;
+  useEffect(() => {
+    if (!focus) return;
+    document.body.dataset.quizFocus = "";
+    return () => {
+      delete document.body.dataset.quizFocus;
+    };
+  }, [focus]);
   const remaining = useCountdown(
     run && !done ? run.deadline : undefined,
     () => {
@@ -247,21 +235,8 @@ export default function QuizRunner({
   }
   function choose(index: number) {
     if (locked) return;
-    if (q!.format === "single-choice") {
-      const o = q!.options[index];
-      if (o) put([o.id]);
-    } else if (q!.format === "multiple-response") {
-      const o = q!.options[index];
-      if (o)
-        put(
-          response.includes(o.id)
-            ? response.filter((r) => r !== o.id)
-            : [...response, o.id],
-        );
-    } else if (isSequence(q!.format)) {
-      const free = displayOptions(q!).filter((o) => !response.includes(o.id));
-      if (free[index]) put([...response, free[index].id]);
-    }
+    const next = FORMATS[q!.format].pick(q!, response, index);
+    if (next) put(next);
   }
   // The star belongs to the question, not to this run: it writes the live item.
   const live = (itemId: string) =>
@@ -575,7 +550,7 @@ export default function QuizRunner({
                 item.options.find((o) => o.id === c)?.text;
               return (
                 <li key={r.id}>
-                  <strong>{mine === right ? "✓" : "✗"}</strong> {r.text}:{" "}
+                  <strong>{mine === right ? "✓" : "✗"}</strong> {blankLabel(r.text)}:{" "}
                   {mine ? name(mine) : "no answer"}
                   {mine === right ? "" : ` (correct: ${name(right)})`}
                   {r.rationale ? ` — ${r.rationale}` : ""}
@@ -584,7 +559,16 @@ export default function QuizRunner({
             })}
           </ul>
         )}
-        {isSequence(item.format) && given.length > 0 && (
+        {FORMATS[item.format].review && given.length > 0 && (
+          <ul className="quiz-compare" aria-label="Part by part">
+            {FORMATS[item.format].review!(item, given).map((p, i) => (
+              <li key={i}>
+                <strong>{p.ok ? "✓" : "✗"}</strong> <RichInline text={p.text} />
+              </li>
+            ))}
+          </ul>
+        )}
+        {isSequence(item.format) && !FORMATS[item.format].review && given.length > 0 && (
           <div>
             <strong>Your order:</strong>
             <ol className="quiz-compare" aria-label="Your order">
@@ -597,7 +581,7 @@ export default function QuizRunner({
             </ol>
           </div>
         )}
-        {item.explanation && (
+        {item.explanation && item.format !== "short-answer" && (
           <div className="teach-callout">
             <span className="teach-label">Teach</span>
             <Rich text={item.explanation} />
@@ -640,9 +624,8 @@ export default function QuizRunner({
   function Answer() {
     const item = q!;
     const dis = locked;
-    if (item.format === "category-sort") return <CategorySort item={item} response={response} locked={dis} onChange={put} />;
-    if (item.format === "options-table")
-      return (
+    const categorySort = () => <CategorySort item={item} response={response} locked={dis} onChange={put} />;
+    const optionsTable = () => (
         <div className="quiz-table-wrap">
           <table className="quiz-table quiz-choice-table">
             <thead>
@@ -689,9 +672,224 @@ export default function QuizRunner({
           </table>
         </div>
       );
-    if (isSequence(item.format)) return Sequence();
-    if (item.format === "numeric")
+    const matching = () => (
+        <ul className="quiz-match">
+          {item.rows!.map((r) => {
+            const cur = response.find((x) => x.startsWith(r.id + "="))?.split("=")[1] ?? "";
+            return (
+              <li key={r.id} className={BLANK.test(r.text) ? "inline" : undefined}>
+                {inlineRow(r.text,
+                <select
+                  aria-label={`Answer for ${blankLabel(r.text)}`}
+                  disabled={dis}
+                  value={cur}
+                  onChange={(e) => {
+                    const pick = e.target.value;
+                    // An answer belongs to one prompt: taking it frees the other prompt.
+                    const rest = response.filter(
+                      (x) => !x.startsWith(r.id + "=") && x.split("=")[1] !== pick,
+                    );
+                    put(pick ? [...rest, r.id + "=" + pick] : rest);
+                  }}
+                >
+                  <option value="">Choose an answer</option>
+                  {displayOptions(item).map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.text}
+                    </option>
+                  ))}
+                </select>)}
+              </li>
+            );
+          })}
+        </ul>
+      );
+    // Table rows that each carry one ___ read as sentences with the choice inside.
+    const sentenceTable = () => (
+        <ul className="quiz-match">
+          {item.rows!.map((r) => (
+            <li key={r.id} className="inline">
+              {inlineRow(r.text,
+              <select
+                aria-label={`Choice for ${blankLabel(r.text)}`}
+                disabled={dis}
+                value={response.find((x) => x.startsWith(r.id + "="))?.split("=")[1] ?? ""}
+                onChange={(e) => {
+                  const rest = response.filter((x) => !x.startsWith(r.id + "="));
+                  put(e.target.value ? [...rest, r.id + "=" + e.target.value] : rest);
+                }}
+              >
+                <option value="">Choose</option>
+                {item.options.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.text}
+                  </option>
+                ))}
+              </select>)}
+            </li>
+          ))}
+        </ul>
+      );
+    const cloze = () => (
+        <ul className="quiz-match">
+          {item.rows!.map((r) => {
+            const cur = response.find((x) => x.startsWith(r.id + "="))?.slice(r.id.length + 1) ?? "";
+            return (
+              <li key={r.id} className={BLANK.test(r.text) ? "inline" : undefined}>
+                {inlineRow(r.text,
+                <input
+                  type="text"
+                  aria-label={blankLabel(r.text)}
+                  autoComplete="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  disabled={dis}
+                  value={cur}
+                  onChange={(e) => {
+                    const rest = response.filter((x) => !x.startsWith(r.id + "="));
+                    put(e.target.value ? [...rest, r.id + "=" + e.target.value] : rest);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      primary();
+                    }
+                  }}
+                />)}
+              </li>
+            );
+          })}
+        </ul>
+      );
+    const answerReason = () => {
+      const committed = response.length === 2;
       return (
+        <div className="quiz-staged">
+          <fieldset disabled={dis || committed} className="quiz-options">
+            <legend>Step 1 · Your answer</legend>
+            {item.options.map((o, i) => (
+              <label key={o.id} className={"quiz-option" + (response[0] === o.id ? " picked" : "")}>
+                {!committed && <span className="quiz-key" aria-hidden="true">{i + 1}</span>}
+                <input
+                  type="radio"
+                  name={run!.id + item.id + "answer"}
+                  checked={response[0] === o.id}
+                  onChange={() => put([o.id])}
+                />
+                <span className="quiz-option-text"><RichInline text={o.text} /></span>
+              </label>
+            ))}
+          </fieldset>
+          {!committed ? (
+            <button
+              className="primary"
+              disabled={dis || !response[0]}
+              onClick={() => put([response[0], "why="])}
+            >
+              Lock in answer
+            </button>
+          ) : (
+            <fieldset disabled={dis} className="quiz-options">
+              <legend>Step 2 · Why? Your answer is locked</legend>
+              {item.rows!.map((r, i) => (
+                <label key={r.id} className={"quiz-option" + (response[1] === "why=" + r.id ? " picked" : "")}>
+                  <span className="quiz-key" aria-hidden="true">{i + 1}</span>
+                  <input
+                    type="radio"
+                    name={run!.id + item.id + "reason"}
+                    checked={response[1] === "why=" + r.id}
+                    onChange={() => put([response[0], "why=" + r.id])}
+                  />
+                  <span className="quiz-option-text"><RichInline text={r.text} /></span>
+                </label>
+              ))}
+            </fieldset>
+          )}
+        </div>
+      );
+    };
+    const shortAnswer = () => {
+      const marked = response[1] === MARKED;
+      const met = response.slice(2);
+      return (
+        <div className="quiz-short">
+          <label>
+            Your answer
+            <textarea
+              aria-label="Your answer"
+              disabled={dis || marked}
+              value={response[0] ?? ""}
+              onChange={(e) => put(e.target.value ? [e.target.value] : [])}
+            />
+          </label>
+          {!marked ? (
+            <button
+              className="primary"
+              disabled={dis || !response[0]?.trim()}
+              onClick={() => put([response[0], MARKED])}
+            >
+              Show model answer and mark
+            </button>
+          ) : (
+            <>
+              <div className="teach-callout">
+                <span className="teach-label">Model answer</span>
+                <Rich text={item.explanation} />
+              </div>
+              <fieldset disabled={dis} className="quiz-rubric">
+                <legend>Tick each point your answer states. Implied does not count.</legend>
+                {item.options.map((o) => (
+                  <label key={o.id} className="check">
+                    <input
+                      type="checkbox"
+                      checked={met.includes(o.id)}
+                      onChange={(e) =>
+                        put([
+                          response[0],
+                          MARKED,
+                          ...(e.target.checked ? [...met, o.id] : met.filter((x) => x !== o.id)),
+                        ])
+                      }
+                    />
+                    <RichInline text={o.text} />
+                  </label>
+                ))}
+              </fieldset>
+            </>
+          )}
+        </div>
+      );
+    };
+    const numberLine = () => {
+      const [, , lo, hi, step] = item.key;
+      const unit = item.options[0].text;
+      const placed = response.length > 0;
+      return (
+        <div className={"quiz-line" + (placed ? " placed" : "")}>
+          <p className="quiz-line-value" aria-live="polite">
+            {placed ? `${response[0]} ${unit}` : "Move the marker to answer"}
+          </p>
+          <input
+            type="range"
+            aria-label={`Your answer in ${unit}`}
+            min={lo}
+            max={hi}
+            step={step}
+            disabled={dis}
+            value={response[0] ?? lo}
+            onChange={(e) => put([e.target.value])}
+            onPointerDown={(e) => {
+              if (!placed) put([(e.target as HTMLInputElement).value]);
+            }}
+          />
+          <div className="quiz-line-ends" aria-hidden="true">
+            <span>{lo} {unit}</span>
+            <span>{hi} {unit}</span>
+          </div>
+        </div>
+      );
+    };
+    const numeric = () => (
         <div className="quiz-blank">
           <label>
             Your answer
@@ -717,12 +915,10 @@ export default function QuizRunner({
           </label>
         </div>
       );
-    if (item.format === "exact-text")
-      return <label>Your answer<textarea aria-label="Your answer" spellCheck={false}
+    const exactText = () => <label>Your answer<textarea aria-label="Your answer" spellCheck={false}
         autoCapitalize="off" disabled={dis} value={response[0] ?? ""}
         onChange={e => put(e.target.value ? [e.target.value] : [])} /></label>;
-    if (item.format === "fill-blank")
-      return (
+    const fillBlank = () => (
         <div className="quiz-blank">
           <label>
             Your answer
@@ -745,6 +941,7 @@ export default function QuizRunner({
           </label>
         </div>
       );
+    const options = () => {
     const cross = crossed[item.id] || [];
     return (
       <fieldset disabled={dis} className="quiz-options">
@@ -803,6 +1000,27 @@ export default function QuizRunner({
         })}
       </fieldset>
     );
+    };
+    // One answer area per format: a new format fails to compile until it has one.
+    const areas: Record<ChoiceFormat, () => ReactNode> = {
+      "single-choice": options,
+      "multiple-response": options,
+      "category-sort": categorySort,
+      "options-table": () =>
+        item.rows!.every((r) => BLANK.test(r.text)) ? sentenceTable() : optionsTable(),
+      matching,
+      cloze,
+      "tiered-order": Sequence,
+      "answer-reason": answerReason,
+      "short-answer": shortAnswer,
+      "number-line": numberLine,
+      "build-list": Sequence,
+      ordering: Sequence,
+      "fill-blank": fillBlank,
+      "exact-text": exactText,
+      numeric,
+    };
+    return areas[item.format]();
   }
   function Sequence() {
     const item = q!;
@@ -1227,7 +1445,7 @@ export default function QuizRunner({
         )}
       </nav>
       <p className="muted quiz-keys">
-        {q?.format === "category-sort" ? "Keys: Tab to tokens and destinations · Space selects · Escape cancels" : "Keys: 1–9 choose"} · Enter {exam ? "next" : "check, then next"} · N next
+        {q ? FORMATS[q.format].keys : "Keys: 1–9 choose"} · Enter {exam ? "next" : "check, then next"} · N next
         {run.nav === "forward" ? "" : " · P back"}
         {exam ? " · F flag" : ""}
       </p>

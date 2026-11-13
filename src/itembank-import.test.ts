@@ -1,3 +1,4 @@
+import { gradeChoice } from "./assessment";
 import { describe, expect, it } from "vitest";
 import { blank } from "./model";
 import { validateAssessmentWorkspace, validateBindings } from "./assessment";
@@ -74,6 +75,16 @@ RUBRIC:
 Q7. Write a program.
 [TYPE: check]
 CASE) 5 7 :: 12
+
+Q8. The invented flag is {{color}} with {{count}} stripes.
+[TYPE: fill]
+[FILL-LAYOUT: inline]
+[FIELDS: [{"id":"color","label":"Flag color","kind":"text","accepted":["blue","azure"]},{"id":"count","label":"Stripe count","kind":"numeric","answer":"2.5"}]]
+WHY BEST: Fixture.
+
+Q9. How long is the invented rod?
+[TYPE: fill]
+[FIELDS: [{"id":"length","label":"Length","kind":"numeric","answer":"1","atol":"0.01","unit":"m","units":{"m":"1"}}]]
 `;
 
 describe("parseItembankBank", () => {
@@ -85,9 +96,22 @@ describe("parseItembankBank", () => {
       "options-table",
       "category-sort",
       "ordering",
+      "short-answer",
+      "cloze",
     ]);
-    expect(skipped.map((s) => s.label)).toEqual(["Q6", "Q7"]);
-    expect(skipped[0].reason).toMatch(/rubric/);
+    expect(skipped.map((s) => s.label)).toEqual(["Q7", "Q9"]);
+    expect(skipped[1].reason).toMatch(/tolerance or unit/);
+  });
+  it("brings short items in as self-marked answers and fill items as blanks", () => {
+    const short = items[5], fill = items[6];
+    expect(short.options.map((o) => o.text)).toEqual(["a claim", "another claim"]);
+    expect(short.explanation).toMatch(/^because/);
+    expect(gradeChoice(short, ["My text", "#marked", ...short.key])).toBe(true);
+    expect(fill.prompt).toBe("The invented flag is [Flag color] with [Stripe count] stripes.");
+    expect(fill.rows!.map((r) => r.text)).toEqual(["Flag color", "Stripe count"]);
+    const [color, count] = fill.rows!.map((r) => r.id);
+    expect(gradeChoice(fill, [color + "=AZURE", count + "=2.50"])).toBe(true);
+    expect(gradeChoice(fill, [color + "=red", count + "=2.5"])).toBe(false);
   });
   it("keeps keys, rationales, wrapped text and the supplied ID", () => {
     const q = items[0];
@@ -128,7 +152,7 @@ describe("parseItembankBank", () => {
 describe("importItembankBank", () => {
   it("adds the bank as a source and the items as drafts, once", () => {
     const first = importItembankBank(blank(), BANK, "lab.md", 5);
-    expect(first.added).toBe(5);
+    expect(first.added).toBe(7);
     expect(first.workspace.sources).toHaveLength(1);
     expect(first.workspace.questionCollections ?? []).toHaveLength(0);
     validateAssessmentWorkspace(first.workspace);

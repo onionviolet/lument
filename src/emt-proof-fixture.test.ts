@@ -1,7 +1,8 @@
 // Writes obviously synthetic proof fixtures into work/emt-proof/ (git-ignored).
 // Runs only when EMT_PROOF_OUT is set: EMT_PROOF_OUT=work/emt-proof npx vitest run src/emt-proof-fixture.test.ts
 import { it } from "vitest";
-import { writeFileSync, mkdirSync } from "node:fs";
+import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { blobToRef } from "./media";
 import { blank } from "./model";
@@ -17,6 +18,10 @@ import { DOMAIN_LABEL } from "./emt";
 const out = process.env.EMT_PROOF_OUT;
 it.skipIf(!out)("writes the synthetic EMT proof library", async () => {
   mkdirSync(out!, { recursive: true });
+  for (const name of ["old-v1-backup.json", "old-v2-backup.lumen.zip"]) {
+    copyFileSync(new URL(`./fixtures/${name}`, import.meta.url), join(out!, name));
+  }
+
   let w = blank();
   const text =
     "SYNTHETIC SOURCE. This is an engineering fixture, not clinical or textbook content. Widgets are sorted by color. Gadgets are sorted by size.";

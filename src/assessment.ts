@@ -1,68 +1,55 @@
 import { id, type Workspace, type ContextItem, type Review } from "./model";
 import { schedule } from "./engine";
 import { isDataUrl, isRef } from "./media";
+import {
+  FORMATS,
+  fields,
+  nonempty,
+  numericAnswer,
+  optionText,
+  parseNumber,
+  str,
+  strings,
+  unique,
+} from "./formats";
 
 export type ChoiceFormat =
   | "single-choice"
   | "multiple-response"
   | "category-sort"
   | "options-table"
+  | "matching"
   | "build-list"
   | "ordering"
   | "fill-blank"
   | "exact-text"
+  | "cloze"
+  | "tiered-order"
+  | "answer-reason"
+  | "short-answer"
+  | "number-line"
   | "numeric";
-export const CHOICE_FORMATS: ChoiceFormat[] = [
-  "single-choice",
-  "multiple-response",
-  "category-sort",
-  "options-table",
-  "build-list",
-  "ordering",
-  "fill-blank",
-  "exact-text",
-  "numeric",
-];
+// Per-format behavior lives in formats.ts; these names stay for existing callers.
+export const CHOICE_FORMATS = Object.keys(FORMATS) as ChoiceFormat[];
 export type ChoiceRule =
   | "exact-set-v1"
   | "exact-table-v1"
   | "exact-sequence-v1"
   | "accepted-text-v1"
   | "exact-text-v1"
-  | "numeric-tolerance-v1";
-export const ruleFor = (f: ChoiceFormat): ChoiceRule =>
-  f === "numeric"
-    ? "numeric-tolerance-v1"
-    : f === "exact-text"
-      ? "exact-text-v1"
-    : f === "fill-blank"
-      ? "accepted-text-v1"
-      : isClassification(f)
-        ? "exact-table-v1"
-        : f === "build-list" || f === "ordering"
-          ? "exact-sequence-v1"
-          : "exact-set-v1";
+  | "numeric-tolerance-v1"
+  | "cloze-text-v1"
+  | "tiered-sequence-v1"
+  | "answer-reason-v1"
+  | "self-marked-rubric-v1"
+  | "number-line-v1";
+export const ruleFor = (f: ChoiceFormat): ChoiceRule => FORMATS[f].rule;
 export const isClassification = (f: ChoiceFormat) =>
-  f === "options-table" || f === "category-sort";
-export const isSequence = (f: ChoiceFormat) =>
-  f === "build-list" || f === "ordering";
+  FORMATS[f].family === "classification";
+export const isSequence = (f: ChoiceFormat) => FORMATS[f].family === "sequence";
 // Formats whose one option is not a choice: accepted wording, or the unit.
-export const isTyped = (f: ChoiceFormat) =>
-  f === "fill-blank" || f === "exact-text" || f === "numeric";
-// key = [value, tolerance], options = [unit]. Plain decimals only, no thousands marks.
-const NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i;
-export const parseNumber = (x: unknown) =>
-  typeof x === "string" && NUMBER.test(x.trim()) ? Number(x.trim()) : undefined;
-// A typed answer may repeat the unit ("12 mL"); the unit is stripped before parsing.
-export function numericAnswer(q: ChoiceItem, text: string) {
-  const unit = optionText(q.options[0]?.text ?? "");
-  const t = text.normalize("NFC").trim();
-  const bare =
-    unit && optionText(t).endsWith(unit)
-      ? t.slice(0, t.length - unit.length).trim()
-      : t;
-  return parseNumber(bare);
-}
+export const isTyped = (f: ChoiceFormat) => FORMATS[f].family === "typed";
+export { optionText, parseNumber, numericAnswer };
 
 // Item metadata is additive and optional. An accepted item without `status` reads as
 // reviewed. `demand()` ignores it, so promoting or retiring never resets evidence.
@@ -320,18 +307,7 @@ export const ITEM_FIELDS = [
   "image",
 ];
 const obj = (v: any) => !!v && typeof v === "object" && !Array.isArray(v);
-const str = (v: any) => typeof v === "string";
-const nonempty = (v: any) => str(v) && !!v.trim();
 const finite = (v: any) => typeof v === "number" && Number.isFinite(v);
-const unique = (xs: any[]) => new Set(xs).size === xs.length;
-const strings = (v: any) => Array.isArray(v) && v.every(str);
-function fields(v: any, allowed: string[]) {
-  if (!obj(v) || Object.keys(v).some((k) => !allowed.includes(k)))
-    throw new Error("Unsupported fields in assessment object.");
-}
-// Case and whitespace folding only. Meaningful punctuation/operators are preserved.
-export const optionText = (s: string) =>
-  s.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
 export function validateItem(v: unknown): ChoiceItem {
   const q = v as ChoiceItem;
   fields(q, ITEM_FIELDS);
@@ -351,13 +327,7 @@ export function validateItem(v: unknown): ChoiceItem {
     q.options.length < (isTyped(q.format) ? 1 : 2) ||
     q.options.length > 30
   )
-    throw new Error(
-      q.format === "numeric"
-        ? "A numeric question has one option: its unit."
-        : q.format === "fill-blank"
-          ? "Give 1–30 distinct accepted answers."
-          : "Use 2–30 distinct options.",
-    );
+    throw new Error(FORMATS[q.format].optionsError);
   for (const o of q.options) {
     fields(o, ["id", "text", "rationale"]);
     if (!nonempty(o.id) || !nonempty(o.text) || !str(o.rationale))
@@ -367,12 +337,13 @@ export function validateItem(v: unknown): ChoiceItem {
   }
   if (
     !unique(q.options.map((o) => o.id)) ||
-    !unique(q.options.map((o) => optionText(o.text)))
+    (!FORMATS[q.format].repeatOptionText &&
+      !unique(q.options.map((o) => optionText(o.text))))
   )
     throw new Error(
       "Option IDs and texts must be distinct (case and whitespace ignored).",
     );
-  validateKey(q);
+  FORMATS[q.format].validateKey(q);
   if (
     !str(q.explanation) ||
     !strings(q.hints) ||
@@ -420,95 +391,6 @@ export function validateItem(v: unknown): ChoiceItem {
       );
   }
   return q;
-}
-function validateKey(q: ChoiceItem) {
-  const bad = (m: string) => {
-    throw new Error(m);
-  };
-  if (isClassification(q.format)) {
-    if (
-      !Array.isArray(q.rows) ||
-      q.rows.length < 2 ||
-      q.rows.length > 12 ||
-      q.rows.some((r) => {
-        fields(r, ["id", "text", "rationale"]);
-        return !nonempty(r.id) || !nonempty(r.text) || !str(r.rationale);
-      }) ||
-      !unique(q.rows.map((r) => r.id))
-    )
-      bad("An options table needs 2–12 distinct rows with text.");
-    if (q.format === "category-sort" && (
-      q.options.length > 8 ||
-      !unique(q.rows!.map(r => optionText(r.text))) ||
-      [...q.options, ...q.rows!].some(x => x.id.includes("=")) ||
-      q.rows!.some(r => !r.rationale.trim())
-    )) bad("Category sorting needs 2–8 categories, distinct token texts, delimiter-free IDs and a rationale for every token.");
-    const rows = q.rows!;
-    const pairs = rows.map((r) => {
-      const hit = (q.key || []).filter(
-        (k) => str(k) && k.startsWith(r.id + "="),
-      );
-      return hit.length === 1 &&
-        q.options.some((o) => r.id + "=" + o.id === hit[0])
-        ? hit[0]
-        : "";
-    });
-    if (
-      !strings(q.key) ||
-      pairs.some((p) => !p) ||
-      q.key.length !== rows.length
-    )
-      bad("Choose exactly one column for every row of the options table.");
-    return;
-  }
-  if (q.rows !== undefined) bad("Only classification formats have rows.");
-  if (q.format === "numeric") {
-    // key = [value, tolerance (absolute, 0 or more)]; the one option names the unit.
-    const [v, t] = [parseNumber(q.key?.[0]), parseNumber(q.key?.[1])];
-    if (
-      !strings(q.key) ||
-      q.key.length !== 2 ||
-      v === undefined ||
-      t === undefined ||
-      t < 0 ||
-      q.options.length !== 1
-    )
-      bad(
-        "A numeric key is a value and a tolerance of 0 or more, with one unit option.",
-      );
-    return;
-  }
-  if (q.format === "fill-blank" || q.format === "exact-text") {
-    // Every accepted answer is keyed; the typed response must match any one of them.
-    if (
-      !strings(q.key) ||
-      q.key.length !== q.options.length ||
-      !unique(q.key) ||
-      q.key.some((k) => !q.options.some((o) => o.id === k))
-    )
-      bad("A fill-in-the-blank key lists every accepted answer.");
-    return;
-  }
-  if (
-    !strings(q.key) ||
-    !q.key.length ||
-    !unique(q.key) ||
-    q.key.some((k) => !q.options.some((o) => o.id === k))
-  )
-    bad(
-      "Choose a valid key: one option for single choice, one or more otherwise.",
-    );
-  if (q.format === "single-choice" && q.key.length !== 1)
-    bad("Single choice needs exactly one keyed option.");
-  if (q.format === "ordering" && q.key.length !== q.options.length)
-    bad("An ordering key places every option exactly once.");
-  if (
-    q.format === "build-list" &&
-    (q.key.length < 2 || q.key.length >= q.options.length)
-  )
-    bad(
-      "A build list keys an ordered subset and leaves at least one distractor.",
-    );
 }
 const META_KEYS = [
   "status",
@@ -795,73 +677,11 @@ export function blankFor(
   format: ChoiceFormat,
   source: QuestionSource,
 ): ChoiceItem {
-  const q = { ...newItem(source), format, rule: ruleFor(format) };
-  if (isClassification(format))
-    q.rows = [
-      { id: id(), text: "", rationale: "" },
-      { id: id(), text: "", rationale: "" },
-    ];
-  if (format === "fill-blank" || format === "exact-text")
-    q.options = [{ id: id(), text: "", rationale: "" }];
-  if (isSequence(format))
-    q.options = [...q.options, { id: id(), text: "", rationale: "" }];
-  return q;
+  return FORMATS[format].blank({ ...newItem(source), format, rule: ruleFor(format) });
 }
 export function gradeChoice(q: ChoiceItem, response: string[]) {
   validateItem(q);
-  if (isClassification(q.format)) {
-    const valid = new Set(
-      (q.rows || []).flatMap((r) => q.options.map((o) => r.id + "=" + o.id)),
-    );
-    if (!strings(response)) throw new Error("Response must be a list of placements.");
-    const rowsUsed = response.map((k) => k.split("=")[0]);
-    if (
-      !strings(response) ||
-      !unique(response) ||
-      response.some((k) => !valid.has(k)) ||
-      !unique(rowsUsed)
-    )
-      throw new Error("Response contains invalid or repeated table cells.");
-    return (
-      response.length === q.key.length &&
-      response.every((k) => q.key.includes(k))
-    );
-  }
-  if (q.format === "numeric") {
-    if (!strings(response) || response.length > 1)
-      throw new Error("A numeric response is one piece of text.");
-    // Partial typing like "-" or "1." is simply not correct yet.
-    const x = response.length ? numericAnswer(q, response[0]) : undefined;
-    const [v, t] = q.key.map(Number);
-    return (
-      x !== undefined && Math.abs(x - v) <= t + 1e-9 * Math.max(1, Math.abs(v))
-    );
-  }
-  if (q.format === "fill-blank" || q.format === "exact-text") {
-    if (!strings(response) || response.length > 1)
-      throw new Error("A fill-in-the-blank response is one piece of text.");
-    return (
-      response.length === 1 &&
-      !!response[0].trim() &&
-      q.options.some((o) => q.format === "exact-text"
-        ? o.text.replace(/\r\n/g, "\n") === response[0].replace(/\r\n/g, "\n")
-        : optionText(o.text) === optionText(response[0]))
-    );
-  }
-  if (
-    !strings(response) ||
-    !unique(response) ||
-    response.some((k) => !q.options.some((o) => o.id === k))
-  )
-    throw new Error("Response contains invalid or repeated option IDs.");
-  if (isSequence(q.format))
-    return (
-      response.length === q.key.length &&
-      response.every((k, i) => k === q.key[i])
-    );
-  return (
-    response.length === q.key.length && response.every((k) => q.key.includes(k))
-  );
+  return FORMATS[q.format].grade(q, response);
 }
 // Multiple response on the NREMT is always 2 of 5 or 3 of 6, with three wrong.
 export const mrShapeOk = (q: ChoiceItem) =>
@@ -1313,7 +1133,7 @@ export function parseAssessmentDraft(
       "sourceId",
       "meta",
     ]);
-    if (!["single-choice", "multiple-response", "category-sort", "options-table", "build-list", "exact-text"].includes(q.format))
+    if (!CHOICE_FORMATS.includes(q.format) || !FORMATS[q.format as ChoiceFormat].draftable)
       throw new Error("Unsupported generated question format.");
     if (
       new Set(

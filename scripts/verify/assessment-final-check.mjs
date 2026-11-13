@@ -1,6 +1,7 @@
 import { chromium } from "playwright";
 import { expect } from "@playwright/test";
 import { writeFile, readFile } from "node:fs/promises";
+import { openSidebarPage } from "./sidebar-nav.mjs";
 const LUMEN_ORIGIN = (process.env.LUMEN_URL || "http://127.0.0.1:5181").replace(
   /\/$/,
   "",
@@ -42,10 +43,7 @@ async function data() {
   );
 }
 async function nav(label) {
-  await p
-    .locator(".sidebar")
-    .getByRole("button", { name: label, exact: true })
-    .click();
+  await openSidebarPage(p, label);
 }
 try {
   await p.goto(`${LUMEN_ORIGIN}/`);

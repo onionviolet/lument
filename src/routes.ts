@@ -13,7 +13,7 @@ export type Route = {
 };
 
 export const routes: Record<Page, Route> = {
-  home: { label: "Study", nav: true },
+  home: { label: "Today", nav: true },
   sets: { label: "Study sets", nav: true },
   courses: { label: "Courses", nav: true, courseScoped: true },
   quiz: { label: "Practice quizzes", nav: true, courseScoped: true, duringTest: true },
@@ -39,7 +39,7 @@ export type Verb = {
   tabs?: Page[];
 };
 export const verbs: Verb[] = [
-  { id: "study", label: "Study", pages: ["home"] },
+  { id: "study", label: "Today", pages: ["home"] },
   {
     id: "practice",
     label: "Practice",

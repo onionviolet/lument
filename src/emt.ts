@@ -1,3 +1,4 @@
+import { FORMATS, formatsWhere } from "./formats";
 import type { Workspace } from "./model";
 import {
   NREMT_DOMAINS,
@@ -40,30 +41,14 @@ export const DOMAIN_WEIGHT: Record<DomainId, number> = {
 };
 // Explicit target formats, checked against the official EMT specifications.
 // General study can still use typed and legacy ordering tasks.
-export const NREMT_FORMATS: ChoiceFormat[] = ["single-choice", "multiple-response", "options-table", "build-list", "category-sort"];
+export const NREMT_FORMATS: ChoiceFormat[] = formatsWhere((f) => f.nremt);
 // The learner's own training mix (not the real exam mix).
-export const FORMAT_MIX: Record<ChoiceFormat, number> = {
-  "single-choice": 45,
-  "multiple-response": 25,
-  "options-table": 15,
-  "build-list": 8,
-  ordering: 0,
-  "category-sort": 7,
-  "fill-blank": 5,
-  "exact-text": 5,
-  numeric: 3,
-};
-export const FORMAT_LABEL: Record<ChoiceFormat, string> = {
-  "single-choice": "Multiple choice",
-  "multiple-response": "Multiple response",
-  "options-table": "Options table",
-  "build-list": "Build list",
-  ordering: "Ordering (all steps)",
-  "category-sort": "Drag-and-drop categories",
-  "fill-blank": "Fill in the blank",
-  "exact-text": "Exact output / text",
-  numeric: "Calculation with units",
-};
+export const FORMAT_MIX = Object.fromEntries(
+  formatsWhere(() => true).map((f) => [f, FORMATS[f].mix]),
+) as Record<ChoiceFormat, number>;
+export const FORMAT_LABEL = Object.fromEntries(
+  formatsWhere(() => true).map((f) => [f, FORMATS[f].label]),
+) as Record<ChoiceFormat, string>;
 export const VA_COLLECTION = "EMT Virginia";
 export const domainCollectionTitle = (d: DomainId) =>
   "EMT · " + DOMAIN_LABEL[d];

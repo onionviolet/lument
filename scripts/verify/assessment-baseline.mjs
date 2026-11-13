@@ -1,6 +1,7 @@
 import { chromium } from "playwright";
 import { expect } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
+import { openSidebarPage } from "./sidebar-nav.mjs";
 const LUMEN_ORIGIN = (process.env.LUMEN_URL || "http://127.0.0.1:5181").replace(
   /\/$/,
   "",
@@ -27,10 +28,7 @@ try {
   await p.getByLabel("definition 1", { exact: true }).fill("Blue");
   await saved();
   await p.reload();
-  await p
-    .locator(".sidebar")
-    .getByRole("button", { name: "Study sets", exact: true })
-    .click();
+  await openSidebarPage(p, "Study sets");
   await p
     .locator(".set-title-button")
     .filter({ hasText: "Assessment baseline synthetic" })

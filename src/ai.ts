@@ -1,3 +1,4 @@
+import { FORMATS } from "./formats";
 import {
   activeTest,
   parseAssessmentDraft,
@@ -395,7 +396,7 @@ export function parseDraft(a: AIArtifact) {
         throw new Error("A generated question does not match the requested formats. Repair the draft or make a new request.");
     }
     if (a.request.includes("[Lumen-target:nremt-emt]") && draft.items.some((q: ChoiceItem) =>
-      !["single-choice", "multiple-response", "category-sort", "options-table", "build-list"].includes(q.format) || (q.format === "single-choice" && q.options.length !== 4) || !mrShapeOk(q)))
+      !FORMATS[q.format].nremt || (q.format === "single-choice" && q.options.length !== 4) || !mrShapeOk(q)))
       throw new Error("A question does not match the selected NREMT EMT format rules. Keep it as a draft and repair it.");
     return draft;
   }

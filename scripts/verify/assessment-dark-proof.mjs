@@ -1,6 +1,7 @@
 import { chromium } from "playwright";
 import { expect } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
+import { openSidebarPage } from "./sidebar-nav.mjs";
 const LUMEN_ORIGIN = (process.env.LUMEN_URL || "http://127.0.0.1:5181").replace(
   /\/$/,
   "",
@@ -23,12 +24,7 @@ async function saved() {
   await expect(p.locator(".save-bar")).toContainText("Saved on this device");
 }
 async function nav(label) {
-  const toggle = p.getByRole("button", { name: "Toggle navigation" });
-  if (await toggle.isVisible()) await toggle.click();
-  await p
-    .locator(".sidebar")
-    .getByRole("button", { name: label, exact: true })
-    .click();
+  await openSidebarPage(p, label);
 }
 async function observe(name) {
   const styles = await p.evaluate(() => {

@@ -1,0 +1,424 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`question formats (characterization) > answer-reason > keeps blank shapes 1`] = `
+{
+  "key": [],
+  "options": 2,
+  "rows": 2,
+  "rule": "answer-reason-v1",
+}
+`;
+
+exports[`question formats (characterization) > answer-reason > keeps response and key lines 1`] = `
+{
+  "display": [
+    "a",
+    "b",
+  ],
+  "key": [
+    "B",
+    "Reason: R1",
+  ],
+  "right": [
+    "B",
+    "Reason: R1",
+  ],
+}
+`;
+
+exports[`question formats (characterization) > build-list > keeps blank shapes 1`] = `
+{
+  "key": [],
+  "options": 3,
+  "rows": undefined,
+  "rule": "exact-sequence-v1",
+}
+`;
+
+exports[`question formats (characterization) > build-list > keeps response and key lines 1`] = `
+{
+  "display": [
+    "a",
+    "b",
+    "c",
+  ],
+  "key": [
+    "B",
+    "A",
+  ],
+  "right": [
+    "B",
+    "A",
+  ],
+}
+`;
+
+exports[`question formats (characterization) > category-sort > keeps blank shapes 1`] = `
+{
+  "key": [],
+  "options": 2,
+  "rows": 2,
+  "rule": "exact-table-v1",
+}
+`;
+
+exports[`question formats (characterization) > category-sort > keeps response and key lines 1`] = `
+{
+  "display": [
+    "hot",
+    "cold",
+  ],
+  "key": [
+    "Fire: HOT",
+    "Ice: COLD",
+  ],
+  "right": [
+    "Ice: COLD",
+    "Fire: HOT",
+  ],
+}
+`;
+
+exports[`question formats (characterization) > cloze > keeps blank shapes 1`] = `
+{
+  "key": [
+    "r0=o0",
+  ],
+  "options": 1,
+  "rows": 1,
+  "rule": "cloze-text-v1",
+}
+`;
+
+exports[`question formats (characterization) > cloze > keeps response and key lines 1`] = `
+{
+  "display": [
+    "x1",
+    "x2",
+    "y1",
+  ],
+  "key": [
+    "Valve name: Mitral or Bicuspid",
+    "It has (blank) cusps: 2",
+  ],
+  "right": [
+    "Valve name:  bicuspid ",
+    "It has (blank) cusps: 2.0",
+  ],
+}
+`;
+
+exports[`question formats (characterization) > exact-text > keeps blank shapes 1`] = `
+{
+  "key": [],
+  "options": 1,
+  "rows": undefined,
+  "rule": "exact-text-v1",
+}
+`;
+
+exports[`question formats (characterization) > exact-text > keeps response and key lines 1`] = `
+{
+  "display": [
+    "x",
+  ],
+  "key": [
+    "Hello
+World",
+  ],
+  "right": [
+    "Hello
+World",
+  ],
+}
+`;
+
+exports[`question formats (characterization) > fill-blank > keeps blank shapes 1`] = `
+{
+  "key": [],
+  "options": 1,
+  "rows": undefined,
+  "rule": "accepted-text-v1",
+}
+`;
+
+exports[`question formats (characterization) > fill-blank > keeps response and key lines 1`] = `
+{
+  "display": [
+    "x",
+    "y",
+  ],
+  "key": [
+    "Mitral valve",
+    "Bicuspid valve",
+  ],
+  "right": [
+    "  bicuspid   VALVE ",
+  ],
+}
+`;
+
+exports[`question formats (characterization) > keeps shape-specific key errors 1`] = `
+{
+  "build": "A build list keys an ordered subset and leaves at least one distractor.",
+  "choiceOneOption": "Use 2–30 distinct options.",
+  "fill": "A fill-in-the-blank key lists every accepted answer.",
+  "numeric": "A numeric key is a value and a tolerance of 0 or more, with one unit option.",
+  "numericOptions": "A numeric question has one option: its unit.",
+  "ordering": "An ordering key places every option exactly once.",
+  "rowsOnChoice": "Only classification formats have rows.",
+  "single": "Single choice needs exactly one keyed option.",
+  "sortTooMany": "Category sorting needs 2–8 categories, distinct token texts, delimiter-free IDs and a rationale for every token.",
+  "table": "Choose exactly one column for every row of the options table.",
+  "typedNoOption": "Give 1–30 distinct accepted answers.",
+}
+`;
+
+exports[`question formats (characterization) > matching > keeps blank shapes 1`] = `
+{
+  "key": [],
+  "options": 2,
+  "rows": 2,
+  "rule": "exact-table-v1",
+}
+`;
+
+exports[`question formats (characterization) > matching > keeps response and key lines 1`] = `
+{
+  "display": [
+    "a",
+    "b",
+    "c",
+  ],
+  "key": [
+    "R1: A",
+    "R2: B",
+  ],
+  "right": [
+    "R2: B",
+    "R1: A",
+  ],
+}
+`;
+
+exports[`question formats (characterization) > multiple-response > keeps blank shapes 1`] = `
+{
+  "key": [],
+  "options": 2,
+  "rows": undefined,
+  "rule": "exact-set-v1",
+}
+`;
+
+exports[`question formats (characterization) > multiple-response > keeps response and key lines 1`] = `
+{
+  "display": [
+    "a",
+    "b",
+    "c",
+    "d",
+    "e",
+  ],
+  "key": [
+    "A",
+    "C",
+  ],
+  "right": [
+    "C",
+    "A",
+  ],
+}
+`;
+
+exports[`question formats (characterization) > number-line > keeps blank shapes 1`] = `
+{
+  "key": [
+    "",
+    "0",
+    "0",
+    "10",
+    "1",
+  ],
+  "options": 1,
+  "rows": undefined,
+  "rule": "number-line-v1",
+}
+`;
+
+exports[`question formats (characterization) > number-line > keeps response and key lines 1`] = `
+{
+  "display": [
+    "u",
+  ],
+  "key": [
+    "5 ± 0.5 mL",
+  ],
+  "right": [
+    "5.5 mL",
+  ],
+}
+`;
+
+exports[`question formats (characterization) > numeric > keeps blank shapes 1`] = `
+{
+  "key": [],
+  "options": 2,
+  "rows": undefined,
+  "rule": "numeric-tolerance-v1",
+}
+`;
+
+exports[`question formats (characterization) > numeric > keeps response and key lines 1`] = `
+{
+  "display": [
+    "u",
+  ],
+  "key": [
+    "12.5 ± 0.5 mL",
+  ],
+  "right": [
+    "12.9 mL",
+  ],
+}
+`;
+
+exports[`question formats (characterization) > options-table > keeps blank shapes 1`] = `
+{
+  "key": [],
+  "options": 2,
+  "rows": 2,
+  "rule": "exact-table-v1",
+}
+`;
+
+exports[`question formats (characterization) > options-table > keeps response and key lines 1`] = `
+{
+  "display": [
+    "yes",
+    "no",
+  ],
+  "key": [
+    "R1: YES",
+    "R2: NO",
+  ],
+  "right": [
+    "R2: NO",
+    "R1: YES",
+  ],
+}
+`;
+
+exports[`question formats (characterization) > ordering > keeps blank shapes 1`] = `
+{
+  "key": [],
+  "options": 3,
+  "rows": undefined,
+  "rule": "exact-sequence-v1",
+}
+`;
+
+exports[`question formats (characterization) > ordering > keeps response and key lines 1`] = `
+{
+  "display": [
+    "c",
+    "b",
+    "a",
+  ],
+  "key": [
+    "C",
+    "A",
+    "B",
+  ],
+  "right": [
+    "C",
+    "A",
+    "B",
+  ],
+}
+`;
+
+exports[`question formats (characterization) > short-answer > keeps blank shapes 1`] = `
+{
+  "key": [
+    "o0",
+  ],
+  "options": 1,
+  "rows": undefined,
+  "rule": "self-marked-rubric-v1",
+}
+`;
+
+exports[`question formats (characterization) > short-answer > keeps response and key lines 1`] = `
+{
+  "display": [
+    "p1",
+    "p2",
+  ],
+  "key": [
+    "P1",
+    "P2",
+  ],
+  "right": [
+    "Typed text",
+    "Rubric points met: 2 of 2",
+  ],
+}
+`;
+
+exports[`question formats (characterization) > single-choice > keeps blank shapes 1`] = `
+{
+  "key": [],
+  "options": 2,
+  "rows": undefined,
+  "rule": "exact-set-v1",
+}
+`;
+
+exports[`question formats (characterization) > single-choice > keeps response and key lines 1`] = `
+{
+  "display": [
+    "a",
+    "b",
+    "c",
+    "d",
+  ],
+  "key": [
+    "B",
+  ],
+  "right": [
+    "B",
+  ],
+}
+`;
+
+exports[`question formats (characterization) > tiered-order > keeps blank shapes 1`] = `
+{
+  "key": [
+    "o0=1",
+    "o1=2",
+    "o2=3",
+  ],
+  "options": 3,
+  "rows": undefined,
+  "rule": "tiered-sequence-v1",
+}
+`;
+
+exports[`question formats (characterization) > tiered-order > keeps response and key lines 1`] = `
+{
+  "display": [
+    "c",
+    "b",
+    "a",
+  ],
+  "key": [
+    "A / B (either order)",
+    "C",
+  ],
+  "right": [
+    "B",
+    "A",
+    "C",
+  ],
+}
+`;

@@ -2,7 +2,7 @@
 // the sidebar, then (for hub pages) the matching tab above the page. Keeps the
 // proofs readable as page names while the sidebar groups pages under verbs.
 const routes = {
-  Study: ["Study"],
+  Study: ["Today"],
   "Study sets": ["Practice", "Study sets"],
   "Practice quizzes": ["Practice", "Practice quizzes"],
   "Question collections": ["Practice", "Question collections"],

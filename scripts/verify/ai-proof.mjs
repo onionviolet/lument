@@ -3,6 +3,7 @@ import { expect } from "@playwright/test";
 import { createServer } from "node:http";
 import { mkdir, writeFile, rm, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { openSidebarPage } from "./sidebar-nav.mjs";
 const LUMEN_ORIGIN = (process.env.LUMEN_URL || "http://127.0.0.1:5181").replace(
   /\/$/,
   "",
@@ -115,12 +116,7 @@ async function data(p = page) {
   );
 }
 async function nav(label) {
-  if (await page.getByRole("button", { name: "Toggle navigation" }).isVisible())
-    await page.getByRole("button", { name: "Toggle navigation" }).click();
-  await page
-    .locator(".sidebar")
-    .getByRole("button", { name: label, exact: true })
-    .click();
+  await openSidebarPage(page, label);
 }
 async function studio() {
   await nav("Learning studio");

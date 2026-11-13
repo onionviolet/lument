@@ -1,0 +1,100 @@
+// What the Today page shows: today's readings and the next class days from
+// every course's reading schedule, and cards whose review has come due.
+// Read-only over the workspace; nothing here is stored.
+import type { Course, SetData, Workspace } from "./model";
+import {
+  isStudyAid,
+  localClassDate,
+  type ReadingDay,
+  type ReadingItem,
+} from "./reading-schedule";
+
+export interface TodayReading {
+  course: Course;
+  day: ReadingDay;
+  item: ReadingItem;
+  // Position of the item in its day, for marking it done.
+  index: number;
+  // Assigned on an earlier class day and still unread.
+  overdue: boolean;
+}
+export interface Today {
+  date: string;
+  readings: TodayReading[];
+  upcoming: { course: Course; day: ReadingDay }[];
+  due: { set: SetData; count: number }[];
+  dueCount: number;
+  headline: string;
+}
+
+const plural = (n: number, one: string, many = one + "s") =>
+  `${n} ${n === 1 ? one : many}`;
+
+export function todayOf(w: Workspace, now = new Date()): Today {
+  const date = localClassDate(now);
+  const readings: TodayReading[] = [];
+  const upcoming: Today["upcoming"] = [];
+  for (const course of w.courses) {
+    for (const day of course.readingSchedule ?? []) {
+      if (!day.date) continue;
+      if (day.date > date) upcoming.push({ course, day });
+      else
+        day.items.forEach((item, index) => {
+          if (isStudyAid(item)) return;
+          const overdue = day.date < date;
+          // Earlier days only count while something is still unread.
+          if (overdue && item.done) return;
+          readings.push({ course, day, item, index, overdue });
+        });
+    }
+  }
+  readings.sort(
+    (a, b) =>
+      Number(b.overdue) - Number(a.overdue) ||
+      a.day.date.localeCompare(b.day.date) ||
+      a.course.title.localeCompare(b.course.title),
+  );
+  upcoming.sort(
+    (a, b) =>
+      a.day.date.localeCompare(b.day.date) || a.course.title.localeCompare(b.course.title),
+  );
+
+  const time = now.getTime();
+  const dueCards = new Set(
+    w.reviews.filter((r) => r.due <= time).map((r) => r.cardId + ":" + r.revision),
+  );
+  const due = w.sets
+    .filter((s) => !s.archived)
+    .map((set) => ({
+      set,
+      // Same cards a "due" study session would draw.
+      count: set.cards.filter(
+        (c) => c.term.trim() && c.definition.trim() && dueCards.has(c.id + ":" + c.revision),
+      ).length,
+    }))
+    .filter((x) => x.count)
+    .sort((a, b) => b.count - a.count || a.set.title.localeCompare(b.set.title));
+  const dueCount = due.reduce((n, x) => n + x.count, 0);
+
+  const left = readings.filter((r) => !r.item.done).length;
+  const parts = [
+    left ? plural(left, "reading") : "",
+    dueCount ? plural(dueCount, "card") + " to review" : "",
+  ].filter(Boolean);
+  const headline = parts.length
+    ? `${parts.join(" and ")} left today.`
+    : readings.length
+      ? "Today's readings are done."
+      : "Nothing scheduled for today.";
+  return { date, readings, upcoming: upcoming.slice(0, 6), due, dueCount, headline };
+}
+
+// "Wed, Nov 18" for a YYYY-MM-DD class date, in local time.
+export function classDayLabel(date: string) {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+}
