@@ -32,6 +32,27 @@ describe("Chinese reading aid", () => {
   });
 });
 
+describe("sense ranking", () => {
+  it("puts the reading used in the sentence first and surnames last", async () => {
+    const { parseCedict, rankSenses, chineseSense } = await import("./chinese-dictionary");
+    const dictionary = parseCedict([
+      "行 行 [hang2] /row/profession/",
+      "行 行 [xing2] /to walk/OK/",
+      "都 都 [Du1] /surname Du/",
+      "都 都 [dou1] /all; both/",
+      "女 女 [nu:3] /female/",
+      "不 不 [bu4] /no; not/",
+    ].join("\n"));
+    expect(rankSenses(dictionary.get("行")!, "xíng")[0]).toBe("[xing2] to walk; OK");
+    expect(chineseSegments("都", dictionary)[0].meaning?.split("\n")[0]).toBe("[dou1] all; both");
+    expect(chineseSense("[nu:3] female", "nǚ")).toEqual({ reading: "nǚ", text: "female", fit: 2 });
+    // Tone sandhi changes the tone in context; the entry still belongs to this reading.
+    expect(chineseSense("[bu4] no; not", "bú").fit).toBe(1);
+    expect(chineseSense("[hang2] row", "xíng").fit).toBe(0);
+    expect(chineseSense("my reviewed sense", "yín háng")).toEqual({ reading: "", text: "my reviewed sense", fit: 2 });
+  });
+});
+
 describe("offline dictionary lookup", () => {
   it("loads both HTTP-decoded and raw gzip dictionary responses", async () => {
     const { readChineseDictionaryResponse } = await import("./chinese-dictionary");

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { convert } from "pinyin-pro";
 import dictionaryUrl from "./data/cedict.txt.gz?url";
 
 export type ChineseDictionary = Map<string, string[]>;
@@ -18,6 +19,35 @@ export function parseCedict(text: string): ChineseDictionary {
     }
   }
   return words;
+}
+
+// fit 2: same reading as the sentence. fit 1: same syllables with another tone
+// (tone sandhi, neutral tone). fit 0: a different reading of the same characters.
+export type ChineseSense = { reading: string; text: string; fit: 0 | 1 | 2 };
+
+const compact = (value: string) => value.replace(/\s+/g, "").toLowerCase();
+const toneless = (value: string) => compact(value.normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
+const minorSense = /^(surname |variant of |old variant of |used in |see |abbr\. for )/;
+
+// Accepts a dictionary line ("[hang2] row; profession") or an authored meaning.
+export function chineseSense(line: string, reading: string): ChineseSense {
+  const match = line.match(/^\[([^\]]+)\] ([\s\S]*)$/);
+  if (!match) return { reading: "", text: line, fit: 2 };
+  const marked = convert(match[1].replace(/u:/g, "ü").replace(/5/g, ""), { format: "numToSymbol" });
+  const fit = compact(marked) === compact(reading) ? 2 : toneless(marked) === toneless(reading) ? 1 : 0;
+  return { reading: marked, text: match[2], fit };
+}
+
+// Senses for the reading used in the sentence come first; surnames and variants go last within a tier.
+export function rankSenses(entries: string[], reading: string) {
+  const score = (line: string) => {
+    const sense = chineseSense(line, reading);
+    return sense.fit * 2 + (minorSense.test(sense.text) ? 0 : 1);
+  };
+  return entries
+    .map((line, index) => ({ line, index, score: score(line) }))
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .map(({ line }) => line);
 }
 
 // Fetch may transparently decode Content-Encoding: gzip. Inspect the bytes,

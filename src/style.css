@@ -2042,12 +2042,27 @@ summary {
   font-family: inherit;
 }
 .chinese-word { position: relative; cursor: pointer; border-radius: 3px; }
-.chinese-word:hover, .chinese-word:focus, .chinese-word.active { background: #dcefe5; color: #174c39; outline: 2px solid #548a70; }
-.chinese-word:hover::after, .chinese-word:focus-visible::after, .chinese-word.active::after {
-  content: attr(data-pinyin); position: absolute; bottom: 100%; left: 0; z-index: 4;
-  white-space: pre-line; width: max-content; max-width: min(19rem, 75vw); overflow-wrap: anywhere; background: #234b3c; color: white; padding: 7px 10px;
-  border-radius: var(--r-s); font: 14px/1.4 system-ui, sans-serif; pointer-events: none;
+.chinese-word:hover, .chinese-word:focus, .chinese-word.active { background: var(--word-hi-bg); color: var(--word-hi-text); outline: 2px solid var(--word-hi-line); }
+.word-card {
+  position: fixed; left: 0; top: 0; z-index: 2000; box-sizing: border-box;
+  width: max-content; max-width: min(21rem, calc(100vw - 16px)); margin: 0; padding: 8px 11px;
+  background: var(--word-card-bg); color: var(--word-card-text); border-radius: var(--r-s); box-shadow: var(--word-card-shadow);
+  font: 14px/1.4 system-ui, sans-serif; text-align: left; text-indent: 0; white-space: normal;
+  overflow-wrap: anywhere; pointer-events: none;
 }
+.word-card[data-pinned] { pointer-events: auto; cursor: auto; user-select: text; max-height: min(24rem, calc(100vh - 16px)); overflow: auto; }
+.word-card-head { display: flex; align-items: baseline; gap: .6em; }
+.word-card-term { font-size: 1.35em; }
+.word-card-reading { font-weight: 600; }
+.word-card[data-pinyin-only] { padding: 5px 9px; white-space: nowrap; max-width: none; }
+.word-card p { margin: 3px 0 0; }
+.word-card-gloss { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.word-card-more { color: var(--word-card-muted); font-size: 12px; }
+.word-card-senses { margin: 6px 0 4px; padding-left: 1.3em; }
+.word-card-senses li + li { margin-top: 4px; }
+.word-card-senses li:only-child { list-style: none; margin-left: -1.3em; }
+.word-card-senses li[data-fit="0"] { color: var(--word-card-muted); }
+.word-card-sense-reading { font-weight: 600; margin-right: .5em; }
 .import-document-preview {
   max-height: 320px;
   overflow: auto;
@@ -2107,6 +2122,14 @@ summary {
   --line: #e4e3dc;
   --accent: #4b51bd;
   --soft: #eeeffa;
+  /* Chinese word highlight and word card (reader). */
+  --word-hi-bg: #dcefe5;
+  --word-hi-text: #174c39;
+  --word-hi-line: #548a70;
+  --word-card-bg: #234b3c;
+  --word-card-text: #fff;
+  --word-card-muted: #bcd8cb;
+  --word-card-shadow: 0 6px 22px #0b1f1740;
 }
 [data-theme="dark"] {
   --bg: #141820;
@@ -2116,6 +2139,13 @@ summary {
   --line: #353c4b;
   --accent: #b2b6ff;
   --soft: #2a304b;
+  --word-hi-bg: #1f3a30;
+  --word-hi-text: #cfeadd;
+  --word-hi-line: #6fae90;
+  --word-card-bg: #d9eee4;
+  --word-card-text: #12261e;
+  --word-card-muted: #3f6152;
+  --word-card-shadow: 0 6px 22px #0008;
 }
 .sidebar {
   overflow-y: auto;
@@ -3173,7 +3203,6 @@ kbd {
 }
 
 /* Reading and organization surfaces share the course palette. */
-.chinese-word[data-dismissed]::after { display: none !important; }
 .note-preview { padding: clamp(1rem, 3vw, 1.75rem); border-radius: var(--r-l); background: var(--surface); }
 .note-preview .rich { max-width: 72ch; line-height: 1.75; }
 .course-home .source-grid > button, .note-card { transition: border-color 120ms ease, transform 120ms ease; }
@@ -3598,10 +3627,6 @@ kbd {
   text-decoration: underline dotted var(--lesson-accent);
   text-underline-offset: .18em;
 }
-.lesson-reader .chinese-word::after {
-  text-indent: 0;
-  text-decoration: none;
-}
 @media (max-width: 760px) {
   .folder-reader-layout.is-browsing {
     grid-template-columns: minmax(0, 1fr);
@@ -3649,13 +3674,6 @@ kbd {
   color: transparent;
   outline-width: 1px;
 }
-.pinyin-book-hotspot .chinese-word::after {
-  white-space: nowrap;
-  max-width: none;
-  left: 50%;
-  transform: translateX(-50%);
-}
-
 .course-reading-schedule {
   display: grid;
   gap: 1rem;
