@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FileText, Folder } from "lucide-react";
 import { Rich } from "./ui";
 import { PinyinBook } from "./PinyinBook";
+import { useReaderZoom } from "./reader-zoom";
 
 export type ReaderState = { folder: string | null; last: string | null };
 export type ReaderEntry = { path: string; name: string; directory: boolean };
@@ -249,6 +250,8 @@ function Lesson({
     return saved >= 18 && saved <= 38 ? saved : 25;
   });
   const chinese = !!text && /\p{Script=Han}/u.test(text);
+  const page = useRef<HTMLElement>(null);
+  useReaderZoom(page, (step) => changeSize(step ? step * 2 : 25 - size));
   function changeSize(delta: number) {
     const next = Math.max(18, Math.min(38, size + delta));
     setSize(next);
@@ -316,6 +319,7 @@ function Lesson({
         {focus}
       </div>
       <article
+        ref={page}
         className="lesson-reader"
         data-han={chinese || undefined}
         aria-label="Open lesson"

@@ -48,3 +48,25 @@ export function writePdfResume(
     // The reader can still navigate if a device cannot store its position.
   }
 }
+
+// Zoom is remembered per saved PDF on this device. Fit modes are stored by name.
+const zoomKey = (original: string) => "lumen.pdf-zoom.v1:" + original;
+
+export function readPdfZoom(original: string, min: number, max: number) {
+  try {
+    const saved = localStorage.getItem(zoomKey(original));
+    if (saved === "page-width" || saved === "page-fit") return saved;
+    const value = Number(saved);
+    if (saved && value >= min && value <= max) return String(value);
+  } catch {
+    // The reader opens at fit width when the setting cannot be read.
+  }
+}
+
+export function writePdfZoom(original: string, scale: string) {
+  try {
+    localStorage.setItem(zoomKey(original), scale);
+  } catch {
+    // Zoom still works for this visit.
+  }
+}

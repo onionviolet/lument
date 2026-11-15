@@ -4,6 +4,8 @@ import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { getBlob } from "./db";
 import { dataUrlBytes, isDataUrl, isRef, refHash } from "./media";
 import { bindPdfGestures, PDF_MAX_ZOOM, PDF_MIN_ZOOM } from "./pdf-gestures";
+import { readPdfZoom, writePdfZoom } from "./pdf-resume";
+import { nextZoom, useReaderZoom } from "./reader-zoom";
 
 const zoomLevels = Array.from(
   { length: (PDF_MAX_ZOOM - PDF_MIN_ZOOM) / 0.25 + 1 },
@@ -90,7 +92,11 @@ export function PdfOriginal({
           () => {
             if (signal.aborted || !viewer) return;
             const initialized = viewer;
-            initialized.currentScaleValue = "page-width";
+            // Data-URL originals have no short stable key, so they open at fit width.
+            const remembered =
+              (isRef(original) && readPdfZoom(original, PDF_MIN_ZOOM, PDF_MAX_ZOOM)) || "page-width";
+            initialized.currentScaleValue = remembered;
+            setScale(remembered);
             // The first layout can still contain estimated page heights.
             void initialized.pagesPromise.then(
               () => {
@@ -167,6 +173,10 @@ export function PdfOriginal({
     viewer.currentPageNumber = page;
   }, [page]);
 
+  useEffect(() => {
+    if (ready && isRef(original)) writePdfZoom(original, scale);
+  }, [ready, original, scale]);
+
   function changeDirection(next: boolean) {
     const viewer = current.current;
     const modes = directionModes.current;
@@ -188,15 +198,11 @@ export function PdfOriginal({
 
   function stepZoom(direction: 1 | -1) {
     if (!current.current) return;
-    const value = current.current.currentScale;
-    const next =
-      direction > 0
-        ? (zoomLevels.find((level) => level > value + 0.001) ??
-          zoomLevels.at(-1)!)
-        : (zoomLevels.filter((level) => level < value - 0.001).at(-1) ??
-          zoomLevels[0]);
-    changeZoom(String(next));
+    changeZoom(String(nextZoom(zoomLevels, current.current.currentScale, direction, 1)));
   }
+  const resetZoom = () => changeZoom(horizontal ? "page-fit" : "page-width");
+  // Pinch is bound to the PDF viewport itself so it can keep the point under the pointer.
+  useReaderZoom(container, (direction) => (direction ? stepZoom(direction) : resetZoom()), { pinch: false });
 
   function rotateClockwise() {
     const viewer = current.current;
@@ -275,7 +281,7 @@ export function PdfOriginal({
           ref={container}
           tabIndex={0}
           aria-label="Scrollable PDF pages"
-          aria-description="Pinch to zoom. Scroll in either direction to pan. Use plus and minus to zoom, or zero to reset."
+          aria-description="Pinch to zoom. Scroll in either direction to pan. Use plus and minus to zoom, or zero to reset; add Command or Control to use them from anywhere."
           onKeyDown={(event) => {
             if (
               event.altKey ||
@@ -286,8 +292,7 @@ export function PdfOriginal({
               return;
             if (event.key === "+" || event.key === "=") stepZoom(1);
             else if (event.key === "-") stepZoom(-1);
-            else if (event.key === "0")
-              changeZoom(horizontal ? "page-fit" : "page-width");
+            else if (event.key === "0") resetZoom();
             else return;
             event.preventDefault();
           }}

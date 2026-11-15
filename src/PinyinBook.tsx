@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChineseWord, chineseSegments } from "./ChineseReader";
+import { nextZoom, useReaderZoom, type ZoomStep } from "./reader-zoom";
 
 type Box = [left: number, top: number, width: number, height: number];
 type Line = { text: string; boxes: (Box | null)[] };
@@ -28,6 +29,8 @@ function parseChapter(text: string): Chapter {
 }
 
 const graphemes = new Intl.Segmenter("zh", { granularity: "grapheme" });
+
+const zoomLevels = [1, 1.25, 1.5, 2, 2.5, 3];
 
 function pageWords(page: Page) {
   return page.lines.flatMap(({ text, boxes }) => {
@@ -58,6 +61,17 @@ export function PinyinBook({ path, read, browse, focus }: {
   const [index, setIndex] = useState(0);
   const [aid, setAid] = useState(true);
   const toolbar = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const [zoom, setZoom] = useState(() => {
+    const saved = Number(localStorage.getItem("lumen.pinyin-book.zoom"));
+    return zoomLevels.includes(saved) ? saved : 1;
+  });
+  function stepZoom(step: ZoomStep) {
+    const next = nextZoom(zoomLevels, zoom, step, 1);
+    setZoom(next);
+    localStorage.setItem("lumen.pinyin-book.zoom", String(next));
+  }
+  useReaderZoom(scroller, stepZoom);
 
   useEffect(() => {
     let active = true;
@@ -92,6 +106,11 @@ export function PinyinBook({ path, read, browse, focus }: {
       <div className="lesson-toolbar row wrap" aria-label="Reading controls" ref={toolbar} tabIndex={-1}>
         {browse}
         <button aria-pressed={aid} onClick={() => setAid(!aid)}>Hover pinyin</button>
+        <span className="row" role="group" aria-label="Page zoom">
+          <button aria-label="Zoom out" disabled={zoom <= 1} onClick={() => stepZoom(-1)}>−</button>
+          <button aria-label="Reset zoom" disabled={zoom === 1} onClick={() => stepZoom(0)}>{Math.round(zoom * 100)}%</button>
+          <button aria-label="Zoom in" disabled={zoom >= 3} onClick={() => stepZoom(1)}>+</button>
+        </span>
         {focus}
       </div>
       {error ? <p role="alert">Can’t open {path}. {error}</p> :
@@ -107,7 +126,8 @@ export function PinyinBook({ path, read, browse, focus }: {
               </label>
               {next()}
             </div>
-            <div className="pinyin-book-page" key={index}>
+            <div className="pinyin-book-scroll" ref={scroller}>
+            <div className="pinyin-book-page" key={index} style={{ width: `${zoom * 100}%` }}>
               <img src={`data:image/jpeg;base64,${page.image}`} alt={`Textbook scan, printed page ${page.number}`} />
               {words.map(({ part, left, top, width, height }, i) => (
                 <div className="pinyin-book-hotspot" key={i}
@@ -115,6 +135,7 @@ export function PinyinBook({ path, read, browse, focus }: {
                   <ChineseWord part={part} pinyinOnly />
                 </div>
               ))}
+            </div>
             </div>
             <div className="lesson-toolbar row wrap">
               {previous(true)}

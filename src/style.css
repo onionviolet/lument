@@ -4685,3 +4685,7 @@ summary {
     scale: 0.96;
   }
 }
+
+/* Scanned pages zoom inside their own frame so the toolbar stays put. */
+.pinyin-book-scroll { overflow: auto; max-height: 88vh; margin-bottom: .75rem; }
+.pinyin-book-scroll > .pinyin-book-page { margin-bottom: 0; }
