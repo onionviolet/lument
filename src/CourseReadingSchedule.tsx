@@ -1,4 +1,5 @@
 import { readPdfResume } from "./pdf-resume";
+import { ReadingProgress } from "./ReadingProgress";
 import { useState } from "react";
 import { id, type Note, type Source } from "./model";
 import {
@@ -121,6 +122,9 @@ export function CourseReadingSchedule({
             <small>Saved item unavailable</small>
           )}
           {item.scope && <p>{item.scope}</p>}
+          {source && !item.done && (
+            <ReadingProgress scope={item.scope} pages={pageCount} resume={resume?.page} />
+          )}
           {source && resume && (
             <div className="row wrap schedule-resume">
               <button

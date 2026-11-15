@@ -207,3 +207,27 @@ export function assignedReadingPosition(
     nextSection: sections.find(({ start }) => start > page)?.start,
   };
 }
+
+/**
+ * How far the last opened page is through an assignment. It tracks position,
+ * not proof of reading, so the Read checkbox stays the learner's call.
+ */
+export function assignedReadingProgress(
+  scope: string,
+  total: number,
+  resumePage?: number,
+) {
+  const amount = assignedPdfPages(scope, total);
+  if (!amount) return undefined;
+  const ranges = amount.ranges.length
+    ? amount.ranges
+    : [{ start: 1, end: total }];
+  return {
+    total: amount.count,
+    left:
+      resumePage === undefined
+        ? amount.count
+        : assignedReadingPosition(ranges, resumePage).remaining,
+    started: resumePage !== undefined,
+  };
+}

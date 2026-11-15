@@ -3,6 +3,7 @@ import { blank } from "./model";
 import {
   assignedPdfPages,
   assignedReadingPosition,
+  assignedReadingProgress,
   importReadingRows,
   readingSections,
 } from "./reading-schedule";
@@ -147,4 +148,12 @@ it("counts remaining assigned pages from the current position and skips gaps", (
     currentAssigned: false,
     nextSection: undefined,
   });
+});
+
+it("reports pages left in an assignment from the last opened page", () => {
+  expect(assignedReadingProgress("Ch. 2. PDF pp. 3–6, 10.", 12)).toEqual({ total: 5, left: 5, started: false });
+  expect(assignedReadingProgress("Ch. 2. PDF pp. 3–6, 10.", 12, 5)).toEqual({ total: 5, left: 3, started: true });
+  expect(assignedReadingProgress("Ch. 2. PDF pp. 3–6, 10.", 12, 11)?.left).toBe(0);
+  expect(assignedReadingProgress("Full document.", 4, 2)).toEqual({ total: 4, left: 3, started: true });
+  expect(assignedReadingProgress("Printed pp. 3–5.", 12, 4)).toBeUndefined();
 });

@@ -4514,6 +4514,12 @@ body[data-quiz-focus] .app-header {
   font-variant-numeric: tabular-nums;
 }
 
+/* Pages left in an assigned reading, on Today and the reading schedule. */
+.reading-progress { display: flex; align-items: center; gap: .6rem; margin-top: .3rem; }
+.reading-progress-bar { flex: 0 0 6rem; height: .35rem; border-radius: 99px; background: var(--line); overflow: hidden; }
+.reading-progress-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.reading-progress small { color: var(--muted); }
+
 /* ---- Feel: one motion scale, one corner scale, and a response to every pointer ----
    Rules for this block live in docs/UI-FEEL-RULES.md and are checked by src/ui-feel.test.ts. */
 :root {

@@ -2,6 +2,7 @@ import type { Course, Note, Session, Workspace } from "./model";
 import { defaults } from "./model";
 import { createSession } from "./engine";
 import { readPdfResume } from "./pdf-resume";
+import { ReadingProgress } from "./ReadingProgress";
 import { classDayLabel, todayOf, type TodayReading } from "./today";
 
 // The top of the home page: what is assigned and due today, across courses.
@@ -92,6 +93,9 @@ export default function Today({
             </button>
           )}
           <small>{detail}</small>
+          {source && !item.done && (
+            <ReadingProgress scope={item.scope} pages={pages} resume={resume?.page} />
+          )}
         </div>
       </li>
     );
