@@ -4686,6 +4686,38 @@ summary {
   }
 }
 
+/* One compact bar of reading controls, kept in view while the text scrolls. */
+.reader-bar {
+  position: sticky; top: 0; z-index: 3; align-items: center; gap: .4rem .5rem;
+  margin: .5rem 0 0; padding: .4rem 0; background: var(--bg);
+}
+.reader-bar > .row { gap: .25rem; align-items: center; }
+.reader-bar .pdf-page-controls { margin: 0; }
+.reader-bar label { margin: 0; }
+.reader-bar button[aria-pressed="true"] { background: var(--soft); border-color: var(--accent); color: var(--accent); }
+.reader-bar + .reading-layout { margin-top: .5rem; }
+.reader-more { position: relative; }
+.reader-more > summary {
+  cursor: pointer; padding: .45rem .7rem; border: 1px solid var(--line); border-radius: var(--r-s);
+  background: var(--surface); font-size: .85rem; list-style-position: inside;
+}
+.reader-more[open] > :not(summary) {
+  position: absolute; right: 0; top: calc(100% + .3rem); z-index: 5; width: max-content; max-width: 80vw;
+  padding: .5rem; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--surface);
+  box-shadow: 0 8px 24px #0002;
+}
+.pdf-original .pdf-scroll-tools { align-items: center; }
+
+/* Focus view for a saved source: only the reader bar, the page and optional notes. */
+body[data-source-focus] .app-shell { display: block; }
+body[data-source-focus] .app-shell > :is(.sidebar, .sidebar-resize),
+body[data-source-focus] .main-shell > :is(.app-header, .save-bar, .desktop-profile-note, footer),
+body[data-source-focus] :is(.page-top, .source-back, .source-assignment, .source-meta) {
+  display: none !important;
+}
+body[data-source-focus] .app-shell > .main-shell { margin-left: 0 !important; }
+body[data-source-focus] .pdf-scroll-frame { height: calc(100vh - 9rem); }
+
 /* Scanned pages zoom inside their own frame so the toolbar stays put. */
 .pinyin-book-scroll { overflow: auto; max-height: 88vh; margin-bottom: .75rem; }
 .pinyin-book-scroll > .pinyin-book-page { margin-bottom: 0; }

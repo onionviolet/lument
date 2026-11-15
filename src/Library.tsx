@@ -1,4 +1,5 @@
 import { peeks } from "./today";
+import { dismissOnOutside } from "./dismiss-details";
 import SelectionToolbar from "./SelectionToolbar";
 import { readPdfResume, writePdfResume, type PdfView } from "./pdf-resume";
 import {
@@ -10,6 +11,7 @@ import { InteractiveExample } from "./InteractiveExample";
 import { compareFolder, type FolderCompare } from "./vault-folder";
 import { ChineseReader } from "./ChineseReader";
 import { PdfOriginal } from "./PdfOriginal";
+import { useReaderZoom } from "./reader-zoom";
 import { PanelResize, usePanelWidth } from "./PanelResize";
 import { AnnotatedText } from "./ReadingAnnotations";
 import {
@@ -171,6 +173,26 @@ export function Sources({
   const pdfPageIndex =
     pdfPages?.findIndex((p) => p.number === pageNumber) ?? -1;
   const showOriginal = !!pdfPages && pdfView === "original";
+  const hasChinese = !showOriginal && !!r?.text && /[\u3400-\u9fff]/.test(r.text);
+  const [focus, setFocus] = useState(false);
+  // Focus view hides the app chrome around an open source. Escape leaves it.
+  useEffect(() => {
+    if (!focus || !s) return;
+    document.body.dataset.sourceFocus = "";
+    const leave = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) setFocus(false);
+    };
+    window.addEventListener("keydown", leave);
+    return () => {
+      delete document.body.dataset.sourceFocus;
+      window.removeEventListener("keydown", leave);
+    };
+  }, [focus, !!s]);
+  useReaderZoom(
+    container,
+    (step) => adjustReadingSize(step ? step * 2 : 18 - readingSize),
+    { enabled: !!s && !showOriginal },
+  );
   useEffect(() => {
     if (activeCourseId && s && r && pdfPageIndex >= 0) {
       writePdfResume(activeCourseId, s.id, r.id, {
@@ -505,7 +527,7 @@ export function Sources({
       {s ? (
         <>
           <button
-            className="quiet"
+            className="quiet source-back"
             onClick={() => {
               open();
               sr("");
@@ -689,10 +711,61 @@ export function Sources({
             />
           )}
           <div
-            className="row wrap source-reading-controls"
+            className="row wrap reader-bar source-reading-controls"
             role="group"
             aria-label="Reading layout"
           >
+            {pdfPages && (
+              <span className="row" role="group" aria-label="PDF view">
+                <button
+                  aria-pressed={!showOriginal}
+                  onClick={() => setPdfView("text")}
+                >
+                  Reading text
+                </button>
+                <button
+                  aria-pressed={showOriginal}
+                  onClick={() => setPdfView("original")}
+                >
+                  Original page
+                </button>
+              </span>
+            )}
+            {pdfPages && (
+              <span className="row pdf-page-controls">
+                <button
+                  aria-label="Previous page"
+                  disabled={pdfPageIndex <= 0}
+                  onClick={() => jumpPdfPage(pdfPages[pdfPageIndex - 1].number)}
+                >
+                  ‹
+                </button>
+                <label>
+                  <span className="sr-only">PDF page</span>
+                  <select
+                    aria-label="PDF page"
+                    value={pageNumber}
+                    onChange={(e) => jumpPdfPage(Number(e.target.value))}
+                  >
+                    {pdfPages.map((p) => (
+                      <option key={p.number} value={p.number}>
+                        Page {p.number}
+                        {!p.text ? " · no text found" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  aria-label="Next page"
+                  disabled={
+                    pdfPageIndex < 0 || pdfPageIndex >= pdfPages.length - 1
+                  }
+                  onClick={() => jumpPdfPage(pdfPages[pdfPageIndex + 1].number)}
+                >
+                  ›
+                </button>
+              </span>
+            )}
             {!showOriginal && (
               <>
                 <button
@@ -711,6 +784,16 @@ export function Sources({
                 </button>
               </>
             )}
+            {hasChinese && (
+              <button
+                aria-pressed={chineseReading}
+                onClick={() => setChineseReading(!chineseReading)}
+              >
+                {chineseReading
+                  ? "Close Chinese reading aid"
+                  : "Chinese reading aid"}
+              </button>
+            )}
             <button
               aria-controls="source-context-notes"
               aria-expanded={showNotes}
@@ -724,6 +807,19 @@ export function Sources({
             >
               {showNotes ? "Hide notes" : `Show notes (${notes.length})`}
             </button>
+            <button aria-pressed={focus} onClick={() => setFocus(!focus)}>
+              {focus ? "Exit focus" : "Focus view"}
+            </button>
+            {r?.extraction && (
+              <details className="reader-more" ref={dismissOnOutside}>
+                <summary>More</summary>
+                <button
+                  onClick={() => download(r.name + ".txt", r.text, "text/plain")}
+                >
+                  Export extracted text
+                </button>
+              </details>
+            )}
           </div>
           <div
             className="reading-layout"
@@ -747,6 +843,164 @@ export function Sources({
                 <p className="warning">
                   The external original is marked missing. This saved copy
                   remains available.
+                </p>
+              )}
+              {!showOriginal &&
+                r?.extraction?.warnings.map((warning, i) => (
+                  <p className="muted small" key={i}>
+                    {warning}
+                  </p>
+                ))}
+              {showOriginal && r ? (
+                <PdfOriginal
+                  key={r.id}
+                  original={r.original}
+                  page={pageNumber}
+                  onPage={jumpPdfPage}
+                />
+              ) : (
+                <article
+                  ref={container}
+                  className="panel source-reader"
+                  style={{ fontSize: readingSize }}
+                >
+                  {chineseReading && r?.text ? (
+                    <ChineseReader
+                      key={`${r.id}-${pageNumber}`}
+                      text={
+                        r.extraction?.pages
+                          ? r.extraction.pages.find(
+                              (p) => p.number === pageNumber,
+                            )?.text || "No text found on this page."
+                          : r.text
+                      }
+                    />
+                  ) : r?.extraction ? (
+                    <>
+                      {r.extraction.pages && <h2>Page {pageNumber}</h2>}
+                      <div className="document-text">
+                        {sourceText ? (
+                          <AnnotatedText
+                            text={sourceText}
+                            annotations={inlineAnnotations}
+                          />
+                        ) : (
+                          "No text found on this page. Use Original page to see the scan."
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    <Rich
+                      readingTerms={
+                        s.kind === "Markdown" ||
+                        /\.(md|markdown)$/i.test(r?.name || "")
+                      }
+                      annotations={inlineAnnotations}
+                      text={
+                        r?.text ||
+                        "This is a link-only source. Open its location to read the original."
+                      }
+                    />
+                  )}
+                </article>
+              )}
+              {!showOriginal && r && (
+                <SelectionToolbar
+                  container={container}
+                  actions={[
+                    { label: "Highlight", primary: true, run: (passage) => newNote(passage) },
+                    ...(r.text
+                      ? [
+                          {
+                            label: "Make questions",
+                            run: (passage: string) =>
+                              createQuestions({
+                                id: s.id,
+                                revision: r.id,
+                                title: s.title,
+                                excerpt: passage,
+                                ...(r.extraction?.pages ? { page: pageNumber } : {}),
+                              }),
+                          },
+                        ]
+                      : []),
+                    ...(w.preferences.aiEnabled
+                      ? [{ label: "Ask", run: () => openSourceAssistance() }]
+                      : []),
+                  ]}
+                />
+              )}
+              <div className="row wrap">
+                {!showOriginal && (
+                  <button
+                    onClick={() => {
+                      const excerpt = selectedPassage();
+                      if (!excerpt.trim()) {
+                        notify(
+                          "Select a passage in the source first, then save it as a highlight.",
+                        );
+                        return;
+                      }
+                      newNote(excerpt);
+                    }}
+                  >
+                    Annotate selected text
+                  </button>
+                )}
+                <button
+                  disabled={!r?.text}
+                  onClick={() => {
+                    const selection = window.getSelection();
+                    const passage = container.current?.contains(
+                      selection?.anchorNode || null,
+                    )
+                      ? selection?.toString()
+                      : "";
+                    const text =
+                      passage ||
+                      (r?.extraction?.pages?.find(
+                        (p) => p.number === pageNumber,
+                      )?.text ??
+                        r!.text);
+                    createQuestions({
+                      id: s.id,
+                      revision: r!.id,
+                      title: s.title,
+                      excerpt: text,
+                      ...(r?.extraction?.pages ? { page: pageNumber } : {}),
+                    });
+                  }}
+                >
+                  Create questions from passage
+                </button>
+                <button onClick={() => newNote()}>
+                  Take a source-linked note
+                </button>
+                <button
+                  disabled={!w.preferences.aiEnabled || !sourceText}
+                  onClick={() => openSourceAssistance()}
+                >
+                  Explore with AI
+                </button>
+                {w.preferences.aiEnabled && !!sourceText && (
+                  <button onClick={() => openSourceAssistance("annotate")}>
+                    Draft annotations
+                  </button>
+                )}
+              </div>
+              {hasChinese && chineseReading && (
+                <p className="muted small">
+                  Hover, tap or focus a word for automatic pinyin and
+                  dictionary senses. Meanings may not fit the context. This
+                  view shows plain source text. Dictionary:{" "}
+                  <a
+                    href="https://www.mdbg.net/chinese/dictionary?page=cc-cedict"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    CC-CEDICT / MDBG
+                  </a>
+                  , CC BY-SA 4.0.
                 </p>
               )}
               <details className="panel source-meta" key={s.id}>
@@ -892,246 +1146,6 @@ export function Sources({
                   later filesystem changes.
                 </p>
               </details>
-              {r?.extraction && (
-                <div className="panel extraction-details">
-                  <h2>{pdfPages ? "PDF reader" : "Reading extracted text"}</h2>
-                  {pdfPages && (
-                    <div
-                      className="row wrap"
-                      role="group"
-                      aria-label="PDF view"
-                    >
-                      <button
-                        aria-pressed={!showOriginal}
-                        onClick={() => setPdfView("text")}
-                      >
-                        Reading text
-                      </button>
-                      <button
-                        aria-pressed={showOriginal}
-                        onClick={() => setPdfView("original")}
-                      >
-                        Original page
-                      </button>
-                    </div>
-                  )}
-                  {!showOriginal &&
-                    r.extraction.warnings.map((warning, i) => (
-                      <p className="muted small" key={i}>
-                        {warning}
-                      </p>
-                    ))}
-                  {pdfPages && (
-                    <div className="row wrap pdf-page-controls">
-                      <button
-                        disabled={pdfPageIndex <= 0}
-                        onClick={() =>
-                          jumpPdfPage(pdfPages[pdfPageIndex - 1].number)
-                        }
-                      >
-                        Previous page
-                      </button>
-                      <label>
-                        PDF page
-                        <select
-                          aria-label="PDF page"
-                          value={pageNumber}
-                          onChange={(e) => jumpPdfPage(Number(e.target.value))}
-                        >
-                          {pdfPages.map((p) => (
-                            <option key={p.number} value={p.number}>
-                              Page {p.number}
-                              {!p.text ? " · no text found" : ""}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <button
-                        disabled={
-                          pdfPageIndex < 0 ||
-                          pdfPageIndex >= pdfPages.length - 1
-                        }
-                        onClick={() =>
-                          jumpPdfPage(pdfPages[pdfPageIndex + 1].number)
-                        }
-                      >
-                        Next page
-                      </button>
-                    </div>
-                  )}
-                  <button
-                    onClick={() =>
-                      download(r.name + ".txt", r.text, "text/plain")
-                    }
-                  >
-                    Export extracted text
-                  </button>
-                </div>
-              )}
-              {!showOriginal && r?.text && /[\u3400-\u9fff]/.test(r.text) && (
-                <div className="row wrap">
-                  <button
-                    aria-pressed={chineseReading}
-                    onClick={() => setChineseReading(!chineseReading)}
-                  >
-                    {chineseReading
-                      ? "Close Chinese reading aid"
-                      : "Chinese reading aid"}
-                  </button>
-                  {chineseReading && (
-                    <p className="muted small">
-                      Hover, tap or focus a word for automatic pinyin and
-                      dictionary senses. Meanings may not fit the context. This
-                      view shows plain source text. Dictionary:{" "}
-                      <a
-                        href="https://www.mdbg.net/chinese/dictionary?page=cc-cedict"
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        CC-CEDICT / MDBG
-                      </a>
-                      , CC BY-SA 4.0.
-                    </p>
-                  )}
-                </div>
-              )}
-              {showOriginal && r ? (
-                <PdfOriginal
-                  key={r.id}
-                  original={r.original}
-                  page={pageNumber}
-                  onPage={jumpPdfPage}
-                />
-              ) : (
-                <article
-                  ref={container}
-                  className="panel source-reader"
-                  style={{ fontSize: readingSize }}
-                >
-                  {chineseReading && r?.text ? (
-                    <ChineseReader
-                      key={`${r.id}-${pageNumber}`}
-                      text={
-                        r.extraction?.pages
-                          ? r.extraction.pages.find(
-                              (p) => p.number === pageNumber,
-                            )?.text || "No text found on this page."
-                          : r.text
-                      }
-                    />
-                  ) : r?.extraction ? (
-                    <>
-                      {r.extraction.pages && <h2>Page {pageNumber}</h2>}
-                      <div className="document-text">
-                        {sourceText ? (
-                          <AnnotatedText
-                            text={sourceText}
-                            annotations={inlineAnnotations}
-                          />
-                        ) : (
-                          "No text found on this page. Use Original page to see the scan."
-                        )}
-                      </div>
-                    </>
-                  ) : (
-                    <Rich
-                      readingTerms={
-                        s.kind === "Markdown" ||
-                        /\.(md|markdown)$/i.test(r?.name || "")
-                      }
-                      annotations={inlineAnnotations}
-                      text={
-                        r?.text ||
-                        "This is a link-only source. Open its location to read the original."
-                      }
-                    />
-                  )}
-                </article>
-              )}
-              {!showOriginal && r && (
-                <SelectionToolbar
-                  container={container}
-                  actions={[
-                    { label: "Highlight", primary: true, run: (passage) => newNote(passage) },
-                    ...(r.text
-                      ? [
-                          {
-                            label: "Make questions",
-                            run: (passage: string) =>
-                              createQuestions({
-                                id: s.id,
-                                revision: r.id,
-                                title: s.title,
-                                excerpt: passage,
-                                ...(r.extraction?.pages ? { page: pageNumber } : {}),
-                              }),
-                          },
-                        ]
-                      : []),
-                    ...(w.preferences.aiEnabled
-                      ? [{ label: "Ask", run: () => openSourceAssistance() }]
-                      : []),
-                  ]}
-                />
-              )}
-              <div className="row wrap">
-                {!showOriginal && (
-                  <button
-                    onClick={() => {
-                      const excerpt = selectedPassage();
-                      if (!excerpt.trim()) {
-                        notify(
-                          "Select a passage in the source first, then save it as a highlight.",
-                        );
-                        return;
-                      }
-                      newNote(excerpt);
-                    }}
-                  >
-                    Annotate selected text
-                  </button>
-                )}
-                <button
-                  disabled={!r?.text}
-                  onClick={() => {
-                    const selection = window.getSelection();
-                    const passage = container.current?.contains(
-                      selection?.anchorNode || null,
-                    )
-                      ? selection?.toString()
-                      : "";
-                    const text =
-                      passage ||
-                      (r?.extraction?.pages?.find(
-                        (p) => p.number === pageNumber,
-                      )?.text ??
-                        r!.text);
-                    createQuestions({
-                      id: s.id,
-                      revision: r!.id,
-                      title: s.title,
-                      excerpt: text,
-                      ...(r?.extraction?.pages ? { page: pageNumber } : {}),
-                    });
-                  }}
-                >
-                  Create questions from passage
-                </button>
-                <button onClick={() => newNote()}>
-                  Take a source-linked note
-                </button>
-                <button
-                  disabled={!w.preferences.aiEnabled || !sourceText}
-                  onClick={() => openSourceAssistance()}
-                >
-                  Explore with AI
-                </button>
-                {w.preferences.aiEnabled && !!sourceText && (
-                  <button onClick={() => openSourceAssistance("annotate")}>
-                    Draft annotations
-                  </button>
-                )}
-              </div>
             </div>
             {showNotes && (
               <PanelResize

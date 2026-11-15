@@ -6,6 +6,7 @@ import { dataUrlBytes, isDataUrl, isRef, refHash } from "./media";
 import { bindPdfGestures, PDF_MAX_ZOOM, PDF_MIN_ZOOM } from "./pdf-gestures";
 import { readPdfZoom, writePdfZoom } from "./pdf-resume";
 import { nextZoom, useReaderZoom } from "./reader-zoom";
+import { dismissOnOutside } from "./dismiss-details";
 
 const zoomLevels = Array.from(
   { length: (PDF_MAX_ZOOM - PDF_MIN_ZOOM) / 0.25 + 1 },
@@ -217,22 +218,8 @@ export function PdfOriginal({
       <div
         className="row wrap pdf-scroll-tools"
         role="group"
-        aria-label="PDF layout"
+        aria-label="PDF zoom and layout"
       >
-        <button
-          disabled={!ready}
-          aria-pressed={!horizontal}
-          onClick={() => changeDirection(false)}
-        >
-          Vertical scroll
-        </button>
-        <button
-          disabled={!ready}
-          aria-pressed={horizontal}
-          onClick={() => changeDirection(true)}
-        >
-          Horizontal scroll
-        </button>
         <button
           disabled={
             !ready || (Number(scale) > 0 && Number(scale) <= PDF_MIN_ZOOM)
@@ -269,9 +256,28 @@ export function PdfOriginal({
         >
           +
         </button>
+        <details className="reader-more" ref={dismissOnOutside}>
+          <summary>Page layout</summary>
+          <div className="row wrap">
+        <button
+          disabled={!ready}
+          aria-pressed={!horizontal}
+          onClick={() => changeDirection(false)}
+        >
+          Vertical scroll
+        </button>
+        <button
+          disabled={!ready}
+          aria-pressed={horizontal}
+          onClick={() => changeDirection(true)}
+        >
+          Horizontal scroll
+        </button>
         <button disabled={!ready} onClick={rotateClockwise}>
           Rotate
         </button>
+          </div>
+        </details>
       </div>
       {error && <p role="alert">{error}</p>}
       {!ready && !error && <p role="status">Opening original PDF…</p>}
