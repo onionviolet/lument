@@ -1,0 +1,449 @@
+// Illustrated study sheets: questions grouped by style, each style opens with a
+// lesson card, each question is a card (steps, Teach line, optional picture and
+// "possible readings"). Pure functions, no DOM and no storage: the sheet is a
+// portable JSON document and the output is a self-contained HTML string that
+// studio/cli.mjs prints to PDF with headless Chrome.
+// Teaching structure follows docs/TEACHING-GUIDANCE.md (question first, worked
+// steps, a plain Teach line). A sheet is study material, not learning evidence.
+
+export const STUDY_SHEET_SCHEMA = "lumen-study-sheet-1";
+
+export type Cell = string | number | { t: string; hl?: boolean };
+type Caption = { caption?: string };
+export type Visual = (
+  | { kind: "pascal"; rows: number; hl?: [number, number][]; res?: [number, number][]; label?: boolean }
+  | {
+      kind: "lattice";
+      a: number;
+      b: number;
+      nums?: boolean;
+      avoid?: [number, number];
+      mark?: [number, number];
+      path?: [number, number][];
+      boxes?: [number, number, number, number, string][];
+    }
+  | { kind: "venn2"; nA: number; nB: number; both: number; total?: number; labels?: [string, string] }
+  | { kind: "venn3" }
+  | { kind: "sticks"; pattern: string }
+  | { kind: "slots"; items: [string, number | null][]; join?: "times" | "plus" }
+  | { kind: "bits"; pattern: string }
+  | { kind: "bars"; values: number[]; highlight?: number[]; title?: string }
+  | { kind: "table"; head?: string[]; rows: Cell[][]; size?: "sm" | "grid"; rowHeads?: boolean }
+  | { kind: "circle"; n: number }
+  | { kind: "chips"; items: (string | { t: string; bg?: string })[] }
+  | { kind: "split"; a: { n: number; text: string }; b: { n: number; text: string } }
+  | { kind: "nested"; outer: string; mid: string; inner: string }
+  | { kind: "caption"; text?: string }
+) &
+  Caption;
+
+export interface Reading {
+  reading: string;
+  steps: string;
+  answer: string;
+}
+export interface SheetQuestion {
+  id: string;
+  style: string;
+  prompt: string;
+  steps: string[];
+  teach: string;
+  /** Selected source or note this question is grounded in (AI-drafted sheets). */
+  sourceId?: string;
+  noteId?: string;
+  flag?: string;
+  readings?: Reading[];
+  visual?: Visual | Visual[];
+}
+export interface SheetStyle {
+  id: string;
+  name: string;
+  /** Number shown in the heading; defaults to the position in `styles`. */
+  number?: number;
+  lesson: { idea: string; spot: string; move: string; why: string; trap: string };
+}
+export interface StudySheet {
+  schema: typeof STUDY_SHEET_SCHEMA;
+  id: string;
+  title: string;
+  subtitle?: string;
+  source: { label: string; note?: string };
+  readFirst?: { title: string; rows: { questions: string; issue: string; action: string }[] };
+  styles: SheetStyle[];
+  questions: SheetQuestion[];
+}
+
+const VISUAL_KINDS = new Set([
+  "pascal", "lattice", "venn2", "venn3", "sticks", "slots", "bits", "bars", "table", "circle", "chips", "split", "nested", "caption",
+]);
+
+const isInt = (x: unknown, lo: number, hi: number): x is number => Number.isInteger(x) && (x as number) >= lo && (x as number) <= (hi as number);
+const isStr = (x: unknown, max = 2000): x is string => typeof x === "string" && x.length <= max;
+const isColor = (x: unknown) => typeof x === "string" && /^#[0-9a-fA-F]{3,8}$/.test(x);
+const isPt = (x: unknown, w: number, h: number) => Array.isArray(x) && x.length === 2 && isInt(x[0], 0, w) && isInt(x[1], 0, h);
+
+/** Shape and size limits for one picture, so a generated sheet cannot ask for a huge or malformed render. */
+export function visualProblem(v: Visual): string | null {
+  const o = v as Record<string, any>;
+  if (!o || typeof o !== "object" || !VISUAL_KINDS.has(o.kind)) return `unknown visual kind ${String(o?.kind)}`;
+  if (o.caption !== undefined && !isStr(o.caption)) return "caption must be short text";
+  const bad = (m: string) => `${o.kind}: ${m}`;
+  switch (o.kind) {
+    case "pascal":
+      if (!isInt(o.rows, 1, 16)) return bad("rows must be 1 to 16");
+      for (const list of [o.hl, o.res]) if (list !== undefined && !(Array.isArray(list) && list.length <= 64 && list.every((p: unknown) => isPt(p, 15, 15)))) return bad("highlights must be [row, k] pairs");
+      return null;
+    case "lattice":
+      if (!isInt(o.a, 1, 10) || !isInt(o.b, 1, 10)) return bad("a and b must be 1 to 10");
+      for (const k of ["avoid", "mark"]) if (o[k] !== undefined && !isPt(o[k], o.a, o.b)) return bad(`${k} must be a grid point`);
+      if (o.path !== undefined && !(Array.isArray(o.path) && o.path.length <= 21 && o.path.every((p: unknown) => isPt(p, o.a, o.b)))) return bad("path must be grid points");
+      if (o.boxes !== undefined && !(Array.isArray(o.boxes) && o.boxes.length <= 4 && o.boxes.every((b: unknown) => Array.isArray(b) && b.length === 5 && isInt(b[0], 0, o.a) && isInt(b[1], 0, o.b) && isInt(b[2], 0, o.a) && isInt(b[3], 0, o.b) && isColor(b[4])))) return bad("boxes must be [x0, y0, x1, y1, #color]");
+      return null;
+    case "venn2":
+      if (![o.nA, o.nB, o.both].every((n) => isInt(n, 0, 1e6)) || o.both > Math.min(o.nA, o.nB)) return bad("counts must be whole numbers with both <= each set");
+      if (o.total !== undefined && !(isInt(o.total, 0, 1e6) && o.total >= o.nA + o.nB - o.both)) return bad("total must cover the union");
+      if (o.labels !== undefined && !(Array.isArray(o.labels) && o.labels.length === 2 && o.labels.every((l: unknown) => isStr(l, 40)))) return bad("labels must be two short strings");
+      return null;
+    case "sticks":
+    case "bits":
+      return isStr(o.pattern, 40) && o.pattern ? null : bad("pattern must be 1 to 40 characters");
+    case "slots":
+      return Array.isArray(o.items) && o.items.length >= 1 && o.items.length <= 12 && o.items.every((i: unknown) => Array.isArray(i) && isStr(i[0], 40) && (i[1] === null || (typeof i[1] === "number" && Number.isFinite(i[1])))) ? null : bad("items must be [label, number] pairs (at most 12)");
+    case "bars":
+      if (!(Array.isArray(o.values) && o.values.length >= 1 && o.values.length <= 20 && o.values.every((n: unknown) => typeof n === "number" && Number.isFinite(n) && n >= 0))) return bad("values must be 1 to 20 non-negative numbers");
+      return o.highlight === undefined || (Array.isArray(o.highlight) && o.highlight.every((i: unknown) => isInt(i, 0, o.values.length - 1))) ? null : bad("highlight must be bar indexes");
+    case "table": {
+      const rows = o.rows;
+      if (!Array.isArray(rows) || rows.length > 20 || !rows.every((r: unknown) => Array.isArray(r) && r.length <= 14 && r.every((c: any) => typeof c === "number" || isStr(c, 200) || (c && typeof c === "object" && isStr(c.t, 200))))) return bad("rows must be up to 20 rows of up to 14 cells");
+      return o.head === undefined || (Array.isArray(o.head) && o.head.length <= 14 && o.head.every((h: unknown) => isStr(h, 200))) ? null : bad("head must be short strings");
+    }
+    case "circle":
+      return isInt(o.n, 2, 16) ? null : bad("n must be 2 to 16");
+    case "chips":
+      return Array.isArray(o.items) && o.items.length <= 40 && o.items.every((c: any) => isStr(c, 40) || (c && typeof c === "object" && isStr(c.t, 40) && (c.bg === undefined || isColor(c.bg)))) ? null : bad("items must be at most 40 short chips");
+    case "split":
+      return [o.a, o.b].every((x) => x && isInt(x.n, 1, 1e6) && isStr(x.text, 80)) ? null : bad("a and b need a count and short text");
+    case "nested":
+      return [o.outer, o.mid, o.inner].every((x) => isStr(x, 80)) ? null : bad("outer, mid and inner must be short text");
+    default:
+      return null;
+  }
+}
+
+/** Returns a list of problems; empty means the sheet can be rendered. */
+export function validateStudySheet(sheet: unknown): string[] {
+  const errs: string[] = [];
+  const s = sheet as StudySheet;
+  if (!s || typeof s !== "object") return ["sheet is not an object"];
+  if (s.schema !== STUDY_SHEET_SCHEMA) errs.push(`schema must be ${STUDY_SHEET_SCHEMA}`);
+  for (const k of ["id", "title"] as const) if (typeof s[k] !== "string" || !s[k]) errs.push(`${k} is required`);
+  if (!s.source || typeof s.source.label !== "string" || !s.source.label) errs.push("source.label is required (provenance)");
+  if (!Array.isArray(s.styles) || !s.styles.length) errs.push("styles must be a non-empty array");
+  if (!Array.isArray(s.questions) || !s.questions.length) errs.push("questions must be a non-empty array");
+  if (s.subtitle !== undefined && !isStr(s.subtitle, 4000)) errs.push("subtitle must be text");
+  if (s.readFirst !== undefined) {
+    const rf = s.readFirst;
+    if (!rf || !isStr(rf.title, 200) || !Array.isArray(rf.rows) || rf.rows.length > 40 || !rf.rows.every((r) => [r?.questions, r?.issue, r?.action].every((t) => isStr(t, 1000))))
+      errs.push("readFirst needs a title and rows of questions, issue and action text");
+  }
+  if (typeof s.title !== "string" || s.title.length > 300) errs.push("title must be short text");
+  if (errs.length) return errs;
+  const styleIds = new Set<string>();
+  for (const st of s.styles) {
+    if (styleIds.has(st.id)) errs.push(`duplicate style ${st.id}`);
+    styleIds.add(st.id);
+    if (!isStr(st.name, 200) || !st.name) errs.push(`style ${String(st.id)}: name is required`);
+    for (const f of ["idea", "spot", "move", "why", "trap"] as const)
+      if (!isStr(st.lesson?.[f], 4000) || !st.lesson?.[f]) errs.push(`style ${st.id}: lesson.${f} is required`);
+  }
+  const ids = new Set<string>();
+  for (const q of s.questions) {
+    if (ids.has(q.id)) errs.push(`duplicate question ${q.id}`);
+    ids.add(q.id);
+    if (!styleIds.has(q.style)) errs.push(`${q.id}: unknown style ${q.style}`);
+    if (!isStr(q.prompt, 4000) || !q.prompt) errs.push(`${q.id}: prompt is required text`);
+    if (typeof q.id !== "string" || !q.id) errs.push("every question needs an id");
+    if (q.flag !== undefined && !isStr(q.flag, 200)) errs.push(`${q.id}: flag must be short text`);
+    if (!Array.isArray(q.steps) || !q.steps.length) errs.push(`${q.id}: at least one step is required`);
+    if (!isStr(q.teach, 4000) || !q.teach) errs.push(`${q.id}: a Teach line is required`);
+    if (Array.isArray(q.steps) && !q.steps.every((t) => isStr(t, 8000))) errs.push(`${q.id}: steps must be text`);
+    if (q.readings !== undefined && !Array.isArray(q.readings)) errs.push(`${q.id}: readings must be a list`);
+    for (const r of Array.isArray(q.readings) ? q.readings : []) if (![r?.reading, r?.steps, r?.answer].every((t) => isStr(t, 2000) && t)) errs.push(`${q.id}: every reading needs reading, steps and answer`);
+    for (const v of q.visual === undefined ? [] : Array.isArray(q.visual) ? q.visual : [q.visual]) {
+      const p = visualProblem(v);
+      if (p) errs.push(`${q.id}: ${p}`);
+    }
+  }
+  return errs;
+}
+
+// ---------- text ----------
+const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+/** Escape, then allow **bold** and *italic* only. */
+export const inline = (t: string) =>
+  esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*([^*\s][^*]*?)\*(?!\*)/g, "$1<i>$2</i>");
+const capt = (t?: string) => (t ? `<div class="cap">${esc(t)}</div>` : "");
+const comb = (n: number, k: number) => {
+  if (k < 0 || k > n) return 0;
+  let r = 1;
+  for (let i = 1; i <= k; i++) r = (r * (n - k + i)) / i;
+  return Math.round(r);
+};
+const fmt = (n: number) => n.toLocaleString("en-US");
+const hasPair = (list: [number, number][] | undefined, r: number, k: number) => !!list?.some(([a, b]) => a === r && b === k);
+
+// ---------- visuals ----------
+function latticeCounts(a: number, b: number, avoid?: [number, number]) {
+  const dp = new Map<string, number>();
+  const get = (x: number, y: number) => dp.get(`${x},${y}`) ?? 0;
+  for (let x = 0; x <= a; x++)
+    for (let y = 0; y <= b; y++)
+      dp.set(`${x},${y}`, avoid && avoid[0] === x && avoid[1] === y ? 0 : x === 0 && y === 0 ? 1 : get(x - 1, y) + get(x, y - 1));
+  return get;
+}
+
+export function renderVisual(v: Visual): string {
+  switch (v.kind) {
+    case "pascal": {
+      let h = '<div class="pt">';
+      for (let r = 0; r < v.rows; r++) {
+        h += '<div class="prow">' + (v.label ? `<i>row ${r}</i>` : "");
+        for (let k = 0; k <= r; k++)
+          h += `<span class="c${hasPair(v.hl, r, k) ? " hl" : ""}${hasPair(v.res, r, k) ? " res" : ""}">${comb(r, k)}</span>`;
+        h += "</div>";
+      }
+      return h + "</div>" + capt(v.caption);
+    }
+    case "lattice": {
+      const { a, b } = v;
+      const cell = Math.max(a, b) <= 7 ? 40 : 34;
+      const pad = 24;
+      const W = a * cell + 2 * pad;
+      const H = b * cell + 2 * pad;
+      const X = (x: number) => pad + x * cell;
+      const Y = (y: number) => pad + (b - y) * cell;
+      const get = latticeCounts(a, b, v.avoid);
+      let s = `<svg viewBox="0 0 ${W} ${H}" width="${Math.min(W, 330)}" class="lat">`;
+      for (const [x0, y0, x1, y1, col] of v.boxes ?? [])
+        s += `<rect x="${X(x0)}" y="${Y(y1)}" width="${(x1 - x0) * cell}" height="${(y1 - y0) * cell}" fill="${esc(col)}" opacity=".35"/>`;
+      for (let x = 0; x <= a; x++) s += `<line x1="${X(x)}" y1="${Y(0)}" x2="${X(x)}" y2="${Y(b)}" stroke="#bbb"/>`;
+      for (let y = 0; y <= b; y++) s += `<line x1="${X(0)}" y1="${Y(y)}" x2="${X(a)}" y2="${Y(y)}" stroke="#bbb"/>`;
+      if (v.path) s += `<polyline fill="none" stroke="#d9480f" stroke-width="3.5" points="${v.path.map(([x, y]) => `${X(x)},${Y(y)}`).join(" ")}"/>`;
+      for (let x = 0; x <= a; x++)
+        for (let y = 0; y <= b; y++) {
+          if (v.nums) {
+            const bad = !!v.avoid && v.avoid[0] === x && v.avoid[1] === y;
+            const n = get(x, y);
+            s += `<circle cx="${X(x)}" cy="${Y(y)}" r="${Math.round(cell * 0.36)}" fill="${bad ? "#ffc9c9" : "#e7f0fb"}" stroke="#4a6fa5"/><text x="${X(x)}" y="${Y(y) + 3.5}" text-anchor="middle" font-size="${n > 999 ? 8 : 9.5}">${bad ? "X" : n}</text>`;
+          } else s += `<circle cx="${X(x)}" cy="${Y(y)}" r="3.2" fill="#4a6fa5"/>`;
+        }
+      if (v.mark) s += `<circle cx="${X(v.mark[0])}" cy="${Y(v.mark[1])}" r="9" fill="none" stroke="#d9480f" stroke-width="3"/>`;
+      s += `<text x="${X(0) - 4}" y="${Y(0) + 18}" font-size="10" text-anchor="end">(0,0)</text><text x="${X(a) + 4}" y="${Math.round(Y(b) - (v.nums ? cell * 0.4 + 4 : 8))}" font-size="10">(${a},${b})</text></svg>`;
+      return s + capt(v.caption);
+    }
+    case "venn2": {
+      const [la, lb] = v.labels ?? ["A", "B"];
+      let s =
+        '<svg viewBox="0 0 300 150" width="260" class="venn"><rect x="2" y="2" width="296" height="146" fill="none" stroke="#888"/>' +
+        '<circle cx="115" cy="75" r="55" fill="#5b8def" opacity=".35" stroke="#2b5bd7"/><circle cx="185" cy="75" r="55" fill="#f08c00" opacity=".35" stroke="#b36b00"/>';
+      s += `<text x="85" y="78" text-anchor="middle" font-size="13">${v.nA - v.both}</text><text x="150" y="78" text-anchor="middle" font-size="13" font-weight="700">${v.both}</text><text x="215" y="78" text-anchor="middle" font-size="13">${v.nB - v.both}</text>`;
+      s += `<text x="70" y="26" font-size="11">${esc(la)}</text><text x="218" y="26" font-size="11">${esc(lb)}</text>`;
+      if (v.total !== undefined)
+        s += `<text x="270" y="140" text-anchor="end" font-size="13">${v.total - (v.nA + v.nB - v.both)}</text><text x="270" y="126" text-anchor="end" font-size="9" fill="#555">neither</text>`;
+      return s + "</svg>" + capt(v.caption);
+    }
+    case "venn3": {
+      let s = '<svg viewBox="0 0 300 220" width="250" class="venn"><rect x="2" y="2" width="296" height="216" fill="none" stroke="#888"/>';
+      for (const [cx, cy, c] of [[120, 85, "#5b8def"], [180, 85, "#f08c00"], [150, 135, "#2f9e44"]] as const)
+        s += `<circle cx="${cx}" cy="${cy}" r="58" fill="${c}" opacity=".3" stroke="${c}"/>`;
+      const T = (x: number, y: number, t: string, bold = false) =>
+        `<text x="${x}" y="${y}" text-anchor="middle" font-size="10"${bold ? ' font-weight="700"' : ""}>${t}</text>`;
+      s += T(92, 70, "A only") + T(208, 70, "B only") + T(150, 172, "C only") + T(150, 66, "A∩B") + T(112, 118, "A∩C") + T(188, 118, "B∩C") + T(150, 98, "A∩B∩C", true);
+      s += '<text x="20" y="22" font-size="11">A</text><text x="278" y="22" font-size="11">B</text><text x="20" y="206" font-size="11">C</text>';
+      return s + "</svg>" + capt(v.caption);
+    }
+    case "sticks": {
+      let h = '<div class="stk">';
+      for (const ch of v.pattern) h += ch === "*" ? '<span class="stone"></span>' : ch === "|" ? '<span class="stick"></span>' : "";
+      return h + "</div>" + capt(v.caption);
+    }
+    case "slots": {
+      const sep = v.join === "plus" ? "+" : "×";
+      let h = '<div class="slots">';
+      v.items.forEach(([lab, n], i) => {
+        if (n === null) h += `<span class="x">${esc(lab)}</span>`;
+        else if (lab === "-") h += '<span class="x">-</span>';
+        else h += (i && v.join !== "plus" ? `<span class="x">${sep}</span>` : "") + `<span class="sl"><b>${fmt(n)}</b><i>${esc(lab)}</i></span>`;
+      });
+      return h + "</div>" + capt(v.caption);
+    }
+    case "bits": {
+      let h = '<div class="bits">';
+      for (const ch of v.pattern) h += `<span class="${ch === "0" || ch === "1" ? "fx" : "fr"}">${esc(ch)}</span>`;
+      return h + "</div>" + capt(v.caption);
+    }
+    case "bars": {
+      const n = v.values.length;
+      const m = Math.max(...v.values, 1);
+      const W = 300;
+      const H = 120;
+      const bw = W / n;
+      let s = `<svg viewBox="0 0 ${W} ${H + 24}" width="280" class="bar">`;
+      v.values.forEach((val, i) => {
+        const hh = ((H - 18) * val) / m;
+        const col = v.highlight?.includes(i) ? "#2b8a3e" : "#adb5bd";
+        s += `<rect x="${i * bw + 3}" y="${H - hh}" width="${bw - 6}" height="${hh}" fill="${col}"/><text x="${i * bw + bw / 2}" y="${H - hh - 3}" font-size="${n > 9 ? 8 : 9}" text-anchor="middle">${val}</text><text x="${i * bw + bw / 2}" y="${H + 11}" font-size="9" text-anchor="middle">${i}</text>`;
+      });
+      s += `<text x="${W / 2}" y="${H + 23}" font-size="9" text-anchor="middle" fill="#555">${esc(v.title ?? "")}</text></svg>`;
+      return s + capt(v.caption);
+    }
+    case "table": {
+      const td = (c: Cell, head = false) => {
+        const tag = head ? "th" : "td";
+        if (typeof c === "object") return `<${tag}${c.hl ? ' class="hl"' : ""}>${esc(c.t)}</${tag}>`;
+        return `<${tag}>${esc(String(c))}</${tag}>`;
+      };
+      let h = `<table class="vt${v.size ? " " + (v.size === "grid" ? "dice" : v.size) : ""}">`;
+      if (v.head) h += "<tr>" + v.head.map((x) => `<th>${esc(x)}</th>`).join("") + "</tr>";
+      for (const r of v.rows) h += "<tr>" + r.map((c, i) => td(c, !!v.rowHeads && i === 0)).join("") + "</tr>";
+      return h + "</table>" + capt(v.caption);
+    }
+    case "circle": {
+      let s = '<svg viewBox="0 0 200 200" width="190" class="circ"><circle cx="100" cy="100" r="42" fill="#f1e4cf" stroke="#a67c52"/>';
+      for (let i = 0; i < v.n; i++) {
+        const ang = (2 * Math.PI * i) / v.n - Math.PI / 2;
+        const x = Math.round(100 + 68 * Math.cos(ang));
+        const y = Math.round(100 + 68 * Math.sin(ang));
+        s += `<circle cx="${x}" cy="${y}" r="13" fill="${i === 0 ? "#d9480f" : "#e7f0fb"}" stroke="#4a6fa5"/><text x="${x}" y="${y + 4}" text-anchor="middle" font-size="11" fill="${i === 0 ? "#fff" : "#000"}">${i ? i + 1 : "P"}</text>`;
+      }
+      return s + '<text x="100" y="104" text-anchor="middle" font-size="10">table</text></svg>' + capt(v.caption);
+    }
+    case "chips": {
+      let h = '<div class="chips">';
+      for (const c of v.items) {
+        const o = typeof c === "string" ? { t: c } : c;
+        h += `<span${o.bg ? ` style="background:${esc(o.bg)}"` : ""}>${esc(o.t)}</span>`;
+      }
+      return h + "</div>" + capt(v.caption);
+    }
+    case "split":
+      return (
+        `<div class="deck"><div class="dm"><b>${v.a.n}</b> ${esc(v.a.text)}</div><div class="dn"><b>${v.b.n}</b> ${esc(v.b.text)}</div></div>` + capt(v.caption)
+      );
+    case "nested":
+      return (
+        `<div class="nest o">${esc(v.outer)}<div class="nest m">${esc(v.mid)}<div class="nest n">${esc(v.inner)}</div></div></div>` + capt(v.caption)
+      );
+    case "caption":
+      return capt(v.text);
+  }
+}
+const renderVisuals = (v: Visual | Visual[]) => (Array.isArray(v) ? v : [v]).map(renderVisual).join("");
+
+// ---------- cards ----------
+export function renderReadings(rs: Reading[]): string {
+  return (
+    '<p class="rh">Possible readings</p><table class="rd"><tr><th>Reading</th><th>Steps</th><th>Answer</th></tr>' +
+    rs.map((r) => `<tr><td>${inline(r.reading)}</td><td>${inline(r.steps)}</td><td><b>${inline(r.answer)}</b></td></tr>`).join("") +
+    "</table>"
+  );
+}
+
+export function renderQuestion(q: SheetQuestion): string {
+  const steps = q.steps.map((s) => `<p>${inline(s)}</p>`).join("");
+  const readings = q.readings?.length ? renderReadings(q.readings) : "";
+  const teach = `<p class="teach"><b>Teach:</b> ${inline(q.teach)}</p>`;
+  const wide = !!q.readings?.length;
+  const vis = q.visual ? `<div class="vis"${wide ? ' style="flex:0 0 30%"' : ""}>${renderVisuals(q.visual)}</div>` : "";
+  const flag = q.flag ? `<span class="fg">⚠ ${esc(q.flag)}</span>` : "";
+  return (
+    `<div class="q${q.flag ? " fl" : ""}" id="${esc(q.id)}"><div class="qh"><span class="id">${esc(q.id)}</span>${inline(q.prompt)}${flag}</div>` +
+    `<div class="body"><div class="txt"${wide ? ' style="flex:1 1 100%"' : ""}>${steps}${readings}${teach}</div>${vis}</div></div>`
+  );
+}
+
+const CSS = `@media screen{body{max-width:8.4in;margin:0 auto;padding:.4in .5in;background:#fff}}
+@page{size:letter;margin:.55in .6in}*{box-sizing:border-box}
+html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{font:10pt/1.38 -apple-system,Helvetica,Arial,sans-serif;color:#1c1c1c}
+h1{font-size:20pt;margin:0 0 4pt}h2{font-size:14pt;margin:16pt 0 6pt;padding:4pt 8pt;background:#e3ecf8;border-left:5pt solid #2b5bd7;break-after:avoid}
+.sub{color:#555;font-size:9pt;margin-bottom:8pt}.prov{color:#555;font-size:8pt;margin:0 0 8pt}
+.lesson{border:1.2pt solid #2b5bd7;background:#f4f8fe;border-radius:6pt;padding:7pt 10pt;margin:6pt 0 10pt;break-inside:avoid;font-size:9.5pt}
+.lesson p{margin:2pt 0}.lesson b{color:#1b3f9e}
+.q{border:.8pt solid #c9c9c9;border-radius:6pt;padding:6pt 9pt;margin:7pt 0;break-inside:avoid}
+.q.fl{border-color:#e8590c;background:#fff8f2}
+.qh{font-weight:600}.qh .id{background:#2b5bd7;color:#fff;border-radius:4pt;padding:0 5pt;margin-right:5pt}
+.fg{display:inline-block;background:#ffe3d1;color:#a63c06;border-radius:4pt;padding:0 5pt;margin-left:5pt;font-size:8pt;font-weight:600}
+.body{display:flex;flex-wrap:wrap;gap:12pt;align-items:center}.txt{flex:1 1 55%}.vis{flex:0 0 42%;text-align:center}
+.txt p{margin:2pt 0}.txt p.teach{color:#0b3b5c;background:#eef6fb;border-radius:4pt;padding:2pt 6pt;margin-top:4pt}
+.cap{font-size:8pt;color:#555;margin-top:2pt}
+.pt{display:inline-block}.prow{display:flex;justify-content:center;position:relative;margin:1pt 0}.prow i{position:absolute;left:-30pt;font-size:7pt;color:#888;top:4pt;font-style:normal}
+.c{min-width:22pt;height:20pt;line-height:20pt;text-align:center;font-size:8.5pt;margin:0 1pt;border-radius:10pt;background:#eef1f5}.c.hl{background:#ffd43b;font-weight:700}.c.res{background:#69db7c;font-weight:700}
+.stk{display:flex;flex-wrap:wrap;gap:3pt;justify-content:center;align-items:center}.stone{width:14pt;height:14pt;border-radius:7pt;background:#2b5bd7}.stick{width:4pt;height:20pt;background:#d9480f;border-radius:2pt}
+.slots{display:flex;flex-wrap:wrap;gap:3pt;align-items:center;justify-content:center}.sl{border:1pt solid #4a6fa5;background:#e7f0fb;border-radius:4pt;min-width:26pt;text-align:center;padding:1pt 3pt}.sl b{display:block;font-size:11pt}.sl i{display:block;font-size:6.5pt;color:#555;font-style:normal}.x{color:#888}
+.bits{display:flex;justify-content:center;gap:2pt}.bits span{width:15pt;height:19pt;line-height:19pt;text-align:center;border-radius:3pt;font-family:Menlo,monospace;font-size:10pt}.fx{background:#2b5bd7;color:#fff}.fr{background:#e9ecef;color:#868e96}
+table.vt{border-collapse:collapse;margin:0 auto;font-size:8.5pt}.vt td,.vt th{border:.6pt solid #aaa;padding:1.5pt 5pt}.vt th{background:#eef1f5}.vt td.hl{background:#ffd43b;font-weight:700}.vt.sm{font-size:7.5pt}.vt.dice td,.vt.dice th{width:17pt;text-align:center}
+.chips{display:flex;flex-wrap:wrap;gap:4pt;justify-content:center;margin-bottom:3pt}.chips span{background:#e7f0fb;border:.6pt solid #4a6fa5;border-radius:10pt;padding:0 6pt;font-family:Menlo,monospace;font-size:8.5pt}
+.deck{display:flex;gap:6pt}.dm,.dn{padding:5pt;border-radius:5pt;font-size:9pt}.dm{background:#ffd8d8;flex:13}.dn{background:#e9ecef;flex:39}
+.nest{border:1.2pt solid;border-radius:8pt;padding:6pt;font-size:8.5pt}.nest.o{border-color:#4a6fa5;background:#eef3fb}.nest.m{border-color:#d9480f;background:#fff1e8;margin:4pt}.nest.n{border-color:#2b8a3e;background:#e6f6ea;padding:4pt;margin:3pt}
+table.rd{border-collapse:collapse;width:100%;font-size:8.8pt;margin:3pt 0}.rd td,.rd th{border:.6pt solid #bbb;padding:2pt 5pt;vertical-align:top;text-align:left}.rd th{background:#e3ecf8}.rd td:last-child{white-space:nowrap}.rh{font-weight:700;color:#a63c06;margin-top:4pt!important}
+table.fl{border-collapse:collapse;font-size:9pt;width:100%}.fl td,.fl th{border:.6pt solid #bbb;padding:2pt 5pt;text-align:left}.fl th{background:#ffe8d6}
+`;
+
+export function renderStudySheetHtml(sheet: StudySheet): string {
+  const errs = validateStudySheet(sheet);
+  if (errs.length) throw new Error("Invalid study sheet:\n- " + errs.join("\n- "));
+  let h = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(sheet.title)}</title><style>${CSS}</style></head><body>`;
+  h += `<h1>${esc(sheet.title)}</h1>`;
+  if (sheet.subtitle) h += `<div class="sub">${esc(sheet.subtitle)}</div>`;
+  h += `<div class="prov">Source: ${esc(sheet.source.label)}${sheet.source.note ? ". " + esc(sheet.source.note) : ""}</div>`;
+  if (sheet.readFirst?.rows.length) {
+    h += `<h2>${esc(sheet.readFirst.title)}</h2><table class="fl"><tr><th>Q</th><th>Issue</th><th>What to do</th></tr>`;
+    for (const r of sheet.readFirst.rows) h += `<tr><td>${esc(r.questions)}</td><td>${inline(r.issue)}</td><td>${inline(r.action)}</td></tr>`;
+    h += "</table>";
+  }
+  sheet.styles.forEach((st, i) => {
+    const qs = sheet.questions.filter((q) => q.style === st.id);
+    if (!qs.length) return;
+    const L = st.lesson;
+    h += `<h2>Style ${st.number ?? i + 1}: ${esc(st.name)} <span style="font-weight:400;font-size:9pt">(${qs.map((q) => esc(q.id)).join(", ")})</span></h2>`;
+    h += `<div class="lesson"><p><b>The idea.</b> ${inline(L.idea)}</p><p><b>Spot it.</b> ${inline(L.spot)}</p><p><b>The move.</b> ${inline(L.move)}</p><p><b>Why it works.</b> ${inline(L.why)}</p><p><b>Trap.</b> ${inline(L.trap)}</p></div>`;
+    for (const q of qs) h += renderQuestion(q);
+  });
+  return h + "</body></html>";
+}
+
+/**
+ * Parse a model-drafted sheet. The model supplies only title, styles, questions
+ * (and optional subtitle/readFirst); identity and provenance are set here, and
+ * every question must cite a selected source or note.
+ */
+export function parseStudySheetDraft(
+  value: unknown,
+  ctx: { id: string; label: string; sourceIds: string[]; noteIds: string[] },
+): StudySheet {
+  const o = value as Record<string, unknown>;
+  const allowed = ["title", "subtitle", "readFirst", "styles", "questions"];
+  if (!o || typeof o !== "object" || Array.isArray(o) || Object.keys(o).some((k) => !allowed.includes(k)))
+    throw new Error("Unknown or executable fields in generated study sheet.");
+  const qAllowed = ["id", "style", "prompt", "steps", "teach", "flag", "readings", "visual", "sourceId", "noteId"];
+  const qs = o.questions;
+  if (!Array.isArray(qs) || !qs.length || qs.length > 30) throw new Error("A study sheet needs 1 to 30 questions.");
+  if (!Array.isArray(o.styles) || !o.styles.length || o.styles.length > 12) throw new Error("A study sheet needs 1 to 12 question styles.");
+  for (const q of qs as Record<string, unknown>[]) {
+    if (!q || typeof q !== "object" || Object.keys(q).some((k) => !qAllowed.includes(k))) throw new Error("Unknown or executable fields in a generated question.");
+    const sid = typeof q.sourceId === "string" ? q.sourceId : "";
+    const nid = typeof q.noteId === "string" ? q.noteId : "";
+    if (!(sid && ctx.sourceIds.includes(sid)) && !(nid && ctx.noteIds.includes(nid)))
+      throw new Error(`Question ${String(q.id)} needs a selected source or note reference.`);
+  }
+  const sheet = {
+    ...(o as object),
+    schema: STUDY_SHEET_SCHEMA,
+    id: ctx.id,
+    source: { label: ctx.label, note: "AI draft from the selected material. Unverified until you review it; not an instructor or publisher key." },
+  } as StudySheet;
+  const errs = validateStudySheet(sheet);
+  if (errs.length) throw new Error("Generated study sheet is invalid: " + errs.slice(0, 5).join("; "));
+  return sheet;
+}

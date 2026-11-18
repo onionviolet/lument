@@ -30,6 +30,7 @@ import {
   ownsShortcutKeys,
 } from "./engine";
 import { Rich, Empty } from "./ui";
+import { nextAction } from "./study-mode";
 export const modes: Mode[] = [
   "Flashcards",
   "Learn",
@@ -45,6 +46,9 @@ export default function Study({
   back,
   abandon,
   retry,
+  reviewDue,
+  dueCount = 0,
+  today,
   source,
   star,
 }: {
@@ -54,6 +58,9 @@ export default function Study({
   back: () => void;
   abandon: () => void;
   retry: (cards: string[]) => void;
+  reviewDue?: () => void;
+  dueCount?: number;
+  today?: () => void;
   source: (id: string, revision?: string, page?: number) => void;
   star: (id: string) => void;
 }) {
@@ -283,6 +290,8 @@ export default function Study({
     return () => window.removeEventListener("keydown", key);
   });
   const misses = s.attempts.filter((a) => a.correct === false && !a.override);
+  const missedIds = [...new Set(misses.map((a) => a.cardId))];
+  const suggestion = nextAction(missedIds.length, dueCount);
   const typed = s.attempts.filter((a) => a.correct !== null);
   const score = typed.length
     ? Math.round(
@@ -382,18 +391,25 @@ export default function Study({
               minutes.
             </p>
             <div className="row center">
-              <button className="primary" onClick={back}>
-                Return to set
-              </button>
-              {misses.length > 0 && (
+              {suggestion.kind === "missed" && (
                 <button
-                  onClick={() =>
-                    retry([...new Set(misses.map((a) => a.cardId))])
-                  }
+                  className="primary"
+                  onClick={() => retry(missedIds)}
                 >
-                  Practice missed questions
+                  Practice {suggestion.count} missed
                 </button>
               )}
+              {suggestion.kind === "due" && reviewDue && (
+                <button className="primary" onClick={reviewDue}>
+                  Review {suggestion.count} due
+                </button>
+              )}
+              {suggestion.kind === "today" && today && (
+                <button className="primary" onClick={today}>
+                  Back to Today
+                </button>
+              )}
+              <button onClick={back}>Return to set</button>
               <button onClick={() => retry([])}>
                 <RotateCcw size={16} />
                 Start again

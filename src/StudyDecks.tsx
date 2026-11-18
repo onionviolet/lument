@@ -1,10 +1,9 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { Workspace, Session } from "./model";
-import { defaults } from "./model";
-import { createSession } from "./engine";
 import { activeTest, keepCaseItems, runnable, startRun } from "./assessment";
 import { deckGroup, compareDeckTitles } from "./deck-groups";
 import QuizRunner from "./QuizRunner";
+import { quickSession, readSetMode } from "./study-mode";
 
 type Browse = { query: string; expanded: Record<string, boolean>; anchor: string };
 const browseKey = "lumen-study-browse-v1";
@@ -47,7 +46,7 @@ export default function StudyDecks({ w, change, start, resumeSession, openSource
       const resume = [...w.sessions].reverse().find(r => !r.done && r.questions.length && r.setIds.length === 1 && r.setIds[0] === s.id);
       return { id: "cards-" + s.id, title: s.title, type: s.demo ? "Sample · Cards" : "Cards", count: `${s.cards.length} cards`, resume: !!resume,
         group: deckGroup(w, s.title, s.id, [], s.folderId, s.demo), disabled: false,
-        launch: () => { if (resume) resumeSession(resume.id); else start(createSession(w, [s.id], "Learn", { ...defaults, count: 10 })); }, action: "Study" };
+        launch: () => { if (resume) resumeSession(resume.id); else start(quickSession(w, s.id, 10)); }, action: "Study · " + readSetMode(s.id) };
     }),
   ].sort(compareDeckTitles);
   const filtered = decks.filter(d => `${d.title} ${d.group.subject} ${d.group.section}`.toLowerCase().includes(query.trim().toLowerCase()));

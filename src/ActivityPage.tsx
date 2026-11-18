@@ -1,5 +1,6 @@
 import { ArrowRight } from "lucide-react";
-import type { Workspace, Attempt, Review, Card, Page } from "./model";
+import type { Workspace, Attempt, Review, Card, Page, Session } from "./model";
+import { dueReviewSession } from "./study-mode";
 import { Rich, date } from "./ui";
 export default function ActivityPage({
   w,
@@ -12,6 +13,7 @@ export default function ActivityPage({
   activeCards,
   sSession,
   go,
+  start,
 }: {
   w: Workspace;
   allAttempts: Attempt[];
@@ -23,6 +25,7 @@ export default function ActivityPage({
   activeCards: Card[];
   sSession: (v: string) => void;
   go: (p: Page) => void;
+  start?: (s: Session) => void;
 }) {
   const localDay = (n: number) => new Date(n).toLocaleDateString();
   return (
@@ -97,6 +100,17 @@ export default function ActivityPage({
         cards with at least 3 checked successes in a row. Mastery can weaken
         after a miss.
       </p>
+      {start && due.length > 0 && (
+        <button
+          className="primary"
+          onClick={() => {
+            const next = dueReviewSession(w);
+            if (next) start(next);
+          }}
+        >
+          Review due cards
+        </button>
+      )}
       {due.slice(0, 50).map((r) => {
         const card = activeCards.find((c) => c.id === r.cardId)!;
         return (

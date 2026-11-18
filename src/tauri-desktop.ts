@@ -31,6 +31,8 @@ if (isTauri()) {
     reader: {
       state: () => invoke("reader_state"),
       choose: () => invoke("reader_choose"),
+      switchFolder: (folder) => invoke("reader_switch", { folder }),
+      forget: (folder) => invoke("reader_forget", { folder }),
       list: (directory) => invoke("reader_list", { directory }),
       open: (path) => invoke("reader_open", { path }),
       read: (path) => invoke("reader_read", { path }),

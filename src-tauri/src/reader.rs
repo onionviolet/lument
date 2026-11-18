@@ -18,6 +18,27 @@ pub struct Reader(Mutex<()>);
 pub struct ReaderState {
     folder: Option<PathBuf>,
     last: Option<PathBuf>,
+    // Folders the learner linked through the dialog or the launcher, each with its last lesson.
+    #[serde(default)]
+    recent: Vec<LinkedFolder>,
+}
+
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+pub struct LinkedFolder {
+    folder: PathBuf,
+    last: Option<PathBuf>,
+}
+
+const MAX_RECENT: usize = 8;
+
+impl ReaderState {
+    // Keep the current folder and its last lesson at the front of the remembered list.
+    fn remember(&mut self) {
+        let Some(folder) = self.folder.clone() else { return };
+        self.recent.retain(|entry| entry.folder != folder);
+        self.recent.insert(0, LinkedFolder { folder, last: self.last.clone() });
+        self.recent.truncate(MAX_RECENT);
+    }
 }
 
 #[derive(serde::Serialize)]
@@ -128,9 +149,32 @@ fn link(app: &AppHandle, dir: &Path) -> Result<ReaderState, String> {
     }
     update(app, |state| {
         if state.folder.as_ref() != Some(&dir) {
+            state.remember();
+            state.last = state
+                .recent
+                .iter()
+                .find(|entry| entry.folder == dir)
+                .and_then(|entry| entry.last.clone());
             state.folder = Some(dir);
-            state.last = None;
         }
+        state.remember();
+        Ok(())
+    })
+}
+
+// Only folders already linked by the learner can be switched to.
+fn switch(app: &AppHandle, dir: &Path) -> Result<ReaderState, String> {
+    update(app, |state| {
+        let Some(entry) = state.recent.iter().find(|entry| entry.folder == dir).cloned() else {
+            return Err("Link that folder first.".into());
+        };
+        if !entry.folder.is_dir() {
+            return Err("That folder is no longer available. Link it again.".into());
+        }
+        state.remember();
+        state.folder = Some(entry.folder);
+        state.last = entry.last;
+        state.remember();
         Ok(())
     })
 }
@@ -157,6 +201,7 @@ fn select(app: &AppHandle, path: &Path) -> Result<ReaderState, String> {
             read(root, relative)?;
         }
         state.last = Some(relative.into());
+        state.remember();
         Ok(())
     })
 }
@@ -172,6 +217,19 @@ pub async fn reader_choose(app: AppHandle) -> Result<Option<ReaderState>, String
         return Ok(None);
     };
     link(&app, &dir.into_path().map_err(error)?).map(Some)
+}
+
+#[tauri::command]
+pub fn reader_switch(app: AppHandle, folder: PathBuf) -> Result<ReaderState, String> {
+    switch(&app, &folder)
+}
+
+#[tauri::command]
+pub fn reader_forget(app: AppHandle, folder: PathBuf) -> Result<ReaderState, String> {
+    update(&app, |state| {
+        state.recent.retain(|entry| entry.folder != folder);
+        Ok(())
+    })
 }
 
 #[tauri::command]

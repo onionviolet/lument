@@ -2054,9 +2054,15 @@ summary {
 .word-card-head { display: flex; align-items: baseline; gap: .6em; }
 .word-card-term { font-size: 1.35em; }
 .word-card-reading { font-weight: 600; }
-.word-card[data-pinyin-only] { padding: 5px 9px; white-space: nowrap; max-width: none; }
 .word-card p { margin: 3px 0 0; }
-.word-card-gloss { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.word-card:not([data-pinned]) :is(.word-card-gloss, .word-card-example p) {
+  display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden;
+  -webkit-line-clamp: 4; line-clamp: 4;
+}
+.word-card:not([data-pinned]) .word-card-example p { -webkit-line-clamp: 3; line-clamp: 3; }
+.word-card-section, .word-card-example { margin-top: 6px; }
+.word-card-example p { font-size: 1.08em; }
+.word-card[data-pinned] .word-card-example p { line-height: 1.6; }
 .word-card-more { color: var(--word-card-muted); font-size: 12px; }
 .word-card-senses { margin: 6px 0 4px; padding-left: 1.3em; }
 .word-card-senses li + li { margin-top: 4px; }
@@ -3382,6 +3388,12 @@ kbd {
   gap: 1.25rem;
   align-items: start;
 }
+.folder-reader-layout.is-browsing > nav {
+  position: sticky;
+  top: 1rem;
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+}
 .folder-reader-layout nav ul,
 .reader-breadcrumbs {
   list-style: none;
@@ -3630,6 +3642,10 @@ kbd {
 @media (max-width: 760px) {
   .folder-reader-layout.is-browsing {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .folder-reader-layout.is-browsing > nav {
+    position: static;
+    max-height: none;
   }
 }
 
@@ -4727,3 +4743,126 @@ body[data-source-focus] .pdf-scroll-frame { height: calc(100vh - 9rem); }
 /* Scanned pages zoom inside their own frame so the toolbar stays put. */
 .pinyin-book-scroll { overflow: auto; max-height: 88vh; margin-bottom: .75rem; }
 .pinyin-book-scroll > .pinyin-book-page { margin-bottom: 0; }
+
+/* Reader: pinned word card, not-sure marks, speech and compact vocabulary lists */
+.word-card[data-docked] { width: min(22rem, calc(100vw - 16px)); }
+.word-card-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
+.word-card-actions button {
+  min-height: 0; padding: 4px 10px; border-radius: var(--r-s); font: inherit; font-size: 13px;
+  color: var(--word-card-text); background: color-mix(in srgb, var(--word-card-text) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--word-card-text) 30%, transparent); cursor: pointer;
+}
+.word-card-actions button[aria-pressed="true"] { background: var(--word-card-text); color: var(--word-card-bg); }
+@media (hover: hover) {
+  .word-card-actions button:hover { border-color: var(--word-card-text); }
+}
+.chinese-word[data-unsure]::after { content: "★"; font-size: .5em; vertical-align: super; color: #d08a1c; margin-left: .1em; }
+.chinese-word[data-unsure] {
+  background: color-mix(in srgb, #e0a43a 26%, transparent);
+  box-shadow: inset 0 -2px 0 #d08a1c;
+}
+.lesson-reader[data-unsure-only] .rich :is(p, li, tr):not(:has(.chinese-word[data-unsure])) { display: none; }
+.lesson-toolbar-select { display: inline-flex; align-items: center; gap: .4rem; font-size: .9rem; }
+.lesson-toolbar-select select { min-height: 2.5rem; border-radius: .5rem; max-width: 14rem; }
+.lesson-reader .rich :is(ol, ul)[data-compact] {
+  columns: 7em auto; column-gap: 2.5em; padding-left: 2.2em; margin: 0 0 1em;
+}
+.lesson-reader .rich :is(ol, ul)[data-compact] > li { break-inside: avoid; margin: 0 0 .15em; }
+.lesson-toolbar label.lesson-toolbar-select { display: inline-flex; flex-direction: row; margin: 0; }
+
+
+/* Lesson reader: grouped toolbar, lesson file groups, lesson tabs, folded author notes. */
+.lesson-toolbar .toolbar-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem;
+}
+.lesson-toolbar {
+  column-gap: 1rem;
+}
+.reader-file-group-title {
+  display: block;
+  margin: .6rem 0 .15rem;
+  font-size: .85rem;
+  font-weight: 600;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.folder-reader-layout nav .reader-file-group ul {
+  padding-left: .75rem;
+  border-left: 1px solid var(--line);
+}
+nav.lesson-tabs {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: .25rem;
+  margin-bottom: .6rem;
+  border-bottom: 1px solid var(--line);
+}
+nav.lesson-tabs button {
+  width: auto;
+  padding: .45rem .8rem;
+  font-size: .9rem;
+  border-radius: var(--r-m) var(--r-m) 0 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+.lesson-tabs [aria-current="page"] {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+.lesson-about {
+  margin: 0 0 1em;
+  font-size: .62em;
+  color: var(--muted);
+}
+.lesson-about summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.reader-file { min-width: 0; }
+.word-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0 6px;
+}
+.word-card-tag {
+  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--word-card-muted);
+  color: var(--word-card-muted);
+}
+/* Words on the teacher's assigned list read with a solid underline. */
+.lesson-reader .chinese-word[data-assigned] {
+  text-decoration: underline solid var(--lesson-accent);
+  text-underline-offset: .18em;
+}
+
+/* Reader: starred-set notice, folder switcher, term card fields. */
+.reader-made-set {
+  margin: 0 0 .75rem;
+  font-size: .9rem;
+}
+.reader-folder-switch {
+  display: flex;
+  flex-direction: column;
+  gap: .25rem;
+  margin-bottom: .5rem;
+  font-size: .85rem;
+}
+.reader-folder-switch select {
+  min-height: 2.25rem;
+  border-radius: var(--r-m);
+}
+.word-card-fields {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+.word-card-fields dd {
+  margin: 0;
+}

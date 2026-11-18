@@ -9,7 +9,7 @@ it("shows direct card entry, labels samples and leaves authoring outside the stu
   const html = renderToStaticMarkup(<StudyDecks w={w} change={noop} start={noop} resumeSession={noop} openSource={noop} openCourse={noop} manage={noop} add={noop} />);
   expect(html).toContain("Your decks");
   expect(html).toContain("Sample · ");
-  expect(html).toContain("Study →");
+  expect(html).toContain("Study · Learn →");
   expect(html).not.toContain("PRIVATE DRAFT CONTENT");
   expect(html).not.toContain("Unfinished authoring drafts");
 });

@@ -24,18 +24,12 @@ Project scripts (repo root):
 | `node scripts/verify/tauri-backup-proof.mjs` | Native WKWebView proof of folder backups. Needs `npm run build && npx tauri build --features proof --no-bundle --config src-tauri/tauri.proof.conf.json` first (does not touch the packaged app). Synthetic data under `work/backup-native/`. |
 | `node scripts/verify/a2-xl-proof.mjs` | Storage and backup proof for the large tiers. Slow. |
 
-Claude Code commands that fit this repo:
-
-- `/verify` and `/run`: drive the real app after a UI or storage change. Run `/run-skill-generator` once so they know the preview origin and port rule.
-- `/goal "npm test and npm run build both pass"`: let a bounded fix run across turns.
-- `/code-review` before any commit, then `/simplify` once behavior is verified. `/security-review` before the first push, since `main` is 37 commits ahead of `origin`.
-- `/context` and `/compact` with a focus line (files changed, uncommitted work, accepted decisions, each check's verification state) in long sessions. `/rewind` for a bad edit.
-- `/advisor` before a schema or storage change and again before calling it done.
-- `/fork` or `/subtask` for read-only research such as the V4 course-graph design; two writers never edit `src/model.ts` or `src/db.ts` at once.
+Use the [verification and review guide](docs/AGENT_VERIFICATION.md) for native
+proof, risk-based review and handoffs. One writer at a time owns `src/model.ts`
+or `src/db.ts`.
 
 ## Working notes for Claude Code
 
-- Start with `PROJECT.md` §Current state.
 - Do not run `scripts/import/` against real Itembank folders without direction.
 - UI work follows `docs/UI-FEEL-RULES.md` (tokens, hover and press response, tooltips, copy). `src/ui-feel.test.ts` enforces the checkable rules.
 

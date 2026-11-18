@@ -1,13 +1,25 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { pinyin } from "pinyin-pro";
 import { chineseSense, rankSenses, useChineseDictionary, type ChineseDictionary } from "./chinese-dictionary";
+import { ChineseLessonHelp, type LessonExample } from "./chinese-lesson-help";
+import { speakChinese, toggleUnsure, useUnsureWords } from "./reader-marks";
+import type { TermEntry } from "./term-glossary";
+
+// Terms are read in the system's default language; Chinese words use the chosen Chinese voice.
+function speakTerm(text: string) {
+  if (!("speechSynthesis" in window)) return;
+  window.speechSynthesis.cancel();
+  window.speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+}
 
 export type ChineseSegment = {
   text: string;
   reading: string;
   meaning?: string;
-  source?: "annotation" | "automatic" | "dictionary";
+  // "term" is a glossary term from the linked folder (any subject), shown on the same card.
+  source?: "annotation" | "automatic" | "dictionary" | "term";
+  term?: TermEntry;
 };
 
 // Meanings come from authored annotations or exact dictionary entries, never pronunciation guesses.
@@ -45,31 +57,73 @@ const sourceNote = {
   annotation: "From this lesson's own note.",
   dictionary: "CC-CEDICT senses. Pinyin is automatic and the sense is not chosen for this sentence.",
   automatic: "Automatic pinyin; check it against the sentence. Add a note annotation for a meaning.",
+  term: "",
 };
 
-// The short line shown on hover: the leading glosses of the best sense, without measure words.
-function glance(text: string) {
-  const pieces = text.split("; ").filter((piece) => !piece.startsWith("CL:"));
-  return (pieces.length ? pieces : [text]).slice(0, 3).join("; ");
+function ExampleSentence({ example }: { example: LessonExample }) {
+  return <div className="word-card-example">
+    <span className="word-card-more">{example.source}</span>
+    <p lang="zh">{example.text}</p>
+  </div>;
+}
+
+type Fit = (value: number) => number;
+// Beside, below, above, then the corners: the first spot that covers the fewest other words wins,
+// so a pinned card does not hide the line or column the learner is reading.
+function leastCovering(anchor: DOMRect, card: DOMRect, fitX: Fit, fitY: Fit, word: HTMLElement) {
+  const gap = 8;
+  const right = document.documentElement.clientWidth;
+  const bottom = window.innerHeight;
+  const spots = [
+    { left: anchor.right + gap, top: anchor.top },
+    { left: anchor.left - card.width - gap, top: anchor.top },
+    { left: anchor.left, top: anchor.bottom + gap },
+    { left: anchor.left, top: anchor.top - card.height - gap },
+    { left: right, top: bottom },
+    { left: right, top: 0 },
+  ].map(({ left, top }) => ({ left: fitX(left), top: fitY(top) }));
+  const root = word.closest(".rich, .chinese-reader, .document-text") ?? document.body;
+  const others = Array.from(root.querySelectorAll(".chinese-word, h1, h2, h3"), (el) => el.getBoundingClientRect())
+    .filter((rect) => rect.bottom > 0 && rect.top < bottom && rect.width > 0);
+  const covers = (spot: { left: number; top: number }) => {
+    // The card must not sit on its own word either.
+    const hits = (rect: DOMRect) => rect.right > spot.left && rect.left < spot.left + card.width &&
+      rect.bottom > spot.top && rect.top < spot.top + card.height;
+    return (hits(anchor) ? 1000 : 0) + others.filter(hits).length;
+  };
+  return spots.reduce((best, spot) => covers(spot) < covers(best) ? spot : best);
 }
 
 // Only one card stays pinned across the whole page.
 let closePinned: (() => void) | undefined;
 
-export function ChineseWord({ part, pinyinOnly = false }: { part: ChineseSegment; pinyinOnly?: boolean }) {
+export function ChineseWord({ part, dictionary }: { part: ChineseSegment; dictionary?: ChineseDictionary }) {
   const [mode, setMode] = useState<"closed" | "glance" | "pinned">("closed");
   const word = useRef<HTMLSpanElement>(null);
   const card = useRef<HTMLDivElement>(null);
   const keepOnBlur = useRef(false);
   const id = useId();
-  const hint = pinyinOnly ? part.reading : readingHint(part);
+  const lessonHelp = useContext(ChineseLessonHelp);
+  const term = part.term;
+  const candidate = term ? undefined : lessonHelp?.get(part.text);
+  const authored = part.source === "annotation" ? part.meaning : undefined;
+  const normalizedReading = (value: string) => value.normalize("NFC").toLowerCase().replace(/\s+/g, "");
+  const lesson = !authored || !candidate?.reading ||
+    normalizedReading(candidate.reading) === normalizedReading(part.reading) ? candidate : undefined;
+  const bookMeaning = lesson?.meaning;
+  const reading = authored ? part.reading : lesson?.reading ?? part.reading;
+  const hint = term ? `${term.summary}\n${term.source}` :
+    bookMeaning ? `${reading}\n${bookMeaning}\nTextbook vocabulary note` : readingHint(part);
   const pinned = mode === "pinned";
-  const senses = useMemo(
-    () => mode === "closed" || pinyinOnly || !part.meaning ? [] :
-      (part.source === "dictionary" ? part.meaning.split("\n") : [part.meaning])
-        .map((line) => chineseSense(line, part.reading)),
-    [mode, pinyinOnly, part],
-  );
+  // A pinned card is read for a while, so it goes where it hides the fewest words.
+  const spot = pinned ? leastCovering : undefined;
+  const unsure = useUnsureWords().has(part.text);
+  const senses = useMemo(() => {
+    if (mode === "closed") return [];
+    if (term) return [];
+    const entries = dictionary?.get(part.text) ?? (part.source === "dictionary" ? part.meaning?.split("\n") : undefined);
+    return entries ? rankSenses(entries, reading).map((line) => chineseSense(line, reading)) : [];
+  }, [mode, part, dictionary, reading]);
 
   const close = useCallback(() => {
     if (closePinned === close) closePinned = undefined;
@@ -93,6 +147,7 @@ export function ChineseWord({ part, pinyinOnly = false }: { part: ChineseSegment
     }
     function keyDown(event: KeyboardEvent) {
       if (event.key !== "Escape") return;
+      if (card.current?.contains(document.activeElement)) word.current?.focus();
       event.stopPropagation();
       close();
     }
@@ -117,11 +172,19 @@ export function ChineseWord({ part, pinyinOnly = false }: { part: ChineseSegment
       const anchor = target.getClientRects()[0] ?? target.getBoundingClientRect();
       const margin = 8;
       const gap = 6;
-      const wanted = pinyinOnly ? anchor.left + anchor.width / 2 - origin.width / 2 : anchor.left;
-      const left = Math.max(margin, Math.min(wanted, document.documentElement.clientWidth - origin.width - margin));
-      const above = anchor.top - origin.height - gap;
-      const top = above >= margin ? above
-        : Math.max(margin, Math.min(anchor.bottom + gap, window.innerHeight - origin.height - margin));
+      const width = document.documentElement.clientWidth;
+      const height = window.innerHeight;
+      const fitX = (x: number) => Math.max(margin, Math.min(x, width - origin.width - margin));
+      const fitY = (y: number) => Math.max(margin, Math.min(y, height - origin.height - margin));
+      let left: number;
+      let top: number;
+      if (spot) {
+        ({ left, top } = spot(anchor, origin, fitX, fitY, target));
+      } else {
+        left = fitX(anchor.left);
+        const above = anchor.top - origin.height - gap;
+        top = above >= margin ? above : fitY(anchor.bottom + gap);
+      }
       box.style.left = `${left - origin.left}px`;
       box.style.top = `${top - origin.top}px`;
     }
@@ -132,14 +195,29 @@ export function ChineseWord({ part, pinyinOnly = false }: { part: ChineseSegment
       window.removeEventListener("scroll", place, true);
       window.removeEventListener("resize", place);
     };
-  }, [mode, pinyinOnly, senses]);
+  }, [mode, senses, spot, lesson, authored]);
 
   const best = senses[0];
-  const severalReadings = new Set(senses.map((sense) => sense.reading)).size > 1;
+  const examples = lesson?.examples ?? [];
+  // Assigned-list number and textbook pattern come from the lesson files, whatever the reading source.
+  const assigned = candidate?.assigned;
+  const pattern = candidate?.pattern;
+  const tags = (
+    (assigned || pattern) && (
+      <p className="word-card-tags">
+        {assigned && <span className="word-card-tag">{`Assigned · #${assigned}`}</span>}
+        {pattern && <span className="word-card-tag">{`Pattern · ${pattern.name}${pattern.gloss ? ` (${pattern.gloss})` : ""}`}</span>}
+      </p>
+    )
+  );
+  const primary = term?.summary ?? bookMeaning ?? authored ?? best?.text;
+  const primarySource = term ? term.source : bookMeaning ? "Textbook vocabulary note" : authored ? "Lesson note" :
+    best ? best.fit ? "CC-CEDICT" : `CC-CEDICT · ${best.reading}` : "";
   return (
     <span
       ref={word}
-      className={`chinese-word${pinned ? " active" : ""}`}
+      className={`chinese-word${term ? " term-word" : ""}${pinned ? " active" : ""}`}
+      data-unsure={unsure ? "" : undefined}
       tabIndex={0}
       role="button"
       aria-label={`${part.text}: ${hint}`}
@@ -147,6 +225,7 @@ export function ChineseWord({ part, pinyinOnly = false }: { part: ChineseSegment
       aria-describedby={mode === "closed" ? undefined : id}
       data-pinyin={hint}
       data-reading-source={part.source}
+      data-assigned={candidate?.assigned ? "" : undefined}
       onMouseEnter={() => setMode((now) => now === "closed" ? "glance" : now)}
       onMouseLeave={(e) => {
         const focused = e.currentTarget.matches(":focus-visible");
@@ -155,13 +234,25 @@ export function ChineseWord({ part, pinyinOnly = false }: { part: ChineseSegment
       onFocus={(e) => {
         if (e.currentTarget.matches(":focus-visible")) setMode((now) => now === "closed" ? "glance" : now);
       }}
-      onBlur={() => {
+      onBlur={(e) => {
         if (keepOnBlur.current) keepOnBlur.current = false;
-        else close();
+        else if (!card.current?.contains(e.relatedTarget)) close();
       }}
       onClick={toggle}
       onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
+        if (pinned && e.key === "Tab" && !e.shiftKey && e.target === word.current) {
+          const firstAction = card.current?.querySelector("button");
+          if (firstAction) {
+            e.preventDefault();
+            firstAction.focus();
+          }
+        } else if (e.key === "s" || e.key === "S" || e.key === "*") {
+          e.preventDefault();
+          toggleUnsure(part.text);
+        } else if (e.key === "l" || e.key === "L") {
+          e.preventDefault();
+          (term ? speakTerm : speakChinese)(part.text);
+        } else if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           toggle();
         } else if (e.key === "Escape" && mode !== "closed") {
@@ -176,32 +267,82 @@ export function ChineseWord({ part, pinyinOnly = false }: { part: ChineseSegment
       {mode !== "closed" && createPortal(
         <div ref={card} id={id} className="word-card" role={pinned ? "group" : "tooltip"}
           aria-label={pinned ? `${part.text} details` : undefined}
-          data-pinned={pinned || undefined} data-pinyin-only={pinyinOnly || undefined}
+          data-pinned={pinned || undefined} data-docked={pinned || undefined}
           // React events cross the portal; a click in the card must not toggle the word.
-          onClick={(e) => e.stopPropagation()}>
+          onClick={(e) => e.stopPropagation()}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget) && e.relatedTarget !== word.current) close();
+            e.stopPropagation();
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Tab" && e.shiftKey && e.target === card.current?.querySelector("button")) {
+              e.preventDefault();
+              word.current?.focus();
+            } else if (e.key === "Tab" && !e.shiftKey && e.target === card.current?.querySelector("button:last-child")) {
+              // Restore the word as the tab origin and let the browser move to the following word.
+              word.current?.focus();
+              close();
+            }
+            e.stopPropagation();
+          }}>
           <div className="word-card-head">
-            {!pinyinOnly && <span className="word-card-term" lang="zh">{part.text}</span>}
-            <span className="word-card-reading">{part.reading}</span>
+            <span className="word-card-term" lang={term ? undefined : "zh"}>{term?.term ?? part.text}</span>
+            <span className="word-card-reading">{reading}</span>
           </div>
-          {!pinyinOnly && !pinned && (
-            <p className="word-card-gloss">{best ? glance(best.text) : "No dictionary entry."}</p>
+          {tags}
+          {primary && (!pinned || bookMeaning || authored || term) && (
+            <div>
+              <span className="word-card-more">{primarySource}</span>
+              <p className="word-card-gloss">{primary}</p>
+            </div>
           )}
-          {!pinyinOnly && !pinned && senses.length > 1 && (
-            <p className="word-card-more">{senses.length - 1} more {senses.length === 2 ? "sense" : "senses"}. Click the word.</p>
-          )}
-          {!pinyinOnly && pinned && (
+          {!pinned && (
             <>
-              {senses.length > 0 && (
-                <ol className="word-card-senses">
-                  {senses.map((sense, i) => (
-                    <li key={i} data-fit={sense.fit}>
-                      {severalReadings && sense.reading && <span className="word-card-sense-reading">{sense.reading}</span>}
-                      {sense.text}
-                    </li>
-                  ))}
-                </ol>
+              {!primary && <p className="word-card-gloss">No definition available.</p>}
+              {examples[0] && <ExampleSentence example={examples[0]} />}
+              <p className="word-card-more">{unsure ? "★ Starred. " : ""}Click for details, audio and review.</p>
+            </>
+          )}
+          {pinned && (
+            <>
+              {bookMeaning && authored && authored !== bookMeaning && (
+                <div className="word-card-section">
+                  <span className="word-card-more">Lesson note</span>
+                  <p>{authored}</p>
+                </div>
               )}
-              <p className="word-card-more">{sourceNote[part.source || "automatic"]}</p>
+              {term && term.details.length > 0 && (
+                <dl className="word-card-section word-card-fields">
+                  {term.details.map((field) => (
+                    <div key={field.label}><dt className="word-card-more">{field.label}</dt><dd>{field.text}</dd></div>
+                  ))}
+                </dl>
+              )}
+              {examples.length > 0 && (
+                <div className="word-card-section">
+                  {examples.map((example) => <ExampleSentence key={example.text} example={example} />)}
+                </div>
+              )}
+              {senses.length > 0 && (
+                <div className="word-card-section">
+                  <span className="word-card-more">CC-CEDICT · dictionary readings and meanings</span>
+                  <ol className="word-card-senses">
+                    {senses.map((sense, i) => (
+                      <li key={i} data-fit={sense.fit}>
+                        {sense.reading && <span className="word-card-sense-reading">{sense.reading}</span>}
+                        {sense.text}
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )}
+              <div className="word-card-actions">
+                <button type="button" onClick={() => (term ? speakTerm : speakChinese)(part.text)}>Listen</button>
+                <button type="button" aria-pressed={unsure} onClick={() => toggleUnsure(part.text)}>
+                  {unsure ? "★ Starred" : "☆ Star to review"}
+                </button>
+              </div>
+              <p className="word-card-more">{!bookMeaning && !term && sourceNote[part.source || "automatic"]} Keys: L listens, S or * stars.</p>
             </>
           )}
         </div>,
@@ -216,7 +357,7 @@ export function ChineseReader({ text }: { text: string }) {
   const segments = useMemo(() => chineseSegments(text, dictionary), [text, dictionary]);
   return (
     <div className="document-text chinese-reader">
-      {segments.map((part, i) => part.reading ? <ChineseWord key={i} part={part} /> : part.text)}
+      {segments.map((part, i) => part.reading ? <ChineseWord key={i} part={part} dictionary={dictionary} /> : part.text)}
     </div>
   );
 }

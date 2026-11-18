@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChineseWord, chineseSegments } from "./ChineseReader";
+import { useChineseDictionary, type ChineseDictionary } from "./chinese-dictionary";
 import { nextZoom, useReaderZoom, type ZoomStep } from "./reader-zoom";
 
 type Box = [left: number, top: number, width: number, height: number];
@@ -32,10 +33,10 @@ const graphemes = new Intl.Segmenter("zh", { granularity: "grapheme" });
 
 const zoomLevels = [1, 1.25, 1.5, 2, 2.5, 3];
 
-function pageWords(page: Page) {
+function pageWords(page: Page, dictionary?: ChineseDictionary) {
   return page.lines.flatMap(({ text, boxes }) => {
     let offset = 0;
-    return chineseSegments(text).flatMap((part) => {
+    return chineseSegments(text, dictionary).flatMap((part) => {
       const length = Array.from(graphemes.segment(part.text)).length;
       const positions = boxes.slice(offset, offset + length).filter((box): box is Box => box !== null);
       offset += length;
@@ -84,7 +85,8 @@ export function PinyinBook({ path, read, browse, focus }: {
   }, [path, read]);
 
   const page = chapter?.pages[index];
-  const words = useMemo(() => page && aid ? pageWords(page) : [], [page, aid]);
+  const dictionary = useChineseDictionary(aid);
+  const words = useMemo(() => page && aid ? pageWords(page, dictionary) : [], [page, aid, dictionary]);
 
   function turn(next: number, fromBottom = false) {
     setIndex(next);
@@ -105,7 +107,7 @@ export function PinyinBook({ path, read, browse, focus }: {
     <div className="lesson-view pinyin-book">
       <div className="lesson-toolbar row wrap" aria-label="Reading controls" ref={toolbar} tabIndex={-1}>
         {browse}
-        <button aria-pressed={aid} onClick={() => setAid(!aid)}>Hover pinyin</button>
+        <button aria-pressed={aid} onClick={() => setAid(!aid)}>Chinese reading aid</button>
         <span className="row" role="group" aria-label="Page zoom">
           <button aria-label="Zoom out" disabled={zoom <= 1} onClick={() => stepZoom(-1)}>−</button>
           <button aria-label="Reset zoom" disabled={zoom === 1} onClick={() => stepZoom(0)}>{Math.round(zoom * 100)}%</button>
@@ -132,7 +134,7 @@ export function PinyinBook({ path, read, browse, focus }: {
               {words.map(({ part, left, top, width, height }, i) => (
                 <div className="pinyin-book-hotspot" key={i}
                   style={{ left: `${left * 100}%`, top: `${top * 100}%`, width: `${width * 100}%`, height: `${height * 100}%` }}>
-                  <ChineseWord part={part} pinyinOnly />
+                  <ChineseWord part={part} />
                 </div>
               ))}
             </div>

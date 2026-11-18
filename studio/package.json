@@ -1,0 +1,13 @@
+{
+  "name": "lumen-lesson-studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Standalone lesson and study-sheet authoring tools for Lumen, served over MCP (stdio).",
+  "bin": { "lumen-studio-mcp": "./server.mjs" },
+  "engines": { "node": ">=22.18" },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.4.0",
+    "zod": "4.6.7"
+  }
+}

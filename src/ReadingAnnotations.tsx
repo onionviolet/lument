@@ -46,13 +46,13 @@ export function readingGlossary(markdown: string) {
   return terms;
 }
 
-type Mark = { start: number; end: number; detail: string; text?: string };
+type Mark = { start: number; end: number; detail: string; text?: string; term?: string };
 
 function splitMarks<T>(
   text: string,
   marks: Mark[],
   plain: (value: string) => T,
-  marked: (value: string, detail: string, start: number) => T,
+  marked: (value: string, detail: string, start: number, term?: string) => T,
 ) {
   const parts: T[] = [];
   let offset = 0;
@@ -64,6 +64,7 @@ function splitMarks<T>(
         mark.text ?? text.slice(mark.start, mark.end),
         mark.detail,
         mark.start,
+        mark.term,
       ),
     );
     offset = mark.end;
@@ -151,14 +152,27 @@ export function AnnotatedText({
   );
 }
 
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// Glossary terms appear wherever they are written, as whole words, at most twice per page.
+const termUses = 2;
+function termPattern(keys: Iterable<string>) {
+  const sorted = [...keys].sort((a, b) => b.length - a.length).map(escapeRegExp);
+  return sorted.length ? new RegExp(`(?<![\\p{L}\\p{N}-])(?:${sorted.join("|")})(?![\\p{L}\\p{N}-])`, "giu") : undefined;
+}
+
 export function rehypeReadingAnnotations(options: {
   glossary: ReadonlyMap<string, string>;
   annotations: PassageAnnotation[];
+  terms?: ReadonlyMap<string, unknown>;
 }) {
   return (tree: Root) => {
-    if (!options.glossary.size && !options.annotations.length) return;
-    const groups: { parent: Element | Root; node: Text }[] = [];
-    function visit(parent: Element | Root) {
+    const pattern = options.terms ? termPattern(options.terms.keys()) : undefined;
+    if (!options.glossary.size && !options.annotations.length && !pattern) return;
+    const used = new Map<string, number>();
+    const groups: { parent: Element | Root; node: Text; plain: boolean }[] = [];
+    // Headings, bold definitions and links keep their own text; terms are marked in running prose.
+    const noTerms = new Set(["h1", "h2", "h3", "h4", "h5", "h6", "strong", "b", "th"]);
+    function visit(parent: Element | Root, plain = true) {
       if (
         parent.type === "element" &&
         (["a", "button", "code", "pre", "math", "svg"].includes(
@@ -171,9 +185,10 @@ export function rehypeReadingAnnotations(options: {
             )))
       )
         return;
+      const prose = plain && !(parent.type === "element" && noTerms.has(parent.tagName));
       for (const child of parent.children) {
-        if (child.type === "text") groups.push({ parent, node: child });
-        else if (child.type === "element") visit(child);
+        if (child.type === "text") groups.push({ parent, node: child, plain: prose });
+        else if (child.type === "element") visit(child, prose);
       }
     }
     visit(tree);
@@ -184,7 +199,7 @@ export function rehypeReadingAnnotations(options: {
     );
     let offset = 0;
     let savedIndex = 0;
-    for (const { parent, node } of groups) {
+    for (const { parent, node, plain } of groups) {
       const end = offset + node.value.length;
       const marks: Mark[] = [];
       while (savedIndex < saved.length && saved[savedIndex].start < end) {
@@ -207,16 +222,25 @@ export function rehypeReadingAnnotations(options: {
             detail,
           });
       }
+      if (pattern && plain) {
+        for (const match of node.value.matchAll(pattern)) {
+          const key = match[0].toLowerCase();
+          const count = used.get(key) ?? 0;
+          if (count >= termUses || marks.some((mark) => mark.start < match.index + match[0].length && match.index < mark.end)) continue;
+          used.set(key, count + 1);
+          marks.push({ start: match.index, end: match.index + match[0].length, detail: "", term: key });
+        }
+      }
       if (!marks.length) continue;
       marks.sort((a, b) => a.start - b.start || b.end - a.end);
       const parts = splitMarks<Text | Element>(
         node.value,
         marks,
         (value) => ({ type: "text", value }),
-        (value, detail) => ({
+        (value, detail, _start, term) => ({
           type: "element",
           tagName: "span",
-          properties: { dataReadingAnnotation: detail },
+          properties: term ? { dataTerm: term } : { dataReadingAnnotation: detail },
           children: [{ type: "text", value }],
         }),
       );

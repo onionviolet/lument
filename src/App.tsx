@@ -1,4 +1,5 @@
 import { PanelResize, usePanelWidth } from "./PanelResize";
+import { addStarredSet, type StarredEntry } from "./starred-cards";
 import { readPdfResume, writePdfResume } from "./pdf-resume";
 import Tooltips from "./Tooltip";
 import { peeks } from "./today";
@@ -72,6 +73,7 @@ import {
 } from "./pages";
 import { Rich, Modal, Empty, date, TextEntry } from "./ui";
 import Today from "./TodayPage";
+import { readSetMode, writeSetMode, dueCountIn, dueReviewSession } from "./study-mode";
 const verbIcons: Record<Verb["id"], typeof Home> = {
   study: Home,
   practice: CheckSquare,
@@ -486,6 +488,13 @@ export default function App() {
     ss(s.id);
     go("set");
   }
+  // Reader stars become ordinary cards so they are reviewed, scheduled and backed up.
+  function addStarred(title: string, entries: StarredEntry[]) {
+    if (!w) return undefined;
+    const result = addStarredSet(w.sets, title, entries);
+    mutate({ ...w, sets: result.sets });
+    return result;
+  }
   function create() {
     if (!w || !allowed()) return;
     const s = newSet();
@@ -530,6 +539,7 @@ export default function App() {
   }
   function setup(m: Mode, setId = selected) {
     if (!allowed()) return;
+    writeSetMode(setId, m);
     ss(setId);
     sm(m);
     go("setup");
@@ -766,8 +776,8 @@ export default function App() {
         <span className="muted small">
           {s.demo ? "Original demo" : "Edited " + date(s.updated)}
         </span>
-        <button className="quiet" onClick={() => setup("Flashcards", s.id)}>
-          Study <ArrowRight size={16} />
+        <button className="quiet" onClick={() => setup(readSetMode(s.id), s.id)}>
+          Study · {readSetMode(s.id)} <ArrowRight size={16} />
         </button>
       </div>
     </article>
@@ -1396,7 +1406,7 @@ export default function App() {
               w={w}
               update={updateSet}
               back={() => go("set")}
-              study={() => setup("Flashcards")}
+              study={() => setup(readSetMode(set.id))}
               notify={notify}
             />
           ) : page === "setup" ? (
@@ -1445,6 +1455,12 @@ export default function App() {
                     "The original cards are unavailable. Restore them or create a new set.",
                   );
               }}
+              reviewDue={() => {
+                const next = dueReviewSession(w, session.setIds);
+                if (next) start(next);
+              }}
+              dueCount={dueCountIn(w, session.setIds)}
+              today={() => go("home")}
               source={openSource}
               star={(cardId) =>
                 mutate({
@@ -1465,6 +1481,7 @@ export default function App() {
               change={setReaderState}
               focused={readerFocus}
               toggleFocus={() => setReaderFocus((focused) => !focused)}
+              starredSet={{ add: addStarred, open: openSet }}
             />
           ) : page === "sources" ? (
             <Sources
@@ -1669,6 +1686,7 @@ export default function App() {
               activeCards={activeCards}
               sSession={sSession}
               go={go}
+              start={start}
             />
           ) : page === "settings" ? (
             <SettingsPage

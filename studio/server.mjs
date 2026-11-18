@@ -1,0 +1,70 @@
+// Lumen lesson studio MCP server (stdio). Authoring tools only: it never reads
+// Lumen's app data. It writes only under the configured output directory.
+//   node studio/server.mjs --out /absolute/output/dir [--guidance /path/TEACHING-GUIDANCE.md]
+import { readFile, mkdir, realpath } from "node:fs/promises";
+import { isAbsolute, join, resolve } from "node:path";
+import { McpServer } from "@modelcontextprotocol/server";
+import { serveStdio } from "@modelcontextprotocol/server/stdio";
+import { z } from "zod";
+import { renderSheetFiles, validateStudySheet } from "./render.mjs";
+import { lintStudySheet } from "./lint.mjs";
+
+const args = process.argv.slice(2);
+const opt = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
+const outArg = opt("--out");
+if (!outArg || !isAbsolute(outArg)) {
+  console.error("Usage: node studio/server.mjs --out /absolute/output/dir [--guidance /path/to/TEACHING-GUIDANCE.md]");
+  process.exit(2);
+}
+await mkdir(outArg, { recursive: true });
+const outDir = await realpath(outArg);
+const guidancePath = resolve(opt("--guidance") ?? join(import.meta.dirname, "../docs/TEACHING-GUIDANCE.md"));
+
+const reply = (value, isError = false) => ({ content: [{ type: "text", text: typeof value === "string" ? value : JSON.stringify(value, null, 2) }], isError });
+const sheetInput = z.object({ sheet: z.record(z.string(), z.unknown()).describe("A lumen-study-sheet-1 document.") }).strict();
+const readOnly = { readOnlyHint: true, openWorldHint: false };
+
+const SCHEMA_HELP = {
+  schema: "lumen-study-sheet-1",
+  sheet: "{ schema, id, title, subtitle?, source:{label,note?}, readFirst?:{title,rows:[{questions,issue,action}]}, styles:[…], questions:[…] }",
+  style: "{ id, name, number?, lesson:{ idea, spot, move, why, trap } }  (all five lesson fields required)",
+  question: "{ id, style, prompt, steps:[text], teach, flag?, readings?:[{reading,steps,answer}], visual?: Visual|Visual[], sourceId?, noteId? }",
+  text: "Plain text with **bold** and *italic* only. HTML is escaped.",
+  visualKinds: ["pascal", "lattice", "venn2", "venn3", "sticks", "slots", "bits", "bars", "table", "circle", "chips", "split", "nested", "caption"],
+  note: "Call validate_study_sheet for exact limits per visual. Read teaching_guidance before drafting.",
+};
+
+void serveStdio(() => {
+  const server = new McpServer({ name: "lumen-lesson-studio", version: "0.1.0" });
+  server.registerTool("teaching_guidance", {
+    description: "Return Lumen's teaching guidance (question-first, fully worked structure T1-T5, requirement-first R1-R12, review gates). Read before drafting a lesson or study sheet.",
+    inputSchema: z.object({}).strict(),
+    annotations: readOnly,
+  }, async () => {
+    try { return reply(await readFile(guidancePath, "utf8")); }
+    catch { return reply("Couldn’t read the teaching guidance file. Pass --guidance when starting the server.", true); }
+  });
+  server.registerTool("study_sheet_schema", {
+    description: "Describe the study-sheet JSON shape and the available picture kinds.",
+    inputSchema: z.object({}).strict(),
+    annotations: readOnly,
+  }, async () => reply(SCHEMA_HELP));
+  server.registerTool("validate_study_sheet", {
+    description: "Validate a study sheet and lint it against the teaching guidance. Errors block rendering. Warnings flag missing structure only; they are not a quality verdict.",
+    inputSchema: sheetInput,
+    annotations: readOnly,
+  }, async ({ sheet }) => {
+    const errors = validateStudySheet(sheet);
+    return reply({ valid: errors.length === 0, errors, warnings: errors.length ? [] : lintStudySheet(sheet) }, errors.length > 0);
+  });
+  server.registerTool("render_study_sheet", {
+    description: "Render a valid study sheet to HTML, and to PDF when Chrome is installed, under the configured output directory.",
+    inputSchema: z.object({ sheet: z.record(z.string(), z.unknown()), name: z.string().regex(/^[a-z0-9][a-z0-9-]{0,60}$/i).optional().describe("File stem; defaults to the sheet id.") }).strict(),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  }, async ({ sheet, name }) => {
+    const stem = (name ?? String(sheet.id ?? "")).replace(/[^a-z0-9-]+/gi, "-").slice(0, 60) || "study-sheet";
+    const r = renderSheetFiles(sheet, outDir, stem);
+    return r.ok ? reply(r) : reply({ valid: false, errors: r.errors }, true);
+  });
+  return server;
+});

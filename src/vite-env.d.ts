@@ -13,6 +13,8 @@ interface Window {
     reader?: {
       state: () => Promise<import("./FolderReader").ReaderState>;
       choose: () => Promise<import("./FolderReader").ReaderState | null>;
+      switchFolder?: (folder: string) => Promise<import("./FolderReader").ReaderState>;
+      forget?: (folder: string) => Promise<import("./FolderReader").ReaderState>;
       list: (directory: string) => Promise<import("./FolderReader").ReaderEntry[]>;
       open: (path: string) => Promise<import("./FolderReader").ReaderState>;
       read: (path: string) => Promise<string>;

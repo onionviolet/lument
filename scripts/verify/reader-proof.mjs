@@ -200,6 +200,86 @@ try {
     assert.notEqual(light, dark);
   });
 
+  const lessonContext = await browser.newContext({ viewport: { width: 390, height: 740 } });
+  const lessonPage = await lessonContext.newPage();
+  await lessonContext.addInitScript(() => {
+    const lessonName = "L19_Fixture_Canvas词汇.md";
+    const scanName = "Simplified L19.pinyin.json";
+    const fixture = {
+      [lessonName]: "# Lesson fixture\n\n{{处理|chǔ lǐ|handle a matter}}。",
+      "L19_Fixture_词汇句型_悬停.md": [
+        "# Vocabulary and patterns", "## 词汇",
+        "{{处理|chǔlǐ|to take care of a problem; to manage a situation in an orderly way}}",
+        "## 句型", "她会{{处理|chǔlǐ|handle}}这个问题。", "请先{{处理|chǔlǐ|handle}}这封信。",
+      ].join("\n\n"),
+      "L19_Fixture_朗读文本_悬停.md": "# Passage\n\n## 课文\n\n他们已经{{处理|chǔlǐ|handle}}了这件事。",
+      [scanName]: JSON.stringify({
+        title: "Synthetic scan",
+        pages: [{
+          number: 224, image: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==",
+          lines: [{ text: "处理", boxes: [[.1, .1, .1, .1], [.2, .1, .1, .1]] }],
+        }],
+      }),
+    };
+    window.lumenDesktop = {
+      ready: async () => {},
+      onCapture: () => {},
+      onFile: () => {},
+      reader: {
+        onOpen: () => {},
+        onError: () => {},
+        state: async () => ({ folder: "/synthetic", last: lessonName }),
+        open: async (path) => ({ folder: "/synthetic", last: path }),
+        list: async () => Object.keys(fixture).map((name) => ({ name, path: name, directory: false })),
+        read: async (path) => fixture[path],
+      },
+    };
+  });
+  await lessonPage.goto(origin);
+
+  await step("lesson vocabulary and examples show in mobile-width hover and keyboard details", async () => {
+    const term = lessonPage.getByRole("article", { name: "Open lesson" }).first().getByRole("button", { name: /^处理:.*Textbook vocabulary note/s });
+    await term.hover();
+    const glimpse = lessonPage.getByRole("tooltip");
+    await expect(glimpse).toContainText("to take care of a problem; to manage a situation in an orderly way");
+    await expect(glimpse).toContainText("她会处理这个问题。");
+    await expect(glimpse).not.toContainText("请先处理这封信。");
+    const bounds = await glimpse.boundingBox();
+    assert.ok(bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= 390 && bounds.y + bounds.height <= 740);
+    await term.focus();
+    await lessonPage.keyboard.press("Enter");
+    const details = lessonPage.getByRole("group", { name: "处理 details" });
+    await expect(details).toContainText("handle a matter");
+    await expect(details).toContainText("请先处理这封信。");
+    await expect(details).toContainText("他们已经处理了这件事。");
+    await expect(details).toContainText("CC-CEDICT");
+    await lessonPage.keyboard.press("Tab");
+    await expect(details.getByRole("button", { name: "Listen" })).toBeFocused();
+    await lessonPage.keyboard.press("Escape");
+    await expect(details).toHaveCount(0);
+    await expect(term).toBeFocused();
+  });
+
+  await step("a scanned page uses the matching companion and restores the clean scan when aid is off", async () => {
+    await expect(lessonPage.getByRole("navigation", { name: "Files in this lesson" })).toBeVisible();
+    await lessonPage.getByRole("button", { name: "Browse lessons" }).click();
+    await lessonPage.getByRole("button", { name: "Simplified L19", exact: true }).click();
+    // Lesson files show as one group, with tabs over the open lesson.
+    await expect(lessonPage.getByRole("list", { name: "L19 Fixture" })).toBeVisible();
+    // Opening a file keeps the list open so another lesson stays one click away.
+    await expect(lessonPage.getByRole("navigation", { name: "Lesson files" })).toBeVisible();
+    await expect(lessonPage.getByRole("button", { name: "Simplified L19", exact: true })).toHaveAttribute("aria-current", "page");
+    const term = lessonPage.getByRole("article", { name: "Open book section" }).getByRole("button", { name: /^处理:.*Textbook vocabulary note/s });
+    await term.hover();
+    await expect(lessonPage.getByRole("tooltip")).toContainText("她会处理这个问题。");
+    await term.click();
+    await expect(lessonPage.getByRole("group", { name: "处理 details" })).toContainText("CC-CEDICT");
+    await lessonPage.getByRole("button", { name: "Chinese reading aid" }).first().click();
+    await expect(term).toHaveCount(0);
+    await expect(lessonPage.getByAltText("Textbook scan, printed page 224")).toBeVisible();
+  });
+  await lessonContext.close();
+
   console.log(`${passed} reader checks passed`);
   code = 0;
 } catch (error) {

@@ -370,6 +370,8 @@ fn main() {
             migration_complete,
             reader::reader_state,
             reader::reader_choose,
+            reader::reader_switch,
+            reader::reader_forget,
             reader::reader_list,
             reader::reader_open,
             reader::reader_read

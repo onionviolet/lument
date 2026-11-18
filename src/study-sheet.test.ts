@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { inline, renderQuestion, renderStudySheetHtml, renderVisual, validateStudySheet, type StudySheet } from "./study-sheet";
 
-const er2 = (): StudySheet => JSON.parse(readFileSync("scripts/study-sheet/math1400-er2.sheet.json", "utf8"));
+const er2 = (): StudySheet => JSON.parse(readFileSync("studio/examples/math1400-er2.sheet.json", "utf8"));
 
 const mini = (): StudySheet => ({
   schema: "lumen-study-sheet-1",
