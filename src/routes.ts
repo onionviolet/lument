@@ -20,7 +20,7 @@ export const routes: Record<Page, Route> = {
   questions: { label: "Question collections", nav: true, courseScoped: true, duringTest: true },
   sources: { label: "Sources & notes", nav: true, courseScoped: true },
   reader: { label: "Lesson reader", nav: true, desktopOnly: true },
-  stats: { label: "Study activity", nav: true },
+  stats: { label: "Progress", nav: true },
   ai: { label: "Learning studio", nav: true, courseScoped: true },
   set: { label: "Study set", courseScoped: true },
   editor: { label: "Edit set", courseScoped: true },

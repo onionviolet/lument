@@ -398,7 +398,7 @@ try {
   await page.clock.install();
   const tomorrow = Date.now() + 26 * 3600000;
   await page.clock.setSystemTime(tomorrow);
-  await nav("Study activity");
+  await nav("Progress");
   await expect(
     page.getByRole("heading", { name: "Review queue", exact: true }),
   ).toBeVisible();

@@ -8,7 +8,7 @@ const routes = {
   "Question collections": ["Practice", "Question collections"],
   "Sources & notes": ["Library", "Sources & notes"],
   "Learning studio": ["Library", "Learning studio"],
-  "Study activity": ["Progress"],
+  Progress: ["Progress"],
   Courses: ["All courses"],
   "Settings & backup": ["Settings & backup"],
 };

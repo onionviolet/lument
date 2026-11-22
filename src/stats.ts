@@ -10,7 +10,7 @@ export interface WorkspaceStats {
   due: Review[];
   today: Attempt[];
 }
-// Dashboard and activity figures. One pass over attempts; the local day is
+// Today and Progress figures. One pass over attempts; the local day is
 // computed once rather than formatting a date per attempt.
 export function workspaceStats(w: Workspace, now = Date.now()): WorkspaceStats {
   const start = new Date(now);

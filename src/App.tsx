@@ -4,10 +4,8 @@ import { PanelResize, usePanelWidth } from "./PanelResize";
 import { addStarredSet, type StarredEntry } from "./starred-cards";
 import { readPdfResume, writePdfResume } from "./pdf-resume";
 import Tooltips from "./Tooltip";
-import { peeks } from "./today";
 import { Capture } from "./Capture";
 import { CommandPalette } from "./CommandPalette";
-import { CourseRail } from "./CourseRail";
 import {
   readNavigation,
   writeNavigation,
@@ -17,32 +15,17 @@ import {
 import { activeTest, type QuestionSource } from "./assessment";
 import { version as appVersion } from "../package.json";
 import { defaultPalette, type Page } from "./model";
-import { routes, verbs, verbOf, parseHash, toHash, isNewPlace, type Verb } from "./routes";
+import { routes, verbOf, parseHash, toHash, isNewPlace, type Verb } from "./routes";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Home,
   Settings,
   Search,
   Plus,
-  Folder as FolderIcon,
-  Star,
-  ArrowRight,
-  ChevronRight,
   Sun,
   Moon,
   Check,
-  Copy,
-  Trash2,
   Archive,
-  Download,
-  Upload,
   Menu,
-  CheckSquare,
-  BookOpenText,
-  ChartColumn,
-  PanelLeftClose,
-  PanelLeftOpen,
-  LibraryBig,
 } from "lucide-react";
 import {
   type Workspace,
@@ -69,26 +52,24 @@ import { createSession, lockedSetTest } from "./engine";
 import { useWorkspace } from "./useWorkspace";
 import { useAgentRequests } from "./useAgentRequests";
 import { askConfirm, ConfirmHost } from "./confirm";
-import { SetLibrary, manualOrder, placeSets } from "./SetLibrary";
+import { placeSets } from "./SetLibrary";
 import { TRASH_DAYS, trashSets } from "./trash";
 import { TrashPage } from "./TrashPage";
-import { dropTarget, useContextMenu } from "./organize";
+import { useContextMenu } from "./organize";
 import { workspaceStats, noStats } from "./stats";
-import { StudySetup, modes } from "./StudySetup";
+import { StudySetup } from "./StudySetup";
 import type { ReaderState } from "./FolderReader";
 import {
   StudyDecks, SetPage, Editor, Study, FolderReader, Sources, CourseHome, Courses,
   QuizHub, Assessments, AIWorkspace, ActivityPage, SettingsPage, preloadPages,
 } from "./pages";
-import { Rich, Modal, Empty, date, TextEntry } from "./ui";
+import { Modal, Empty, TextEntry } from "./ui";
 import Today from "./TodayPage";
+import { Sidebar } from "./Sidebar";
+import { SetsPage } from "./SetsPage";
+import { SearchResults } from "./SearchResults";
+import { copySet, filterSets, searchWorkspace } from "./set-library-data";
 import { readSetMode, writeSetMode, dueCountIn, dueReviewSession } from "./study-mode";
-const verbIcons: Record<Verb["id"], typeof Home> = {
-  study: Home,
-  practice: CheckSquare,
-  library: BookOpenText,
-  progress: ChartColumn,
-};
 export default function App() {
   const [page, sp] = useState<Page>("home"),
     [selected, ss] = useState(""),
@@ -614,18 +595,7 @@ export default function App() {
   }
   function duplicate(s: SetData) {
     if (!w) return;
-    const copy = {
-      ...structuredClone(s),
-      id: id(),
-      title: s.title + " (copy)",
-      cards: s.cards.map((c) => ({
-        ...structuredClone(c),
-        id: id(),
-        revision: 1,
-      })),
-      updated: Date.now(),
-      demo: false,
-    };
+    const copy = copySet(s);
     mutate({ ...w, sets: [...w.sets, copy] });
     openSet(copy);
   }
@@ -798,77 +768,8 @@ export default function App() {
     today,
   } = stats || noStats;
   const unfinished = w.sessions.filter((s) => !s.done && s.questions.length);
-  const sets = w.sets
-    .filter(
-      (s) =>
-        (scope === "archived" ? s.archived : !s.archived) &&
-        (scope === "favorite"
-          ? s.favorite
-          : scope === "all" || scope === "archived"
-            ? true
-            : s.folderId === scope) &&
-        (!query ||
-          [
-            s.title,
-            s.description,
-            ...s.cards.map((c) => c.term + " " + c.definition + " " + c.tags),
-          ]
-            .join(" ")
-            .toLocaleLowerCase()
-            .includes(query.toLocaleLowerCase())),
-    )
-    .sort((a, b) =>
-      sort === "manual" ? manualOrder(a, b) : sort === "title" ? a.title.localeCompare(b.title) : b.updated - a.updated,
-    );
-  const matches =
-    query.trim() && !activeTest(w) && !openSetTest
-      ? {
-          sets: w.sets.filter((s) =>
-            (
-              s.title +
-              " " +
-              s.description +
-              " " +
-              s.cards
-                .map(
-                  (c) =>
-                    c.term +
-                    " " +
-                    c.definition +
-                    " " +
-                    c.notes +
-                    " " +
-                    c.explanation +
-                    " " +
-                    c.tags,
-                )
-                .join(" ")
-            )
-              .toLocaleLowerCase()
-              .includes(query.toLocaleLowerCase()),
-          ),
-          sources: w.sources.filter((s) =>
-            (s.title + " " + s.revisions.find((r) => r.id === s.current)?.text)
-              .toLocaleLowerCase()
-              .includes(query.toLocaleLowerCase()),
-          ),
-          notes: w.notes.filter((n) =>
-            (n.title + " " + n.body + " " + n.excerpt)
-              .toLocaleLowerCase()
-              .includes(query.toLocaleLowerCase()),
-          ),
-          artifacts: (w.artifacts || []).filter((a) =>
-            (a.title + " " + a.body)
-              .toLocaleLowerCase()
-              .includes(query.toLocaleLowerCase()),
-          ),
-          courses: w.courses.filter((c) =>
-            (c.title + " " + c.description)
-              .toLocaleLowerCase()
-              .includes(query.toLocaleLowerCase()),
-          ),
-        }
-      : null;
+  const sets = filterSets(w, scope, query, sort);
+  const matches = query.trim() && !activeTest(w) && !openSetTest ? searchWorkspace(w, query) : null;
   const folderItems = (f: Folder) => [
     { label: "Open", action: () => { sScope(f.id); go("sets"); } },
     { label: "Rename…", action: () => setFolderPrompt({ action: "rename", id: f.id, initial: f.title }) },
@@ -876,37 +777,6 @@ export default function App() {
     { label: "Archive", action: () => archiveFolder(f.id, true) },
     { label: "Delete folder…", danger: true, action: () => void deleteFolder(f.id) },
   ];
-  const setCard = (s: SetData) => (
-    <article className="set-tile" key={s.id}>
-      <div className="row between">
-        <span className="badge">{s.cards.length} cards</span>
-        <button
-          className="quiet icon"
-          aria-label={`Favorite ${s.title}`}
-          aria-pressed={s.favorite}
-          onClick={() => updateSet({ ...s, favorite: !s.favorite })}
-        >
-          <Star size={17} fill={s.favorite ? "currentColor" : "none"} />
-        </button>
-      </div>
-      <button
-        className="set-title-button"
-        data-tip={w ? peeks(w).set(s) : undefined}
-        onClick={() => openSet(s)}
-      >
-        <h3>{s.title}</h3>
-        {s.description && <p>{s.description}</p>}
-      </button>
-      <div className="row between tile-footer">
-        <span className="muted small">
-          {s.demo ? "Original demo" : "Edited " + date(s.updated)}
-        </span>
-        <button className="quiet" onClick={() => setup(readSetMode(s.id), s.id)}>
-          Study · {readSetMode(s.id)} <ArrowRight size={16} />
-        </button>
-      </div>
-    </article>
-  );
   // One highlight at a time: an open course owns it (in the course list);
   // otherwise the verb whose group holds the current page.
   const inCourse = !!courseId && !!w?.courses.some((c) => c.id === courseId);
@@ -947,162 +817,37 @@ export default function App() {
       <a className="skip-link" href="#main-content">
         Skip to learning content
       </a>
-      <aside id="workspace-sidebar" className={"sidebar " + (menu ? "open" : "")}>
-        <div className="sidebar-head">
-          <button className="brand" aria-label={rail ? "Lumen" : undefined} onClick={() => go("home")}>
-            <img className="brand-mark brand-art" src="/icons/lumen-192.png" alt="" />
-            <span className="rail-label">Lumen</span>
-            <span className="brand-dot" aria-hidden="true">.</span>
-          </button>
-          <button
-            className="quiet icon sidebar-collapse"
-            aria-label={rail ? "Expand sidebar" : "Collapse sidebar"}
-            aria-controls="workspace-sidebar"
-            aria-expanded={!rail}
-            onClick={() => setNavigation((n) => ({ ...n, collapsed: !rail }))}
-          >
-            {rail ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
-          </button>
-        </div>
-        <div className="sidebar-actions">
-          <button
-            className="sidebar-search"
-            aria-label={rail ? "Search or do…" : undefined}
-            data-tip="Search or run a command"
-            data-keys="⌘K"
-            disabled={!allowed()}
-            onClick={() => setPalette(true)}
-          >
-            <Search size={15} aria-hidden="true" />
-            <span className="rail-label">Search or do…</span>
-            <kbd aria-hidden="true">⌘K</kbd>
-          </button>
-          <button
-            className="sidebar-capture"
-            aria-label="Quick capture"
-            disabled={!allowed()}
-            onClick={() => beginCapture()}
-          >
-            <Plus size={17} />
-          </button>
-        </div>
-        <nav className="sidebar-nav" aria-label="Workspace">
-          {verbs.map((v) => {
-            const Icon = verbIcons[v.id];
-            const active = activeVerb?.id === v.id;
-            return (
-              <button
-                key={v.id}
-                className={active ? "nav-active" : ""}
-                aria-current={active ? "page" : undefined}
-                data-tip={rail ? v.label : undefined}
-                onClick={() => openVerb(v)}
-              >
-                <Icon size={18} />
-                <span className="rail-label">{v.label}</span>
-              </button>
-            );
-          })}
-          <button
-            className={"rail-only" + (page === "courses" ? " nav-active" : "")}
-            aria-current={page === "courses" ? "page" : undefined}
-            data-tip="Courses"
-            disabled={!allowed()}
-            onClick={() => openPage("courses")}
-          >
-            <LibraryBig size={18} />
-            <span className="rail-label">Courses</span>
-          </button>
-        </nav>
-        <CourseRail
-          courses={w.courses}
-          selected={courseId}
-          activeTab={page === "courses" && courseId ? navigation.tabs[courseId] || "Overview" : undefined}
-          pins={navigation.pins}
-          recent={navigation.recent}
-          expanded={navigation.expanded ?? []}
-          disabled={!allowed()}
-          listActive={page === "courses" && !inCourse}
-          openList={() => openPage("courses")}
-          open={(course) => {
-            openCourse(course.id);
-            setCourseExpanded(course.id, true);
-          }}
-          toggle={(course) =>
-            setCourseExpanded(course.id, !(navigation.expanded ?? []).includes(course.id))
-          }
-          openTab={(course, tab) => openCourseTab(course, tab)}
-          readings={(course) => openCourseTab(course, "Sources & notes")}
-          todayReadings={(course) => openCourseTab(course, "Reading schedule")}
-          pin={toggleCoursePin}
-          rename={(course) => setCourseRename({ id: course.id, title: course.title })}
-          remove={deleteCourse}
-          peek={(course) => peeks(w).course(course)}
-        />
-        <div className="row between sidebar-folders">
-          <span className="sidebar-caption">FOLDERS</span>
-          <button
-            className="quiet icon"
-            aria-label="Create folder"
-            onClick={() => setFolderPrompt({ action: "new" })}
-          >
-            <Plus size={16} />
-          </button>
-        </div>
-        <div className="folder-list" role="region" aria-label="Folders" tabIndex={0}>
-          {w.folders
-            .filter((f) => !f.archived)
-            .map((f) => (
-              <div className="row folder-row" key={f.id} {...dropTarget("folder:" + f.id, "set")}>
-                <button
-                  className="folder-link"
-                  onClick={() => {
-                    sScope(f.id);
-                    go("sets");
-                  }}
-                  {...folderMenu.keys(f.title, () => folderItems(f))}
-                >
-                  <FolderIcon size={16} />
-                  {f.title}
-                </button>
-                {folderMenu.trigger(f.title, () => folderItems(f))}
-              </div>
-            ))}
-        </div>
-        <div className="sidebar-bottom">
-          <button
-            className={page === "trash" ? "nav-active" : ""}
-            aria-label={rail ? "Recently deleted" : undefined}
-            data-tip={rail ? "Recently deleted" : undefined}
-            onClick={() => go("trash")}
-            {...dropTarget("trash", "set note")}
-          >
-            <Trash2 size={18} />
-            <span className="rail-label">Recently deleted</span>
-            {!!w.trash?.length && <span className="nav-count">{w.trash.length}</span>}
-          </button>
-          <button
-            className="sidebar-backup"
-            aria-label={rail ? backup.label : undefined}
-            data-tip={rail ? backup.label : undefined}
-            data-stale={backup.stale || undefined}
-            onClick={() => go("settings")}
-          >
-            <span className="status-dot" aria-hidden="true" />
-            <span className="rail-label">{backup.label}</span>
-          </button>
-          <button
-            className={page === "settings" ? "nav-active" : ""}
-            aria-current={page === "settings" ? "page" : undefined}
-            aria-label={rail ? "Settings & backup" : undefined}
-            data-tip={rail ? "Settings & backup" : undefined}
-            onClick={() => go("settings")}
-          >
-            <Settings size={18} />
-            <span className="rail-label">Settings & backup</span>
-          </button>
-        </div>
-      </aside>
+      <Sidebar
+        w={w}
+        page={page}
+        open={menu}
+        rail={rail}
+        enabled={allowed()}
+        navigation={navigation}
+        setNavigation={setNavigation}
+        courseId={courseId}
+        inCourse={inCourse}
+        activeVerb={activeVerb}
+        backup={backup}
+        folderMenu={folderMenu}
+        folderItems={folderItems}
+        go={go}
+        openPage={openPage}
+        openVerb={openVerb}
+        openCourse={openCourse}
+        setCourseExpanded={setCourseExpanded}
+        openCourseTab={openCourseTab}
+        toggleCoursePin={toggleCoursePin}
+        renameCourse={(course) => setCourseRename({ id: course.id, title: course.title })}
+        deleteCourse={deleteCourse}
+        newFolder={() => setFolderPrompt({ action: "new" })}
+        openFolder={(folderId) => {
+          sScope(folderId);
+          go("sets");
+        }}
+        search={() => setPalette(true)}
+        capture={() => beginCapture()}
+      />
       <PanelResize panel={sidebarWidth} label="Resize navigation panel" controls="workspace-sidebar" side="left" className="sidebar-resize" />
       <div className="main-shell">
         <header className="app-header">
@@ -1301,89 +1046,25 @@ export default function App() {
           )}
           <Suspense fallback={<p className="muted page-loading" role="status">Loading…</p>}>
           {matches ? (
-            <>
-              <div className="page-top">
-                <h1>Results for “{query}”</h1>
-                <button onClick={() => sq("")}>Clear search</button>
-              </div>
-              <div className="source-grid">
-                {matches.sets.map(setCard)}
-                {matches.sources.map((s) => (
-                  <button
-                    className="panel"
-                    key={s.id}
-                    onClick={() =>
-                      openSource(
-                        s.id,
-                        s.current,
-                        s.revisions
-                          .find((r) => r.id === s.current)
-                          ?.extraction?.pages?.find((p) =>
-                            p.text
-                              .toLocaleLowerCase()
-                              .includes(query.trim().toLocaleLowerCase()),
-                          )?.number,
-                      )
-                    }
-                  >
-                    <span className="badge">Original source</span>
-                    <h3>{s.title}</h3>
-                    <p>
-                      {s.revisions
-                        .find((r) => r.id === s.current)
-                        ?.text.slice(0, 180)}
-                    </p>
-                  </button>
-                ))}
-                {matches.notes.map((n) => (
-                  <button
-                    className="panel"
-                    key={n.id}
-                    onClick={() => openNote(n)}
-                  >
-                    <span className="badge">
-                      {n.authorship} note ·{" "}
-                      {w.sources.find((s) => s.id === n.sourceId)?.title ||
-                        "Standalone"}
-                    </span>
-                    <h3>{n.title}</h3>
-                    <p>{n.body.slice(0, 180)}</p>
-                  </button>
-                ))}
-                {matches.artifacts.map((a) => (
-                  <button
-                    className="panel"
-                    key={a.id}
-                    onClick={() => {
-                      sq("");
-                      setAISeed([]);
-                      setAIChapter(""); setAIObjective(""); setAIBatch(""); setAIFormat("both"); setAITarget("course");
-                      setAIArtifact(a.id);
-                      go("ai");
-                    }}
-                  >
-                    <span className="badge">AI {a.status}</span>
-                    <h3>{a.title}</h3>
-                    <p>{a.body.slice(0, 180)}</p>
-                  </button>
-                ))}
-                {matches.courses.map((c) => (
-                  <button
-                    className="panel"
-                    key={c.id}
-                    onClick={() => openCourse(c.id)}
-                  >
-                    <span className="badge">Course</span>
-                    <h3>{c.title}</h3>
-                  </button>
-                ))}
-              </div>
-              {!Object.values(matches).some((a) => a.length) && (
-                <Empty title="Nothing found yet">
-                  <p>Try a title, term, phrase or tag.</p>
-                </Empty>
-              )}
-            </>
+            <SearchResults
+              w={w}
+              query={query}
+              matches={matches}
+              clear={() => sq("")}
+              openSet={openSet}
+              favoriteSet={(s) => updateSet({ ...s, favorite: !s.favorite })}
+              studySet={(s) => setup(readSetMode(s.id), s.id)}
+              openSource={openSource}
+              openNote={openNote}
+              openArtifact={(artifactId) => {
+                sq("");
+                setAISeed([]);
+                setAIChapter(""); setAIObjective(""); setAIBatch(""); setAIFormat("both"); setAITarget("course");
+                setAIArtifact(artifactId);
+                go("ai");
+              }}
+              openCourse={openCourse}
+            />
           ) : page === "home" ? (
             <StudyDecks w={w} change={record} start={start} resumeSession={id => { sSession(id); go("study"); }} openSource={openSource}
               openCourse={openCourse} manage={() => go("questions")} add={() => go("sources")}
@@ -1391,137 +1072,38 @@ export default function App() {
                 openSchedule={(course) => openCourseTab(course, "Reading schedule")}
                 manage={() => go("questions")} add={() => go("sources")} />} />
           ) : page === "sets" ? (
-            <>
-              <div className="page-top row between">
-                <div>
-                  <h1>
-                    {scope === "favorite"
-                      ? "Favorites"
-                      : scope === "archived"
-                        ? "Archived sets"
-                        : w.folders.find((f) => f.id === scope)?.title ||
-                          "Study sets"}
-                  </h1>
-                  <p className="muted">
-                    {sets.length} {sets.length === 1 ? "set" : "sets"}
-                  </p>
-                </div>
-                <div className="row">
-                  <select
-                    aria-label="Sort sets"
-                    value={sort}
-                    onChange={(e) => sSort(e.target.value)}
-                  >
-                    <option value="recent">Recently edited</option>
-                    <option value="title">Title A–Z</option>
-                    <option value="manual">Your order</option>
-                  </select>
-                  <button className="primary" aria-label="Create set" onClick={create}>
-                    <Plus size={18} />
-                    Create set
-                  </button>
-                </div>
-              </div>
-              <div className="tabs">
-                {[
-                  ["all", "All sets"],
-                  ["favorite", "Favorites"],
-                  ["archived", "Archived"],
-                ].map(([k, label]) => (
-                  <button
-                    key={k}
-                    className={scope === k ? "active" : ""}
-                    onClick={() => sScope(k)}
-                    {...(k !== "all" ? dropTarget(k, "set") : {})}
-                  >
-                    {label}
-                  </button>
-                ))}
-                {w.folders.some((f) => f.id === scope) && (
-                  <>
-                    <button
-                      onClick={() =>
-                        setFolderPrompt({
-                          action: "duplicate",
-                          id: scope,
-                          initial:
-                            (w.folders.find((f) => f.id === scope)?.title ||
-                              "Folder") + " (copy)",
-                        })
-                      }
-                    >
-                      Duplicate folder
-                    </button>
-                    <button
-                      onClick={() => {
-                        archiveFolder(scope, true);
-                        sScope("archived");
-                      }}
-                    >
-                      Archive folder
-                    </button>
-                    <button
-                      className="danger"
-                      onClick={() => void deleteFolder(scope)}
-                    >
-                      Delete folder
-                    </button>
-                  </>
-                )}
-              </div>
-              {scope === "archived" &&
-                w.folders
-                  .filter((f) => f.archived)
-                  .map((f) => (
-                    <div className="panel row between" key={f.id}>
-                      <span>Archived folder: {f.title}</span>
-                      <button
-                        onClick={() => {
-                          mutate({
-                            ...w,
-                            folders: w.folders.map((x) =>
-                              x.id === f.id ? { ...x, archived: false } : x,
-                            ),
-                          });
-                          sScope(f.id);
-                        }}
-                      >
-                        Unarchive folder
-                      </button>
-                    </div>
-                  ))}
-              <SetLibrary
-                sets={sets}
-                folders={w.folders}
-                grouped={!w.folders.some((f) => f.id === scope)}
-                enabled={allowed()}
-                manual={sort === "manual"}
-                actions={{
-                  open: openSet,
-                  study: (s) => setup("Flashcards", s.id),
-                  edit: (s) => {
-                    ss(s.id);
-                    go("editor");
-                  },
-                  favorite: (ids, favorite) => changeSets(ids, () => ({ favorite })),
-                  duplicate,
-                  archive: (ids, archived) => {
-                    changeSets(ids, () => ({ archived }));
-                    notify(archived ? `Archived ${named(ids)}.` : `Restored ${named(ids)} from the archive.`);
-                  },
-                  remove: (ids) => void deleteSets(ids),
-                  move: moveSets,
-                  newFolder: (ids) => setFolderPrompt({ action: "new", moveSets: ids }),
-                  drop: dropSets,
-                  reorder: reorderSets,
-                }}
-              />
-              {!sets.length && (
-                <Empty title="No sets here yet">
-                  <button onClick={create}>Create a set</button>
-                </Empty>
-              )}
-            </>
+            <SetsPage
+              w={w}
+              sets={sets}
+              scope={scope}
+              setScope={sScope}
+              sort={sort}
+              setSort={sSort}
+              enabled={allowed()}
+              create={create}
+              duplicateFolder={(folderId, initial) => setFolderPrompt({ action: "duplicate", id: folderId, initial })}
+              archiveFolder={archiveFolder}
+              deleteFolder={(folderId) => void deleteFolder(folderId)}
+              actions={{
+                open: openSet,
+                study: (s) => setup(readSetMode(s.id), s.id),
+                edit: (s) => {
+                  ss(s.id);
+                  go("editor");
+                },
+                favorite: (ids, favorite) => changeSets(ids, () => ({ favorite })),
+                duplicate,
+                archive: (ids, archived) => {
+                  changeSets(ids, () => ({ archived }));
+                  notify(archived ? `Archived ${named(ids)}.` : `Restored ${named(ids)} from the archive.`);
+                },
+                remove: (ids) => void deleteSets(ids),
+                move: moveSets,
+                newFolder: (ids) => setFolderPrompt({ action: "new", moveSets: ids }),
+                drop: dropSets,
+                reorder: reorderSets,
+              }}
+            />
           ) : page === "set" && set ? (
             <SetPage
               set={set}

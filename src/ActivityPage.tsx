@@ -31,7 +31,7 @@ export default function ActivityPage({
   return (
     <>
       <div className="page-top">
-        <h1>Study activity</h1>
+        <h1>Progress</h1>
         <p className="muted">
           These numbers describe saved attempts, not a claim about learning
           efficacy.
