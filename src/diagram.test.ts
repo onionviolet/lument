@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { blank, defaults, newCard, newSet, type Card, type Workspace } from "./model";
-import { answerImage, createSession, filtered, grade, makeQuestion, prompt, promptImage } from "./engine";
+import { answerImage, createSession, filtered, grade, makeQuestion, matchAllowed, prompt, promptImage } from "./engine";
 import { cardDemandChanged, editCard } from "./card-demand";
 import { backup, validate } from "./storage";
 
@@ -48,6 +48,14 @@ describe("diagram labels", () => {
     const w = workspace([...labels, empty]);
     expect(filtered(w, [w.sets[0].id], defaults).map((c) => c.term)).toEqual(["Left atrium", "Right atrium", "Aorta"]);
     expect(createSession(w, [w.sets[0].id], "Learn", defaults).questions).toHaveLength(3);
+  });
+
+  it("matches a marker only with its own label", () => {
+    const w = workspace(labels);
+    const s = createSession(w, [w.sets[0].id], "Match", defaults);
+    const of = (term: string) => s.questions.find((q) => q.expected === term)!.id;
+    expect(matchAllowed(s, of("Aorta") + ":p", of("Aorta") + ":a")).toBe(true);
+    expect(matchAllowed(s, of("Aorta") + ":p", of("Left atrium") + ":a")).toBe(false);
   });
 
   it("starts a new review record when a marker moves", () => {

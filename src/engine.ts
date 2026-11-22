@@ -347,6 +347,8 @@ export function numeric(input: string, expected: string, tolerance = 0) {
   return Math.abs(a - b) <= tolerance + epsilon;
 }
 // Value-equivalent pairs are allowed only when every remaining tile still has a possible pairing.
+const promptKeyOf = (q: Question) =>
+  q.prompt + (q.card.hotspot ? `@${q.card.definitionImage}:${q.card.hotspot.x}:${q.card.hotspot.y}` : "");
 export function matchAllowed(s: Session, left: string, right: string) {
   if (left.endsWith(":p") === right.endsWith(":p")) return false;
   const p = left.endsWith(":p") ? left : right,
@@ -358,7 +360,8 @@ export function matchAllowed(s: Session, left: string, right: string) {
     !ps ||
     !as ||
     !s.questions.some(
-      (q) => q.prompt === ps.prompt && q.expected === as.expected,
+      // Diagram labels share prompt text, so their marker is part of the prompt.
+      (q) => promptKeyOf(q) === promptKeyOf(ps) && q.expected === as.expected,
     )
   )
     return false;
