@@ -1444,8 +1444,8 @@ export default function App() {
           </Suspense>
         </main>
         <footer>
-          Lumen {appVersion} · A little room for big ideas.
-          <span>Local-first. Yours to keep.</span>
+          Lumen {appVersion}
+          <span>Your work is saved on this device.</span>
         </footer>
       </div>
       {capture && allowed() && (

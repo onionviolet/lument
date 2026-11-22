@@ -16,6 +16,7 @@ import { inlineMedia } from "./backup";
 import { importCards, csv } from "./imports";
 import { backup, download, setExport } from "./storage";
 import { editCard } from "./card-demand";
+import { DiagramEditor } from "./DiagramEditor";
 import { askConfirm } from "./confirm";
 export function Importer({
   add,
@@ -274,11 +275,27 @@ export default function Editor({
           answers and active sessions keep their original wording.
         </p>
       </div>
+      <DiagramEditor
+        set={set}
+        put={put}
+        notify={notify}
+        reveal={(cardId) => {
+          const index = set.cards.findIndex((c) => c.id === cardId);
+          // A new label is not in this render's set yet; it lands at the end.
+          const at = index < 0 ? set.cards.length : index;
+          setPage(Math.floor(at / 30));
+          requestAnimationFrame(() => {
+            const el = document.getElementById("edit-card-" + cardId);
+            el?.scrollIntoView({ block: "center" });
+            el?.querySelector("textarea")?.focus({ preventScroll: true });
+          });
+        }}
+      />
       <div className="card-editors">
         {set.cards.slice(page * 30, (page + 1) * 30).map((c, j) => {
           const i = page * 30 + j;
           return (
-            <article className="edit-card" key={c.id}>
+            <article className="edit-card" key={c.id} id={"edit-card-" + c.id}>
               <div className="row between edit-toolbar">
                 <span>
                   {i + 1} · {c.authorship || "learner"}
@@ -357,9 +374,13 @@ export default function Editor({
                 {(["term", "definition"] as const).map((side) => (
                   <div key={side}>
                     <label>
-                      {side === "term"
-                        ? "Term / prompt"
-                        : "Definition / answer"}
+                      {c.hotspot
+                        ? side === "term"
+                          ? "Label to name"
+                          : "Hint shown with the diagram (optional)"
+                        : side === "term"
+                          ? "Term / prompt"
+                          : "Definition / answer"}
                       <textarea
                         aria-label={`${side} ${i + 1}`}
                         value={c[side]}
@@ -399,7 +420,8 @@ export default function Editor({
                         <button
                           className="quiet small"
                           onClick={() =>
-                            change(c, { [side + "Image"]: undefined })
+                            // A diagram label without its diagram is no longer a label.
+                            change(c, side === "definition" ? { definitionImage: undefined, hotspot: undefined } : { termImage: undefined })
                           }
                         >
                           Remove image

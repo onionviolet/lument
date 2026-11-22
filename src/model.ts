@@ -24,6 +24,9 @@ export interface Card {
   definition: string;
   termImage?: string;
   definitionImage?: string;
+  // A diagram label: the marker's place on definitionImage, as fractions of its
+  // width and height. The term is the label the learner names.
+  hotspot?: { x: number; y: number };
   alternatives: string[];
   explanation: string;
   notes: string;

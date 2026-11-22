@@ -10,6 +10,8 @@ export function cardDemandChanged(previous: Card, next: Card): boolean {
     previous.definition !== next.definition ||
     (previous.termImage || "") !== (next.termImage || "") ||
     (previous.definitionImage || "") !== (next.definitionImage || "") ||
+    previous.hotspot?.x !== next.hotspot?.x ||
+    previous.hotspot?.y !== next.hotspot?.y ||
     before.size !== after.size ||
     [...before].some((value) => !after.has(value))
   );

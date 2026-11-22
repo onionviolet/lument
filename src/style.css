@@ -1134,6 +1134,31 @@ summary {
   height: 100%;
   background: var(--accent);
 }
+/* Learn mastery meter: one segment per state, sized by its card count. */
+.learn-meter {
+  margin: 15px 0 30px;
+}
+.learn-bar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  border-radius: var(--r-s);
+  overflow: hidden;
+  background: var(--line);
+}
+.learn-bar [data-state="mastered"] { background: var(--ok); }
+.learn-bar [data-state="familiar"] { background: color-mix(in srgb, var(--accent) 60%, var(--surface)); }
+.learn-bar [data-state="learning"] { background: var(--flag); }
+.learn-bar [data-state="new"] { background: var(--line); }
+.learn-counts {
+  margin: 6px 0 0;
+}
+.learn-round-end {
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  border-radius: var(--r-m);
+  background: var(--ok-bg);
+}
 .flash-tools {
   flex-wrap: wrap;
   margin-bottom: 24px;
@@ -5313,3 +5338,64 @@ nav.lesson-tabs button {
   .trash-row > div { grid-column: 1 / -1; }
 }
 .trash-actions button { white-space: nowrap; }
+
+/* Diagram labels: a marker sits at its fractional place on the image. */
+.diagram {
+  display: block;
+  margin: 12px 0;
+}
+.diagram-frame {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  line-height: 0;
+}
+.diagram.placing .diagram-frame {
+  cursor: crosshair;
+}
+.diagram-image {
+  display: block;
+  max-width: 100%;
+  margin: 0;
+}
+.diagram-marker {
+  position: absolute;
+  translate: -50% -50%;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 20px;
+  border: 2px solid var(--surface);
+  background: var(--accent);
+  color: var(--surface);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+  box-shadow: var(--shadow);
+}
+.diagram-marker[data-active] {
+  background: var(--flag);
+  scale: 1.15;
+}
+button.diagram-marker {
+  cursor: pointer;
+  transition: scale var(--fast) var(--ease), background-color var(--fast) var(--ease);
+}
+@media (hover: hover) {
+  button.diagram-marker:hover {
+    scale: 1.15;
+  }
+}
+.diagram-editor {
+  margin: 16px 0;
+}
+.diagram-labels {
+  margin: 12px 0 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 4px;
+}
+.diagram-labels li > button:first-child {
+  margin-right: 8px;
+}

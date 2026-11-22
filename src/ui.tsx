@@ -38,9 +38,11 @@ function readingAid({ enabled = false, dictionary }: { enabled?: boolean; dictio
     visit(tree);
   };
 }
-export function Rich({ text, image, chineseReading = false, readingTerms = false, glossary: shared, annotations = noAnnotations }: {
+export function Rich({ text, image, hotspot, chineseReading = false, readingTerms = false, glossary: shared, annotations = noAnnotations }: {
   text: string;
   image?: string;
+  // A diagram label's marker on the image, as fractions of its width and height.
+  hotspot?: { x: number; y: number };
   chineseReading?: boolean;
   readingTerms?: boolean;
   // A glossary from the whole document, for text rendered one section at a time.
@@ -92,7 +94,9 @@ export function Rich({ text, image, chineseReading = false, readingTerms = false
       >
         {protectCurrency(text)}
       </Markdown>
-      {image && (
+      {image && hotspot ? (
+        <DiagramImage value={image} markers={[hotspot]} active={0} alt="Diagram with the part to name marked" />
+      ) : image && (
         <MediaImage
           className="card-image"
           value={image}
@@ -177,6 +181,71 @@ export function MediaImage({
       />
     ) : null;
   return <img className={className} src={url} alt={alt} />;
+}
+// A diagram with numbered markers. The active marker is the one being asked
+// about; clicking the image reports where, as fractions of its size.
+export function DiagramImage({
+  value,
+  markers,
+  active,
+  alt,
+  place,
+  select,
+}: {
+  value: string;
+  markers: { x: number; y: number; label?: string }[];
+  active?: number;
+  alt: string;
+  place?: (at: { x: number; y: number }) => void;
+  select?: (index: number) => void;
+}) {
+  return (
+    <span className={"diagram" + (place ? " placing" : "")}>
+      <span
+        className="diagram-frame"
+        onClick={
+          place
+            ? (e) => {
+                const box = e.currentTarget.getBoundingClientRect();
+                const x = Math.min(1, Math.max(0, (e.clientX - box.left) / box.width));
+                const y = Math.min(1, Math.max(0, (e.clientY - box.top) / box.height));
+                place({ x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 });
+              }
+            : undefined
+        }
+      >
+        <MediaImage className="card-image diagram-image" value={value} alt={alt} />
+        {markers.map((m, i) =>
+          select ? (
+            <button
+              key={i}
+              type="button"
+              className="diagram-marker"
+              data-active={i === active || undefined}
+              style={{ left: `${m.x * 100}%`, top: `${m.y * 100}%` }}
+              aria-label={m.label ? `Label ${i + 1}: ${m.label}` : `Label ${i + 1}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                select(i);
+              }}
+            >
+              {i + 1}
+            </button>
+          ) : (
+            <span
+              key={i}
+              className="diagram-marker"
+              data-active={i === active || undefined}
+              style={{ left: `${m.x * 100}%`, top: `${m.y * 100}%` }}
+              aria-hidden="true"
+            >
+              {markers.length > 1 ? i + 1 : "?"}
+            </span>
+          ),
+        )}
+      </span>
+    </span>
+  );
 }
 let openModals = 0;
 export function Modal({

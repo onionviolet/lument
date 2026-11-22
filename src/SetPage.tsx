@@ -150,7 +150,7 @@ export default function SetPage({
           <article className="card-row panel" key={c.id}>
             <span className="muted">{i + 1}</span>
             <Rich text={c.term} image={c.termImage} />
-            <Rich text={c.definition} image={c.definitionImage} />
+            <Rich text={c.definition} image={c.definitionImage} hotspot={c.hotspot} />
             <div className="muted small">
               {r
                 ? `${r.correct} checked correct · ${r.known} known reports · ${r.wrong} misses`
@@ -187,10 +187,12 @@ function SetPreview({ set }: { set: SetData }) {
     <div className="set-preview">
       <button className="flashcard" onClick={() => sf(!flip)}>
         <span className="eyebrow">{flip ? "Answer" : "Prompt"}</span>
-        <Rich
-          text={flip ? card.definition : card.term}
-          image={flip ? card.definitionImage : card.termImage}
-        />
+        {/* A diagram label is asked from the diagram side. */}
+        {flip === !card.hotspot ? (
+          <Rich text={card.definition} image={card.definitionImage} hotspot={card.hotspot} />
+        ) : (
+          <Rich text={card.term} image={card.termImage} />
+        )}
         <span className="flip-hint">
           Click to flip · Start a mode to save practice
         </span>

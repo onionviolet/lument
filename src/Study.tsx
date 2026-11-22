@@ -1,3 +1,4 @@
+import { learnProgress, type LearnProgress } from "./learn-progress";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { askConfirm } from "./confirm";
 import { useCountdown, useClock } from "./useCountdown";
@@ -29,6 +30,8 @@ import {
   shuffled,
   lockedSetTest,
   ownsShortcutKeys,
+  promptImage,
+  answerImage,
 } from "./engine";
 import { Rich, Empty } from "./ui";
 import { nextAction } from "./study-mode";
@@ -291,6 +294,7 @@ export default function Study({
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   });
+  const learn = s.mode === "Learn" && !s.done ? learnProgress(s, !!a) : undefined;
   const misses = s.attempts.filter((a) => a.correct === false && !a.override);
   const missedIds = [...new Set(misses.map((a) => a.cardId))];
   const suggestion = nextAction(missedIds.length, dueCount);
@@ -602,15 +606,8 @@ export default function Study({
                   </span>
                   <Rich
                     text={isPrompt ? q.prompt : q.expected}
-                    image={
-                      isPrompt
-                        ? s.options.direction === "term"
-                          ? q.card.termImage
-                          : q.card.definitionImage
-                        : s.options.direction === "term"
-                          ? q.card.definitionImage
-                          : q.card.termImage
-                    }
+                    image={isPrompt ? promptImage(q.card, s.options) : answerImage(q.card, s.options)}
+                    hotspot={isPrompt ? q.card.hotspot : undefined}
                   />
                 </button>
               );
@@ -633,11 +630,8 @@ export default function Study({
               </span>
               <Rich
                 text={q.prompt}
-                image={
-                  s.options.direction === "term"
-                    ? q.card.termImage
-                    : q.card.definitionImage
-                }
+                image={promptImage(q.card, s.options)}
+                hotspot={q.card.hotspot}
               />
               {q.kind === "boolean" && (
                 <>
@@ -732,11 +726,13 @@ export default function Study({
         <>
           <div className="row between">
             <span>
+              {learn && learn.rounds > 1 && <>Round {learn.round} of {learn.rounds} · </>}
               {s.index + 1} / {s.questions.length}
             </span>
             <button
               className="quiet"
-              aria-label="Star current card"
+              aria-label={cardsById.get(q.card.id)?.starred ? "Unstar this card" : "Star this card"}
+              aria-pressed={!!cardsById.get(q.card.id)?.starred}
               onClick={() => star(q.card.id)}
             >
               <Star
@@ -745,14 +741,19 @@ export default function Study({
                   cardsById.get(q.card.id)?.starred ? "currentColor" : "none"
                 }
               />
-              Save for later
+              {cardsById.get(q.card.id)?.starred ? "Starred" : "Star"}
             </button>
           </div>
-          <div className="progress-track">
-            <span
-              style={{ width: `${(s.index / s.questions.length) * 100}%` }}
-            />
-          </div>
+          {/* Learn shows where its cards stand; other modes show position. */}
+          {learn ? (
+            <LearnMeter progress={learn} />
+          ) : (
+            <div className="progress-track">
+              <span
+                style={{ width: `${(s.index / s.questions.length) * 100}%` }}
+              />
+            </div>
+          )}
           {q.kind === "flash" ? (
             <>
               <button
@@ -778,15 +779,8 @@ export default function Study({
                 </span>
                 <Rich
                   text={s.flipped ? q.expected : q.prompt}
-                  image={
-                    s.flipped
-                      ? s.options.direction === "term"
-                        ? q.card.definitionImage
-                        : q.card.termImage
-                      : s.options.direction === "term"
-                        ? q.card.termImage
-                        : q.card.definitionImage
-                  }
+                  image={s.flipped ? answerImage(q.card, s.options) : promptImage(q.card, s.options)}
+                  hotspot={s.flipped ? undefined : q.card.hotspot}
                 />
                 <span className="flip-hint">Click or press Space to flip</span>
               </button>
@@ -881,11 +875,8 @@ export default function Study({
               ) : (
                 <Rich
                   text={q.prompt}
-                  image={
-                    s.options.direction === "term"
-                      ? q.card.termImage
-                      : q.card.definitionImage
-                  }
+                  image={promptImage(q.card, s.options)}
+                  hotspot={q.card.hotspot}
                 />
               )}
               {q.kind === "choice" ? (
@@ -1036,6 +1027,36 @@ export default function Study({
         <Empty title="No cards in this session">
           <button onClick={back}>Return to set</button>
         </Empty>
+      )}
+    </div>
+  );
+}
+
+const learnStates = [
+  ["mastered", "Mastered"],
+  ["familiar", "Familiar"],
+  ["learning", "Still learning"],
+  ["new", "Not seen"],
+] as const;
+
+// Where this Learn session's cards stand, and a short note when a round ends.
+function LearnMeter({ progress }: { progress: LearnProgress }) {
+  const { counts, total } = progress;
+  return (
+    <div className="learn-meter">
+      <div className="learn-bar" role="img" aria-label={learnStates.map(([k, label]) => `${counts[k]} ${label.toLowerCase()}`).join(", ")}>
+        {learnStates.map(([k]) =>
+          counts[k] ? <span key={k} data-state={k} style={{ flexGrow: counts[k] }} /> : null,
+        )}
+      </div>
+      <p className="muted small learn-counts">
+        {learnStates.filter(([k]) => counts[k]).map(([k, label]) => `${counts[k]} ${label.toLowerCase()}`).join(" · ")}
+        {" "}of {total} {total === 1 ? "card" : "cards"}
+      </p>
+      {progress.roundEnd && (
+        <p className="learn-round-end" role="status">
+          Round {progress.round} done. {counts.mastered} of {total} mastered so far.
+        </p>
       )}
     </div>
   );

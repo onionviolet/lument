@@ -27,12 +27,25 @@ export const normalize = (
     text = text.replace(/[.!?。！？]+$/u, "");
   return text;
 };
+// The side a card is asked from. A diagram label always shows the diagram with
+// its marker and asks for the label, whichever direction the session uses.
+export const sideOf = (c: Card, o: Options): Options["direction"] =>
+  c.hotspot ? "definition" : o.direction;
 export const answer = (c: Card, o: Options) =>
-  o.direction === "term" ? c.definition : c.term;
+  sideOf(c, o) === "term" ? c.definition : c.term;
 export const prompt = (c: Card, o: Options) =>
-  o.direction === "term" ? c.term : c.definition;
+  sideOf(c, o) === "term" ? c.term : c.definition;
+// Alternatives are other accepted definitions, so they count only when the definition is the answer.
+const alternatives = (c: Card, o: Options) => (sideOf(c, o) === "term" ? c.alternatives : []);
+export const promptImage = (c: Card, o: Options) =>
+  sideOf(c, o) === "term" ? c.termImage : c.definitionImage;
+export const answerImage = (c: Card, o: Options) =>
+  sideOf(c, o) === "term" ? c.definitionImage : c.termImage;
+// Two diagram labels on one image share their (often empty) prompt text but not their marker.
+const promptKey = (c: Card, o: Options) =>
+  prompt(c, o) + (c.hotspot ? `@${c.definitionImage}:${c.hotspot.x}:${c.hotspot.y}` : "");
 export const accepted = (c: Card, input: string, o: Options) =>
-  [answer(c, o), ...(o.direction === "term" ? c.alternatives : [])].some(
+  [answer(c, o), ...alternatives(c, o)].some(
     (a) => normalize(a, o) === normalize(input, o),
   );
 // Fisher–Yates on a copy. `random` is injectable so tests can pin the order.
@@ -67,7 +80,7 @@ export function filtered(w: Workspace, setIds: string[], o: Options) {
     .filter((s) => setIds.includes(s.id))
     .flatMap((s) => s.cards)
     .filter((c) => {
-      if (!c.term.trim() || !c.definition.trim()) return false;
+      if (!c.term.trim() || (!c.definition.trim() && !(c.hotspot && c.definitionImage))) return false;
       const r = reviewMap.get(c.id + ":" + c.revision);
       return (
         o.filter === "all" ||
@@ -94,14 +107,16 @@ export function makeQuestion(
       prompt: prompt(c, o),
       choices: [],
     };
-  const same = cards.filter((x) => prompt(x, o) === prompt(c, o));
+  const same = cards.filter((x) => promptKey(x, o) === promptKey(c, o));
   const valid = [
     expected,
     ...same.map((x) => answer(x, o)),
-    ...(o.direction === "term" ? c.alternatives : []),
+    ...alternatives(c, o),
   ];
   const seen = new Set<string>();
+  // Distractors come from cards of the same kind: labels for a label, answers for a card.
   const other = cards
+    .filter((x) => !!x.hotspot === !!c.hotspot)
     .map((c) => answer(c, o))
     .filter((a) => {
       const n = normalize(a, o);
@@ -117,7 +132,7 @@ export function makeQuestion(
     cards.some(
       (x) =>
         x.id !== c.id &&
-        prompt(x, o) === prompt(c, o) &&
+        promptKey(x, o) === promptKey(c, o) &&
         answer(x, o) !== expected,
     )
   )
@@ -210,7 +225,7 @@ export function grade(q: Question, response: string, o: Options) {
     : (
         q.accepted || [
           answer(q.card, o),
-          ...(o.direction === "term" ? q.card.alternatives : []),
+          ...alternatives(q.card, o),
         ]
       ).some((a) => normalize(a, o) === normalize(response, o));
 }
