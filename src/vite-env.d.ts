@@ -21,6 +21,11 @@ interface Window {
       onOpen: (callback: () => void) => () => void;
       onError: (callback: (message: string) => void) => () => void;
     };
+    requests?: {
+      take: () => Promise<unknown[]>;
+      receipt: (id: string, receipt: import("./agent-requests").Receipt | import("./agent-reading").ReadingReceipt) => Promise<void>;
+      onRequest: (callback: () => void) => () => void;
+    };
     ready: () => Promise<void>;
     info: () => Promise<{ globalCapture: boolean; shortcutAvailable: boolean }>;
     setGlobalCapture: (

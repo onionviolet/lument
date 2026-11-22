@@ -39,6 +39,11 @@ if (isTauri()) {
       onOpen: (callback) => subscribe("lumen:reader", callback),
       onError: (callback) => subscribe<string>("lumen:reader-error", callback),
     },
+    requests: {
+      take: () => invoke<unknown[]>("requests_take"),
+      receipt: (id, receipt) => invoke<void>("request_receipt", { id, receipt }),
+      onRequest: (callback) => subscribe("lumen:requests", callback),
+    },
     ready: async () => {
       await Promise.all([...subscriptions]);
       await invoke("desktop_ready");

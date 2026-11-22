@@ -1,4 +1,5 @@
-import type { Workspace } from "./model";
+import type { ReadingImport } from "./reading-intake";
+import type { SetData, Workspace } from "./model";
 import {
   externalize,
   blobToRef,
@@ -28,6 +29,8 @@ const KINDS: {
   { field: "sources", store: "objects", prefix: "source", key: (x) => x.id },
   { field: "notes", store: "objects", prefix: "note", key: (x) => x.id },
   { field: "courses", store: "objects", prefix: "course", key: (x) => x.id },
+  { field: "readingImports", store: "objects", prefix: "reading-import", key: (x) => x.id, optional: true },
+  { field: "trash", store: "objects", prefix: "trash", key: (x) => x.id, optional: true },
   {
     field: "questionCollections",
     store: "objects",
@@ -277,16 +280,19 @@ async function externalizePuts(plan: Plan) {
     plan.puts.filter(([, key]) => key.startsWith(prefix + ":"));
   const sets = pick("set"),
     sessions = pick("session"),
-    sources = pick("source");
-  if (!sets.length && !sessions.length && !sources.length)
+    sources = pick("source"),
+    trash = pick("trash");
+  if (!sets.length && !sessions.length && !sources.length && !trash.length)
     return new Map<string, StoredBlob>();
   const partial = {
     sets: sets.map((p) => p[2]),
     sessions: sessions.map((p) => p[2]),
     sources: sources.map((p) => p[2]),
+    trash: trash.map((p) => p[2]),
   } as unknown as Workspace;
   const { workspace, blobs } = await externalize(partial);
   sets.forEach((p, i) => (p[2] = workspace.sets[i]));
+  trash.forEach((p, i) => (p[2] = workspace.trash![i]));
   sessions.forEach((p, i) => (p[2] = workspace.sessions[i]));
   sources.forEach((p, i) => (p[2] = workspace.sources[i]));
   return blobs;
@@ -334,6 +340,17 @@ export const stable = (v: unknown): string =>
       : x,
   );
 // ---- public API (same shape as v1) ----
+// One stored set, read without touching the save path's generation or diff base.
+export async function readSet(id: string): Promise<SetData | undefined> {
+  const tx = (await open()).transaction("objects", "readonly");
+  const value = await req(tx.objectStore("objects").get("set:" + id));
+  return value as SetData | undefined;
+}
+export async function readReadingImport(id: string): Promise<ReadingImport | undefined> {
+  const tx = (await open()).transaction("objects", "readonly");
+  return req(tx.objectStore("objects").get("reading-import:" + id));
+}
+
 export async function load(): Promise<Workspace | null> {
   const d = await open();
   const stored = await readAll(d);

@@ -1,3 +1,4 @@
+import { assignmentKey, type OpenSource } from "./reading-intake";
 import type { Course, Note, Session, Workspace } from "./model";
 import { defaults } from "./model";
 import { createSession } from "./engine";
@@ -20,7 +21,7 @@ export default function Today({
   w: Workspace;
   change: (w: Workspace) => void;
   start: (s: Session) => void;
-  read: (sourceId: string, revision?: string, page?: number) => void;
+  read: OpenSource;
   openNote: (note: Note) => void;
   openSchedule: (course: Course) => void;
   add: () => void;
@@ -51,14 +52,16 @@ export default function Today({
     });
   }
   function reading(r: TodayReading) {
-    const { item, course } = r;
+    const { item, course, day } = r;
+    const selection = { courseId: course.id, assignmentId: assignmentKey(day, item) };
     const source =
       item.kind === "source" ? w.sources.find((s) => s.id === item.target) : undefined;
     const note = item.kind === "note" ? w.notes.find((n) => n.id === item.target) : undefined;
-    const pages = source?.revisions.find((rev) => rev.id === source.current)?.extraction
+    const revision = source?.revisions.find((rev) => rev.id === (item.revision ?? source.current));
+    const pages = revision?.extraction
       ?.pages?.length;
     const resume =
-      source && pages ? readPdfResume(course.id, source.id, source.current, pages) : undefined;
+      source && revision && pages ? readPdfResume(course.id, source.id, revision.id, pages, selection.assignmentId) : undefined;
     const detail = [
       course.title,
       r.overdue ? "from " + classDayLabel(r.day.date) : "",
@@ -83,9 +86,9 @@ export default function Today({
           ) : (
             <button
               className="quiet"
-              disabled={!source && !note}
+              disabled={!revision && !note}
               onClick={() => {
-                if (source) read(source.id, source.current, resume?.page ?? item.page);
+                if (source && revision) read(source.id, revision.id, resume?.page ?? item.page, selection);
                 if (note) openNote(note);
               }}
             >

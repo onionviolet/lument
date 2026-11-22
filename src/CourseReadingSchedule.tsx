@@ -1,3 +1,4 @@
+import { assignmentKey, type OpenSource } from "./reading-intake";
 import { readPdfResume } from "./pdf-resume";
 import { ReadingProgress } from "./ReadingProgress";
 import { useState } from "react";
@@ -27,7 +28,7 @@ export function CourseReadingSchedule({
   sources: Source[];
   notes: Note[];
   save: (days: ReadingDay[]) => void;
-  read: (id: string, revision?: string, page?: number) => void;
+  read: OpenSource;
   openNote: (note: Note) => void;
 }) {
   const [editing, setEditing] = useState<ReadingDay>();
@@ -92,11 +93,12 @@ export function CourseReadingSchedule({
         ? notes.find((entry) => entry.id === item.target)
         : undefined;
     const external = item.kind === "link" || item.kind === "aid";
-    const pageCount = source?.revisions.find((rev) => rev.id === source.current)
-      ?.extraction?.pages?.length;
+    const selection = { courseId, assignmentId: assignmentKey(day, item) };
+    const revision = source?.revisions.find((rev) => rev.id === (item.revision ?? source.current));
+    const pageCount = revision?.extraction?.pages?.length;
     const resume =
-      source && pageCount
-        ? readPdfResume(courseId, source.id, source.current, pageCount)
+      source && revision && pageCount
+        ? readPdfResume(courseId, source.id, revision.id, pageCount, selection.assignmentId)
         : undefined;
     return (
       <li key={readingItemKey(item)}>
@@ -108,10 +110,10 @@ export function CourseReadingSchedule({
           ) : (
             <button
               className="quiet"
-              disabled={!source && !note}
+              disabled={!revision && !note}
               onClick={() => {
-                if (source)
-                  read(source.id, source.current, resume?.page ?? item.page);
+                if (source && revision)
+                  read(source.id, revision.id, resume?.page ?? item.page, selection);
                 if (note) openNote(note);
               }}
             >
@@ -125,10 +127,10 @@ export function CourseReadingSchedule({
           {source && !item.done && (
             <ReadingProgress scope={item.scope} pages={pageCount} resume={resume?.page} />
           )}
-          {source && resume && (
+          {source && revision && resume && (
             <div className="row wrap schedule-resume">
               <button
-                onClick={() => read(source.id, source.current, resume.page)}
+                onClick={() => read(source.id, revision.id, resume.page, selection)}
               >
                 Resume at PDF p. {resume.page}
               </button>
@@ -136,7 +138,7 @@ export function CourseReadingSchedule({
                 <button
                   className="quiet"
                   onClick={() =>
-                    read(source.id, source.current, item.page ?? 1)
+                    read(source.id, revision.id, item.page ?? 1, selection)
                   }
                 >
                   Start of assignment
@@ -247,6 +249,7 @@ export function CourseReadingSchedule({
                           update({
                             target: selected.id,
                             title: selected.title,
+                            revision: selected.id === item.target ? item.revision : undefined,
                           });
                       }}
                     >

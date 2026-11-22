@@ -1,3 +1,4 @@
+import type { OpenSource } from "./reading-intake";
 import { useState, type ReactNode } from "react";
 import { Pin, ArrowUpRight } from "lucide-react";
 import type { Workspace, Course, Note, Session, SetData } from "./model";
@@ -57,7 +58,7 @@ export function CourseHome({
   onTab: (t: string) => void;
   pinned: boolean;
   onPin: () => void;
-  read: (id: string, revision?: string, page?: number) => void;
+  read: OpenSource;
   note: (n: Note) => void;
   study: (s: SetData) => void;
   resume: (s: Session) => void;

@@ -93,7 +93,7 @@ try {
     'document.querySelector(".folder-reader-layout") !== null',
   );
   await run(
-    'localStorage.removeItem("lumen.folder-reader.size"); return true;',
+    'localStorage.removeItem("lumen.folder-reader.size"); localStorage.removeItem("lumen.folder-reader.prefs.v1"); return true;',
   );
   await close();
 

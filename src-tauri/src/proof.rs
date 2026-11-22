@@ -10,6 +10,24 @@ fn directory() -> Result<std::path::PathBuf, Box<dyn std::error::Error>> {
     Ok(dir)
 }
 
+// The WebKit data store for this proof run. Proofs that need a clean learner profile
+// pass LUMEN_PROOF_STORE (32 hex digits); otherwise all proofs share one store.
+pub fn store_identifier() -> [u8; 16] {
+    let shared = [0x7b; 16];
+    let Ok(hex) = std::env::var("LUMEN_PROOF_STORE") else { return shared };
+    if hex.len() != 32 || !hex.is_ascii() {
+        return shared;
+    }
+    let mut id = [0u8; 16];
+    for (i, byte) in id.iter_mut().enumerate() {
+        match u8::from_str_radix(&hex[2 * i..2 * i + 2], 16) {
+            Ok(value) => *byte = value,
+            Err(_) => return shared,
+        }
+    }
+    id
+}
+
 pub fn validate(identifier: &str) -> Result<(), Box<dyn std::error::Error>> {
     if identifier == "local.lumen.learning.tauri" {
         return Err("Build proof bundles with --config src-tauri/tauri.proof.conf.json to keep the learner identity separate.".into());

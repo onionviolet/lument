@@ -25,4 +25,4 @@ CLI without MCP: `node studio/cli.mjs studio/examples/math1400-er2.sheet.json [o
 
 ## Not done
 
-Importing a sheet back into Lumen (add to a course's study aids) is not wired. Today the app reads sheets via its AI workspace. A later `add_sheet` tool should go through Lumen's review flow, like the `add_source` gap in `docs/READER-OPTIONS-2026-11-09.md`. The existing read-only `scripts/lumen-mcp.mjs` (lesson reader) is unchanged.
+Importing a sheet back into Lumen (add to a course's study aids) is not wired. Today the app reads sheets via its AI workspace. A later `add_sheet` tool should go through Lumen's review flow, like the `add_source` gap in `docs/READER-OPTIONS-2026-11-09.md`. The separate [desktop MCP server](../docs/DESKTOP-READER-MCP-2026-11-18.md#mcp-reading-flow) handles sets and reading intake.

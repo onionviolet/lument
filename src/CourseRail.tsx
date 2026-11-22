@@ -9,6 +9,7 @@ import { createPortal } from "react-dom";
 import { ChevronDown, ChevronRight, Ellipsis } from "lucide-react";
 import { courseTone } from "./course-workspace";
 import type { Course } from "./model";
+import { dropTarget } from "./organize";
 
 type Menu = { course: Course; x: number; y: number; returnTo: HTMLElement };
 
@@ -111,7 +112,7 @@ export function CourseRail({
     const isOpen = expanded.includes(course.id) || selected === course.id;
     return (
       <div className="course-rail-item" key={course.id}>
-      <div className={"course-rail-row" + (isOpen ? " expanded" : "")}>
+      <div className={"course-rail-row" + (isOpen ? " expanded" : "")} {...dropTarget("course:" + course.id, "note")}>
         <button
           className="quiet icon course-caret"
           aria-label={`${isOpen ? "Collapse" : "Expand"} ${course.title}`}

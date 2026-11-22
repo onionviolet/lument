@@ -6,6 +6,7 @@ import { exportBackup, readBackup, inlineMedia } from "./backup";
 import { backup } from "./storage";
 import { externalize, isRef, refHash, type StoredBlob } from "./media";
 import { stable } from "./db";
+import { trashSets } from "./trash";
 
 const png = (n: number, k = 7) =>
   "data:image/png;base64," +
@@ -86,6 +87,17 @@ describe("backup v2", () => {
       expect(await bytes(back.blobs.get(h)!.blob)).toEqual(await bytes(b.blob));
       expect(back.blobs.get(h)!.type).toBe(b.type);
     }
+  });
+  it("carries a deleted set's images through backup and restore", async () => {
+    const { workspace, blobs } = await library();
+    const trashed = trashSets(workspace, [workspace.sets[0].id], 5);
+    const out = await exportBackup(trashed, store(blobs));
+    expect(out.missing).toEqual([]);
+    const back = await readBackup(out.blob);
+    expect(stable(back.workspace)).toBe(stable(trashed));
+    const refs = back.workspace.trash![0].kind === "set" ? back.workspace.trash![0].item.cards.flatMap((c) => [c.termImage, c.definitionImage]).filter(Boolean) : [];
+    expect(refs.length).toBe(2);
+    for (const ref of refs) expect(back.blobs.has(refHash(ref!))).toBe(true);
   });
   it("records media already missing and still restores the rest", async () => {
     const { workspace, blobs } = await library();

@@ -5,9 +5,9 @@ type PdfResume = {
   view: PdfView;
 };
 
-function resumeKey(courseId: string, sourceId: string, revision: string) {
+function resumeKey(courseId: string, sourceId: string, revision: string, assignment?: string) {
   return (
-    "lumen.pdf-resume.v1:" + JSON.stringify([courseId, sourceId, revision])
+    "lumen.pdf-resume.v1:" + JSON.stringify(assignment ? [courseId, sourceId, revision, assignment] : [courseId, sourceId, revision])
   );
 }
 
@@ -16,10 +16,11 @@ export function readPdfResume(
   sourceId: string,
   revision: string,
   pageCount: number,
+  assignment?: string,
 ): PdfResume | undefined {
   try {
     const saved = JSON.parse(
-      localStorage.getItem(resumeKey(courseId, sourceId, revision)) ?? "null",
+      localStorage.getItem(resumeKey(courseId, sourceId, revision, assignment)) ?? "null",
     );
     if (
       saved &&
@@ -39,9 +40,10 @@ export function writePdfResume(
   sourceId: string,
   revision: string,
   resume: PdfResume,
+  assignment?: string,
 ) {
   try {
-    const key = resumeKey(courseId, sourceId, revision);
+    const key = resumeKey(courseId, sourceId, revision, assignment);
     const value = JSON.stringify(resume);
     if (localStorage.getItem(key) !== value) localStorage.setItem(key, value);
   } catch {

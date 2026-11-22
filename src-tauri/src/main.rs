@@ -5,6 +5,7 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_plugin_opener::OpenerExt;
 mod reader;
+mod requests;
 
 const SHORTCUT: &str = "CommandOrControl+Shift+Space";
 #[derive(Clone, serde::Serialize, serde::Deserialize, Default)]
@@ -342,6 +343,7 @@ fn main() {
     let builder = builder
         .manage(Desktop::default())
         .manage(reader::Reader::default())
+        .manage(requests::Requests::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(
@@ -374,7 +376,9 @@ fn main() {
             reader::reader_forget,
             reader::reader_list,
             reader::reader_open,
-            reader::reader_read
+            reader::reader_read,
+            requests::requests_take,
+            requests::request_receipt
         ])
         .on_page_load(|app, payload| {
             if payload.event() == tauri::webview::PageLoadEvent::Started {
@@ -402,7 +406,7 @@ fn main() {
                     local
                 });
             #[cfg(all(feature = "proof", target_os = "macos"))]
-            let window = window.data_store_identifier([0x7b; 16]);
+            let window = window.data_store_identifier(proof::store_identifier());
             window.build()?;
             let prefs = preferences(handle)
                 .ok()

@@ -184,6 +184,7 @@ export type Navigation = {
   sourceId?: string;
   sourceRevision?: string;
   sourcePage?: number;
+  assignmentId?: string;
   courseId?: string;
   sessionId?: string;
   noteId?: string;
@@ -220,6 +221,7 @@ const pages = new Set([
   "ai",
   "questions",
   "quiz",
+  "trash",
 ]);
 function validPosition(x: unknown): x is Navigation {
   if (!x || typeof x !== "object") return false;
@@ -234,6 +236,7 @@ function validPosition(x: unknown): x is Navigation {
       n.selected,
       n.sourceId,
       n.sourceRevision,
+      n.assignmentId,
       n.courseId,
       n.sessionId,
       n.noteId,

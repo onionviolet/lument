@@ -1,4 +1,5 @@
-import { newCard, type Card } from "./model";
+import type { Card } from "./model";
+import { checkedCard, checkedCount } from "./set-import";
 export function parseDelimited(text: string, separator: string) {
   if (!separator) throw new Error("Choose a separator.");
   const rows: string[][] = [];
@@ -39,19 +40,14 @@ export function importCards(
 ): Card[] {
   let rows = parseDelimited(text, separator);
   if (header) rows = rows.slice(1);
-  if (!rows.length) throw new Error("No cards found.");
-  if (rows.length > 20000)
-    throw new Error("Import at most 20,000 cards at a time.");
+  checkedCount(rows.length);
   return rows.map((row, i) => {
-    if (row.length < 2 || !row[0].trim() || !row[1].trim())
-      throw new Error(
-        `Row ${i + 1 + (header ? 1 : 0)} needs a term and definition.`,
-      );
+    const line = i + 1 + (header ? 1 : 0);
     if (row.length > 2)
       throw new Error(
-        `Row ${i + 1} has extra columns. Quote separators inside fields or choose another separator.`,
+        `Row ${line} has extra columns. Quote separators inside fields or choose another separator.`,
       );
-    return { ...newCard(), term: row[0].trim(), definition: row[1].trim() };
+    return checkedCard(line, row[0] ?? "", row[1] ?? "");
   });
 }
 export const csv = (cards: Card[]) =>

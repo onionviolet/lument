@@ -17,7 +17,9 @@ const noAnnotations: PassageAnnotation[] = [];
 function readingAid({ enabled = false, dictionary }: { enabled?: boolean; dictionary?: ChineseDictionary } = {}) {
   return (tree: any) => {
     function visit(node: any) {
+      // Glossary marks run first and keep their text whole.
       const skip = ["a", "code", "pre", "math", "svg"].includes(node.tagName) ||
+        node.properties?.dataReadingAnnotation !== undefined ||
         (node.properties?.className || []).some?.((c: string) => c.startsWith("katex"));
       if (!node.children || skip) return;
       node.children = node.children.flatMap((child: any) => {
@@ -36,15 +38,18 @@ function readingAid({ enabled = false, dictionary }: { enabled?: boolean; dictio
     visit(tree);
   };
 }
-export function Rich({ text, image, chineseReading = false, readingTerms = false, annotations = noAnnotations }: {
+export function Rich({ text, image, chineseReading = false, readingTerms = false, glossary: shared, annotations = noAnnotations }: {
   text: string;
   image?: string;
   chineseReading?: boolean;
   readingTerms?: boolean;
+  // A glossary from the whole document, for text rendered one section at a time.
+  glossary?: Map<string, string>;
   annotations?: PassageAnnotation[];
 }) {
   const dictionary = useChineseDictionary(chineseReading);
-  const glossary = useMemo(() => readingTerms ? readingGlossary(text) : new Map<string, string>(), [readingTerms, text]);
+  const own = useMemo(() => readingTerms && !shared ? readingGlossary(text) : new Map<string, string>(), [readingTerms, shared, text]);
+  const glossary = shared ?? own;
   const terms = useContext(TermGlossary);
   return (
     <div className="rich">
@@ -52,8 +57,8 @@ export function Rich({ text, image, chineseReading = false, readingTerms = false
         remarkPlugins={[remarkMath]}
         rehypePlugins={[
           rehypeKatex,
-          [readingAid, { enabled: chineseReading, dictionary }],
           [rehypeReadingAnnotations, { glossary, annotations, terms: readingTerms ? terms : undefined }],
+          [readingAid, { enabled: chineseReading, dictionary }],
         ]}
         components={{
           span: ({ node, children, ...props }) => {
@@ -173,6 +178,7 @@ export function MediaImage({
     ) : null;
   return <img className={className} src={url} alt={alt} />;
 }
+let openModals = 0;
 export function Modal({
   title,
   children,
@@ -185,13 +191,16 @@ export function Modal({
   const dialog = useRef<HTMLElement>(null),
     previous = useRef(document.activeElement as HTMLElement);
   useEffect(() => {
+    // Dialogs can stack (a confirmation over a note); the shell stays inert until the last closes.
     const shell = document.querySelector<HTMLElement>(".app-shell");
+    openModals++;
     if (shell) shell.inert = true;
     dialog.current
       ?.querySelector<HTMLElement>("input:not([type=file]),textarea,select")
       ?.focus();
     return () => {
-      if (shell) shell.inert = false;
+      openModals--;
+      if (shell && !openModals) shell.inert = false;
       previous.current?.focus();
     };
   }, []);

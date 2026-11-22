@@ -1,3 +1,5 @@
+import { decideReadingImport, type OpenSource } from "./reading-intake";
+import { ReadingReview } from "./ReadingReview";
 import { PanelResize, usePanelWidth } from "./PanelResize";
 import { addStarredSet, type StarredEntry } from "./starred-cards";
 import { readPdfResume, writePdfResume } from "./pdf-resume";
@@ -46,6 +48,7 @@ import {
   type Workspace,
   type Course,
   type SetData,
+  type Folder,
   type Session,
   type Mode,
   type Note,
@@ -64,6 +67,12 @@ import { backupStatus } from "./backup-reminder";
 import { useAutoBackup } from "./AutoBackup";
 import { createSession, lockedSetTest } from "./engine";
 import { useWorkspace } from "./useWorkspace";
+import { useAgentRequests } from "./useAgentRequests";
+import { askConfirm, ConfirmHost } from "./confirm";
+import { SetLibrary, manualOrder, placeSets } from "./SetLibrary";
+import { TRASH_DAYS, trashSets } from "./trash";
+import { TrashPage } from "./TrashPage";
+import { dropTarget, useContextMenu } from "./organize";
 import { workspaceStats, noStats } from "./stats";
 import { StudySetup, modes } from "./StudySetup";
 import type { ReaderState } from "./FolderReader";
@@ -88,7 +97,13 @@ export default function App() {
     [mode, sm] = useState<Mode>("Flashcards"),
     [sessionId, sSession] = useState(""),
     [query, sq] = useState(""),
-    [sort, sSort] = useState("recent"),
+    [sort, sSortState] = useState(() => {
+      try {
+        return localStorage.getItem("lumen.set-sort.v1") || "recent";
+      } catch {
+        return "recent";
+      }
+    }),
     [scope, sScope] = useState("all"),
     [notice, sNotice] = useState(""),
     [menu, sMenu] = useState(false),
@@ -123,10 +138,20 @@ export default function App() {
   const [noteId, setNoteId] = useState<string | undefined>();
   const [collectionId, setCollectionId] = useState("");
   const [courseRename, setCourseRename] = useState<{ id: string; title: string } | null>(null);
+  const sSort = (value: string) => {
+    sSortState(value);
+    try {
+      localStorage.setItem("lumen.set-sort.v1", value);
+    } catch {
+      // The sort is a convenience; it works without storage.
+    }
+  };
   const [folderPrompt, setFolderPrompt] = useState<{
     action: "new" | "rename" | "duplicate";
     id?: string;
     initial?: string;
+    // Sets to place in the folder once it is created.
+    moveSets?: string[];
   } | null>(null);
   function position(): Navigation {
     return {
@@ -134,6 +159,7 @@ export default function App() {
       selected,
       sourceId,
       sourceRevision,
+      assignmentId,
       sourcePage,
       courseId,
       sessionId,
@@ -148,11 +174,13 @@ export default function App() {
     sSource(n.sourceId);
     sCourse(n.courseId);
     setSourceRevision(n.sourceRevision);
+    setAssignmentId(n.assignmentId);
     setSourcePage(n.sourcePage);
     sSession(n.sessionId || "");
     setNoteId(n.noteId);
     if (n.mode) sm(n.mode);
   }
+  const [assignmentId, setAssignmentId] = useState<string>();
   const [sourcePage, setSourcePage] = useState<number | undefined>();
   const [sourceRevision, setSourceRevision] = useState<string | undefined>();
   const [questionSeed, setQuestionSeed] = useState<
@@ -184,6 +212,8 @@ export default function App() {
     mutate,
     record,
     update,
+    mutateLatest,
+    external,
     changeSession,
     revert,
     persist,
@@ -195,8 +225,8 @@ export default function App() {
       const revision = source?.revisions.find((item) => item.id === (saved.sourceRevision ?? source.current));
       const pages = revision?.extraction?.pages;
       if (source && revision && pages?.some((page) => page.number === saved.sourcePage) &&
-          !readPdfResume(saved.courseId, source.id, revision.id, pages.length)) {
-        writePdfResume(saved.courseId, source.id, revision.id, { page: saved.sourcePage, view: "original" });
+          !readPdfResume(saved.courseId, source.id, revision.id, pages.length, saved.assignmentId)) {
+        writePdfResume(saved.courseId, source.id, revision.id, { page: saved.sourcePage, view: "original" }, saved.assignmentId);
       }
     }
     const pendingSetTest = state.sessions.find(lockedSetTest);
@@ -328,7 +358,7 @@ export default function App() {
       const n = { ...parsed.position };
       if (n.courseId && !w.courses.some((c) => c.id === n.courseId)) n.courseId = undefined;
       if (n.sourceId && !w.sources.some((s) => s.id === n.sourceId)) {
-        n.sourceId = n.sourceRevision = n.noteId = undefined;
+        n.sourceId = n.sourceRevision = n.noteId = n.assignmentId = undefined;
         n.sourcePage = undefined;
       }
       if (n.noteId && !w.notes.some((x) => x.id === n.noteId)) n.noteId = undefined;
@@ -365,9 +395,25 @@ export default function App() {
     }
     lastHash.current = hash;
     lastPlace.current = current;
-  }, [w, hashReady, page, selected, sourceId, sourceRevision, sourcePage, courseId, sessionId, noteId, mode]);
+  }, [w, hashReady, page, selected, sourceId, sourceRevision, sourcePage, assignmentId, courseId, sessionId, noteId, mode]);
   useEffect(() => window.lumenDesktop?.reader?.onOpen(() => setReaderRequest((request) => request + 1)), []);
   useEffect(() => window.lumenDesktop?.reader?.onError(sNotice), []);
+  const folderMenu = useContextMenu();
+  useAgentRequests(
+    w,
+    (set) => external((current) => ({ ...current, sets: [...current.sets, set] })),
+    sNotice,
+    (draft) => {
+      external((current) => current.readingImports?.some((item) => item.id === draft.id) ? current :
+        ({ ...current, readingImports: [...(current.readingImports ?? []), draft] }));
+      sNotice("A PDF is ready to review in Sources & notes.");
+    },
+    (location) => {
+      if (!allowed() || document.querySelector("[role=dialog]")) return false;
+      openSource(location.sourceId, location.revisionId, location.page, location);
+      return true;
+    },
+  );
   useEffect(() => {
     const reader = window.lumenDesktop?.reader;
     if (!reader || !w) return;
@@ -447,6 +493,7 @@ export default function App() {
   }
   function openNote(note: Note) {
     if (!allowed()) return;
+    setAssignmentId(undefined);
     sSource(note.sourceId);
     setSourceRevision(note.sourceRevision);
     setSourcePage(note.sourcePage);
@@ -502,14 +549,16 @@ export default function App() {
     ss(s.id);
     go("editor");
   }
-  function openSource(source?: string, revision?: string, page?: number) {
+  const openSource: OpenSource = (source, revision, page, reading) => {
     if (!allowed()) return;
     setNoteId(undefined);
+    setAssignmentId(reading?.assignmentId);
+    if (reading) sCourse(reading.courseId);
     sSource(source);
     setSourceRevision(revision);
     setSourcePage(page);
     go("sources");
-  }
+  };
   function openCourseTab(course: Course, tab: string) {
     if (!allowed()) return;
     sCourse(course.id);
@@ -580,14 +629,82 @@ export default function App() {
     mutate({ ...w, sets: [...w.sets, copy] });
     openSet(copy);
   }
-  function deleteSet(s: SetData) {
+  async function deleteSets(ids: string[]) {
+    const chosen = w?.sets.filter((x) => ids.includes(x.id)) ?? [];
+    if (!chosen.length) return;
+    const one = chosen.length === 1;
     if (
-      !w
+      !(await askConfirm(
+        one
+          ? `Delete “${chosen[0].title}”? It stays in Recently deleted for ${TRASH_DAYS} days, and its saved responses remain in history.`
+          : `Delete ${chosen.length} sets? They stay in Recently deleted for ${TRASH_DAYS} days, and their saved responses remain in history.`,
+        { title: one ? "Delete set" : "Delete sets", confirmLabel: one ? "Delete set" : `Delete ${chosen.length} sets`, danger: true },
+      ))
     )
       return;
-    mutate({ ...w, sets: w.sets.filter((x) => x.id !== s.id) });
-    go("sets");
-    notify(`Deleted “${s.title}”. Its saved responses stay in your history.`);
+    mutateLatest((current) => trashSets(current, ids));
+    if (page === "set" || page === "editor") go("sets");
+    notify(`${one ? "Set" : chosen.length + " sets"} moved to Recently deleted.`);
+  }
+  const deleteSet = (s: SetData) => deleteSets([s.id]);
+  // Organizing writes apply to the latest workspace and stay undoable.
+  function changeSets(ids: string[], patch: (s: SetData) => Partial<SetData>) {
+    mutateLatest((current) => ({
+      ...current,
+      sets: current.sets.map((x) => (ids.includes(x.id) ? { ...x, ...patch(x) } : x)),
+    }));
+  }
+  const named = (ids: string[]) => {
+    const chosen = w?.sets.filter((x) => ids.includes(x.id)) ?? [];
+    return chosen.length === 1 ? `“${chosen[0].title}”` : `${chosen.length} sets`;
+  };
+  function moveSets(ids: string[], folderId: string | undefined) {
+    changeSets(ids, () => ({ folderId }));
+    const folder = w?.folders.find((f) => f.id === folderId);
+    notify(folder ? `Moved ${named(ids)} to ${folder.title}.` : `Moved ${named(ids)} out of ${ids.length === 1 ? "its folder" : "their folders"}.`);
+  }
+  // Drop targets: a folder (sidebar or section), "unfiled", the Favorites or Archived tab.
+  function dropSets(ids: string[], target: string) {
+    if (!ids.length || !allowed()) return;
+    if (target.startsWith("folder:")) moveSets(ids, target.slice(7));
+    else if (target === "unfiled") moveSets(ids, undefined);
+    else if (target === "trash") void deleteSets(ids);
+    else if (target === "favorite") {
+      changeSets(ids, () => ({ favorite: true }));
+      notify(`Added ${named(ids)} to favorites.`);
+    } else if (target === "archived") {
+      changeSets(ids, () => ({ archived: true }));
+      notify(`Archived ${named(ids)}. Undo is available in the save bar.`);
+    }
+  }
+  // Your own order is one ranking across all sets. Placing sets next to another also
+  // puts them in that set's folder. Positions are rewritten only where they change.
+  function reorderSets(ids: string[], targetId: string, side: "before" | "after") {
+    if (!allowed() || ids.includes(targetId)) return;
+    mutateLatest((current) => ({ ...current, sets: placeSets(current.sets, ids, targetId, side) }));
+    if (sort !== "manual") sSort("manual");
+  }
+  function archiveFolder(folderId: string, archived: boolean) {
+    mutateLatest((current) => ({
+      ...current,
+      folders: current.folders.map((f) => (f.id === folderId ? { ...f, archived } : f)),
+    }));
+  }
+  async function deleteFolder(folderId: string) {
+    if (
+      !(await askConfirm("Delete this folder? Its sets will stay in your library.", {
+        title: "Delete folder",
+        confirmLabel: "Delete folder",
+        danger: true,
+      }))
+    )
+      return;
+    mutateLatest((current) => ({
+      ...current,
+      folders: current.folders.filter((f) => f.id !== folderId),
+      sets: current.sets.map((s) => (s.folderId === folderId ? { ...s, folderId: undefined } : s)),
+    }));
+    if (scope === folderId) sScope("all");
   }
   function toggleCoursePin(course: Course) {
     setNavigation((n) => ({
@@ -597,23 +714,24 @@ export default function App() {
         : [...n.pins, course.id],
     }));
   }
-  function deleteCourse(course: Course) {
+  async function deleteCourse(course: Course) {
     if (
       !w ||
       !allowed() ||
-      !confirm(
+      !(await askConfirm(
         `Delete “${course.title}” from your courses? Its sources, notes, study sets and past responses stay in your workspace. You can undo this change.`,
-      )
+        { title: "Delete course", confirmLabel: "Delete course", danger: true },
+      ))
     )
       return;
     const link = `](#course=${encodeURIComponent(course.id)})`;
-    mutate({
-      ...w,
-      courses: w.courses.filter((item) => item.id !== course.id),
-      notes: w.notes.map((note) =>
+    mutateLatest((current) => ({
+      ...current,
+      courses: current.courses.filter((item) => item.id !== course.id),
+      notes: current.notes.map((note) =>
         note.body.includes(link) ? unlinkNoteFromCourse(note, course) : note,
       ),
-    }, true);
+    }));
     if (courseId === course.id) {
       sCourse(undefined);
       go("courses");
@@ -700,7 +818,7 @@ export default function App() {
             .includes(query.toLocaleLowerCase())),
     )
     .sort((a, b) =>
-      sort === "title" ? a.title.localeCompare(b.title) : b.updated - a.updated,
+      sort === "manual" ? manualOrder(a, b) : sort === "title" ? a.title.localeCompare(b.title) : b.updated - a.updated,
     );
   const matches =
     query.trim() && !activeTest(w) && !openSetTest
@@ -751,6 +869,13 @@ export default function App() {
           ),
         }
       : null;
+  const folderItems = (f: Folder) => [
+    { label: "Open", action: () => { sScope(f.id); go("sets"); } },
+    { label: "Rename…", action: () => setFolderPrompt({ action: "rename", id: f.id, initial: f.title }) },
+    { label: "Duplicate…", action: () => setFolderPrompt({ action: "duplicate", id: f.id, initial: f.title + " (copy)" }) },
+    { label: "Archive", action: () => archiveFolder(f.id, true) },
+    { label: "Delete folder…", danger: true, action: () => void deleteFolder(f.id) },
+  ];
   const setCard = (s: SetData) => (
     <article className="set-tile" key={s.id}>
       <div className="row between">
@@ -817,6 +942,8 @@ export default function App() {
   return (
     <div className="app-shell" style={{ "--sidebar-width": `${sidebarWidth.width}px` } as React.CSSProperties} data-reading-focus={page === "reader" && readerFocus && !matches && !!readerState.last || undefined} data-rail={rail || undefined}>
       <Tooltips />
+      <ConfirmHost />
+      {folderMenu.element}
       <a className="skip-link" href="#main-content">
         Skip to learning content
       </a>
@@ -926,34 +1053,34 @@ export default function App() {
           {w.folders
             .filter((f) => !f.archived)
             .map((f) => (
-              <div className="row" key={f.id}>
+              <div className="row folder-row" key={f.id} {...dropTarget("folder:" + f.id, "set")}>
                 <button
                   className="folder-link"
                   onClick={() => {
                     sScope(f.id);
                     go("sets");
                   }}
+                  {...folderMenu.keys(f.title, () => folderItems(f))}
                 >
                   <FolderIcon size={16} />
                   {f.title}
                 </button>
-                <button
-                  className="quiet icon"
-                  aria-label={`Rename folder ${f.title}`}
-                  onClick={() =>
-                    setFolderPrompt({
-                      action: "rename",
-                      id: f.id,
-                      initial: f.title,
-                    })
-                  }
-                >
-                  ⋯
-                </button>
+                {folderMenu.trigger(f.title, () => folderItems(f))}
               </div>
             ))}
         </div>
         <div className="sidebar-bottom">
+          <button
+            className={page === "trash" ? "nav-active" : ""}
+            aria-label={rail ? "Recently deleted" : undefined}
+            data-tip={rail ? "Recently deleted" : undefined}
+            onClick={() => go("trash")}
+            {...dropTarget("trash", "set note")}
+          >
+            <Trash2 size={18} />
+            <span className="rail-label">Recently deleted</span>
+            {!!w.trash?.length && <span className="nav-count">{w.trash.length}</span>}
+          </button>
           <button
             className="sidebar-backup"
             aria-label={rail ? backup.label : undefined}
@@ -1080,6 +1207,9 @@ export default function App() {
         {notice && (
           <div className="notice" role="status">
             {notice}
+            {page !== "sources" && allowed() && w.readingImports?.some((draft) => draft.status === "pending") && (
+              <button className="quiet small" onClick={() => openSource()}>Review reading imports</button>
+            )}
             {undo && /^Deleted /.test(notice) && (
               <button
                 className="quiet small"
@@ -1284,6 +1414,7 @@ export default function App() {
                   >
                     <option value="recent">Recently edited</option>
                     <option value="title">Title A–Z</option>
+                    <option value="manual">Your order</option>
                   </select>
                   <button className="primary" aria-label="Create set" onClick={create}>
                     <Plus size={18} />
@@ -1301,6 +1432,7 @@ export default function App() {
                     key={k}
                     className={scope === k ? "active" : ""}
                     onClick={() => sScope(k)}
+                    {...(k !== "all" ? dropTarget(k, "set") : {})}
                   >
                     {label}
                   </button>
@@ -1322,12 +1454,7 @@ export default function App() {
                     </button>
                     <button
                       onClick={() => {
-                        mutate({
-                          ...w,
-                          folders: w.folders.map((f) =>
-                            f.id === scope ? { ...f, archived: true } : f,
-                          ),
-                        });
+                        archiveFolder(scope, true);
                         sScope("archived");
                       }}
                     >
@@ -1335,24 +1462,7 @@ export default function App() {
                     </button>
                     <button
                       className="danger"
-                      onClick={() => {
-                        if (
-                          confirm(
-                            "Delete this folder? Its sets will stay in your library.",
-                          )
-                        ) {
-                          mutate({
-                            ...w,
-                            folders: w.folders.filter((f) => f.id !== scope),
-                            sets: w.sets.map((s) =>
-                              s.folderId === scope
-                                ? { ...s, folderId: undefined }
-                                : s,
-                            ),
-                          });
-                          sScope("all");
-                        }
-                      }}
+                      onClick={() => void deleteFolder(scope)}
                     >
                       Delete folder
                     </button>
@@ -1380,7 +1490,32 @@ export default function App() {
                       </button>
                     </div>
                   ))}
-              <div className="set-grid">{sets.map(setCard)}</div>
+              <SetLibrary
+                sets={sets}
+                folders={w.folders}
+                grouped={!w.folders.some((f) => f.id === scope)}
+                enabled={allowed()}
+                manual={sort === "manual"}
+                actions={{
+                  open: openSet,
+                  study: (s) => setup("Flashcards", s.id),
+                  edit: (s) => {
+                    ss(s.id);
+                    go("editor");
+                  },
+                  favorite: (ids, favorite) => changeSets(ids, () => ({ favorite })),
+                  duplicate,
+                  archive: (ids, archived) => {
+                    changeSets(ids, () => ({ archived }));
+                    notify(archived ? `Archived ${named(ids)}.` : `Restored ${named(ids)} from the archive.`);
+                  },
+                  remove: (ids) => void deleteSets(ids),
+                  move: moveSets,
+                  newFolder: (ids) => setFolderPrompt({ action: "new", moveSets: ids }),
+                  drop: dropSets,
+                  reorder: reorderSets,
+                }}
+              />
               {!sets.length && (
                 <Empty title="No sets here yet">
                   <button onClick={create}>Create a set</button>
@@ -1405,6 +1540,12 @@ export default function App() {
               set={set}
               w={w}
               update={updateSet}
+              updateLatest={(setId, fn) =>
+                mutateLatest((current) => ({
+                  ...current,
+                  sets: current.sets.map((x) => (x.id === setId ? fn(x) : x)),
+                }))
+              }
               back={() => go("set")}
               study={() => setup(readSetMode(set.id))}
               notify={notify}
@@ -1484,6 +1625,11 @@ export default function App() {
               starredSet={{ add: addStarred, open: openSet }}
             />
           ) : page === "sources" ? (
+            <>
+            <ReadingReview drafts={w.readingImports ?? []} courses={w.courses} decide={(id, accept) => {
+              if (!allowed()) return;
+              external((current) => decideReadingImport(current, id, accept));
+            }} />
             <Sources
               activeCourseId={courseId}
               onReadingSchedule={courseId ? () => {
@@ -1496,11 +1642,13 @@ export default function App() {
                 (courseId || "") +
                 (sourceId || "") +
                 (sourceRevision || "") +
+                (assignmentId || "") +
                 (noteId || "")
               }
               onNoteClose={() => setNoteId(undefined)}
               initialNoteId={noteId}
               initialRevision={sourceRevision}
+              initialAssignmentId={assignmentId}
               initialPage={sourcePage}
               w={w}
               assist={assist}
@@ -1510,6 +1658,7 @@ export default function App() {
               }}
               selected={sourceId}
               change={mutate}
+              changeLatest={mutateLatest}
               open={openSource}
               notify={notify}
               createCards={(n) => {
@@ -1537,6 +1686,7 @@ export default function App() {
                 go("editor");
               }}
             />
+            </>
           ) : page === "courses" ? (
             courseId && w.courses.find((c) => c.id === courseId) ? (
               <CourseHome
@@ -1674,6 +1824,8 @@ export default function App() {
               openQuestions={() => go("questions")}
               openSettings={() => go("settings")}
             />
+          ) : page === "trash" ? (
+            <TrashPage w={w} mutateLatest={mutateLatest} notify={notify} />
           ) : page === "stats" ? (
             <ActivityPage
               w={w}
@@ -1696,6 +1848,7 @@ export default function App() {
               persistent={persistent}
               sPersistent={sPersistent}
               mutate={mutate}
+              mutateLatest={mutateLatest}
               sRestore={sRestore}
               notify={notify}
               go={go}
@@ -1803,8 +1956,15 @@ export default function App() {
           initial={folderPrompt.initial}
           close={() => setFolderPrompt(null)}
           submit={(title) => {
-            if (folderPrompt.action === "new")
-              mutate({ ...w, folders: [...w.folders, { id: id(), title }] });
+            if (folderPrompt.action === "new") {
+              const fid = id();
+              const moving = folderPrompt.moveSets ?? [];
+              mutateLatest((current) => ({
+                ...current,
+                folders: [...current.folders, { id: fid, title }],
+                sets: current.sets.map((x) => (moving.includes(x.id) ? { ...x, folderId: fid } : x)),
+              }));
+            }
             else if (folderPrompt.action === "rename")
               mutate({
                 ...w,

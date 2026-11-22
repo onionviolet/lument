@@ -16,6 +16,7 @@ import { inlineMedia } from "./backup";
 import { importCards, csv } from "./imports";
 import { backup, download, setExport } from "./storage";
 import { editCard } from "./card-demand";
+import { askConfirm } from "./confirm";
 export function Importer({
   add,
   close,
@@ -148,6 +149,7 @@ export default function Editor({
   set,
   w,
   update,
+  updateLatest,
   back,
   study,
   notify,
@@ -155,6 +157,8 @@ export default function Editor({
   set: SetData;
   w: Workspace;
   update: (s: SetData) => void;
+  // For changes that wait on a confirmation: applied to the latest saved set.
+  updateLatest: (setId: string, fn: (s: SetData) => SetData) => void;
   back: () => void;
   study: () => void;
   notify: (s: string) => void;
@@ -327,13 +331,18 @@ export default function Editor({
                   </button>
                   <button
                     aria-label={`Delete card ${i + 1}`}
-                    onClick={() => {
+                    onClick={async () => {
                       if (
-                        confirm(
+                        await askConfirm(
                           "Delete this card? Past responses will be kept.",
+                          { title: "Delete card", confirmLabel: "Delete card", danger: true },
                         )
                       ) {
-                        put({ cards: set.cards.filter((x) => x.id !== c.id) });
+                        updateLatest(set.id, (latest) => ({
+                          ...latest,
+                          cards: latest.cards.filter((x) => x.id !== c.id),
+                          updated: Date.now(),
+                        }));
                         notify(
                           "Card deleted. Undo in the save bar restores it until your next edit.",
                         );

@@ -281,6 +281,10 @@ pub fn reader_read(app: AppHandle, path: PathBuf) -> Result<String, String> {
 pub fn arguments(app: &AppHandle, args: &[String], cwd: &Path) {
     let [command, path] = args else { return };
     let path = cwd.join(path);
+    if command == "request" {
+        super::requests::enqueue(app, &path);
+        return;
+    }
     let result = match command.as_str() {
         "link" => link(app, &path),
         "open" => select(app, &path),
@@ -295,6 +299,22 @@ pub fn arguments(app: &AppHandle, args: &[String], cwd: &Path) {
             eprintln!("{message}");
         }
     }
+}
+
+// Read a Markdown lesson by absolute path without changing the reader's last file.
+pub fn read_linked(app: &AppHandle, path: &Path) -> Result<(PathBuf, String), String> {
+    let state = load(app)?;
+    let root = folder(&state)?;
+    let absolute = path.canonicalize().map_err(error)?;
+    let relative = absolute
+        .strip_prefix(root)
+        .map_err(|_| "The lesson is outside the folder linked in Lumen.")?
+        .to_path_buf();
+    if !is_markdown(&relative) {
+        return Err("Choose a Markdown lesson.".into());
+    }
+    let text = read(root, &relative)?;
+    Ok((relative, text))
 }
 
 // Preserve the general capture path for documents outside the linked folder.

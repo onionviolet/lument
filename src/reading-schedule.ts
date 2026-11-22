@@ -6,6 +6,7 @@ export type ReadingItem = {
   title: string;
   scope: string;
   page?: number;
+  revision?: string;
   done?: boolean;
 };
 
@@ -51,6 +52,8 @@ export function validReadingItem(value: unknown): value is ReadingItem {
       (item.kind === "source" &&
         Number.isSafeInteger(item.page) &&
         item.page > 0)) &&
+    (item.revision === undefined ||
+      (item.kind === "source" && typeof item.revision === "string" && !!item.revision)) &&
     (item.done === undefined || typeof item.done === "boolean")
   );
 }
@@ -77,7 +80,7 @@ export function validReadingSchedule(value: unknown): value is ReadingDay[] {
 }
 
 export function readingItemKey(item: ReadingItem) {
-  return JSON.stringify([item.kind, item.target, item.page, item.scope]);
+  return JSON.stringify([item.kind, item.target, item.page, item.scope, item.revision]);
 }
 
 export function dayKey(day: Pick<ReadingDay, "date" | "topic">) {
@@ -168,7 +171,8 @@ export function assignedPdfPages(scope: string, total: number) {
   if (/^full (declaration|document)\.?$/i.test(scope.trim())) {
     return { count: total, ranges: [] };
   }
-  const clause = /\bPDF\s+pp?\.\s*(.+?)\.?$/i.exec(scope.trim());
+  const label = [...scope.matchAll(/\bPDF\s+pp?\.\s*/gi)].at(-1);
+  const clause = label && /^(.+?)\.?$/.exec(scope.slice(label.index + label[0].length).trim());
   if (!clause) return undefined;
   const ranges: { start: number; end: number }[] = [];
   const pages = new Set<number>();

@@ -1,15 +1,25 @@
 #!/bin/sh
-# Submit a file or folder to the repo-local macOS desktop app.
+# Submit a file, folder or agent request to the repo-local macOS desktop app.
 set -eu
-if [ "$#" -ne 2 ] || { [ "$1" != open ] && [ "$1" != link ]; }; then
-    printf 'Usage: %s open READER_FILE | link FOLDER\n' "$0" >&2
+usage() {
+    printf 'Usage: %s open READER_FILE | link FOLDER | request NAME.lumen-request.json\n' "$0" >&2
     exit 2
-fi
+}
+[ "$#" -eq 2 ] || usage
 case "$1" in
     open) test -f "$2" || { printf 'File does not exist: %s\n' "$2" >&2; exit 1; };;
     link) test -d "$2" || { printf 'Folder does not exist: %s\n' "$2" >&2; exit 1; };;
+    request)
+        test -f "$2" || { printf 'Request file does not exist: %s\n' "$2" >&2; exit 1; }
+        case "$2" in *.lumen-request.json) ;; *) usage;; esac;;
+    *) usage;;
 esac
 case "$2" in /*) path=$2;; *) path=$PWD/$2;; esac
+# Proofs set LUMEN_LAUNCH_BINARY to an isolated proof build. It runs in this process's
+# working directory and environment, then forwards to the running proof instance.
+if [ -n "${LUMEN_LAUNCH_BINARY:-}" ]; then
+    exec "$LUMEN_LAUNCH_BINARY" "$1" "$path"
+fi
 repo=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
 app=${LUMEN_APP:-"$repo/work/desktop-packages/Lumen-Tauri/Lumen.app"}
 # A new process forwards its arguments to the existing Tauri instance, if any.

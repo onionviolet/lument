@@ -3,6 +3,7 @@ import { blank, type Session, type Workspace } from "./model";
 import { demo } from "./demo";
 import { loadOrSeed, save } from "./storage";
 import { withSession } from "./engine";
+import { expireTrash } from "./trash";
 
 // One owner for workspace state: loading, debounced persistence, and the undo rule.
 // Undo holds one snapshot per burst of edits. Anything that records learning
@@ -26,8 +27,10 @@ export function useWorkspace(onLoaded?: (w: Workspace) => void) {
   useEffect(() => {
     let live = true;
     loadOrSeed(demo)
-      .then((state) => {
+      .then((loadedState) => {
         if (!live) return;
+        // Recently deleted entries past their time leave now; the next save removes them.
+        const state = expireTrash(loadedState);
         ready.current = true;
         setW(state);
         loaded.current?.(state);
@@ -98,6 +101,19 @@ export function useWorkspace(onLoaded?: (w: Workspace) => void) {
     setUndo(null);
     setW(next);
   };
+  // An undoable edit computed from the latest state, for changes that wait on the
+  // learner (a confirmation) and must not overwrite anything saved meanwhile.
+  const mutateLatest = (fn: (current: Workspace) => Workspace) => {
+    if (latest.current) setUndo(latest.current);
+    lastMutate.current = Date.now();
+    setW((current) => current && fn(current));
+  };
+  // Apply a change from outside the editor, such as an agent-created set, to the
+  // latest state. Undo is cleared so an older snapshot cannot erase it.
+  const external = (fn: (current: Workspace) => Workspace) => {
+    setUndo(null);
+    setW((current) => current && fn(current));
+  };
   // Apply a change to the latest state without touching undo (async results).
   const update = (fn: (current: Workspace) => Workspace) =>
     setW((current) => current && fn(current));
@@ -120,6 +136,8 @@ export function useWorkspace(onLoaded?: (w: Workspace) => void) {
     mutate,
     record,
     update,
+    mutateLatest,
+    external,
     changeSession,
     revert,
     persist,

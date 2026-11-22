@@ -1,5 +1,8 @@
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { FileText, Folder } from "lucide-react";
+import { memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ChevronRight, FileText, Folder } from "lucide-react";
+import { lessonSections } from "./lesson-sections";
+import { readingGlossary } from "./lesson-terms";
+import { readerPrefs, saveReaderPrefs, sizeRange, type ReaderPrefs, type ReaderTheme } from "./reader-prefs";
 import { Rich } from "./ui";
 import { PinyinBook } from "./PinyinBook";
 import { ChineseLessonHelp, indexLessonHelp, lessonHelpPaths } from "./chinese-lesson-help";
@@ -286,6 +289,7 @@ export function FolderReader({
               openFile={(next) => void open(next)}
               starredSet={starredSet}
               refreshCount={refreshCount}
+              folder={state.folder}
               path={state.last}
               read={reader.read}
               browse={
@@ -424,13 +428,41 @@ function separateSentencePinyin(text: string) {
   return visible.length === paragraphs.length ? null : visible.join("\n\n");
 }
 
+const themeAttribute = (theme: ReaderTheme) => (theme === "app" ? undefined : theme);
+// Top-level blocks of each rendered section, with list items counted separately.
+const paragraphBlocks = ".rich > :not(ul, ol, hr), .rich > :is(ul, ol) > li";
+
+// The last section read in each lesson, per linked folder. Per device, not in backups.
+const sectionKey = "lumen.folder-reader.sections.v1";
+function savedSection(folder: string, path: string): string | undefined {
+  try {
+    return JSON.parse(localStorage.getItem(sectionKey) || "{}")[`${folder}\u0000${path}`];
+  } catch {
+    return undefined;
+  }
+}
+function saveSection(folder: string, path: string, key: string) {
+  try {
+    const all: Record<string, string> = JSON.parse(localStorage.getItem(sectionKey) || "{}");
+    const id = `${folder}\u0000${path}`;
+    delete all[id];
+    all[id] = key;
+    const entries = Object.entries(all).slice(-200);
+    localStorage.setItem(sectionKey, JSON.stringify(Object.fromEntries(entries)));
+  } catch {
+    // Resume is a convenience; reading still works without storage.
+  }
+}
+
 function Lesson({
+  folder,
   path,
   read,
   browse,
   focus,
   starredSet,
 }: {
+  folder: string;
   path: string;
   read: (path: string) => Promise<string>;
   browse: ReactNode;
@@ -450,11 +482,19 @@ function Lesson({
   const [aid, setAid] = useState(
     () => localStorage.getItem("lumen.folder-reader.aid") !== "off",
   );
+  const [oneSection, setOneSection] = useState(
+    () => localStorage.getItem("lumen.folder-reader.one-section") === "on",
+  );
 
-  const [size, setSize] = useState(() => {
-    const saved = Number(localStorage.getItem("lumen.folder-reader.size"));
-    return saved >= 18 && saved <= 38 ? saved : 25;
-  });
+  // Size, theme and paragraph focus belong to the linked folder.
+  const [prefs, setPrefs] = useState(() => readerPrefs(folder));
+  const { size, theme, paragraphFocus } = prefs;
+  function change(patch: Partial<ReaderPrefs>) {
+    const next = { ...prefs, ...patch };
+    setPrefs(next);
+    saveReaderPrefs(folder, next);
+    window.dispatchEvent(new Event("lumen-reader-prefs"));
+  }
   const chinese = !!text && /\p{Script=Han}/u.test(text);
   const unsureWords = useUnsureWords();
   const unsureHere = useMemo(
@@ -477,39 +517,22 @@ function Lesson({
   }
   // Marking a word re-renders this toolbar; the page itself must not remount its words.
   const shown = showSentencePinyin ? text : (withoutSentencePinyin ?? text);
-  const body = useMemo(() => {
-    const parts = splitAuthorNotes(shown ?? "");
-    if (!parts) return <Rich readingTerms text={shown ?? ""} chineseReading={aid} />;
-    return (
-      <>
-        {parts.head && <Rich readingTerms text={parts.head} chineseReading={aid} />}
-        <details className="lesson-about">
-          <summary>About this file</summary>
-          <Rich readingTerms text={parts.about} chineseReading={aid} />
-        </details>
-        <Rich readingTerms text={parts.body} chineseReading={aid} />
-      </>
-    );
-  }, [shown, aid]);
   const filtering = unsureOnly && unsureHere > 0;
-  const page = useRef<HTMLElement>(null);
+  const rememberSection = useCallback((key: string) => saveSection(folder, path, key), [folder, path]);
+  const page = useRef<HTMLDivElement>(null);
   useReaderZoom(page, (step) => changeSize(step ? step * 2 : 25 - size));
   function changeSize(delta: number) {
-    const next = Math.max(18, Math.min(38, size + delta));
-    setSize(next);
-    localStorage.setItem("lumen.folder-reader.size", String(next));
-    window.dispatchEvent(new Event("lumen-reader-prefs"));
+    change({ size: Math.max(sizeRange.min, Math.min(sizeRange.max, size + delta)) });
   }
   // Panes open side by side share one text size and reading aid setting.
   useEffect(() => {
     function sync() {
-      const saved = Number(localStorage.getItem("lumen.folder-reader.size"));
-      if (saved >= 18 && saved <= 38) setSize(saved);
+      setPrefs(readerPrefs(folder));
       setAid(localStorage.getItem("lumen.folder-reader.aid") !== "off");
     }
     window.addEventListener("lumen-reader-prefs", sync);
     return () => window.removeEventListener("lumen-reader-prefs", sync);
-  }, []);
+  }, [folder]);
 
   useEffect(() => {
     let active = true;
@@ -545,20 +568,20 @@ function Lesson({
   }, []);
 
   return (
-    <div className="lesson-view">
+    <div className="lesson-view" ref={page} data-unsure-only={(filtering && aid) || undefined}>
       <div className="lesson-toolbar row wrap" aria-label="Reading controls">
         {browse && <div className="toolbar-group">{browse}</div>}
         <div className="toolbar-group" aria-label="Text size">
         <button
           aria-label="Smaller reading text"
-          disabled={size <= 18}
+          disabled={size <= sizeRange.min}
           onClick={() => changeSize(-2)}
         >
           A−
         </button>
         <button
           aria-label="Larger reading text"
-          disabled={size >= 38}
+          disabled={size >= sizeRange.max}
           onClick={() => changeSize(2)}
         >
           A+
@@ -600,6 +623,38 @@ function Lesson({
         )}
         </div>
         {chinese && aid && <div className="toolbar-group"><SpeechControls /></div>}
+        <details className="lesson-display">
+          <summary>Reading display</summary>
+          <div className="row wrap">
+            <button
+              aria-pressed={oneSection}
+              onClick={() => {
+                setOneSection(!oneSection);
+                localStorage.setItem("lumen.folder-reader.one-section", oneSection ? "off" : "on");
+              }}
+            >
+              One section at a time
+            </button>
+            <button
+              aria-pressed={paragraphFocus}
+              onClick={() => change({ paragraphFocus: !paragraphFocus })}
+            >
+              Paragraph focus
+            </button>
+            <label className="lesson-theme">
+              Reading theme
+              <select
+                value={theme}
+                onChange={(event) => change({ theme: event.target.value as ReaderTheme })}
+              >
+                <option value="app">Match app</option>
+                <option value="light">Light</option>
+                <option value="sepia">Sepia</option>
+                <option value="dark">Dark</option>
+              </select>
+            </label>
+          </div>
+        </details>
         {focus && <div className="toolbar-group">{focus}</div>}
       </div>
       {madeSet && starredSet && (
@@ -610,29 +665,300 @@ function Lesson({
           <button className="quiet" onClick={() => starredSet.open(madeSet.set)}>Open set</button>
         </p>
       )}
-      <article
-        ref={page}
-        className="lesson-reader"
-        data-han={chinese || undefined}
-        data-unsure-only={(filtering && aid) || undefined}
-        aria-label="Open lesson"
-      >
-        {error ? (
+      {error ? (
+        <article className="lesson-reader" data-reader-theme={themeAttribute(theme)} aria-label="Open lesson">
           <p role="alert">
             Can’t open {path}. Choose another file or restore this one on disk.{" "}
             {error}
           </p>
-        ) : text === null ? (
+        </article>
+      ) : shown === null ? (
+        <article className="lesson-reader" data-reader-theme={themeAttribute(theme)} aria-label="Open lesson">
           <p role="status">Opening lesson…</p>
-        ) : (
-          <div
-            className="lesson-page-text"
-            style={{ fontSize: chinese ? size : Math.round(size * 0.76) }}
-          >
-            {body}
+        </article>
+      ) : (
+        <SectionedLesson
+          key={path}
+          text={shown}
+          chinese={chinese}
+          aid={aid}
+          size={size}
+          theme={theme}
+          paragraphFocus={paragraphFocus}
+          oneSection={oneSection}
+          resumeAt={savedSection(folder, path)}
+          remember={rememberSection}
+        />
+      )}
+    </div>
+  );
+}
+
+export const SectionedLesson = memo(function SectionedLesson({
+  text,
+  chinese,
+  aid,
+  size,
+  theme = "app",
+  paragraphFocus = false,
+  oneSection,
+  resumeAt,
+  remember,
+}: {
+  text: string;
+  chinese: boolean;
+  aid: boolean;
+  size: number;
+  theme?: ReaderTheme;
+  paragraphFocus?: boolean;
+  oneSection: boolean;
+  resumeAt?: string;
+  remember: (key: string) => void;
+}) {
+  const authorNotes = useMemo(() => splitAuthorNotes(text), [text]);
+  const sections = useMemo(
+    () => lessonSections(authorNotes ? [authorNotes.head, authorNotes.body].filter(Boolean).join("\n\n") : text),
+    [text, authorNotes],
+  );
+  const glossary = useMemo(() => readingGlossary(text), [text]);
+  const listed = sections.filter((section) => !section.titleOnly);
+  const sectioned = sections.some((section) => !section.intro);
+  const [current, setCurrent] = useState(() =>
+    listed.some((section) => section.key === resumeAt) ? resumeAt! : listed[0]?.key,
+  );
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+  const article = useRef<HTMLElement>(null);
+  const scrollTarget = useRef<string | undefined>(current !== listed[0]?.key ? current : undefined);
+  // A chosen section stays current while its own jump scrolls, even when the end
+  // of a short lesson cannot bring it to the top.
+  const chosenAt = useRef(scrollTarget.current ? Date.now() : 0);
+  const baseId = useId();
+  const sectionId = (key: string) => `${baseId}-${listed.findIndex((s) => s.key === key)}`;
+  const shownKey = listed.some((section) => section.key === current) ? current : listed[0]?.key;
+
+  // Resume and side-list jumps scroll after the section has rendered.
+  useEffect(() => {
+    const key = scrollTarget.current;
+    if (!key || oneSection) return;
+    scrollTarget.current = undefined;
+    article.current
+      ?.querySelector<HTMLElement>(`[data-section="${CSS.escape(key)}"]`)
+      ?.scrollIntoView({ block: "start" });
+  });
+
+  useEffect(() => {
+    if (shownKey) remember(shownKey);
+  }, [shownKey]);
+
+  // Track the section at the reading line while scrolling continuous text.
+  useEffect(() => {
+    if (oneSection || !sectioned) return;
+    let frame = 0;
+    const track = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (Date.now() - chosenAt.current < 800) return;
+        const line = window.innerHeight * 0.3;
+        let found: string | undefined;
+        for (const element of article.current?.querySelectorAll<HTMLElement>("[data-section]") ?? []) {
+          if (element.getBoundingClientRect().top <= line) found = element.dataset.section;
+        }
+        const key = found && listed.some((s) => s.key === found) ? found : listed[0]?.key;
+        if (key) setCurrent(key);
+      });
+    };
+    document.addEventListener("scroll", track, { capture: true, passive: true });
+    window.addEventListener("resize", track);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("scroll", track, { capture: true });
+      window.removeEventListener("resize", track);
+    };
+  }, [oneSection, sectioned, sections]);
+
+  // Paragraph focus: the block at the reading line, or the one last clicked, stays
+  // at full strength while the rest dim.
+  useEffect(() => {
+    const root = article.current;
+    if (!paragraphFocus || !root) return;
+    const blocks = () => [...root.querySelectorAll<HTMLElement>(paragraphBlocks)];
+    const mark = (target?: HTMLElement) => {
+      for (const block of blocks()) block.toggleAttribute("data-current-paragraph", block === target);
+    };
+    let frame = 0;
+    let clickedAt = 0;
+    const updateFocus = () => {
+      if (Date.now() - clickedAt < 400) return;
+      const line = window.innerHeight * 0.35;
+      let best: HTMLElement | undefined;
+      let distance = Infinity;
+      for (const block of blocks()) {
+        const rect = block.getBoundingClientRect();
+        if (!rect.height) continue;
+        const away = rect.top > line ? rect.top - line : rect.bottom < line ? line - rect.bottom : 0;
+        if (away < distance) [best, distance] = [block, away];
+      }
+      mark(best);
+    };
+    const follow = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(updateFocus);
+    };
+    const click = (event: MouseEvent) => {
+      const block = (event.target as Element).closest<HTMLElement>(paragraphBlocks);
+      if (block && root.contains(block)) {
+        clickedAt = Date.now();
+        mark(block);
+      }
+    };
+    updateFocus();
+    root.addEventListener("click", click);
+    document.addEventListener("scroll", follow, { capture: true, passive: true });
+    window.addEventListener("resize", follow);
+    return () => {
+      cancelAnimationFrame(frame);
+      mark(undefined);
+      root.removeEventListener("click", click);
+      document.removeEventListener("scroll", follow, { capture: true });
+      window.removeEventListener("resize", follow);
+    };
+  }, [paragraphFocus, text, oneSection, shownKey, collapsed]);
+
+  function jump(key: string) {
+    chosenAt.current = Date.now();
+    setCurrent(key);
+    setCollapsed((all) => {
+      if (!all.has(key)) return all;
+      const next = new Set(all);
+      next.delete(key);
+      return next;
+    });
+    if (oneSection) article.current?.scrollIntoView({ block: "start" });
+    else scrollTarget.current = key;
+  }
+
+  function toggle(key: string) {
+    setCollapsed((all) => {
+      const next = new Set(all);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  const about = authorNotes && (
+    <details className="lesson-about">
+      <summary>About this file</summary>
+      <Rich glossary={glossary} readingTerms text={authorNotes.about} chineseReading={aid} />
+    </details>
+  );
+  const style = { fontSize: chinese ? size : Math.round(size * 0.76) };
+  if (!sectioned)
+    return (
+      <article
+        className="lesson-reader"
+        data-han={chinese || undefined}
+        data-reader-theme={themeAttribute(theme)}
+        data-paragraph-focus={paragraphFocus || undefined}
+        aria-label="Open lesson"
+        ref={article}
+      >
+        <div className="lesson-page-text" style={style}>
+          {authorNotes ? (
+            <>
+              {authorNotes.head && <Rich glossary={glossary} readingTerms text={authorNotes.head} chineseReading={aid} />}
+              {about}
+              <Rich glossary={glossary} readingTerms text={authorNotes.body} chineseReading={aid} />
+            </>
+          ) : <Rich glossary={glossary} readingTerms text={text} chineseReading={aid} />}
+        </div>
+      </article>
+    );
+
+  const index = listed.findIndex((section) => section.key === shownKey);
+  const anyOpen = listed.some((section) => !section.intro && !collapsed.has(section.key));
+  return (
+    <div className="lesson-sectioned">
+      <nav className="lesson-sections-nav" aria-label="Lesson sections">
+        <div className="row wrap">
+          <h2>Sections</h2>
+          {!oneSection && (
+            <button
+              className="quiet"
+              onClick={() =>
+                setCollapsed(anyOpen ? new Set(listed.filter((s) => !s.intro).map((s) => s.key)) : new Set())
+              }
+            >
+              {anyOpen ? "Collapse all" : "Expand all"}
+            </button>
+          )}
+        </div>
+        <ol>
+          {listed.map((section) => (
+            <li key={section.key}>
+              <button
+                className="quiet"
+                aria-current={section.key === shownKey ? "location" : undefined}
+                aria-controls={sectionId(section.key)}
+                onClick={() => jump(section.key)}
+              >
+                {section.title}
+              </button>
+            </li>
+          ))}
+        </ol>
+      </nav>
+      <article
+        className="lesson-reader"
+        data-han={chinese || undefined}
+        data-one-section={oneSection || undefined}
+        data-reader-theme={themeAttribute(theme)}
+        data-paragraph-focus={paragraphFocus || undefined}
+        aria-label="Open lesson"
+        ref={article}
+      >
+        <div className="lesson-page-text" style={style}>
+          {sections.map((section, at) => {
+            if (oneSection && !section.titleOnly && section.key !== shownKey) return at === 0 ? about : null;
+            const open = section.intro || !collapsed.has(section.key);
+            const id = section.titleOnly ? undefined : sectionId(section.key);
+            return (
+              <section
+                key={section.key}
+                className={section.intro ? "lesson-intro" : "lesson-section"}
+                data-section={section.titleOnly ? undefined : section.key}
+                aria-labelledby={section.intro ? undefined : `${id}-heading`}
+              >
+                {!section.intro && (
+                  <h2 className="lesson-section-heading" id={`${id}-heading`}>
+                    <button aria-expanded={open} aria-controls={id} onClick={() => toggle(section.key)}>
+                      <ChevronRight size={18} aria-hidden className="lesson-section-chevron" />
+                      {section.title}
+                    </button>
+                  </h2>
+                )}
+                <div id={id} className="lesson-section-body" hidden={!open}>
+                  <Rich glossary={glossary} readingTerms text={section.body} chineseReading={aid} />
+                  {at === 0 && about}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+        {oneSection && listed.length > 1 && (
+          <div className="lesson-section-steps row wrap">
+            <button disabled={index <= 0} onClick={() => jump(listed[index - 1].key)}>
+              Previous section
+            </button>
+            <span className="muted" role="status">
+              {index + 1} of {listed.length}
+            </span>
+            <button disabled={index >= listed.length - 1} onClick={() => jump(listed[index + 1].key)}>
+              Next section
+            </button>
           </div>
         )}
       </article>
     </div>
   );
-}
+});

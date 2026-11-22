@@ -131,3 +131,14 @@ describe("reading annotations", () => {
     ).toThrow(/ambiguous/);
   });
 });
+
+describe("glossary refs in Chinese text", () => {
+  it("marks [[term]] inside a Chinese paragraph with the reading aid on or off", () => {
+    const text = "七月的北京放了[[暑假]]。\n\n## Terms\n\n暑假 | summer vacation | shǔjià";
+    for (const chineseReading of [false, true]) {
+      const html = renderToStaticMarkup(<Rich text={text} readingTerms chineseReading={chineseReading} />);
+      expect(html).toMatch(/<button type="button"[^>]*>暑假<\/button>/);
+      expect(html).not.toContain("[[暑假]]");
+    }
+  });
+});

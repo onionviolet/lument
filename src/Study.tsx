@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { askConfirm } from "./confirm";
 import { useCountdown, useClock } from "./useCountdown";
 import {
   ArrowLeft,
@@ -67,6 +68,7 @@ export default function Study({
   const [auto, sa] = useState(false),
     [speechError, se] = useState("");
   const [voices, sv] = useState<SpeechSynthesisVoice[]>([]);
+  const confirmed = useRef({ submitTest: () => {}, abandon });
   const begun = useRef(Date.now()),
     input = useRef<HTMLInputElement>(null),
     touch = useRef(0),
@@ -306,19 +308,22 @@ export default function Study({
       ),
     [s.questions, cardsById],
   );
+  // Handlers that wait on a confirmation act on this render's session, not the one they closed over.
+  confirmed.current = { submitTest, abandon };
   return (
     <div className="study-workspace">
       <div className="row between study-top">
         {lockedSetTest(s) ? (
           <button
             className="quiet"
-            onClick={() => {
+            onClick={async () => {
               if (
-                confirm(
+                await askConfirm(
                   "Leave this test without submitting? Your draft answers are discarded and nothing is recorded.",
+                  { title: "Leave test", confirmLabel: "Leave test", danger: true },
                 )
               )
-                abandon();
+                confirmed.current.abandon();
             }}
           >
             <ArrowLeft size={18} />
@@ -707,15 +712,17 @@ export default function Study({
           ))}
           <button
             className="primary"
-            onClick={() => {
+            onClick={async () => {
               if (
                 s.questions.some((q) => !s.responses[q.id]) &&
-                !confirm(
+                !(await askConfirm(
                   "Submit with unanswered questions? They will be marked incorrect.",
-                )
+                  { title: "Submit test", confirmLabel: "Submit anyway" },
+                ))
               )
                 return;
-              submitTest();
+              // The session may have changed while the dialog was open.
+              confirmed.current.submitTest();
             }}
           >
             Submit test

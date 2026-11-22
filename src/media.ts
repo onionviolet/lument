@@ -74,7 +74,7 @@ export function mapMedia(w: Workspace, f: Visit): Workspace {
     });
     return same(questions, s.questions) ? s : { ...s, questions };
   });
-  const sources = w.sources.map((s) => {
+  function mapSource(s: Workspace["sources"][number]) {
     const revisions = s.revisions.map((r) => {
       // Only uploaded originals are media; pasted sources keep their exact text.
       if (!isDataUrl(r.original) && !isRef(r.original)) return r;
@@ -82,6 +82,12 @@ export function mapMedia(w: Workspace, f: Visit): Workspace {
       return original === r.original ? r : { ...r, original };
     });
     return same(revisions, s.revisions) ? s : { ...s, revisions };
+  }
+  const sources = w.sources.map(mapSource);
+  const readings = w.readingImports?.map((draft) => {
+    if (draft.status !== "pending") return draft;
+    const source = mapSource(draft.source);
+    return source === draft.source ? draft : { ...draft, source };
   });
   const collections = w.questionCollections?.map((c) => {
     const items = c.items.map((q) => mapItem(q, f));
@@ -95,6 +101,12 @@ export function mapMedia(w: Workspace, f: Visit): Workspace {
     const snapshot = mapItem(a.snapshot, f);
     return snapshot === a.snapshot ? a : { ...a, snapshot };
   });
+  // Deleted sets keep their media until they leave Recently deleted.
+  const trash = w.trash?.map((t) => {
+    if (t.kind !== "set") return t;
+    const cards = t.item.cards.map((c) => mapCard(c, f));
+    return same(cards, t.item.cards) ? t : { ...t, item: { ...t.item, cards } };
+  });
   const drafts = w.questionDrafts?.map((d) => {
     const body = d.body.replace(DRAFT_REF, (m) => f(m) ?? m);
     return body === d.body ? d : { ...d, body };
@@ -107,7 +119,9 @@ export function mapMedia(w: Workspace, f: Visit): Workspace {
     same2(collections, w.questionCollections) &&
     same2(runs, w.assessmentRuns) &&
     same2(attempts, w.questionAttempts) &&
-    same2(drafts, w.questionDrafts)
+    same2(drafts, w.questionDrafts) &&
+    same2(trash, w.trash) &&
+    same2(readings, w.readingImports)
     ? w
     : {
         ...w,
@@ -118,6 +132,8 @@ export function mapMedia(w: Workspace, f: Visit): Workspace {
         ...(runs ? { assessmentRuns: runs } : {}),
         ...(attempts ? { questionAttempts: attempts } : {}),
         ...(drafts ? { questionDrafts: drafts } : {}),
+        ...(trash ? { trash } : {}),
+        ...(readings ? { readingImports: readings } : {}),
       };
 }
 export function mediaRefs(w: Workspace) {

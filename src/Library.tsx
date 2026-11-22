@@ -1,6 +1,10 @@
+import { assignmentKey, readingRanges, type OpenSource } from "./reading-intake";
 import { peeks } from "./today";
 import { dismissOnOutside } from "./dismiss-details";
 import SelectionToolbar from "./SelectionToolbar";
+import { askConfirm } from "./confirm";
+import { NoteLibrary } from "./NoteLibrary";
+import { TRASH_DAYS, trashNotes } from "./trash";
 import { readPdfResume, writePdfResume, type PdfView } from "./pdf-resume";
 import {
   assignedPdfPages,
@@ -49,6 +53,7 @@ export function Sources({
   w,
   selected,
   initialRevision,
+  initialAssignmentId,
   initialPage,
   initialNoteId,
   activeCourseId,
@@ -57,6 +62,7 @@ export function Sources({
   onPageChange,
   onNoteClose,
   change,
+  changeLatest,
   open,
   notify,
   createCards,
@@ -66,6 +72,7 @@ export function Sources({
   w: Workspace;
   selected?: string;
   initialRevision?: string;
+  initialAssignmentId?: string;
   initialPage?: number;
   initialNoteId?: string;
   activeCourseId?: string;
@@ -74,7 +81,9 @@ export function Sources({
   onPageChange?: (page: number) => void;
   onNoteClose?: () => void;
   change: (w: Workspace) => void;
-  open: (id?: string, revision?: string, page?: number) => void;
+  // An undoable change computed from the latest workspace, after a confirmation.
+  changeLatest?: (fn: (w: Workspace) => Workspace) => void;
+  open: OpenSource;
   notify: (s: string) => void;
   createCards: (n: Note) => void;
   createQuestions: (source: import("./assessment").QuestionSource) => void;
@@ -121,6 +130,7 @@ export function Sources({
       source.id,
       saved.id,
       pages.length,
+      initialAssignmentId,
     );
     if (resume) return resume.view;
     const scheduled = w.courses
@@ -143,7 +153,7 @@ export function Sources({
   const librarySources = courseLibrary?.sources ?? w.sources;
   const libraryNotes = courseLibrary?.notes ?? w.notes;
   const [sourceQuery, setSourceQuery] = useState("");
-  const [assignmentIndex, setAssignmentIndex] = useState(0);
+
   const [librarySection, setLibrarySection] = useState<"notes" | "sources">(
     activeCourse || (initialPage && !initialNoteId)
       ? "sources"
@@ -193,14 +203,17 @@ export function Sources({
     (step) => adjustReadingSize(step ? step * 2 : 18 - readingSize),
     { enabled: !!s && !showOriginal },
   );
-  useEffect(() => {
+  const rememberPosition = () => {
     if (activeCourseId && s && r && pdfPageIndex >= 0) {
       writePdfResume(activeCourseId, s.id, r.id, {
         page: pageNumber,
         view: pdfView,
       });
+      if (initialAssignmentId && inAssignment) {
+        writePdfResume(activeCourseId, s.id, r.id, { page: pageNumber, view: pdfView }, initialAssignmentId);
+      }
     }
-  }, [activeCourseId, s?.id, r?.id, pdfPageIndex, pageNumber, pdfView]);
+  };
   const pageText = pdfPages?.find((p) => p.number === pageNumber)?.text;
   const sourceText = pdfPages ? (pageText ?? "") : (r?.text ?? "");
   function jumpPdfPage(page: number) {
@@ -440,34 +453,28 @@ export function Sources({
           (course.readingSchedule ?? []).flatMap((day) =>
             day.items
               .filter((item) => item.kind === "source" && item.target === s.id)
-              .map((item) => ({ course, day, item })),
+              .map((item) => ({ course, day, item, id: assignmentKey(day, item) })),
           ),
         )
     : [];
   const totalPdfPages = pdfPages?.length ?? 0;
   const today = localClassDate();
-  const positionableAssignments =
-    r?.id === s?.current
-      ? assignments
-          .flatMap((entry) => {
-            const amount = assignedPdfPages(entry.item.scope, totalPdfPages);
-            if (!amount) return [];
-            const ranges = amount.ranges.length
-              ? amount.ranges
-              : [{ start: 1, end: totalPdfPages }];
-            return [{ ...entry, ranges }];
-          })
-          .sort(
-            (a, b) =>
-              Number(b.day.date === today) - Number(a.day.date === today) ||
-              b.day.date.localeCompare(a.day.date),
-          )
-      : [];
+  const positionableAssignments = assignments
+    .flatMap((entry) => {
+      if ((entry.item.revision ?? s?.current) !== r?.id) return [];
+      const ranges = readingRanges(entry.item, totalPdfPages);
+      return ranges ? [{ ...entry, ranges }] : [];
+    })
+    .sort((a, b) =>
+      Number(b.day.date === today) - Number(a.day.date === today) ||
+      b.day.date.localeCompare(a.day.date),
+    );
   const focusedAssignment =
-    positionableAssignments[assignmentIndex] ?? positionableAssignments[0];
+    positionableAssignments.find((entry) => entry.id === initialAssignmentId) ?? positionableAssignments[0];
   const readingPosition =
-    focusedAssignment &&
-    assignedReadingPosition(focusedAssignment.ranges, pageNumber);
+    focusedAssignment && assignedReadingPosition(focusedAssignment.ranges, pageNumber);
+  const inAssignment = !!readingPosition?.currentAssigned && focusedAssignment?.id === initialAssignmentId;
+  useEffect(rememberPosition, [activeCourseId, s?.id, r?.id, pdfPageIndex, pageNumber, pdfView, initialAssignmentId, inAssignment]);
   const allTags = [
     ...new Set(
       (selected ? notes : libraryNotes).flatMap((n) => tagsOf(n.body)),
@@ -479,6 +486,36 @@ export function Sources({
       .toLowerCase()
       .includes(sourceTerm),
   );
+  // List-level organizing changes membership links only, so it leaves `updated` alone.
+  const latestChange = changeLatest ?? ((fn: (w: Workspace) => Workspace) => change(fn(w)));
+  function organize(fn: (notes: Note[]) => Note[]) {
+    latestChange((current) => ({ ...current, notes: fn(current.notes) }));
+  }
+  async function removeNotes(chosen: Note[]) {
+    if (!chosen.length) return;
+    const one = chosen.length === 1;
+    if (
+      !(await askConfirm(
+        one
+          ? `Delete “${chosen[0].title}”? It stays in Recently deleted for ${TRASH_DAYS} days.`
+          : `Delete ${chosen.length} notes? They stay in Recently deleted for ${TRASH_DAYS} days.`,
+        { title: one ? "Delete note" : "Delete notes", confirmLabel: one ? "Delete note" : `Delete ${chosen.length} notes`, danger: true },
+      ))
+    )
+      return;
+    const ids = chosen.map((x) => x.id);
+    latestChange((current) => trashNotes(current, ids));
+    if (note && ids.includes(note.id)) closeNote();
+    notify(`${one ? "Note" : chosen.length + " notes"} moved to Recently deleted.`);
+  }
+  const noteNames = (chosen: Note[]) => (chosen.length === 1 ? `“${chosen[0].title}”` : `${chosen.length} notes`);
+  function addNotesToCourse(chosen: Note[], c: Course) {
+    const adding = chosen.filter((n) => !belongsToCourse(n, c));
+    if (!adding.length) return notify(`${chosen.length === 1 ? noteNames(chosen) + " is" : "These notes are"} already in ${c.title}.`);
+    const ids = adding.map((n) => n.id);
+    organize((current) => current.map((x) => (ids.includes(x.id) ? linkNoteToCourse(x, c) : x)));
+    notify(`Added ${noteNames(adding)} to ${c.title}.`);
+  }
   const shownNotes = organizedNotes(w, {
     courseId: activeCourse?.id ?? courseFilter,
     query: noteQuery,
@@ -544,7 +581,7 @@ export function Sources({
               <h2>Required reading</h2>
               {assignments.map(({ course, day, item }, index) => {
                 const amount =
-                  r?.id === s.current
+                  (item.revision ?? s.current) === r?.id
                     ? assignedPdfPages(item.scope, pdfPages?.length ?? 0)
                     : undefined;
                 const instructions = amount?.ranges.length
@@ -643,13 +680,17 @@ export function Sources({
                   {positionableAssignments.length > 1 && (
                     <select
                       aria-label="Reading assignment"
-                      value={positionableAssignments.indexOf(focusedAssignment)}
-                      onChange={(event) =>
-                        setAssignmentIndex(Number(event.target.value))
-                      }
+                      value={focusedAssignment.id}
+                      onChange={(event) => {
+                        const next = positionableAssignments.find((entry) => entry.id === event.target.value);
+                        if (!next || !s || !r) return;
+                        const resume = readPdfResume(next.course.id, s.id, r.id, totalPdfPages, next.id);
+                        open(s.id, r.id, resume?.page ?? next.item.page ?? next.ranges[0].start,
+                          { courseId: next.course.id, assignmentId: next.id });
+                      }}
                     >
-                      {positionableAssignments.map(({ day, course }, index) => (
-                        <option key={index} value={index}>
+                      {positionableAssignments.map(({ day, course, id }) => (
+                        <option key={id} value={id}>
                           {day.topic} · {day.date || course.title}
                         </option>
                       ))}
@@ -1341,26 +1382,27 @@ export function Sources({
                   ))}
                 </div>
               )}
-              <div className="source-grid">
-                {shownNotes.map((n) => (
-                  <button
-                    className="panel note-card"
-                    key={n.id}
-                    onClick={() => sn(n)}
-                  >
-                    <span className="badge">{n.authorship}</span>
-                    <h3>{n.title}</h3>
-                    <p>{noteSummary(n)}</p>
-                    <span className="muted small">
-                      {w.courses
-                        .filter((c) => belongsToCourse(n, c))
-                        .map((c) => c.title)
-                        .join(" · ") || "Inbox"}{" "}
-                      · {date(n.updated)}
-                    </span>
-                  </button>
-                ))}
-              </div>
+              <NoteLibrary
+                notes={shownNotes}
+                courses={w.courses}
+                grouped={!activeCourse}
+                enabled
+                actions={{
+                  open: (n) => sn(n),
+                  addToCourse: addNotesToCourse,
+                  removeFromCourse: (chosen, c) => {
+                    const ids = chosen.map((n) => n.id);
+                    organize((current) => current.map((x) => (ids.includes(x.id) ? unlinkNoteFromCourse(x, c) : x)));
+                    notify(`Removed ${noteNames(chosen)} from ${c.title}.`);
+                  },
+                  remove: (chosen) => void removeNotes(chosen),
+                  drop: (chosen, target) => {
+                    if (target === "trash") return void removeNotes(chosen);
+                    const c = w.courses.find((x) => "course:" + x.id === target);
+                    if (c) addNotesToCourse(chosen, c);
+                  },
+                }}
+              />
               {!shownNotes.length && (
                 <Empty
                   title={
@@ -1881,12 +1923,15 @@ export function Sources({
             {w.notes.some((n) => n.id === note.id) && (
               <button
                 className="danger"
-                onClick={() => {
-                  if (confirm("Delete this note?")) {
-                    change({
-                      ...w,
-                      notes: w.notes.filter((n) => n.id !== note.id),
-                    });
+                onClick={async () => {
+                  if (
+                    await askConfirm(`Delete this note? It stays in Recently deleted for ${TRASH_DAYS} days.`, {
+                      title: "Delete note",
+                      confirmLabel: "Delete note",
+                      danger: true,
+                    })
+                  ) {
+                    (changeLatest ?? ((fn) => change(fn(w))))((current) => trashNotes(current, [note.id]));
                     closeNote();
                   }
                 }}

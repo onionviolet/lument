@@ -1,3 +1,4 @@
+import { requestIdPattern, validReadingAssignments, importReadingItem } from "./reading-intake";
 import { validReadingSchedule } from "./reading-schedule";
 import { validateAssessmentWorkspace } from "./assessment";
 import { validArtifact, validConfiguration } from "./ai-validation";
@@ -87,20 +88,48 @@ export function validate(
   )
     return fail();
   const w = value.workspace;
+  const validSet = (s: any) =>
+    isObject(s) &&
+    string(s.id) &&
+    string(s.title) &&
+    string(s.description) &&
+    list(s.cards, card) &&
+    bool(s.favorite) &&
+    bool(s.archived) &&
+    number(s.updated) &&
+    optString(s.folderId) &&
+    (s.order === undefined || number(s.order));
+  const validNote = (n: any) =>
+    isObject(n) &&
+    ["id", "title", "body"].every((k) => string(n[k])) &&
+    number(n.created) &&
+    number(n.updated) &&
+    ["learner", "AI draft"].includes(n.authorship) &&
+    bool(n.reviewed) &&
+    optString(n.sourceId) &&
+    optString(n.sourceRevision) &&
+    validSourcePage(n.sourcePage) &&
+    optString(n.excerpt) &&
+    optString(n.artifactId);
+  if (
+    w.trash !== undefined &&
+    (!list(
+      w.trash,
+      (t) =>
+        isObject(t) &&
+        string(t.id) &&
+        number(t.deletedAt) &&
+        ((t.kind === "set" && validSet(t.item)) || (t.kind === "note" && validNote(t.item))) &&
+        t.item.id === t.id,
+    ) ||
+      new Set(w.trash.map((t: any) => t.id)).size !== w.trash.length)
+  )
+    return fail();
   if (
     w.schema !== 1 ||
     !list(
       w.sets,
-      (s) =>
-        isObject(s) &&
-        string(s.id) &&
-        string(s.title) &&
-        string(s.description) &&
-        list(s.cards, card) &&
-        bool(s.favorite) &&
-        bool(s.archived) &&
-        number(s.updated) &&
-        optString(s.folderId),
+      validSet,
     ) ||
     !list(
       w.folders,
@@ -173,10 +202,7 @@ export function validate(
     )
   )
     return fail();
-  if (
-    !list(
-      w.sources,
-      (s) =>
+  const validSource = (s: any) =>
         isObject(s) &&
         ["id", "title", "location", "author", "kind", "current"].every((k) =>
           string(s[k]),
@@ -193,25 +219,27 @@ export function validate(
             (r.extraction === undefined ||
               validExtraction(r.extraction, r.text)),
         ) &&
-        s.revisions.some((r: any) => r.id === s.current),
-    )
-  )
+        s.revisions.some((r: any) => r.id === s.current);
+  if (!list(w.sources, validSource)) return fail();
+  if (w.readingImports !== undefined &&
+      (!list(w.readingImports, (draft) => {
+        if (!isObject(draft) || !string(draft.id) || !requestIdPattern.test(draft.id) ||
+            !string(draft.courseId) || !string(draft.fingerprint) || !/^[0-9a-f]{64}$/.test(draft.fingerprint)) return false;
+        if (draft.status === "declined") return true;
+        if (draft.status === "saved") return string(draft.sourceId) && string(draft.revisionId);
+        if (draft.status !== "pending" || !validSource(draft.source) ||
+            draft.source.revisions.length !== 1 || !validReadingAssignments(draft.assignments)) return false;
+        try {
+          return draft.assignments.every((assignment) => !!importReadingItem(assignment, draft.source, draft.source.current));
+        } catch {
+          return false;
+        }
+      }) || new Set(w.readingImports.map((draft: any) => draft.id)).size !== w.readingImports.length))
     return fail();
   if (
     !list(
       w.notes,
-      (n) =>
-        isObject(n) &&
-        ["id", "title", "body"].every((k) => string(n[k])) &&
-        number(n.created) &&
-        number(n.updated) &&
-        ["learner", "AI draft"].includes(n.authorship) &&
-        bool(n.reviewed) &&
-        optString(n.sourceId) &&
-        optString(n.sourceRevision) &&
-        validSourcePage(n.sourcePage) &&
-        optString(n.excerpt) &&
-        optString(n.artifactId),
+      validNote,
     )
   )
     return fail();
@@ -287,7 +315,10 @@ export function validate(
     const ids = w[key].map((x: any) => x.id);
     if (new Set(ids).size !== ids.length) return fail();
   }
-  const cards = w.sets.flatMap((s: any) => s.cards.map((c: any) => c.id));
+  // Card IDs stay unique across live and deleted sets, so a restore cannot collide.
+  const cards = [...w.sets, ...(w.trash || []).filter((t: any) => t.kind === "set").map((t: any) => t.item)].flatMap(
+    (s: any) => s.cards.map((c: any) => c.id),
+  );
   if (new Set(cards).size !== cards.length) return fail();
   for (const session of w.sessions) {
     const ids = session.questions.map((q: any) => q.id);
@@ -475,8 +506,14 @@ export function merge(
     throw new Error(
       "Artifact IDs overlap existing work. Nothing was replaced.",
     );
-  const cards = new Set(current.sets.flatMap((s) => s.cards.map((c) => c.id)));
-  if (incoming.sets.some((s) => s.cards.some((c) => cards.has(c.id))))
+  if ((incoming.trash || []).some((t) => (current.trash || []).some((u) => t.id === u.id)))
+    throw new Error("Recently deleted items overlap existing work. Nothing was replaced.");
+  const setsWithTrash = (x: Workspace) => [
+    ...x.sets,
+    ...(x.trash || []).flatMap((t) => (t.kind === "set" ? [t.item] : [])),
+  ];
+  const cards = new Set(setsWithTrash(current).flatMap((s) => s.cards.map((c) => c.id)));
+  if (setsWithTrash(incoming).some((s) => s.cards.some((c) => cards.has(c.id))))
     throw new Error("Card IDs overlap existing work. Nothing was replaced.");
   const w = blank();
   for (const k of [
@@ -495,6 +532,13 @@ export function merge(
   if (source.ai || current.ai) w.ai = source.ai || current.ai;
   if (incoming.artifacts || current.artifacts)
     w.artifacts = [...(current.artifacts || []), ...(incoming.artifacts || [])];
+  if ((incoming.readingImports || []).some((draft) =>
+    (current.readingImports || []).some((other) => other.id === draft.id)))
+    throw new Error("Reading request IDs overlap existing work. Nothing was replaced.");
+  if (incoming.readingImports || current.readingImports)
+    w.readingImports = [...(current.readingImports || []), ...(incoming.readingImports || [])];
+  if (incoming.trash || current.trash)
+    w.trash = [...(current.trash || []), ...(incoming.trash || [])];
   for (const k of [
     "questionCollections",
     "questionDrafts",

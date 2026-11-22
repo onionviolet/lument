@@ -1,9 +1,10 @@
 import { optionalJblCleanup, csRubricCleanup } from "./optional-jbl-cleanup";
 import { Modal } from "./ui";
+import { askConfirm } from "./confirm";
 import AISettings from "./AISettings";
 import { Download, Upload } from "lucide-react";
 import { blank, defaultPalette, palettes, type Palette, type Workspace, type Review, type Page } from "./model";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { download } from "./storage";
 import { deleteBlobs, listBlobs, storageMode } from "./db";
 import { mediaRefs, refHash } from "./media";
@@ -17,6 +18,7 @@ export default function SettingsPage({
   persistent,
   sPersistent,
   mutate,
+  mutateLatest,
   sRestore,
   notify,
   go,
@@ -28,6 +30,7 @@ export default function SettingsPage({
   persistent: string;
   sPersistent: (v: string) => void;
   mutate: (w: Workspace) => void;
+  mutateLatest: (fn: (w: Workspace) => Workspace) => void;
   sRestore: (r: ReadBackup | null) => void;
   notify: (s: string) => void;
   go: (p: Page) => void;
@@ -51,13 +54,18 @@ export default function SettingsPage({
   const [unused, setUnused] = useState<{ hash: string; size: number }[] | null>(
     null,
   );
+  const latestMedia = useRef({ w, undo });
+  latestMedia.current = { w, undo };
+  function usedMedia() {
+    const state = latestMedia.current;
+    return new Set([...mediaRefs(state.w), ...(state.undo ? mediaRefs(state.undo) : [])].map(refHash));
+  }
   // Media still used by the workspace or by the Undo snapshot is never offered.
   async function findUnused() {
     try {
-      const used = new Set(
-        [...mediaRefs(w), ...(undo ? mediaRefs(undo) : [])].map(refHash),
-      );
-      setUnused((await listBlobs()).filter((b) => !used.has(b.hash)));
+      const blobs = await listBlobs();
+      const used = usedMedia();
+      setUnused(blobs.filter((b) => !used.has(b.hash)));
     } catch (e) {
       notify((e as Error).message);
     }
@@ -204,14 +212,21 @@ export default function SettingsPage({
               <button
                 onClick={async () => {
                   if (
-                    !confirm(
-                      "Permanently delete these unused media files? Close other Lumen tabs first; a backup made earlier still contains them.",
-                    )
+                    !(await askConfirm(
+                      "Permanently delete these unused media files? This cannot be undone. Close other Lumen tabs first; a backup made earlier still contains them.",
+                      { title: "Delete unused media", confirmLabel: "Delete permanently", danger: true },
+                    ))
                   )
                     return;
-                  await deleteBlobs(unused.map((b) => b.hash));
-                  notify(`Removed ${unused.length} unused media files.`);
-                  setUnused(null);
+                  const used = usedMedia();
+                  const hashes = unused.filter((blob) => !used.has(blob.hash)).map((blob) => blob.hash);
+                  try {
+                    if (hashes.length) await deleteBlobs(hashes);
+                    notify(hashes.length ? `Removed ${hashes.length} unused media files.` : "These media files are now in use.");
+                    setUnused(null);
+                  } catch (error) {
+                    notify((error as Error).message);
+                  }
                 }}
               >
                 Delete unused media
@@ -362,18 +377,19 @@ export default function SettingsPage({
           <h2>Demonstration content</h2>
           <p>The sample courses and sets are original and removable.</p>
           <button
-            onClick={() => {
+            onClick={async () => {
               if (
-                confirm(
+                await askConfirm(
                   "Remove demo sets, sources and courses? Your notes and saved history will be preserved.",
+                  { title: "Remove demo content", confirmLabel: "Remove demo content", danger: true },
                 )
               )
-                mutate({
+                mutateLatest((w) => ({
                   ...w,
                   sets: w.sets.filter((s) => !s.demo),
                   sources: w.sources.filter((s) => !s.demo),
                   courses: w.courses.filter((c) => !c.demo),
-                });
+                }));
             }}
           >
             Remove demo content

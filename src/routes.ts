@@ -27,6 +27,7 @@ export const routes: Record<Page, Route> = {
   setup: { label: "Study setup", courseScoped: true },
   study: { label: "Study session", courseScoped: true },
   settings: { label: "Settings" },
+  trash: { label: "Recently deleted" },
 };
 
 // The sidebar's verbs. Each one owns a group of existing pages; a hub with
@@ -73,6 +74,7 @@ const keys = {
   sourceId: "source",
   sourceRevision: "rev",
   sourcePage: "p",
+  assignmentId: "assignment",
   courseId: "course",
   sessionId: "session",
   noteId: "note",
@@ -87,7 +89,7 @@ export function toHash(n: Navigation): string {
     if (field === "mode" && !["setup", "study"].includes(n.page)) continue;
     if (field === "selected" && !["set", "editor", "setup", "study"].includes(n.page)) continue;
     if (field === "sessionId" && n.page !== "study") continue;
-    if ((field === "sourceId" || field === "sourceRevision" || field === "sourcePage" || field === "noteId") && n.page !== "sources") continue;
+    if ((field === "sourceId" || field === "sourceRevision" || field === "sourcePage" || field === "assignmentId" || field === "noteId") && n.page !== "sources") continue;
     params.set(key, String(value));
   }
   return "#" + params.toString();
@@ -127,6 +129,7 @@ export function isNewPlace(a: Navigation | undefined, b: Navigation): boolean {
     a.courseId !== b.courseId ||
     (a.selected || "") !== (b.selected || "") ||
     a.sourceId !== b.sourceId ||
+    a.assignmentId !== b.assignmentId ||
     a.noteId !== b.noteId ||
     (a.sessionId || "") !== (b.sessionId || "")
   );

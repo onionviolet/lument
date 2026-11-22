@@ -1,3 +1,4 @@
+import type { ReadingImport } from "./reading-intake";
 import type { ReadingDay } from "./reading-schedule";
 import type {
   QuestionCollection,
@@ -40,6 +41,8 @@ export interface SetData {
   archived: boolean;
   updated: number;
   demo?: boolean;
+  // Position in your own order (Sort: Your order). Unset sets follow, newest first.
+  order?: number;
 }
 export interface Folder {
   archived?: boolean;
@@ -211,7 +214,14 @@ export const palettes = ["indigo", "forest", "parchment"] as const;
 export const defaultPalette = "parchment" as const;
 export type Palette = (typeof palettes)[number];
 
+// A deleted set or note, kept for TRASH_DAYS so it can be restored.
+export type TrashEntry = { id: string; deletedAt: number } & (
+  | { kind: "set"; item: SetData }
+  | { kind: "note"; item: Note }
+);
 export interface Workspace {
+  trash?: TrashEntry[];
+  readingImports?: ReadingImport[];
   questionCollections?: QuestionCollection[];
   questionDrafts?: QuestionDraft[];
   assessmentRuns?: AssessmentRun[];
@@ -304,7 +314,8 @@ export type Page =
   | "stats"
   | "ai"
   | "questions"
-  | "quiz";
+  | "quiz"
+  | "trash";
 
 export const capabilities = [
   "text",
