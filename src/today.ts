@@ -24,6 +24,8 @@ export interface Today {
   upcoming: { course: Course; day: ReadingDay }[];
   due: { set: SetData; count: number }[];
   dueCount: number;
+  // When the next review comes due, if none is due now.
+  nextDue?: number;
   headline: string;
 }
 
@@ -86,7 +88,13 @@ export function todayOf(w: Workspace, now = new Date()): Today {
     : readings.length
       ? "Today's readings are done."
       : "Nothing scheduled for today.";
-  return { date, readings, upcoming: upcoming.slice(0, 6), due, dueCount, headline };
+  const nextDue = dueCount
+    ? undefined
+    : w.reviews.reduce<number | undefined>(
+        (soonest, r) => (r.due > time && (soonest === undefined || r.due < soonest) ? r.due : soonest),
+        undefined,
+      );
+  return { date, readings, upcoming: upcoming.slice(0, 6), due, dueCount, nextDue, headline };
 }
 
 // "Wed, Nov 18" for a YYYY-MM-DD class date, in local time.

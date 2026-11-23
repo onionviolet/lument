@@ -871,7 +871,7 @@ export default function App() {
           </div>
           <div className="row header-right">
             <button
-              className="quiet"
+              className="quiet palette-button"
               disabled={!allowed()}
               onClick={() => setPalette(true)}
               aria-label="Open command palette ⌘ K"

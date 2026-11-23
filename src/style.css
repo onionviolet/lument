@@ -1466,7 +1466,7 @@ summary {
 }
 .activity-bars div > span {
   width: 45px;
-  background: #9b96df;
+  background: color-mix(in srgb, var(--accent) 55%, var(--surface));
   border-radius: 7px 7px 0 0;
 }
 .activity-bars small {
@@ -5398,4 +5398,18 @@ button.diagram-marker {
 }
 .diagram-labels li > button:first-child {
   margin-right: 8px;
+}
+
+/* The expanded sidebar already has search-or-do and quick capture; the top
+   bar repeats them only when the sidebar is a rail or hidden. A touch phone
+   has no keyboard shortcut to show. */
+@media (min-width: 801px) {
+  .app-shell:not([data-rail]) .header-right :is(.palette-button, .capture-button) {
+    display: none;
+  }
+}
+@media (max-width: 800px) {
+  .header-right .palette-button {
+    display: none;
+  }
 }

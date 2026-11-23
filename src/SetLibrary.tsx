@@ -237,7 +237,7 @@ export function SetLibrary({
             {...menu.keys(s.title, () => items(s))}
           >
             <h3>{s.title}</h3>
-            <p>{s.description || "Your next good study session starts here."}</p>
+            {s.description && <p>{s.description}</p>}
           </button>
           <div className="row between tile-footer">
             <span className="muted small">

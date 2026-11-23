@@ -120,6 +120,7 @@ export default function Today({
         </div>
       </div>
       <div className="today-grid">
+        {(scheduled || today.readings.length > 0) && (
         <section className="panel" aria-labelledby="today-readings">
           <h2 id="today-readings">Today's readings</h2>
           {today.readings.length ? (
@@ -132,6 +133,7 @@ export default function Today({
             </p>
           )}
         </section>
+        )}
         <section className="panel" aria-labelledby="today-due">
           <h2 id="today-due">Due to review</h2>
           <p className="today-count">
@@ -175,9 +177,14 @@ export default function Today({
               </button>
             </>
           ) : (
-            <p className="muted">Cards come back here when their next review is due.</p>
+            <p className="muted">
+              {today.nextDue
+                ? "Next review " + whenDue(today.nextDue, now) + "."
+                : "Cards come back here after you study them, when their next review is due."}
+            </p>
           )}
         </section>
+        {today.upcoming.length > 0 && (
         <section className="panel" aria-labelledby="today-upcoming">
           <h2 id="today-upcoming">Coming up</h2>
           {today.upcoming.length ? (
@@ -197,7 +204,23 @@ export default function Today({
             <p className="muted">No later class days are scheduled.</p>
           )}
         </section>
+        )}
       </div>
+      {!scheduled && !today.readings.length && (
+        <p className="muted small today-hint">
+          Readings and class days appear here once a course has a reading schedule.
+        </p>
+      )}
     </div>
   );
+}
+
+// "later today at 4:05 PM", "tomorrow", "Tue, Nov 24".
+function whenDue(due: number, now: Date) {
+  const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const at = new Date(due);
+  const days = Math.round((day(at) - day(now)) / 86_400_000);
+  if (days <= 0) return "later today at " + at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  if (days === 1) return "tomorrow";
+  return at.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 }

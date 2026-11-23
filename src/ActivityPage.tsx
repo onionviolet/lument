@@ -33,8 +33,7 @@ export default function ActivityPage({
       <div className="page-top">
         <h1>Progress</h1>
         <p className="muted">
-          These numbers describe saved attempts, not a claim about learning
-          efficacy.
+          Checked answers from this device by day, and which cards are due for review.
         </p>
       </div>
       {!allAttempts.length && <section className="panel">
