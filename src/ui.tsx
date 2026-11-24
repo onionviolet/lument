@@ -187,6 +187,7 @@ export function MediaImage({
 export function DiagramImage({
   value,
   markers,
+  region,
   active,
   alt,
   place,
@@ -194,6 +195,7 @@ export function DiagramImage({
 }: {
   value: string;
   markers: { x: number; y: number; label?: string }[];
+  region?: { left: number; top: number; right: number; bottom: number };
   active?: number;
   alt: string;
   place?: (at: { x: number; y: number }) => void;
@@ -215,6 +217,10 @@ export function DiagramImage({
         }
       >
         <MediaImage className="card-image diagram-image" value={value} alt={alt} />
+        {region && <span className="diagram-region" aria-hidden="true" style={{
+          left: `${region.left}%`, top: `${region.top}%`,
+          width: `${region.right - region.left}%`, height: `${region.bottom - region.top}%`,
+        }} />}
         {markers.map((m, i) =>
           select ? (
             <button

@@ -4,7 +4,7 @@ import { exportBackup, readBackup } from "./backup";
 import { demo } from "./demo";
 import { externalize } from "./media";
 import type { Source } from "./model";
-import { decideReadingImport, importReadingItem, scheduledReading, type ReadingImport } from "./reading-intake";
+import { decideReadingImport, importReadingItem, scheduledReading, setReadingDone, type ReadingImport } from "./reading-intake";
 
 const original = "data:application/pdf;base64," + btoa("%PDF synthetic");
 const pages = ["first", "second", "third", "fourth"].map((text, index) => ({ number: index + 1, text }));
@@ -40,6 +40,11 @@ it("adds two dated readings to one frozen PDF revision and reuses the same origi
   expect(first.sourceId).toBe(second.sourceId);
   expect(first.assignmentId).not.toBe(second.assignmentId);
   expect(second.ranges).toEqual([{ start: 3, end: 4 }]);
+  const marked = setReadingDone(saved, courseId, second.assignmentId, true);
+  expect(scheduledReading(marked, courseId).readings.map((reading) => reading.done)).toEqual([false, true]);
+  expect(setReadingDone(marked, courseId, second.assignmentId, true)).toBe(marked);
+  expect(scheduledReading(setReadingDone(marked, courseId, second.assignmentId, false), courseId)
+    .readings.map((reading) => reading.done)).toEqual([false, false]);
   const updated = { ...source.revisions[0], id: "new-revision" };
   const revised = { ...saved, sources: saved.sources.map((item) => item === source
     ? { ...item, current: updated.id, revisions: [...item.revisions, updated] }

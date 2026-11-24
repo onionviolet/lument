@@ -14,6 +14,7 @@ export type Route = {
 
 export const routes: Record<Page, Route> = {
   home: { label: "Today", nav: true },
+  decks: { label: "Grouped decks", nav: true },
   sets: { label: "Study sets", nav: true },
   courses: { label: "Courses", nav: true, courseScoped: true },
   quiz: { label: "Practice quizzes", nav: true, courseScoped: true, duringTest: true },
@@ -44,8 +45,8 @@ export const verbs: Verb[] = [
   {
     id: "practice",
     label: "Practice",
-    pages: ["sets", "quiz", "questions", "set", "editor", "setup", "study"],
-    tabs: ["sets", "quiz", "questions"],
+    pages: ["sets", "quiz", "questions", "decks", "set", "editor", "setup", "study"],
+    tabs: ["sets", "quiz", "decks", "questions"],
   },
   {
     id: "library",
@@ -59,7 +60,7 @@ export const verbOf = (p: Page) => verbs.find((v) => v.pages.includes(p));
 
 // Every page reachable from the sidebar: a verb, a hub tab or the course list.
 export const navOrder: Page[] = [
-  "home", "sets", "quiz", "questions", "sources", "reader", "ai", "stats", "courses",
+  "home", "sets", "quiz", "decks", "questions", "sources", "reader", "ai", "stats", "courses",
 ];
 
 export const isPage = (p: unknown): p is Page =>
@@ -77,6 +78,8 @@ const keys = {
   assignmentId: "assignment",
   courseId: "course",
   sessionId: "session",
+  quizRunId: "run",
+  quizItemId: "question",
   noteId: "note",
   mode: "mode",
 } as const;
@@ -88,6 +91,7 @@ export function toHash(n: Navigation): string {
     if (value === undefined || value === "") continue;
     if (field === "mode" && !["setup", "study"].includes(n.page)) continue;
     if (field === "selected" && !["set", "editor", "setup", "study"].includes(n.page)) continue;
+    if ((field === "quizRunId" || field === "quizItemId") && !["quiz", "sources"].includes(n.page)) continue;
     if (field === "sessionId" && n.page !== "study") continue;
     if ((field === "sourceId" || field === "sourceRevision" || field === "sourcePage" || field === "assignmentId" || field === "noteId") && n.page !== "sources") continue;
     params.set(key, String(value));
@@ -131,6 +135,7 @@ export function isNewPlace(a: Navigation | undefined, b: Navigation): boolean {
     a.sourceId !== b.sourceId ||
     a.assignmentId !== b.assignmentId ||
     a.noteId !== b.noteId ||
+    a.quizRunId !== b.quizRunId ||
     (a.sessionId || "") !== (b.sessionId || "")
   );
 }

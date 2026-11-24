@@ -39,6 +39,7 @@ export default function Assessments({
   w,
   change,
   openSource,
+  readCitation,
   assist,
   seed,
   initialCollectionId,
@@ -46,6 +47,7 @@ export default function Assessments({
   w: Workspace;
   change: (w: Workspace) => void;
   openSource: (id: string, revision?: string, page?: number) => void;
+  readCitation?: import("react").ComponentProps<typeof QuizRunner>["readCitation"];
   assist: (context: ContextItem[]) => void;
   seed?: QuestionSource;
   initialCollectionId?: string;
@@ -289,6 +291,7 @@ export default function Assessments({
           runId={run.id}
           change={change}
           openSource={openSource}
+          readCitation={readCitation}
           openRun={setRunId}
           exit={() => {
             if (run.collectionId) setSelected(run.collectionId);
@@ -622,7 +625,9 @@ export default function Assessments({
                   {r.submitted === undefined
                     ? "Resume unfinished"
                     : r.mode === "test"
-                      ? `${r.score}/${r.denominator}`
+                      ? (r.denominator ? `${r.score}/${r.denominator}` : "Awaiting marks") +
+                        (r.denominator && r.denominator < r.items.length
+                          ? ` · ${r.items.length - r.denominator} awaiting marks` : "")
                       : "Finished"}
                 </button>
               ))}

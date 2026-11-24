@@ -51,6 +51,13 @@ const items: Record<ChoiceFormat, ChoiceItem> = {
   "short-answer": item("short-answer", { options: [o("p1"), o("p2")], key: ["p1", "p2"], explanation: "Synthetic model answer." }),
   "number-line": item("number-line", { options: [o("u", "mL")], key: ["5", "0.5", "0", "10", "0.5"] }),
   numeric: item("numeric", { options: [o("u", "mL")], key: ["12.5", "0.5"] }),
+  hotspot: item("hotspot", {
+    options: [o("target", "Top left")], key: ["0", "0", "25", "25"],
+    image: { src: "data:image/png;base64,AA==", alt: "A square" },
+  }),
+  matrix: item("matrix", { options: [o("matrix")], key: ["2", "2", "1", "0", "-2", "3"] }),
+  "plot-points": item("plot-points", { options: [o("plot")], key: ["1", "2", "-3", "4"] }),
+  polynomial: item("polynomial", { options: [o("p", "x^2 - 1")], key: ["p"] }),
 };
 const right: Record<ChoiceFormat, string[]> = {
   "single-choice": ["b"],
@@ -68,6 +75,10 @@ const right: Record<ChoiceFormat, string[]> = {
   "short-answer": ["Typed text", "#marked", "p2", "p1"],
   "number-line": ["5.5"],
   numeric: ["12.9 mL"],
+  hotspot: ["10", "25"],
+  matrix: ["1.0", "0", "-2", "3"],
+  "plot-points": ["-3", "4", "1", "2"],
+  polynomial: ["(x+1)(x-1)"],
 };
 const wrong: Record<ChoiceFormat, string[]> = {
   "single-choice": ["a"],
@@ -85,6 +96,10 @@ const wrong: Record<ChoiceFormat, string[]> = {
   "short-answer": ["Typed text", "#marked", "p1"],
   "number-line": ["6.5"],
   numeric: ["13.1"],
+  hotspot: ["10", "26"],
+  matrix: ["1", "0", "2", "3"],
+  "plot-points": ["1", "2", "1", "2"],
+  polynomial: ["x^2 + 1"],
 };
 const malformed: Record<ChoiceFormat, string[]> = {
   "single-choice": ["zz"],
@@ -102,6 +117,10 @@ const malformed: Record<ChoiceFormat, string[]> = {
   "short-answer": ["Typed text", "nope"],
   "number-line": ["1", "2"],
   numeric: ["1", "2"],
+  hotspot: ["1", "2", "3"],
+  matrix: ["1", "2", "3", "4", "5"],
+  "plot-points": ["1", "2", "3", "4", "5"],
+  polynomial: ["1", "2"],
 };
 
 describe("question formats (characterization)", () => {
@@ -109,7 +128,7 @@ describe("question formats (characterization)", () => {
     expect(CHOICE_FORMATS).toEqual([
       "single-choice", "multiple-response", "category-sort", "options-table", "matching",
       "build-list", "ordering", "fill-blank", "exact-text", "cloze", "tiered-order",
-      "answer-reason", "short-answer", "number-line", "numeric",
+      "answer-reason", "short-answer", "number-line", "numeric", "hotspot", "matrix", "plot-points", "polynomial",
     ]);
     expect(Object.fromEntries(CHOICE_FORMATS.map((f) => [f, ruleFor(f)]))).toEqual({
       "single-choice": "exact-set-v1",
@@ -127,6 +146,10 @@ describe("question formats (characterization)", () => {
       "short-answer": "self-marked-rubric-v1",
       "number-line": "number-line-v1",
       numeric: "numeric-tolerance-v1",
+      hotspot: "image-region-v1",
+      matrix: "matrix-number-v1",
+      "plot-points": "cartesian-points-v1",
+      polynomial: "integer-polynomial-v1",
     });
   });
 
@@ -134,7 +157,7 @@ describe("question formats (characterization)", () => {
     expect(CHOICE_FORMATS.filter(isClassification)).toEqual(["category-sort", "options-table", "matching"]);
     expect(CHOICE_FORMATS.filter(isSequence)).toEqual(["build-list", "ordering", "tiered-order"]);
     expect(CHOICE_FORMATS.filter(isTyped)).toEqual(
-      ["fill-blank", "exact-text", "cloze", "short-answer", "number-line", "numeric"],
+      ["fill-blank", "exact-text", "cloze", "short-answer", "number-line", "numeric", "hotspot", "matrix", "plot-points", "polynomial"],
     );
     expect(FORMAT_LABEL).toEqual({
       "single-choice": "Multiple choice",
@@ -152,11 +175,16 @@ describe("question formats (characterization)", () => {
       "short-answer": "Short answer (self-marked)",
       "number-line": "Number line",
       numeric: "Calculation with units",
+      hotspot: "Image hotspot",
+      matrix: "Numeric matrix",
+      "plot-points": "Plot points on a graph",
+      polynomial: "Polynomial expression",
     });
     expect(FORMAT_MIX).toEqual({
       "single-choice": 45, "multiple-response": 25, "options-table": 15, matching: 0, "build-list": 8,
       ordering: 0, "category-sort": 7, "fill-blank": 5, "exact-text": 5, numeric: 3,
-      cloze: 0, "tiered-order": 0, "answer-reason": 0, "short-answer": 0, "number-line": 0,
+      cloze: 0, "tiered-order": 0, "answer-reason": 0, "short-answer": 0, "number-line": 0, hotspot: 0,
+      matrix: 0, "plot-points": 0, polynomial: 0,
     });
     expect(formatsWhere((s) => s.draftable)).toEqual(
       ["single-choice", "multiple-response", "category-sort", "options-table", "build-list", "exact-text"],

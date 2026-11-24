@@ -24,7 +24,7 @@ const MAX_V1_BYTES = 400 * 1024 * 1024;
 // them visibly instead of dropping fields. Others stay version 2.
 // Draft bodies are JSON strings, so their quotes arrive escaped.
 const MODEL2 =
-  /\\?"(meta|rows|flags|position|nav|origins|profile|notes|highlights|starred|case|image)\\?":|\\?"(category-sort|options-table|matching|build-list|ordering|fill-blank|exact-text|numeric|cloze|tiered-order|answer-reason|short-answer|number-line)\\?"/;
+  /\\?"(meta|rows|flags|position|nav|origins|profile|notes|highlights|starred|case|image)\\?":|\\?"(category-sort|options-table|matching|build-list|ordering|fill-blank|exact-text|numeric|cloze|tiered-order|answer-reason|short-answer|number-line|hotspot|matrix|plot-points|polynomial)\\?"/;
 export const needsModel2 = (w: Workspace) =>
   MODEL2.test(
     JSON.stringify([w.questionCollections, w.questionDrafts, w.assessmentRuns]),

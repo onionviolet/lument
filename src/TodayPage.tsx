@@ -1,56 +1,52 @@
 import { assignmentKey, type OpenSource } from "./reading-intake";
 import type { Course, Note, Session, Workspace } from "./model";
-import { defaults } from "./model";
-import { createSession } from "./engine";
 import { readPdfResume } from "./pdf-resume";
 import { ReadingProgress } from "./ReadingProgress";
 import { classDayLabel, todayOf, type TodayReading } from "./today";
 
-// The top of the home page: what is assigned and due today, across courses.
-// The deck picker follows it on the same page.
 export default function Today({
-  w,
-  change,
-  start,
-  read,
-  openNote,
-  openSchedule,
-  add,
-  manage,
+  w, now: time, enabled, read, openNote, openSchedule, markRead,
+  resumeStudy, resumeQuiz, review, browse, add,
 }: {
   w: Workspace;
-  change: (w: Workspace) => void;
-  start: (s: Session) => void;
+  now: number;
+  enabled: boolean;
   read: OpenSource;
   openNote: (note: Note) => void;
   openSchedule: (course: Course) => void;
+  markRead: (courseId: string, assignmentId: string, done: boolean) => void;
+  resumeStudy: (session: Session) => void;
+  resumeQuiz: (id: string) => void;
+  review: (setId?: string) => void;
+  browse: () => void;
   add: () => void;
-  manage: () => void;
 }) {
-  const now = new Date();
+  const now = new Date(time);
   const today = todayOf(w, now);
-  function mark(r: TodayReading, done: boolean) {
-    change({
-      ...w,
-      courses: w.courses.map((c) =>
-        c.id !== r.course.id
-          ? c
-          : {
-              ...c,
-              readingSchedule: (c.readingSchedule ?? []).map((day) =>
-                day.id !== r.day.id
-                  ? day
-                  : {
-                      ...day,
-                      items: day.items.map((item, at) =>
-                        at === r.index ? { ...item, done } : item,
-                      ),
-                    },
-              ),
-            },
-      ),
-    });
-  }
+  const resumable = [
+    ...w.sessions.filter((s) => !s.done && s.questions.length).map((session) => ({
+      id: session.id,
+      title: session.options.filter === "due" && session.setIds.length > 1
+        ? "Continue mixed review"
+        : `Continue ${session.title}`,
+      detail: `${session.mode} · card ${Math.min(session.index + 1, session.questions.length)} of ${session.questions.length}`,
+      started: session.started,
+      open: () => resumeStudy(session),
+    })),
+    ...(w.assessmentRuns ?? []).filter((run) => run.submitted === undefined && run.mode === "practice").map((run) => ({
+      id: run.id,
+      title: `Resume ${run.title}`,
+      detail: `Quiz · question ${(run.position ?? 0) + 1} of ${run.items.length}`,
+      started: run.started,
+      open: () => resumeQuiz(run.id),
+    })),
+  ].sort((a, b) => b.started - a.started);
+  const resumeButton = (entry: typeof resumable[number]) => (
+    <li key={entry.id}>
+      <button className="quiet" onClick={entry.open} aria-describedby={`resume-${entry.id}`}>{entry.title}</button>
+      <small id={`resume-${entry.id}`}>{entry.detail}</small>
+    </li>
+  );
   function reading(r: TodayReading) {
     const { item, course, day } = r;
     const selection = { courseId: course.id, assignmentId: assignmentKey(day, item) };
@@ -71,12 +67,13 @@ export default function Today({
       .filter(Boolean)
       .join(" · ");
     return (
-      <li key={course.id + r.day.id + r.index} data-done={item.done || undefined}>
+      <li key={course.id + selection.assignmentId} data-done={item.done || undefined}>
         <input
           type="checkbox"
           checked={!!item.done}
           aria-label={`Mark ${item.title} as read`}
-          onChange={(e) => mark(r, e.target.checked)}
+          disabled={!enabled}
+          onChange={(e) => markRead(course.id, selection.assignmentId, e.target.checked)}
         />
         <div>
           {item.kind === "link" ? (
@@ -86,7 +83,7 @@ export default function Today({
           ) : (
             <button
               className="quiet"
-              disabled={!revision && !note}
+              disabled={!enabled || (!revision && !note)}
               onClick={() => {
                 if (source && revision) read(source.id, revision.id, resume?.page ?? item.page, selection);
                 if (note) openNote(note);
@@ -115,22 +112,30 @@ export default function Today({
           <p className="today-headline">{today.headline}</p>
         </div>
         <div className="row wrap">
-          <button onClick={add}>Add material</button>
-          <button onClick={manage}>Manage questions & drafts</button>
+          <button onClick={browse} disabled={!enabled}>Browse study sets</button>
+          <button onClick={add} disabled={!enabled}>Quick capture</button>
         </div>
       </div>
+      {enabled && resumable.length > 0 && (
+        <section className="panel today-continue" aria-labelledby="today-continue">
+          <h2 id="today-continue">Continue studying</h2>
+          <ul role="list">{resumable.slice(0, 4).map(resumeButton)}</ul>
+          {resumable.length > 4 && (
+            <details>
+              <summary>More unfinished sessions ({resumable.length - 4})</summary>
+              <ul role="list">{resumable.slice(4).map(resumeButton)}</ul>
+            </details>
+          )}
+        </section>
+      )}
       <div className="today-grid">
-        {(scheduled || today.readings.length > 0) && (
+        {scheduled && (
         <section className="panel" aria-labelledby="today-readings">
           <h2 id="today-readings">Today's readings</h2>
           {today.readings.length ? (
             <ul className="today-readings">{today.readings.map(reading)}</ul>
           ) : (
-            <p className="muted">
-              {scheduled
-                ? "No readings are assigned for today."
-                : "Add class dates to a course's reading schedule and they show up here."}
-            </p>
+            <p className="muted">No readings are assigned for today.</p>
           )}
         </section>
         )}
@@ -146,15 +151,8 @@ export default function Today({
                   <li key={set.id}>
                     <button
                       className="quiet"
-                      onClick={() =>
-                        start(
-                          createSession(w, [set.id], "Learn", {
-                            ...defaults,
-                            filter: "due",
-                            count: Math.min(count, 20),
-                          }),
-                        )
-                      }
+                      disabled={!enabled}
+                      onClick={() => review(set.id)}
                     >
                       {set.title}
                     </button>
@@ -162,18 +160,8 @@ export default function Today({
                   </li>
                 ))}
               </ul>
-              <button
-                onClick={() =>
-                  start(
-                    createSession(w, today.due.map((d) => d.set.id), "Learn", {
-                      ...defaults,
-                      filter: "due",
-                      count: Math.min(today.dueCount, 20),
-                    }),
-                  )
-                }
-              >
-                Start mixed review
+              <button disabled={!enabled} onClick={() => review()}>
+                {today.due.length > 1 ? "Review across sets" : "Review due cards"}
               </button>
             </>
           ) : (
@@ -187,11 +175,10 @@ export default function Today({
         {today.upcoming.length > 0 && (
         <section className="panel" aria-labelledby="today-upcoming">
           <h2 id="today-upcoming">Coming up</h2>
-          {today.upcoming.length ? (
             <ul className="today-upcoming">
               {today.upcoming.map(({ course, day }) => (
                 <li key={course.id + day.id}>
-                  <button className="quiet" onClick={() => openSchedule(course)}>
+                  <button className="quiet" disabled={!enabled} onClick={() => openSchedule(course)}>
                     {classDayLabel(day.date)} · {course.title}
                   </button>
                   <small>
@@ -200,9 +187,6 @@ export default function Today({
                 </li>
               ))}
             </ul>
-          ) : (
-            <p className="muted">No later class days are scheduled.</p>
-          )}
         </section>
         )}
       </div>

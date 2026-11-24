@@ -233,10 +233,18 @@ pub fn reader_forget(app: AppHandle, folder: PathBuf) -> Result<ReaderState, Str
 }
 
 #[tauri::command]
-pub fn reader_list(app: AppHandle, directory: PathBuf) -> Result<Vec<Entry>, String> {
-    let state = load(&app)?;
+pub async fn reader_list(app: AppHandle, directory: PathBuf) -> Result<Vec<Entry>, String> {
+    // A linked folder may need macOS permission or be waiting on a file provider.
+    // Keep the window responsive while the operating system handles either case.
+    tauri::async_runtime::spawn_blocking(move || list(&app, &directory))
+        .await
+        .map_err(error)?
+}
+
+fn list(app: &AppHandle, directory: &Path) -> Result<Vec<Entry>, String> {
+    let state = load(app)?;
     let root = folder(&state)?;
-    let dir = resolve(root, &directory)?;
+    let dir = resolve(root, directory)?;
     let mut entries = Vec::new();
     for entry in fs::read_dir(dir).map_err(error)? {
         let entry = entry.map_err(error)?;
@@ -274,8 +282,10 @@ pub fn reader_open(app: AppHandle, path: PathBuf) -> Result<ReaderState, String>
 }
 
 #[tauri::command]
-pub fn reader_read(app: AppHandle, path: PathBuf) -> Result<String, String> {
-    read(folder(&load(&app)?)?, &path)
+pub async fn reader_read(app: AppHandle, path: PathBuf) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || read(folder(&load(&app)?)?, &path))
+        .await
+        .map_err(error)?
 }
 
 pub fn arguments(app: &AppHandle, args: &[String], cwd: &Path) {

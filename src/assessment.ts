@@ -3,6 +3,7 @@ import { schedule } from "./engine";
 import { isDataUrl, isRef } from "./media";
 import {
   FORMATS,
+  MARKED,
   fields,
   nonempty,
   numericAnswer,
@@ -28,7 +29,11 @@ export type ChoiceFormat =
   | "answer-reason"
   | "short-answer"
   | "number-line"
-  | "numeric";
+  | "numeric"
+  | "hotspot"
+  | "matrix"
+  | "plot-points"
+  | "polynomial";
 // Per-format behavior lives in formats.ts; these names stay for existing callers.
 export const CHOICE_FORMATS = Object.keys(FORMATS) as ChoiceFormat[];
 export type ChoiceRule =
@@ -42,7 +47,11 @@ export type ChoiceRule =
   | "tiered-sequence-v1"
   | "answer-reason-v1"
   | "self-marked-rubric-v1"
-  | "number-line-v1";
+  | "number-line-v1"
+  | "image-region-v1"
+  | "matrix-number-v1"
+  | "cartesian-points-v1"
+  | "integer-polynomial-v1";
 export const ruleFor = (f: ChoiceFormat): ChoiceRule => FORMATS[f].rule;
 export const isClassification = (f: ChoiceFormat) =>
   FORMATS[f].family === "classification";
@@ -577,8 +586,7 @@ export function demand(q: ChoiceItem) {
     q.options
       .map((o) => [o.id, o.text])
       .sort((a, b) => a[0].localeCompare(b[0])),
-    // Numeric keys are [value, tolerance]; their order carries meaning.
-    isSequence(q.format) || q.format === "numeric" ? q.key : [...q.key].sort(),
+    isSequence(q.format) || FORMATS[q.format].orderedKey ? q.key : [...q.key].sort(),
   ];
   // Rows enter the demand only for tables, and a shared stem or image only when set,
   // so earlier items keep their exact value. Learner state (meta) never enters.
@@ -593,6 +601,7 @@ export function demand(q: ChoiceItem) {
   const extra = {
     ...(q.case ? { case: q.case.text } : {}),
     ...(q.image ? { image: q.image.src } : {}),
+    ...(q.format === "hotspot" && q.image ? { alt: q.image.alt } : {}),
   };
   return JSON.stringify(Object.keys(extra).length ? [...parts, extra] : parts);
 }
@@ -808,6 +817,8 @@ export function answerRun(
     throw new Error("This response is closed.");
   if (r.deadline !== undefined && time >= r.deadline)
     return submitRun(w, runId, time);
+  if (r.mode === "test" && q.format === "short-answer" && response.length > 1)
+    throw new Error("Mark written responses after submitting the test.");
   gradeChoice(q, response);
   return replaceRun(w, {
     ...r,
@@ -954,13 +965,12 @@ export function setItemMeta(
   };
 }
 function attempt(
-  w: Workspace,
   r: AssessmentRun,
   q: ChoiceItem,
   time: number,
+  response = [...(r.responses[q.id] || [])],
 ): ChoiceAttempt {
   const events = r.events.filter((e) => e.itemId === q.id && e.time <= time);
-  const response = [...(r.responses[q.id] || [])];
   return {
     id: id(),
     runId: r.id,
@@ -973,7 +983,9 @@ function attempt(
       ? "revealed"
       : events.length
         ? "assisted"
-        : "none",
+        : q.format === "short-answer" && response[1] === MARKED
+          ? "unknown"
+          : "none",
     eventIds: events.map((e) => e.id),
   };
 }
@@ -987,7 +999,7 @@ export function checkPractice(
     q = r.items.find((q) => q.id === itemId);
   if (!q || r.mode !== "practice" || r.submitted !== undefined)
     throw new Error("Practice check unavailable.");
-  const a = attempt(w, r, q, time);
+  const a = attempt(r, q, time);
   // Correctness feedback itself makes any following retry assisted in this run.
   const next = replaceRun(w, {
     ...r,
@@ -1015,7 +1027,9 @@ export function submitRun(
   const r = runFor(w, runId);
   if (r.submitted !== undefined) return w;
   const attempts =
-    r.mode === "test" ? r.items.map((q) => attempt(w, r, q, time)) : [];
+    r.mode === "test"
+      ? r.items.filter((q) => !needsRubricMark(r, q)).map((q) => attempt(r, q, time))
+      : [];
   const next = replaceRun(w, {
     ...r,
     submitted: time,
@@ -1023,7 +1037,7 @@ export function submitRun(
     ...(r.mode === "test"
       ? {
           score: attempts.filter((a) => a.correct).length,
-          denominator: r.items.length,
+          denominator: attempts.length,
         }
       : {}),
   });
@@ -1031,6 +1045,39 @@ export function submitRun(
     ...next,
     questionAttempts: [...(w.questionAttempts || []), ...attempts],
   };
+}
+function needsRubricMark(r: AssessmentRun, q: ChoiceItem) {
+  const response = r.responses[q.id];
+  return r.mode === "test" && q.format === "short-answer" &&
+    response?.length === 1 && !!response[0].trim();
+}
+
+export function rubricPending(r: AssessmentRun, q: ChoiceItem, hasAttempt: boolean) {
+  return r.submitted !== undefined && !hasAttempt && needsRubricMark(r, q);
+}
+
+export function markTestRubric(
+  w: Workspace,
+  runId: string,
+  itemId: string,
+  points: string[],
+  time = Date.now(),
+): Workspace {
+  const r = runFor(w, runId);
+  const q = r.items.find((item) => item.id === itemId);
+  const hasAttempt = !!w.questionAttempts?.some(
+    (a) => a.runId === runId && a.snapshot.id === itemId,
+  );
+  if (!q || !rubricPending(r, q, hasAttempt) || time < r.submitted!)
+    throw new Error("This written response is no longer awaiting a mark.");
+  const a = attempt(r, q, time, [r.responses[itemId][0], MARKED, ...points]);
+  const next = replaceRun(w, {
+    ...r,
+    attemptIds: [...r.attemptIds, a.id],
+    score: (r.score ?? 0) + Number(a.correct),
+    denominator: (r.denominator ?? 0) + 1,
+  });
+  return { ...next, questionAttempts: [...(w.questionAttempts || []), a] };
 }
 export function missedItems(w: Workspace, r: AssessmentRun) {
   if (r.mode !== "test" || r.submitted === undefined)
@@ -1356,6 +1403,9 @@ export function validateAssessmentWorkspace(w: Workspace) {
       !finite(a.time) ||
       typeof a.correct !== "boolean" ||
       a.correct !== gradeChoice(a.snapshot, a.response) ||
+      (needsRubricMark(r, q) && a.response[1] === MARKED &&
+        (a.response[0] !== r.responses[q.id][0] || r.submitted === undefined || a.time < r.submitted ||
+          a.assistance === "none")) ||
       !["none", "assisted", "revealed", "unknown"].includes(a.assistance) ||
       !strings(a.eventIds) ||
       !unique(a.eventIds)
@@ -1382,9 +1432,10 @@ export function validateAssessmentWorkspace(w: Workspace) {
     if (
       r.mode === "test" &&
       r.submitted !== undefined &&
-      (attempts.length !== r.items.length ||
-        !unique(attempts.map((a) => a.snapshot.id)) ||
-        r.denominator !== r.items.length ||
+      (!unique(attempts.map((a) => a.snapshot.id)) ||
+        r.items.some((q) =>
+          !attempts.some((a) => a.snapshot.id === q.id) && !needsRubricMark(r, q)) ||
+        r.denominator !== attempts.length ||
         r.score !== attempts.filter((a) => a.correct).length)
     )
       throw new Error("Invalid test result.");

@@ -12,6 +12,7 @@ import {
 } from "./course-workspace";
 import { newExample, exampleStep, secant } from "./InteractiveExample";
 import { validate } from "./storage";
+import { deckGroup } from "./deck-groups";
 
 describe("course relationships and portable examples", () => {
   const course: Course = {
@@ -70,6 +71,17 @@ describe("course relationships and portable examples", () => {
     expect(
       validate({ format: "lumen-backup", version: 1, workspace: w }).notes,
     ).toEqual(w.notes);
+  });
+  it("restores explicit study-set links without needing a source or objective", () => {
+    const w = blank();
+    const set = newSet("Standalone vocabulary");
+    const archived = { ...newSet("Archived vocabulary"), archived: true };
+    w.sets = [set, archived, newSet("Unrelated")];
+    w.courses = [{ ...course, studySetIds: [set.id, archived.id] }];
+    const restored = validate({ format: "lumen-backup", version: 1, workspace: w });
+    expect(courseResources(restored, restored.courses[0]).sets.map((entry) => entry.id)).toEqual([set.id]);
+    expect(deckGroup(restored, set.title, set.id).subject).toBe(course.subject);
+    expect(courseResources(restored, course).sets).toEqual([]);
   });
   it("organizes course and Inbox notes without copying records or losing provenance", () => {
     const w = blank();

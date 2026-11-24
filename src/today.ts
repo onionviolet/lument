@@ -1,6 +1,7 @@
 // What the Today page shows: today's readings and the next class days from
 // every course's reading schedule, and cards whose review has come due.
 // Read-only over the workspace; nothing here is stored.
+import { activeReviewRows, cardRevisionKey } from "./engine";
 import type { Course, SetData, Source, Workspace } from "./model";
 import {
   isStudyAid,
@@ -13,8 +14,6 @@ export interface TodayReading {
   course: Course;
   day: ReadingDay;
   item: ReadingItem;
-  // Position of the item in its day, for marking it done.
-  index: number;
   // Assigned on an earlier class day and still unread.
   overdue: boolean;
 }
@@ -41,12 +40,12 @@ export function todayOf(w: Workspace, now = new Date()): Today {
       if (!day.date) continue;
       if (day.date > date) upcoming.push({ course, day });
       else
-        day.items.forEach((item, index) => {
+        day.items.forEach((item) => {
           if (isStudyAid(item)) return;
           const overdue = day.date < date;
           // Earlier days only count while something is still unread.
           if (overdue && item.done) return;
-          readings.push({ course, day, item, index, overdue });
+          readings.push({ course, day, item, overdue });
         });
     }
   }
@@ -62,16 +61,15 @@ export function todayOf(w: Workspace, now = new Date()): Today {
   );
 
   const time = now.getTime();
-  const dueCards = new Set(
-    w.reviews.filter((r) => r.due <= time).map((r) => r.cardId + ":" + r.revision),
-  );
+  const reviews = activeReviewRows(w);
+  const dueCards = new Set(reviews.filter((r) => r.due <= time).map((r) => cardRevisionKey(r.cardId, r.revision)));
   const due = w.sets
     .filter((s) => !s.archived)
     .map((set) => ({
       set,
       // Same cards a "due" study session would draw.
       count: set.cards.filter(
-        (c) => c.term.trim() && c.definition.trim() && dueCards.has(c.id + ":" + c.revision),
+        (c) => dueCards.has(cardRevisionKey(c.id, c.revision)),
       ).length,
     }))
     .filter((x) => x.count)
@@ -90,7 +88,7 @@ export function todayOf(w: Workspace, now = new Date()): Today {
       : "Nothing scheduled for today.";
   const nextDue = dueCount
     ? undefined
-    : w.reviews.reduce<number | undefined>(
+    : reviews.reduce<number | undefined>(
         (soonest, r) => (r.due > time && (soonest === undefined || r.due < soonest) ? r.due : soonest),
         undefined,
       );

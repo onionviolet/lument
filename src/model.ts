@@ -105,6 +105,7 @@ export interface Question {
 export interface Session {
   id: string;
   setIds: string[];
+  reviewFrom?: "home" | "stats";
   title: string;
   mode: Mode;
   questions: Question[];
@@ -194,6 +195,7 @@ export interface Course {
   description: string;
   objectives: Objective[];
   readingSchedule?: ReadingDay[];
+  studySetIds?: string[];
   demo?: boolean;
 }
 export interface Evidence {
@@ -305,6 +307,7 @@ export const defaults: Options = {
 
 export type Page =
   | "home"
+  | "decks"
   | "sets"
   | "set"
   | "editor"

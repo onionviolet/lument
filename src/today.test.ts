@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { blank } from "./model";
+import { blank, newCard, newSet } from "./model";
+import { dueReviewSession } from "./study-mode";
+import { workspaceStats } from "./stats";
 import { peeks, todayOf } from "./today";
 
 const now = new Date(2026, 10, 12, 15, 0);
@@ -60,6 +62,25 @@ describe("today", () => {
     const t = todayOf(w, now);
     expect(t.due.map((d) => [d.set.id, d.count])).toEqual([["s1", 1]]);
     expect(t.headline).toBe("1 card to review left today.");
+  });
+
+  it("launches due diagram cards and ignores archived and superseded review dates", () => {
+    const marker = { ...newCard(), term: "Marker", definitionImage: "image", hotspot: { x: .5, y: .5 } };
+    const archived = { ...newCard(), term: "Archived", definition: "Answer" };
+    const w = base();
+    w.sets = [
+      { ...newSet(), cards: [marker] },
+      { ...newSet(), cards: [archived], archived: true },
+    ];
+    const time = now.getTime();
+    const due = { cardId: marker.id, revision: marker.revision, due: time, last: time - 1,
+      correct: 1, wrong: 0, known: 0, streak: 1, interval: 1 };
+    w.reviews = [due, { ...due, revision: marker.revision + 1, due: time + 5 },
+      { ...due, cardId: archived.id, due: time + 10 }];
+    expect(todayOf(w, now).dueCount).toBe(1);
+    expect(workspaceStats(w, time).due).toEqual([due]);
+    expect(dueReviewSession(w, undefined, now)?.questions.map((q) => q.card.id)).toEqual([marker.id]);
+    expect(todayOf({ ...w, reviews: w.reviews.slice(1) }, now).nextDue).toBeUndefined();
   });
 
   it("says so when nothing is scheduled", () => {

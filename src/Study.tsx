@@ -48,6 +48,7 @@ export default function Study({
   w,
   change,
   back,
+  backLabel = "set",
   abandon,
   retry,
   reviewDue,
@@ -60,6 +61,7 @@ export default function Study({
   w: Workspace;
   change: (s: Session) => void;
   back: () => void;
+  backLabel?: string;
   abandon: () => void;
   retry: (cards: string[]) => void;
   reviewDue?: () => void;
@@ -336,7 +338,7 @@ export default function Study({
         ) : (
           <button className="quiet" onClick={back}>
             <ArrowLeft size={18} />
-            Back to set
+            Back to {backLabel}
           </button>
         )}
         <div className="row">
@@ -413,12 +415,12 @@ export default function Study({
                   Review {suggestion.count} due
                 </button>
               )}
-              {suggestion.kind === "today" && today && (
+              {suggestion.kind === "today" && today && backLabel !== "Today" && (
                 <button className="primary" onClick={today}>
                   Back to Today
                 </button>
               )}
-              <button onClick={back}>Return to set</button>
+              <button onClick={back}>Return to {backLabel}</button>
               <button onClick={() => retry([])}>
                 <RotateCcw size={16} />
                 Start again
@@ -1025,7 +1027,7 @@ export default function Study({
         </>
       ) : (
         <Empty title="No cards in this session">
-          <button onClick={back}>Return to set</button>
+          <button onClick={back}>Return to {backLabel}</button>
         </Empty>
       )}
     </div>

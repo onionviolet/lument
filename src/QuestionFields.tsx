@@ -11,7 +11,7 @@ import {
   type ItemCase,
   type ItemImage,
 } from "./assessment";
-import { FORMATS } from "./formats";
+import { FORMATS, UNIT_CONVERSION, compatibleUnits } from "./formats";
 import CustomEditor from "./FormatEditors";
 import { storeMedia } from "./db";
 import { MediaImage } from "./ui";
@@ -114,7 +114,7 @@ export default function QuestionFields({
         )}
       </fieldset>
       <fieldset className="panel question-image">
-        <legend>Image (optional)</legend>
+        <legend>{q.format === "hotspot" ? "Image (required)" : "Image (optional)"}</legend>
         <label>
           {q.image ? "Replace image" : "Add image"}
           <input
@@ -155,11 +155,11 @@ export default function QuestionFields({
         )}
         {q.image && (
           <>
-            <MediaImage
+            {q.format !== "hotspot" && <MediaImage
               className="quiz-image"
               value={q.image.src}
               alt={q.image.alt || "Question image (no alt text yet)"}
-            />
+            />}
             <label>
               Image alt text (required)
               <input
@@ -330,10 +330,7 @@ export default function QuestionFields({
       {spec.editor === "numeric" && (
         <div className="quiz-numeric-fields">
           <p className="muted small">
-            Use made-up or sourced numbers only. The learner types a number; the
-            unit is shown beside the box. An answer is right when it is within
-            the tolerance of the value (same unit, plain decimals, no thousands
-            commas).
+            Enter the correct value and its tolerance in the stated unit.
           </p>
           <div className="row wrap">
             <label>
@@ -343,7 +340,7 @@ export default function QuestionFields({
                 inputMode="decimal"
                 value={q.key[0] ?? ""}
                 onChange={(e) =>
-                  edit({ ...q, key: [e.target.value, q.key[1] ?? "0"] })
+                  edit({ ...q, key: [e.target.value, q.key[1] ?? "0", ...q.key.slice(2)] })
                 }
               />
             </label>
@@ -354,7 +351,7 @@ export default function QuestionFields({
                 inputMode="decimal"
                 value={q.key[1] ?? "0"}
                 onChange={(e) =>
-                  edit({ ...q, key: [q.key[0] ?? "", e.target.value] })
+                  edit({ ...q, key: [q.key[0] ?? "", e.target.value, ...q.key.slice(2)] })
                 }
               />
             </label>
@@ -372,6 +369,18 @@ export default function QuestionFields({
               />
             </label>
           </div>
+          <label className="check">
+            <input type="checkbox" checked={q.key[2] === UNIT_CONVERSION}
+              disabled={q.key[2] !== UNIT_CONVERSION && !compatibleUnits(q.options[0]?.text ?? "").length}
+              onChange={(e) => edit({
+                ...q,
+                key: [q.key[0] ?? "", q.key[1] ?? "0", ...(e.target.checked ? [UNIT_CONVERSION] : [])],
+              })} />
+            Accept equivalent units
+          </label>
+          {q.key[2] === UNIT_CONVERSION && <p className="muted small">
+            {compatibleUnits(q.options[0]?.text ?? "").join(", ") || "Enter a supported unit to enable conversion."}
+          </p>}
         </div>
       )}
       {spec.editor === "accepted" ? (

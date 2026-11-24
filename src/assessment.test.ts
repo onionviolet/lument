@@ -3,10 +3,12 @@ import { blank, id, type AIProvider, newCard, newSet, defaults } from "./model";
 import {
   activeTest,
   answerRun,
+  blankFor,
   checkPractice,
   demand,
   disclose,
   gradeChoice,
+  markTestRubric,
   missedItems,
   newItem,
   questionReview,
@@ -20,7 +22,8 @@ import {
   type QuestionCollection,
 } from "./assessment";
 import { backup, merge, validate } from "./storage";
-import { needsModel2 } from "./backup";
+import { exportBackup, needsModel2, readBackup } from "./backup";
+import { currentMissed, runLines } from "./emt";
 import { acceptArtifact, buildPayload, makeArtifact, parseDraft } from "./ai";
 import { createSession, gradeActivity } from "./engine";
 function fixture() {
@@ -84,6 +87,43 @@ function fixture() {
   return { w: saveCollection(w, c), c, q, multi };
 }
 describe("assessment release invariants", () => {
+  it("keeps written exam answers pending until the learner saves a rubric mark", async () => {
+    let { w, c, q } = fixture();
+    const written = {
+      ...blankFor("short-answer", q.source),
+      prompt: "Explain why red is the answer.",
+      options: [{ id: "warm", text: "Red is warm.", rationale: "" }],
+      key: ["warm"],
+      explanation: "The source calls red warm.",
+    };
+    c = { ...c, items: [q, written] };
+    w = startRun(saveCollection(w, c), c, "test", c.items, 0, 100);
+    const runId = w.assessmentRuns!.at(-1)!.id;
+    const text = "Red belongs to the warm colors.";
+    expect(() => answerRun(w, runId, written.id, [text, "#marked", "warm"], 101))
+      .toThrow(/after submitting/);
+    w = answerRun(w, runId, q.id, ["red"], 101);
+    w = answerRun(w, runId, written.id, [text], 102);
+    w = submitRun(w, runId, 103);
+    const pending = w.assessmentRuns!.at(-1)!;
+    expect(pending).toMatchObject({ score: 1, denominator: 1, submitted: 103 });
+    expect(runLines(w, pending)[1]).toMatchObject({ pending: true, answered: true });
+    expect(currentMissed(w, runLines(w, pending))).toEqual([]);
+    expect(w.questionAttempts).toHaveLength(1);
+    expect(() => answerRun(w, runId, written.id, ["changed"], 104)).toThrow(/closed/);
+    w = (await readBackup((await exportBackup(w)).blob)).workspace;
+    w = markTestRubric(w, runId, written.id, ["warm"], 105);
+    const settled = w.assessmentRuns!.at(-1)!;
+    expect(settled).toMatchObject({ score: 2, denominator: 2, submitted: 103 });
+    expect(settled.responses[written.id]).toEqual([text]);
+    expect(w.questionAttempts!.at(-1)).toMatchObject({
+      response: [text, "#marked", "warm"], correct: true, assistance: "unknown",
+    });
+    expect(questionReview(w, written).independent).toBe(0);
+    expect(() => markTestRubric(w, runId, written.id, [], 106)).toThrow(/no longer/);
+    expect((await readBackup((await exportBackup(w)).blob)).workspace.assessmentRuns)
+      .toEqual(w.assessmentRuns);
+  });
   it.each(["hint", "reveal"] as const)(
     "preserves the future due date and independent streak after %s-assisted success",
     (kind) => {

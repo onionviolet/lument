@@ -46,6 +46,21 @@ export function assignmentKey(day: ReadingDay, item: ReadingItem) {
   return JSON.stringify([day.id, readingItemKey(item)]);
 }
 
+export function setReadingDone(w: Workspace, courseId: string, assignmentId: string, done: boolean): Workspace {
+  const course = w.courses.find((c) => c.id === courseId);
+  const day = course?.readingSchedule?.find((d) =>
+    d.items.some((item) => assignmentKey(d, item) === assignmentId));
+  const item = day?.items.find((entry) => assignmentKey(day, entry) === assignmentId);
+  if (!course || !day || !item || !!item.done === done) return w;
+  const updated = { ...day, items: day.items.map((entry) => entry === item ? { ...entry, done } : entry) };
+  return {
+    ...w,
+    courses: w.courses.map((entry) => entry === course
+      ? { ...course, readingSchedule: course.readingSchedule!.map((d) => d === day ? updated : d) }
+      : entry),
+  };
+}
+
 export function scheduledReading(w: Workspace, courseId: string, date?: string) {
   const course = w.courses.find((item) => item.id === courseId);
   if (!course) throw new Error("The selected course is unavailable.");

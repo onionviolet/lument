@@ -1,7 +1,10 @@
-import { FORMATS, MARKED, blankLabel, displayOptions } from "./formats";
+import { FORMATS, MARKED, UNIT_CONVERSION, blankLabel, compatibleUnits, displayOptions, hotspotRegion, matrixSize } from "./formats";
 import { responseComplete } from "./quiz-practice";
 import CategorySort from "./CategorySort";
 import MedicalTerms, { type TermEntry } from "./MedicalTerms";
+import { HotspotAnswer, HotspotImage } from "./Hotspot";
+import MatrixFields from "./MatrixFields";
+import PlotPoints from "./PlotPoints";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Flag, Star, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useCountdown, useClock } from "./useCountdown";
@@ -14,6 +17,7 @@ import {
   isSequence,
   isClassification,
   isTyped,
+  markTestRubric,
   setItemMeta,
   setRunNote,
   setRunProgress,
@@ -40,6 +44,40 @@ const wanted = (q: ChoiceItem) => FORMATS[q.format].wanted(q);
 export const responseLines = (q: ChoiceItem, response: string[]) =>
   FORMATS[q.format].lines(q, response);
 export { displayOptions };
+function RubricPoints({ item, met, disabled, change }: {
+  item: ChoiceItem;
+  met: string[];
+  disabled?: boolean;
+  change: (points: string[]) => void;
+}) {
+  return (
+    <fieldset disabled={disabled} className="quiz-rubric">
+      <legend>Tick each point your answer states.</legend>
+      {item.options.map((option) => (
+        <label key={option.id} className="check">
+          <input type="checkbox" checked={met.includes(option.id)} onChange={(e) =>
+            change(e.target.checked ? [...met, option.id] : met.filter((id) => id !== option.id))
+          } />
+          <RichInline text={option.text} />
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+function PendingRubric({ item, save }: { item: ChoiceItem; save: (points: string[]) => void }) {
+  const [points, setPoints] = useState<string[]>([]);
+  return (
+    <div>
+      <div className="teach-callout">
+        <strong>Model answer</strong>
+        <Rich text={item.explanation} />
+      </div>
+      <RubricPoints item={item} met={points} change={setPoints} />
+      <button className="primary" onClick={() => save(points)}>Save rubric mark</button>
+    </div>
+  );
+}
 // A row or blank that carries ___ shows its control inside the sentence.
 const BLANK = /_{3,}/;
 function inlineRow(text: string, control: ReactNode) {
@@ -70,6 +108,8 @@ export default function QuizRunner({
   runId,
   change,
   openSource,
+  readCitation,
+  reviewItemId,
   openRun,
   exit,
   glossary,
@@ -78,6 +118,8 @@ export default function QuizRunner({
   runId: string;
   change: (w: Workspace) => void;
   openSource: (id: string, revision?: string, page?: number) => void;
+  readCitation?: (runId: string, itemId: string, source: ChoiceItem["source"]) => void;
+  reviewItemId?: string;
   openRun: (id: string) => void;
   exit: () => void;
   glossary?: TermEntry[];
@@ -94,7 +136,8 @@ export default function QuizRunner({
   const [confirmIncomplete, setConfirmIncomplete] = useState(false);
   const confirmationHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { if (confirmIncomplete) confirmationHeading.current?.focus(); }, [confirmIncomplete]);
-  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(!!reviewItemId);
+  const reviewHeading = useRef<HTMLHeadingElement>(null);
   const [crossed, setCrossed] = useState<Record<string, string[]>>({});
   const definitionSeen = useRef(new Set<string>());
   const heading = useRef<HTMLHeadingElement>(null);
@@ -140,10 +183,10 @@ export default function QuizRunner({
     return () => document.body.classList.remove("quiz-focus");
   }, []);
   useEffect(() => {
-    if (!done) heading.current?.focus();
-  }, [position, screen, done]);
+    if (!done) (q?.id === reviewItemId ? result.current ?? heading.current : heading.current)?.focus();
+  }, [position, screen, done, q?.id, reviewItemId]);
   useEffect(() => {
-    if (done) summary.current?.focus();
+    if (done) (reviewHeading.current ?? summary.current)?.focus();
   }, [done]);
   useEffect(() => {
     if (remaining === 300) setAnnounce("Five minutes remain.");
@@ -224,7 +267,9 @@ export default function QuizRunner({
   const response = run.responses[q.id] || [];
   const isChecked = checked(q);
   const locked = !exam && isChecked;
-  const answered = (item: ChoiceItem) => responseComplete(item, run.responses[item.id] || []);
+  const answered = (item: ChoiceItem) => exam && item.format === "short-answer"
+    ? !!run.responses[item.id]?.[0]?.trim()
+    : responseComplete(item, run.responses[item.id] || []);
   const flagged = (item: ChoiceItem) => !!run.flags?.includes(item.id);
   const progressCount = exam
     ? run.items.filter(answered).length
@@ -300,21 +345,23 @@ export default function QuizRunner({
 
   function Summary() {
     const lines = runLines(w, run!);
+    const graded = lines.filter((line) => !line.pending);
+    const pending = lines.length - graded.length;
     const missed = currentMissed(w, lines);
     const hasDomains = lines.some(l => !!l.domain);
     const collectionGroups = new Map<string, {correct:number;total:number}>();
-    if (!hasDomains) for (const line of lines) {
+    if (!hasDomains) for (const line of graded) {
       const collectionId = run!.origins?.[line.q.id] || run!.collectionId;
       const name = w.questionCollections?.find(c => c.id === collectionId)?.title || line.q.source.title;
       const group = collectionGroups.get(name) || {correct:0,total:0};
       group.total++; if (line.correct) group.correct++; collectionGroups.set(name,group);
     }
-    const domains = hasDomains ? [...byDomain(lines)] : [...collectionGroups];
-    const correct = lines.filter((l) => l.correct).length;
+    const domains = hasDomains ? [...byDomain(graded)] : [...collectionGroups];
+    const correct = graded.filter((l) => l.correct).length;
     const open = reviewOpen,
       setOpen = setReviewOpen;
     const profile = run!.profile;
-    const reviewLines = lines.map((line, index) => ({ line, index })).filter(({line}) => reviewFilter === "all" || (reviewFilter === "missed" && !line.correct) || (reviewFilter === "flagged" && flagged(line.q)) || (reviewFilter === "starred" && live(line.q.id)?.meta?.starred) || (reviewFilter === "notes" && !!run!.notes?.[line.q.id]?.trim()));
+    const reviewLines = lines.map((line, index) => ({ line, index })).filter(({line}) => reviewFilter === "all" || (reviewFilter === "missed" && !line.correct && !line.pending) || (reviewFilter === "pending" && line.pending) || (reviewFilter === "flagged" && flagged(line.q)) || (reviewFilter === "starred" && live(line.q.id)?.meta?.starred) || (reviewFilter === "notes" && !!run!.notes?.[line.q.id]?.trim()));
     return (
       <section className="quiz-summary" aria-labelledby="quiz-summary-title">
         <div className="panel">
@@ -322,8 +369,9 @@ export default function QuizRunner({
             {exam ? "Exam submitted" : "Practice finished"}
           </span>
           <h2 id="quiz-summary-title" tabIndex={-1} ref={summary}>
-            {correct} of {lines.length} correct
+            {graded.length ? `${correct} of ${graded.length} correct` : "Awaiting rubric marks"}
           </h2>
+          {pending > 0 && <p role="status">{pending} awaiting rubric marks</p>}
           {!exam && (
             <p>
               {lines.filter((l) => l.correct && l.assistance === "none").length}{" "}
@@ -346,7 +394,7 @@ export default function QuizRunner({
               items were reviewed rather than verified.
             </p>
           )}
-          <table className="quiz-table">
+          {graded.length > 0 && <table className="quiz-table">
             <caption>{hasDomains ? "By domain" : "By collection or source"}</caption>
             <thead>
               <tr>
@@ -368,7 +416,7 @@ export default function QuizRunner({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table>}
           <div className="row wrap quiz-actions">
             <button
               className="primary"
@@ -412,12 +460,17 @@ export default function QuizRunner({
             <button onClick={() => setOpen(!open)} aria-expanded={open}>
               {open ? "Hide answers" : "Review answers"}
             </button>
+            {pending > 0 && <button onClick={() => { setReviewFilter("pending"); setOpen(true); }}>
+              Mark written answers ({pending})
+            </button>}
             <button onClick={exit}>Back to quizzes</button>
           </div>
         </div>
+        {error && <p role="alert" className="error">{error}</p>}
         {open && <>
           <label>Show answers<select aria-label="Result review filter" value={reviewFilter} onChange={e => setReviewFilter(e.target.value)}>
             <option value="all">All questions</option><option value="missed">Missed or unchecked</option><option value="flagged">Flagged</option><option value="starred">Starred</option><option value="notes">With my notes</option>
+            {(pending > 0 || reviewFilter === "pending") && <option value="pending">Awaiting marks</option>}
           </select></label>
           <p role="status">{reviewLines.length} of {lines.length} questions shown.</p>
           {reviewLines.map(({line,index}) => ReviewCard(index,line))}
@@ -427,11 +480,14 @@ export default function QuizRunner({
   }
   function ReviewCard(index: number, l: ReturnType<typeof runLines>[number]) {
     const item = l.q;
-    const given = run!.responses[item.id] || [];
+    const rubricAttempt = exam && item.format === "short-answer"
+      ? w.questionAttempts?.find((a) => a.id === l.attemptId)
+      : undefined;
+    const given = rubricAttempt?.response ?? run!.responses[item.id] ?? [];
     return (
       <article className="panel quiz-review" key={l.q.id}>
-        <h3>
-          Question {index + 1} · {l.correct ? "Correct" : "Missed"}
+        <h3 tabIndex={-1} ref={item.id === reviewItemId ? reviewHeading : undefined}>
+          Question {index + 1} · {l.pending ? "Awaiting mark" : l.correct ? "Correct" : "Missed"}
           {flagged(item) ? " · Flagged" : ""}
           {live(item.id)?.meta?.starred ? " · Starred" : ""}
         </h3>
@@ -442,7 +498,10 @@ export default function QuizRunner({
           </aside>
         )}
         <Rich text={item.prompt} />
-        {item.image && (
+        {item.image && item.format === "hotspot" && (
+          <HotspotImage image={item.image} point={given} region={hotspotRegion(item.key)} />
+        )}
+        {item.image && item.format !== "hotspot" && (
           <MediaImage
             className="quiz-image"
             value={item.image.src}
@@ -453,7 +512,13 @@ export default function QuizRunner({
           <strong>Your answer:</strong>{" "}
           {given.length ? responseLines(item, given).join(" · ") : "Unanswered"}
         </p>
-        {Rationale(item, given)}
+        {l.pending ? (
+          <PendingRubric item={item} save={(points) => act(() => {
+            change(markTestRubric(latest.current.w, run!.id, item.id, points));
+            setReviewFilter("all");
+            requestAnimationFrame(() => summary.current?.focus());
+          })} />
+        ) : Rationale(item, given)}
         {!!run!.highlights?.[item.id]?.length && (
           <p>
             <strong>Highlighted:</strong>{" "}
@@ -504,9 +569,10 @@ export default function QuizRunner({
   function SourceButton(item: ChoiceItem) {
     return (
       <button
-        onClick={() =>
-          openSource(item.source.id, item.source.revision, item.source.page)
-        }
+        onClick={() => {
+          if (readCitation) readCitation(runId, item.id, item.source);
+          else openSource(item.source.id, item.source.revision, item.source.page);
+        }}
       >
         Read source · {item.source.title}
         {item.source.page ? `, p. ${item.source.page}` : ""}
@@ -519,9 +585,8 @@ export default function QuizRunner({
     return (
       <div className="quiz-rationale">
         <div className="answer-line">
-        <p>
-          <strong>Correct answer:</strong>{" "}
-          {isSequence(item.format) ? (
+          {isSequence(item.format) ? <>
+            <strong>Correct answer:</strong>
             <ol>
               {keyLines(item).map((t, i) => (
                 <li key={i}>
@@ -529,16 +594,19 @@ export default function QuizRunner({
                 </li>
               ))}
             </ol>
-          ) : (
-            keyLines(item).map((t, i) => (
+          </> : <p>
+            <strong>Correct answer:</strong>{" "}
+            {keyLines(item).map((t, i) => (
               <span key={i}>
                 {i > 0 && " · "}
                 <RichInline text={t} />
               </span>
-            ))
-          )}
-        </p>
+            ))}
+          </p>}
         </div>
+        {item.format === "plot-points" && (
+          <PlotPoints count={item.key.length / 2} values={item.key} label="Correct points" />
+        )}
         {isClassification(item.format) && (
           <ul className="quiz-compare" aria-label="Row by row">
             {item.rows!.map((r) => {
@@ -817,12 +885,12 @@ export default function QuizRunner({
             Your answer
             <textarea
               aria-label="Your answer"
-              disabled={dis || marked}
+              disabled={dis || (!exam && marked)}
               value={response[0] ?? ""}
               onChange={(e) => put(e.target.value ? [e.target.value] : [])}
             />
           </label>
-          {!marked ? (
+          {exam ? <p className="muted">Mark this response after you submit the test.</p> : !marked ? (
             <button
               className="primary"
               disabled={dis || !response[0]?.trim()}
@@ -836,25 +904,8 @@ export default function QuizRunner({
                 <span className="teach-label">Model answer</span>
                 <Rich text={item.explanation} />
               </div>
-              <fieldset disabled={dis} className="quiz-rubric">
-                <legend>Tick each point your answer states. Implied does not count.</legend>
-                {item.options.map((o) => (
-                  <label key={o.id} className="check">
-                    <input
-                      type="checkbox"
-                      checked={met.includes(o.id)}
-                      onChange={(e) =>
-                        put([
-                          response[0],
-                          MARKED,
-                          ...(e.target.checked ? [...met, o.id] : met.filter((x) => x !== o.id)),
-                        ])
-                      }
-                    />
-                    <RichInline text={o.text} />
-                  </label>
-                ))}
-              </fieldset>
+              <RubricPoints item={item} met={met} disabled={dis}
+                change={(points) => put([response[0], MARKED, ...points])} />
             </>
           )}
         </div>
@@ -910,9 +961,13 @@ export default function QuizRunner({
                   }
                 }}
               />
-              <span className="quiz-unit">{item.options[0].text}</span>
+              {item.key[2] !== UNIT_CONVERSION && <span className="quiz-unit">{item.options[0].text}</span>}
             </span>
           </label>
+          {item.key[2] === UNIT_CONVERSION && (
+            <p className="muted small">Accepted units {compatibleUnits(item.options[0].text).join(", ")}.
+              A number by itself is taken as {item.options[0].text}.</p>
+          )}
         </div>
       );
     const exactText = () => <label>Your answer<textarea aria-label="Your answer" spellCheck={false}
@@ -1019,6 +1074,13 @@ export default function QuizRunner({
       "fill-blank": fillBlank,
       "exact-text": exactText,
       numeric,
+      hotspot: () => locked && item.image
+        ? <HotspotImage image={item.image} point={response} region={hotspotRegion(item.key)} />
+        : <HotspotAnswer item={item} response={response} change={put} />,
+      matrix: () => <MatrixFields {...matrixSize(item.key)!} values={response} change={dis ? undefined : put} />,
+      "plot-points": () => <PlotPoints count={item.key.length / 2} values={response}
+        label="Your plotted points" change={dis ? undefined : put} />,
+      polynomial: fillBlank,
     };
     return areas[item.format]();
   }
@@ -1327,7 +1389,7 @@ export default function QuizRunner({
             </aside>
           )}
           <Rich text={q.prompt} />
-          {q.image && (
+          {q.image && q.format !== "hotspot" && (
             <MediaImage
               className="quiz-image"
               value={q.image.src}

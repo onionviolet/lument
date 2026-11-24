@@ -1,3 +1,4 @@
+import { studyableCard } from "./engine";
 import { ArrowRight, Star } from "lucide-react";
 import type { SetData, Workspace } from "./model";
 import { peeks } from "./today";
@@ -38,7 +39,7 @@ export function SetTile({
       <div className="row between tile-footer">
         <span className="muted small">{s.demo ? "Original demo" : "Edited " + date(s.updated)}</span>
         <button className="quiet" onClick={() => study(s)}>
-          Study · {readSetMode(s.id)} <ArrowRight size={16} />
+          {s.cards.some(studyableCard) ? "Study · " + readSetMode(s.id) : "Finish set"} <ArrowRight size={16} />
         </button>
       </div>
     </article>

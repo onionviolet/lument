@@ -36,7 +36,7 @@ export function dueReviewSession(w: Workspace, setIds?: string[], now = new Date
   const due = todayOf(w, now).due.filter((d) => !setIds || setIds.includes(d.set.id));
   const count = due.reduce((n, d) => n + d.count, 0);
   if (!count) return null;
-  return createSession(w, due.map((d) => d.set.id), "Learn", { ...defaults, filter: "due", count: Math.min(count, 20) });
+  return createSession(w, due.map((d) => d.set.id), "Learn", { ...defaults, filter: "due", count: Math.min(count, 20) }, now.getTime());
 }
 
 export type NextAction =

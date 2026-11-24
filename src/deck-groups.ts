@@ -3,7 +3,9 @@ import type { Workspace } from "./model";
 // Display grouping only. It never changes record identity or course membership.
 export function deckGroup(w: Workspace, title: string, setId?: string, objectiveIds: string[] = [], folderId?: string, sample = false) {
   if (sample) return { subject: "Samples", section: "Example decks" };
-  const courses = w.courses.filter(c => c.objectives.some(o => (setId && o.setId === setId) || objectiveIds.includes(o.id)));
+  const courses = w.courses.filter((course) =>
+    (setId && course.studySetIds?.includes(setId)) ||
+    course.objectives.some((objective) => (setId && objective.setId === setId) || objectiveIds.includes(objective.id)));
   const prefix = title.split('|')[0].trim();
   const subject = courses.length === 1 ? (courses[0].subject || courses[0].title)
     : /^EMT(?:\s+NREMT)?$/i.test(prefix) ? "EMT"

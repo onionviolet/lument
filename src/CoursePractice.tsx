@@ -6,9 +6,10 @@ import { objectiveLinkState, reviewedObjectiveLink } from "./emt-objectives";
 import { courseGlossary, coursePractice } from "./course-practice";
 import QuizRunner from "./QuizRunner";
 
-export function CoursePractice({ w, course, change, read, generate }: {
+export function CoursePractice({ w, course, change, read, readCitation, generate }: {
   w: Workspace; course: Course; change: (w: Workspace) => void;
   read: (id: string, revision?: string, page?: number) => void;
+  readCitation?: import("react").ComponentProps<typeof QuizRunner>["readCitation"];
   generate: (source: ContextItem, objective: string) => void;
 }) {
   const [selected, setSelected] = useState("");
@@ -16,7 +17,7 @@ export function CoursePractice({ w, course, change, read, generate }: {
   const [showAll, setShowAll] = useState(false);
   const [error, setError] = useState("");
   const act = (fn: () => void) => { try { setError(""); fn(); } catch (e) { setError((e as Error).message); } };
-  if (runId && w.assessmentRuns?.some((r) => r.id === runId)) return <QuizRunner w={w} runId={runId} glossary={courseGlossary(w, course)} change={change} openSource={read} openRun={setRunId} exit={() => setRunId("")} />;
+  if (runId && w.assessmentRuns?.some((r) => r.id === runId)) return <QuizRunner w={w} runId={runId} glossary={courseGlossary(w, course)} change={change} openSource={read} readCitation={readCitation} openRun={setRunId} exit={() => setRunId("")} />;
   let units: ReturnType<typeof coursePractice>;
   try { units = coursePractice(w, course); } catch (e) { return <section className="panel" role="alert">Course structure needs attention: {(e as Error).message} Open Lessons & artifacts to inspect it.</section>; }
   const objective = units.flatMap((u) => u.objectives).find((o) => o.id === selected);

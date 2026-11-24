@@ -1,4 +1,4 @@
-import { decideReadingImport, type OpenSource } from "./reading-intake";
+import { decideReadingImport, setReadingDone, type OpenSource } from "./reading-intake";
 import { ReadingReview } from "./ReadingReview";
 import { PanelResize, usePanelWidth } from "./PanelResize";
 import { addStarredSet, type StarredEntry } from "./starred-cards";
@@ -47,8 +47,9 @@ import { download, merge } from "./storage";
 import { getBlob, putBlobs, storageMode, storageNotice } from "./db";
 import { exportBackup, inlineMedia, type ReadBackup } from "./backup";
 import { backupStatus } from "./backup-reminder";
+import { useClock } from "./useCountdown";
 import { useAutoBackup } from "./AutoBackup";
-import { createSession, lockedSetTest } from "./engine";
+import { createSession, lockedSetTest, studyableCard } from "./engine";
 import { useWorkspace } from "./useWorkspace";
 import { useAgentRequests } from "./useAgentRequests";
 import { askConfirm, ConfirmHost } from "./confirm";
@@ -137,13 +138,15 @@ export default function App() {
   function position(): Navigation {
     return {
       page,
-      selected,
+      selected: ["set", "editor", "setup", "study"].includes(page) ? selected : undefined,
       sourceId,
       sourceRevision,
       assignmentId,
       sourcePage,
       courseId,
-      sessionId,
+      sessionId: page === "study" ? sessionId : undefined,
+      quizRunId: page === "quiz" || page === "sources" ? quizRunId : undefined,
+      quizItemId: page === "quiz" || page === "sources" ? quizItemId : undefined,
       noteId,
       mode,
     };
@@ -158,9 +161,13 @@ export default function App() {
     setAssignmentId(n.assignmentId);
     setSourcePage(n.sourcePage);
     sSession(n.sessionId || "");
+    setQuizRunId(n.quizRunId);
+    setQuizItemId(n.quizItemId);
     setNoteId(n.noteId);
     if (n.mode) sm(n.mode);
   }
+  const [quizRunId, setQuizRunId] = useState<string>();
+  const [quizItemId, setQuizItemId] = useState<string>();
   const [assignmentId, setAssignmentId] = useState<string>();
   const [sourcePage, setSourcePage] = useState<number | undefined>();
   const [sourceRevision, setSourceRevision] = useState<string | undefined>();
@@ -211,8 +218,11 @@ export default function App() {
       }
     }
     const pendingSetTest = state.sessions.find(lockedSetTest);
-    if (activeTest(state)) sp("quiz");
-    else if (pendingSetTest) {
+    const pendingQuizTest = activeTest(state);
+    if (pendingQuizTest) {
+      setQuizRunId(pendingQuizTest.id);
+      sp("quiz");
+    } else if (pendingSetTest) {
       sSession(pendingSetTest.id);
       sp("study");
     } else {
@@ -295,6 +305,9 @@ export default function App() {
     sourcePage,
     courseId,
     sessionId,
+    quizRunId,
+    quizItemId,
+    assignmentId,
     noteId,
     mode,
     navigation,
@@ -343,9 +356,12 @@ export default function App() {
         n.sourcePage = undefined;
       }
       if (n.noteId && !w.notes.some((x) => x.id === n.noteId)) n.noteId = undefined;
+      const quiz = w.assessmentRuns?.find((run) => run.id === n.quizRunId);
+      if (!quiz) n.quizRunId = n.quizItemId = undefined;
+      else if (!quiz.items.some((item) => item.id === n.quizItemId)) n.quizItemId = undefined;
       if (n.sessionId && !w.sessions.some((x) => x.id === n.sessionId)) n.sessionId = undefined;
       if (n.selected && !w.sets.some((x) => x.id === n.selected)) n.selected = undefined;
-      if (["set", "editor", "setup", "study"].includes(n.page) && !n.selected) n.page = "sets";
+      if (["set", "editor", "setup"].includes(n.page) && !n.selected) n.page = "sets";
       if (n.page === "study" && !n.sessionId) n.page = n.selected ? "set" : "sets";
       if (n.page === "reader" && !window.lumenDesktop?.reader) n.page = "home";
       restorePosition(n);
@@ -370,13 +386,16 @@ export default function App() {
     const current = position(),
       hash = toHash(current);
     if (hash !== location.hash) {
-      if (parseHash(location.hash).kind === "position" && isNewPlace(lastPlace.current, current))
-        history.pushState(null, "", hash);
-      else history.replaceState(history.state, "", hash);
+      const previous = lastPlace.current;
+      if (parseHash(location.hash).kind === "position" && isNewPlace(previous, current)) {
+        const returnToQuiz = current.page === "sources" && previous?.page === "quiz" &&
+          current.quizRunId === previous.quizRunId ? current.quizRunId : undefined;
+        history.pushState(returnToQuiz ? { returnToQuiz } : null, "", hash);
+      } else history.replaceState(history.state, "", hash);
     }
     lastHash.current = hash;
     lastPlace.current = current;
-  }, [w, hashReady, page, selected, sourceId, sourceRevision, sourcePage, assignmentId, courseId, sessionId, noteId, mode]);
+  }, [w, hashReady, page, selected, sourceId, sourceRevision, sourcePage, assignmentId, courseId, sessionId, quizRunId, quizItemId, noteId, mode]);
   useEffect(() => window.lumenDesktop?.reader?.onOpen(() => setReaderRequest((request) => request + 1)), []);
   useEffect(() => window.lumenDesktop?.reader?.onError(sNotice), []);
   const folderMenu = useContextMenu();
@@ -412,7 +431,9 @@ export default function App() {
         if (readerRequest) sNotice("Close the current dialog before opening a lesson.");
         return;
       }
-      sCourse(undefined);
+      if (readerRequest || !courseId || navigation.lessonFolders?.[courseId] !== state.folder) {
+        sCourse(undefined);
+      }
       setNoteId(undefined);
       go("reader");
     }, (message) => {
@@ -488,11 +509,14 @@ export default function App() {
   useAutoBackup(w, notify);
   const openSetTest = w?.sessions.find(lockedSetTest);
   const go = (p: Page) => {
-    if (w && activeTest(w) && !routes[p].duringTest) {
+    const quizTest = w && activeTest(w);
+    if (quizTest && !routes[p].duringTest) {
       sNotice(
         "Submit the active test before opening sources, editing or tutoring.",
       );
-      sp("questions");
+      setQuizRunId(quizTest.id);
+      setQuizItemId(undefined);
+      sp("quiz");
       sMenu(false);
       return;
     }
@@ -501,6 +525,8 @@ export default function App() {
       sMenu(false);
       return;
     }
+    setQuizRunId(p === "quiz" ? quizTest?.id : undefined);
+    setQuizItemId(undefined);
     sp(p);
     if (p !== "ai") setAIAction(undefined);
     sMenu(false);
@@ -530,6 +556,9 @@ export default function App() {
     ss(s.id);
     go("editor");
   }
+  function markReading(course: string, assignment: string, done: boolean) {
+    if (allowed()) mutateLatest((current) => setReadingDone(current, course, assignment, done));
+  }
   const openSource: OpenSource = (source, revision, page, reading) => {
     if (!allowed()) return;
     setNoteId(undefined);
@@ -540,13 +569,81 @@ export default function App() {
     setSourcePage(page);
     go("sources");
   };
+  function openQuizRun(runId?: string, itemId?: string) {
+    if (!w || w.sessions.some(lockedSetTest)) return;
+    sCourse(undefined);
+    go("quiz");
+    setQuizRunId(activeTest(w)?.id ?? runId);
+    setQuizItemId(itemId);
+  }
+  function readQuizCitation(runId: string, itemId: string, source: QuestionSource) {
+    if (!allowed() || !w) return;
+    if (!w.sources.some((entry) => entry.id === source.id && entry.revisions.some((r) => r.id === source.revision))) {
+      sNotice("This saved source revision is unavailable.");
+      return;
+    }
+    if (page === "quiz" && quizRunId === runId) {
+      // Browser Back should restore the feedback focus as well as the run.
+      const previous = { ...position(), quizItemId: itemId };
+      const hash = toHash(previous);
+      history.replaceState(history.state, "", hash);
+      lastHash.current = hash;
+      lastPlace.current = previous;
+    }
+    openSource(source.id, source.revision, source.page);
+    setQuizRunId(runId);
+    setQuizItemId(itemId);
+  }
+  function setCourseLessonFolder(courseId: string, folder: string) {
+    if (!allowed()) return;
+    setNavigation((n) => {
+      const lessonFolders = { ...n.lessonFolders };
+      if (folder) lessonFolders[courseId] = folder;
+      else delete lessonFolders[courseId];
+      return { ...n, lessonFolders };
+    });
+  }
+  async function openCourseLessons(courseId: string, folder: string) {
+    if (!allowed()) return;
+    const reader = window.lumenDesktop?.reader;
+    if (!reader) return;
+    try {
+      const state = folder === readerState.folder ? readerState : await reader.switchFolder?.(folder);
+      if (!state) {
+        sNotice("Open Lesson reader and select this folder first.");
+        return;
+      }
+      setReaderState(state);
+      setReaderFocus(false);
+      sCourse(courseId);
+      go("reader");
+    } catch (error) {
+      sNotice(String(error));
+    }
+  }
+  function setCourseSet(courseId: string, setId: string, linked: boolean) {
+    if (!allowed()) return;
+    mutateLatest((current) => ({
+      ...current,
+      courses: current.courses.map((course) => {
+        if (course.id !== courseId) return course;
+        const existing = course.studySetIds ?? [];
+        if (linked && current.sets.some((set) => set.id === setId && !set.archived) && !existing.includes(setId)) {
+          return { ...course, studySetIds: [...existing, setId] };
+        }
+        if (!linked && existing.includes(setId)) {
+          return { ...course, studySetIds: existing.filter((id) => id !== setId) };
+        }
+        return course;
+      }),
+    }));
+  }
   function openCourseTab(course: Course, tab: string) {
     if (!allowed()) return;
     sCourse(course.id);
     setNavigation((n) => ({
       ...n,
       tabs: { ...n.tabs, [course.id]: tab },
-      recent: [course.id, ...n.recent.filter((id) => id !== course.id)],
     }));
     go("courses");
   }
@@ -561,24 +658,42 @@ export default function App() {
     }
     sq("");
     sMenu(false);
-    if (course)
-      setNavigation((n) => ({
-        ...n,
-        recent: [course, ...n.recent.filter((x) => x !== course)].slice(0, 12),
-      }));
   }
   function setup(m: Mode, setId = selected) {
     if (!allowed()) return;
-    writeSetMode(setId, m);
+    const set = w?.sets.find((entry) => entry.id === setId);
+    if (!set) return;
     ss(setId);
+    if (!set.cards.some(studyableCard)) {
+      go("editor");
+      return;
+    }
     sm(m);
     go("setup");
   }
-  function start(s: Session) {
-    if (!w) return;
-    mutate({ ...w, sessions: [...w.sessions, s] });
+  function resumeStudy(s: Session) {
+    if (!allowed() && s.id !== openSetTest?.id) return;
+    ss(s.setIds[0] || "");
     sSession(s.id);
+    sm(s.mode);
     go("study");
+  }
+  function start(s: Session) {
+    if (!w || !allowed() || !s.questions.length) return;
+    if (s.setIds.length === 1 && !s.reviewFrom) writeSetMode(s.setIds[0], s.mode);
+    mutate({ ...w, sessions: [...w.sessions, s] });
+    resumeStudy(s);
+  }
+  function startReview(from: "home" | "stats", setId?: string) {
+    if (!w || !allowed()) return;
+    const next = dueReviewSession(w, setId ? [setId] : undefined);
+    const saved = [...w.sessions].reverse().find((s) =>
+      !s.done && s.questions.length && s.options.filter === "due" && s.reviewFrom &&
+      (setId ? s.setIds.length === 1 && s.setIds[0] === setId :
+        s.setIds.length > 1 || next?.setIds.length === 1 && s.setIds[0] === next.setIds[0]));
+    if (saved) resumeStudy(saved);
+    else if (next) start({ ...next, reviewFrom: from });
+    else sNotice("There are no cards due to review.");
   }
   function abandonSetTest(s: Session) {
     // Nothing was recorded yet: test attempts exist only after submission.
@@ -741,10 +856,11 @@ export default function App() {
     if (main && !main.contains(document.activeElement))
       main.focus({ preventScroll: true });
   }, [page]);
-  const showsStats = page === "home" || page === "stats" || page === "settings";
+  const showsStats = page === "stats" || page === "settings";
+  const statsNow = useClock(30000, showsStats || page === "home");
   const stats = useMemo(
-    () => (w && showsStats ? workspaceStats(w) : null),
-    [page, showsStats, w?.sessions, w?.sets, w?.reviews],
+    () => (w && showsStats ? workspaceStats(w, statsNow) : null),
+    [page, showsStats, statsNow, w?.sessions, w?.sets, w?.reviews],
   );
   if (!w)
     return (
@@ -988,7 +1104,9 @@ export default function App() {
                 ? "Course home"
                 : page === "sources"
                   ? "Sources & notes"
-                  : page === "questions" || page === "quiz"
+                  : page === "reader"
+                    ? "Lesson reader"
+                    : page === "questions" || page === "quiz"
                     ? "Practice & questions"
                     : "Study workspace"}
             </span>
@@ -1066,11 +1184,20 @@ export default function App() {
               openCourse={openCourse}
             />
           ) : page === "home" ? (
-            <StudyDecks w={w} change={record} start={start} resumeSession={id => { sSession(id); go("study"); }} openSource={openSource}
-              openCourse={openCourse} manage={() => go("questions")} add={() => go("sources")}
-              header={<Today w={w} change={mutate} start={start} read={openSource} openNote={openNote}
-                openSchedule={(course) => openCourseTab(course, "Reading schedule")}
-                manage={() => go("questions")} add={() => go("sources")} />} />
+            <Today w={w} now={statsNow} read={openSource} openNote={openNote} enabled={allowed()}
+              openSchedule={(course) => openCourseTab(course, "Reading schedule")}
+              markRead={markReading}
+              resumeStudy={resumeStudy} resumeQuiz={openQuizRun}
+              review={(setId) => startReview("home", setId)}
+              browse={() => openPage("sets")} add={() => beginCapture()} />
+          ) : page === "decks" ? (
+            <StudyDecks w={w} change={record} start={start}
+              resumeSession={(id) => {
+                const session = w.sessions.find((s) => s.id === id);
+                if (session) resumeStudy(session);
+              }}
+              openSource={openSource} readCitation={readQuizCitation}
+              openCourse={openCourse} manage={() => openPage("questions")} add={() => beginCapture()} />
           ) : page === "sets" ? (
             <SetsPage
               w={w}
@@ -1111,7 +1238,7 @@ export default function App() {
               unfinished={unfinished}
               setup={setup}
               go={go}
-              sSession={sSession}
+              resumeStudy={resumeStudy}
               updateSet={updateSet}
               duplicate={duplicate}
               deleteSet={deleteSet}
@@ -1143,11 +1270,17 @@ export default function App() {
             />
           ) : page === "study" && session ? (
             <Study
+              key={session.id}
               s={session}
+              backLabel={session.reviewFrom === "home" ? "Today" : session.reviewFrom === "stats" ? "Progress" : "set"}
               w={w}
               change={changeSession}
               abandon={() => abandonSetTest(session)}
               back={() => {
+                if (session.reviewFrom) {
+                  openPage(session.reviewFrom);
+                  return;
+                }
                 ss(session.setIds[0] || "");
                 go(
                   w.sets.some((s) => s.id === session.setIds[0])
@@ -1172,7 +1305,7 @@ export default function App() {
                     .map((q) => ({ ...q, id: id(), kind: "typed" as const }));
                   s.questions = qs;
                 }
-                if (s.questions.length) start(s);
+                if (s.questions.length) start({ ...s, reviewFrom: session.reviewFrom });
                 else
                   notify(
                     "The original cards are unavailable. Restore them or create a new set.",
@@ -1180,7 +1313,7 @@ export default function App() {
               }}
               reviewDue={() => {
                 const next = dueReviewSession(w, session.setIds);
-                if (next) start(next);
+                if (next) start({ ...next, reviewFrom: session.reviewFrom });
               }}
               dueCount={dueCountIn(w, session.setIds)}
               today={() => go("home")}
@@ -1201,7 +1334,10 @@ export default function App() {
             <FolderReader
               key={readerState.folder}
               state={readerState}
-              change={setReaderState}
+              change={(state) => {
+                if (courseId && navigation.lessonFolders?.[courseId] !== state.folder) sCourse(undefined);
+                setReaderState(state);
+              }}
               focused={readerFocus}
               toggleFocus={() => setReaderFocus((focused) => !focused)}
               starredSet={{ add: addStarred, open: openSet }}
@@ -1214,6 +1350,12 @@ export default function App() {
             }} />
             <Sources
               activeCourseId={courseId}
+              onMarkReading={markReading}
+              onReturnToQuiz={quizRunId && w.assessmentRuns?.some((run) => run.id === quizRunId)
+                ? () => {
+                    if (history.state?.returnToQuiz === quizRunId) history.back();
+                    else openQuizRun(quizRunId, quizItemId);
+                  } : undefined}
               onReadingSchedule={courseId ? () => {
                 const course = w.courses.find((entry) => entry.id === courseId);
                 if (course) openCourseTab(course, "Reading schedule");
@@ -1285,9 +1427,21 @@ export default function App() {
                 pinned={navigation.pins.includes(courseId)}
                 onPin={() => toggleCoursePin(w.courses.find((c) => c.id === courseId)!)}
                 read={openSource}
+                readCitation={readQuizCitation}
                 note={openNote}
                 capture={beginCapture}
                 addReading={() => beginCapture(true)}
+                setStudySetLink={(id, linked) => setCourseSet(courseId, id, linked)}
+                lessonFolder={window.lumenDesktop?.reader ? {
+                  linked: navigation.lessonFolders?.[courseId] ?? "",
+                  folders: [...new Set([
+                    ...(readerState.folder ? [readerState.folder] : []),
+                    ...(readerState.recent ?? []).map((entry) => entry.folder),
+                  ])],
+                  link: (folder) => setCourseLessonFolder(courseId, folder),
+                  open: (folder) => void openCourseLessons(courseId, folder),
+                  browse: () => openPage("reader"),
+                } : undefined}
                 onDelete={deleteCourse}
                 change={mutate}
                 recordPractice={record}
@@ -1305,10 +1459,7 @@ export default function App() {
                   setAIArtifact(""); go("ai");
                 }}
                 study={(s) => setup("Learn", s.id)}
-                resume={(s) => {
-                  sSession(s.id);
-                  go("study");
-                }}
+                resume={resumeStudy}
                 questions={(id) => {
                   setCollectionId(id);
                   setQuestionSeed(undefined);
@@ -1356,6 +1507,10 @@ export default function App() {
               w={w}
               change={record}
               openSource={openSource}
+              readCitation={readQuizCitation}
+              runId={activeTest(w)?.id ?? quizRunId ?? ""}
+              reviewItemId={quizItemId}
+              onRunChange={(id) => openQuizRun(id || undefined)}
               openQuestions={() => { setCollectionId(""); setQuestionSeed(undefined); go("questions"); }}
               openCourse={(id) => { openCourse(id); setNavigation((n) => ({ ...n, tabs: { ...n.tabs, [id]: "Practice & questions" } })); }}
               browseSets={() => { sScope("all"); go("sets"); }}
@@ -1377,6 +1532,7 @@ export default function App() {
               change={record}
               seed={questionSeed}
               openSource={openSource}
+              readCitation={readQuizCitation}
               assist={assist}
             />
           ) : page === "ai" ? (
@@ -1418,9 +1574,9 @@ export default function App() {
               due={due}
               reviews={reviews}
               activeCards={activeCards}
-              sSession={sSession}
+              resumeStudy={resumeStudy}
               go={go}
-              start={start}
+              review={allowed() ? () => startReview("stats") : undefined}
             />
           ) : page === "settings" ? (
             <SettingsPage
