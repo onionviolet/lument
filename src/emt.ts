@@ -597,17 +597,17 @@ export function byDomain(lines: RunLine[]) {
   return m;
 }
 // Missed items for a "practice missed" run, minus anything since retired or disputed.
+// A retry uses the current version of each question, so an edited answer key
+// applies. The run's lines keep the version that was answered. A question no
+// longer in any collection is retried as it was answered.
 export function currentMissed(w: Workspace, lines: RunLine[]) {
   const live = new Map(
     (w.questionCollections || []).flatMap((c) => c.items).map((q) => [q.id, q]),
   );
   return lines
     .filter((l) => !l.correct)
-    .map((l) => l.q)
-    .filter((q) => {
-      const now = live.get(q.id);
-      return !now || runnable(now);
-    });
+    .map((l) => live.get(l.q.id) ?? l.q)
+    .filter((q) => !live.has(q.id) || runnable(q));
 }
 
 // ---------- advisory lint (never an aggregate score) ----------

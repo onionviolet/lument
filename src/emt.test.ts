@@ -371,6 +371,20 @@ describe("coverage and builders", () => {
     const retired = setItemMeta(w, items[2].id, { status: "retired" });
     expect(currentMissed(retired, runLines(retired, retired.assessmentRuns![0])).map((q) => q.id)).toEqual([items[1].id]);
   });
+  it("practice missed retries the edited question, while the run keeps the answered version", () => {
+    let w = bank(1);
+    const c = w.questionCollections![0];
+    const q = c.items[0];
+    w = startRun(w, c, "test", [q], 0, 1000);
+    const id = w.assessmentRuns![0].id;
+    w = answerRun(w, id, q.id, ["a"], 1100); // wrong under key ["b"]
+    w = submitRun(w, id, 1200);
+    const fixed = { ...q, key: ["a"] };
+    w = saveCollection(w, { ...c, items: c.items.map((x) => (x.id === q.id ? fixed : x)), updated: 2 });
+    const lines = runLines(w, w.assessmentRuns![0]);
+    expect(lines[0].q.key).toEqual(["b"]);
+    expect(currentMissed(w, lines)[0].key).toEqual(["a"]);
+  });
   it("distractor usage stays unassessed under five attempts", () => {
     let w = bank(1);
     const c = w.questionCollections![0];
