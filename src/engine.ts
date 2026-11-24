@@ -72,7 +72,21 @@ export const ownsShortcutKeys = (
     ["INPUT", "TEXTAREA", "SELECT", "BUTTON", "A", "SUMMARY"].includes(
       t.tagName || "",
     ));
-export function filtered(w: Workspace, setIds: string[], o: Options) {
+export const studyableCard = (c: Card) =>
+  !!(c.term.trim() && (c.definition.trim() || (c.hotspot && c.definitionImage)));
+
+export const cardRevisionKey = (cardId: string, revision: number) =>
+  cardId + ":" + revision;
+
+// Review rows belong to the current studyable revisions of active cards.
+export function activeReviewRows(w: Workspace) {
+  const keys = new Set(w.sets.filter((s) => !s.archived)
+    .flatMap((s) => s.cards.filter(studyableCard))
+    .map((c) => cardRevisionKey(c.id, c.revision)));
+  return w.reviews.filter((r) => keys.has(cardRevisionKey(r.cardId, r.revision)));
+}
+
+export function filtered(w: Workspace, setIds: string[], o: Options, now = Date.now()) {
   const reviewMap = new Map(
     w.reviews.map((r) => [r.cardId + ":" + r.revision, r]),
   );
@@ -80,14 +94,14 @@ export function filtered(w: Workspace, setIds: string[], o: Options) {
     .filter((s) => setIds.includes(s.id))
     .flatMap((s) => s.cards)
     .filter((c) => {
-      if (!c.term.trim() || (!c.definition.trim() && !(c.hotspot && c.definitionImage))) return false;
+      if (!studyableCard(c)) return false;
       const r = reviewMap.get(c.id + ":" + c.revision);
       return (
         o.filter === "all" ||
         (o.filter === "starred" && c.starred) ||
         (o.filter === "missed" && !!r?.wrong) ||
         (o.filter === "unmastered" && (!r || r.streak < 3)) ||
-        (o.filter === "due" && !!r && r.due <= Date.now())
+        (o.filter === "due" && !!r && r.due <= now)
       );
     });
 }
@@ -160,8 +174,9 @@ export function createSession(
   setIds: string[],
   mode: Mode,
   o: Options,
+  now = Date.now(),
 ): Session {
-  let cards = filtered(w, setIds, o);
+  let cards = filtered(w, setIds, o, now);
   if (o.shuffle || mode === "Test" || mode === "Match") cards = shuffled(cards);
   const reviewMap = new Map(
     w.reviews.map((r) => [r.cardId + ":" + r.revision, r]),

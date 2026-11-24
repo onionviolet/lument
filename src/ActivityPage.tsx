@@ -1,6 +1,5 @@
 import { ArrowRight } from "lucide-react";
 import type { Workspace, Attempt, Review, Card, Page, Session } from "./model";
-import { dueReviewSession } from "./study-mode";
 import { Rich, date } from "./ui";
 export default function ActivityPage({
   w,
@@ -11,9 +10,9 @@ export default function ActivityPage({
   due,
   reviews,
   activeCards,
-  sSession,
+  resumeStudy,
   go,
-  start,
+  review,
 }: {
   w: Workspace;
   allAttempts: Attempt[];
@@ -23,9 +22,9 @@ export default function ActivityPage({
   due: Review[];
   reviews: Review[];
   activeCards: Card[];
-  sSession: (v: string) => void;
+  resumeStudy: (s: Session) => void;
   go: (p: Page) => void;
-  start?: (s: Session) => void;
+  review?: () => void;
 }) {
   const localDay = (n: number) => new Date(n).toLocaleDateString();
   return (
@@ -99,14 +98,8 @@ export default function ActivityPage({
         cards with at least 3 checked successes in a row. Mastery can weaken
         after a miss.
       </p>
-      {start && due.length > 0 && (
-        <button
-          className="primary"
-          onClick={() => {
-            const next = dueReviewSession(w);
-            if (next) start(next);
-          }}
-        >
+      {review && due.length > 0 && (
+        <button className="primary" onClick={review}>
           Review due cards
         </button>
       )}
@@ -129,10 +122,7 @@ export default function ActivityPage({
         <button
           className="resume-bar"
           key={s.id}
-          onClick={() => {
-            sSession(s.id);
-            go("study");
-          }}
+          onClick={() => resumeStudy(s)}
         >
           <span className="badge">{s.mode}</span>
           <div>

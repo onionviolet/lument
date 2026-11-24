@@ -7,6 +7,7 @@ import {
   isTyped,
   mrShapeOk,
   runnable,
+  rubricPending,
   statusOf,
   validateAssessmentWorkspace,
   validateMeta,
@@ -555,6 +556,7 @@ export interface RunLine {
   correct: boolean;
   assistance?: "none" | "assisted" | "revealed" | "unknown";
   attemptId?: string;
+  pending?: boolean;
 }
 // Correctness is the first checked attempt in this run (practice) or the settled
 // attempt (test). Unanswered counts as missed. Nothing is re-graded here.
@@ -582,6 +584,7 @@ export function runLines(w: Workspace, r: AssessmentRun): RunLine[] {
       correct: !!first?.correct,
       assistance: first?.assistance,
       attemptId: first?.id,
+      ...(rubricPending(r, q, !!first) ? { pending: true } : {}),
     };
   });
 }
@@ -605,7 +608,7 @@ export function currentMissed(w: Workspace, lines: RunLine[]) {
     (w.questionCollections || []).flatMap((c) => c.items).map((q) => [q.id, q]),
   );
   return lines
-    .filter((l) => !l.correct)
+    .filter((l) => !l.correct && !l.pending)
     .map((l) => live.get(l.q.id) ?? l.q)
     .filter((q) => !live.has(q.id) || runnable(q));
 }

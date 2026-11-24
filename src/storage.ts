@@ -198,6 +198,7 @@ export function validate(
         bool(s.done) &&
         number(s.started) &&
         options(s.options) &&
+        (s.reviewFrom === undefined || s.reviewFrom === "home" || s.reviewFrom === "stats") &&
         list(s.matched, string) &&
         list(s.matchOrder, string) &&
         list(s.retryIds, string) &&
@@ -253,6 +254,7 @@ export function validate(
         isObject(c) &&
         ["id", "title", "subject", "description"].every((k) => string(c[k])) &&
         (c.readingSchedule === undefined || validReadingSchedule(c.readingSchedule)) &&
+        (c.studySetIds === undefined || list(c.studySetIds, string)) &&
         list(
           c.objectives,
           (o) =>

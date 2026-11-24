@@ -38,6 +38,7 @@ export function CourseHome({
   pinned,
   onPin,
   read,
+  readCitation,
   note,
   study,
   resume,
@@ -45,6 +46,8 @@ export function CourseHome({
   artifact,
   capture,
   addReading,
+  lessonFolder,
+  setStudySetLink,
   onDelete,
   change,
   recordPractice,
@@ -59,6 +62,7 @@ export function CourseHome({
   pinned: boolean;
   onPin: () => void;
   read: OpenSource;
+  readCitation?: import("react").ComponentProps<typeof CoursePractice>["readCitation"];
   note: (n: Note) => void;
   study: (s: SetData) => void;
   resume: (s: Session) => void;
@@ -66,6 +70,14 @@ export function CourseHome({
   artifact: (id: string) => void;
   capture: () => void;
   addReading?: () => void;
+  setStudySetLink?: (id: string, linked: boolean) => void;
+  lessonFolder?: {
+    linked: string;
+    folders: string[];
+    link: (folder: string) => void;
+    open: (folder: string) => void;
+    browse: () => void;
+  };
   onDelete?: (course: Course) => void;
   change: (w: Workspace) => void;
   recordPractice: (w: Workspace) => void;
@@ -77,6 +89,7 @@ export function CourseHome({
     links = courseWebsites(w, course);
   const [filter, setFilter] = useState("");
   const [topic, setTopic] = useState("");
+  const [setToLink, setSetToLink] = useState("");
   const [copied, setCopied] = useState("");
   const [editing, setEditing] = useState(false),
     [description, setDescription] = useState(course.description);
@@ -213,6 +226,9 @@ export function CourseHome({
                   Capture material
                 </button>
               )}
+              {lessonFolder?.linked && (
+                <button onClick={() => lessonFolder.open(lessonFolder.linked)}>Open course lessons</button>
+              )}
               <button onClick={() => onTab("Sources & notes")}>
                 Browse course material
               </button>
@@ -347,8 +363,42 @@ export function CourseHome({
       )}
       {tab === "Practice & questions" && (
         <>
-          <CoursePractice key={course.id} w={w} course={course} change={recordPractice} read={read} generate={generatePractice} />
+          <CoursePractice key={course.id} w={w} course={course} change={recordPractice} read={read} readCitation={readCitation} generate={generatePractice} />
           <h2>Study sets</h2>
+          {setStudySetLink && (
+            <details className="panel">
+              <summary>Link existing study sets</summary>
+              <div className="row wrap">
+                <label>
+                  Study set to link
+                  <select value={setToLink} onChange={(e) => setSetToLink(e.target.value)}>
+                    <option value="">Choose a study set</option>
+                    {w.sets.filter((set) => !set.archived && !r.sets.includes(set))
+                      .sort((a, b) => a.title.localeCompare(b.title))
+                      .map((set) => <option key={set.id} value={set.id}>{set.title}</option>)}
+                  </select>
+                </label>
+                <button disabled={!setToLink} onClick={() => {
+                  setStudySetLink(setToLink, true);
+                  setSetToLink("");
+                }}>Link study set</button>
+              </div>
+              {!!course.studySetIds?.length && (
+                <ul>
+                  {course.studySetIds.map((id) => {
+                    const set = w.sets.find((entry) => entry.id === id);
+                    const title = set?.title ?? "Unavailable set";
+                    return (
+                      <li key={id}>
+                        <span>{title}</span>{" "}
+                        <button onClick={() => setStudySetLink(id, false)} aria-label={`Unlink ${title}`}>Unlink</button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </details>
+          )}
           <div className="source-grid">
             {r.sets
               .filter((s) => find(s.title))
@@ -389,6 +439,25 @@ export function CourseHome({
         <button onClick={capture}>Add course material</button>
         <CourseIntake key={course.id + ":intake"} w={w} course={course} change={change} generate={generateIntake} />
       </details>}
+      {tab === "Lessons & artifacts" && lessonFolder && (
+        <section className="panel" aria-labelledby="course-lesson-folder">
+          <h2 id="course-lesson-folder">Lesson folder</h2>
+          <div className="row wrap">
+            <label>
+              Linked folder on this device
+              <select value={lessonFolder.linked} onChange={(e) => lessonFolder.link(e.target.value)}>
+                <option value="">No lesson folder linked</option>
+                {[...new Set([...lessonFolder.folders, lessonFolder.linked])].filter(Boolean)
+                  .map((folder) => <option key={folder} value={folder}>{folder.split(/[\\/]/).filter(Boolean).slice(-2).join(" / ")}</option>)}
+              </select>
+            </label>
+            {lessonFolder.linked && (
+              <button className="primary" onClick={() => lessonFolder.open(lessonFolder.linked)}>Open course lessons</button>
+            )}
+            {!lessonFolder.folders.length && <button onClick={lessonFolder.browse}>Open Lesson reader to add a folder</button>}
+          </div>
+        </section>
+      )}
       {tab === "Lessons & artifacts" && (
         <>
           <div className="course-lessons">{children}</div>

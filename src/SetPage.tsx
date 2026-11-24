@@ -14,6 +14,7 @@ import type { Workspace, SetData, Session, Mode, Page } from "./model";
 import { ankiExport, ankiFileName } from "./anki-export";
 import { download } from "./storage";
 import { Rich, Empty } from "./ui";
+import { studyableCard } from "./engine";
 import { readSetMode, hasSetMode } from "./study-mode";
 export default function SetPage({
   set,
@@ -21,7 +22,7 @@ export default function SetPage({
   unfinished,
   setup,
   go,
-  sSession,
+  resumeStudy,
   updateSet,
   duplicate,
   deleteSet,
@@ -32,12 +33,13 @@ export default function SetPage({
   unfinished: Session[];
   setup: (m: Mode) => void;
   go: (p: Page) => void;
-  sSession: (v: string) => void;
+  resumeStudy: (session: Session) => void;
   updateSet: (s: SetData) => void;
   duplicate: (s: SetData) => void;
   deleteSet: (s: SetData) => void;
   notify: (message: string) => void;
 }) {
+  const ready = set.cards.some(studyableCard);
   return (
     <>
       <div className="page-top row between">
@@ -50,7 +52,7 @@ export default function SetPage({
           <p className="muted">{set.description}</p>
         </div>
         <button className="primary" onClick={() => go("editor")}>
-          Edit set
+          {ready ? "Edit set" : "Finish set"}
         </button>
       </div>
       {unfinished
@@ -59,10 +61,7 @@ export default function SetPage({
           <button
             className="resume-bar"
             key={s.id}
-            onClick={() => {
-              sSession(s.id);
-              go("study");
-            }}
+            onClick={() => resumeStudy(s)}
           >
             <RefreshCw size={20} />
             <div>
@@ -74,14 +73,13 @@ export default function SetPage({
             <ArrowRight size={20} />
           </button>
         ))}
-      <section className="panel">
+      {ready ? <section className="panel">
         <h2>Study this set</h2>
         <p>
           Learn mixes recall and checked answers. Flashcards lets you review at your own pace.
         </p>
         <button className="primary" onClick={() => setup(readSetMode(set.id))}>
-          {hasSetMode(set.id) ? "Continue with " : "Start "}
-          {readSetMode(set.id)}
+          Set up {readSetMode(set.id)}
         </button>
         <div className="mode-grid mode-row" role="group" aria-label="Study mode">
           {modes.map((m, i) => (
@@ -93,7 +91,7 @@ export default function SetPage({
             </button>
           ))}
         </div>
-      </section>
+      </section> : <p>Add a term and definition, or name a diagram marker, to start studying.</p>}
       <SetPreview set={set} />
       <div className="row wrap set-actions">
         <button onClick={() => updateSet({ ...set, favorite: !set.favorite })}>

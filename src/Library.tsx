@@ -58,6 +58,8 @@ export function Sources({
   initialNoteId,
   activeCourseId,
   onReadingSchedule,
+  onMarkReading,
+  onReturnToQuiz,
   onAddCourseSource,
   onPageChange,
   onNoteClose,
@@ -77,6 +79,8 @@ export function Sources({
   initialNoteId?: string;
   activeCourseId?: string;
   onReadingSchedule?: () => void;
+  onMarkReading?: (courseId: string, assignmentId: string, done: boolean) => void;
+  onReturnToQuiz?: () => void;
   onAddCourseSource?: () => void;
   onPageChange?: (page: number) => void;
   onNoteClose?: () => void;
@@ -563,6 +567,9 @@ export function Sources({
       )}
       {s ? (
         <>
+          {onReturnToQuiz && (
+            <button className="quiet" onClick={onReturnToQuiz}><ArrowLeft size={18} /> Return to quiz</button>
+          )}
           <button
             className="quiet source-back"
             onClick={() => {
@@ -721,6 +728,16 @@ export function Sources({
                     : "Next assigned section"}
                 </button>
               </div>
+              {focusedAssignment.id === initialAssignmentId && onMarkReading && (
+                <div className="row wrap">
+                  <label className="check">
+                    <input type="checkbox" checked={!!focusedAssignment.item.done}
+                      onChange={(e) => onMarkReading(focusedAssignment.course.id, focusedAssignment.id, e.target.checked)} />
+                    Mark assignment read
+                  </label>
+                  {onReadingSchedule && <button className="quiet" onClick={onReadingSchedule}>Back to reading schedule</button>}
+                </div>
+              )}
               <div
                 className="row wrap"
                 role="group"

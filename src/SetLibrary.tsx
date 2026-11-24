@@ -1,3 +1,5 @@
+import { studyableCard } from "./engine";
+import { readSetMode } from "./study-mode";
 import type React from "react";
 import { ArrowRight, Star } from "lucide-react";
 import type { Folder, SetData } from "./model";
@@ -147,7 +149,7 @@ export function SetLibrary({
     const { prev, next } = neighbors(s);
     return [
       { label: "Open", action: () => actions.open(s) },
-      { label: "Study", action: () => actions.study(s) },
+      { label: s.cards.some(studyableCard) ? "Study · " + readSetMode(s.id) : "Finish set", action: () => actions.study(s) },
       { label: "Edit cards", action: () => actions.edit(s) },
       { label: s.favorite ? "Remove from favorites" : "Add to favorites", action: () => actions.favorite([s.id], !s.favorite) },
       { label: "Duplicate", action: () => actions.duplicate(s) },
@@ -209,7 +211,7 @@ export function SetLibrary({
             <Star size={16} fill={s.favorite ? "currentColor" : "none"} />
           </button>
           <button className="quiet" onClick={() => actions.study(s)}>
-            Study <ArrowRight size={16} />
+            {s.cards.some(studyableCard) ? "Study · " + readSetMode(s.id) : "Finish set"} <ArrowRight size={16} />
           </button>
           {menu.trigger(s.title, () => items(s))}
         </>
@@ -245,7 +247,7 @@ export function SetLibrary({
               {folderName(s) && !showHeadings ? ` · ${folderName(s)}` : ""}
             </span>
             <button className="quiet" onClick={() => actions.study(s)}>
-              Study <ArrowRight size={16} />
+              {s.cards.some(studyableCard) ? "Study · " + readSetMode(s.id) : "Finish set"} <ArrowRight size={16} />
             </button>
           </div>
         </>

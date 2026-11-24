@@ -5,6 +5,9 @@ import { courseLink } from "./course-reference";
 export { courseLink } from "./course-reference";
 import { readCourseGraph } from "./course-graph";
 
+export const alphabeticalCourses = (courses: Course[]) =>
+  [...courses].sort((a, b) => a.title.localeCompare(b.title));
+
 export const belongsToCourse = (note: Note, course: Course) =>
   note.body.includes(`](#course=${encodeURIComponent(course.id)})`) ||
   (!!note.sourceId &&
@@ -123,7 +126,8 @@ export function courseResources(w: Workspace, course: Course) {
   const sets = w.sets.filter(
     (s) =>
       !s.archived &&
-      (course.objectives.some((o) => o.setId === s.id) ||
+      (course.studySetIds?.includes(s.id) ||
+        course.objectives.some((o) => o.setId === s.id) ||
         s.cards.some((c) => !!c.sourceId && sourceIds.has(c.sourceId))),
   );
   const collections = (w.questionCollections || []).filter((c) =>
@@ -187,27 +191,29 @@ export type Navigation = {
   assignmentId?: string;
   courseId?: string;
   sessionId?: string;
+  quizRunId?: string;
+  quizItemId?: string;
   noteId?: string;
 };
 export type NavigationPreferences = {
   pins: string[];
-  recent: string[];
   current?: Navigation;
   tabs: Record<string, string>;
   positions: Record<string, Navigation>;
   // Courses whose sidebar row is expanded. Per device, like pins.
   expanded?: string[];
+  lessonFolders?: Record<string, string>;
   // The sidebar is collapsed to an icon rail on this device.
   collapsed?: boolean;
 };
 const emptyNavigation = (): NavigationPreferences => ({
   pins: [],
-  recent: [],
   tabs: {},
   positions: {},
 });
 const pages = new Set([
   "home",
+  "decks",
   "sets",
   "set",
   "editor",
@@ -239,6 +245,8 @@ function validPosition(x: unknown): x is Navigation {
       n.assignmentId,
       n.courseId,
       n.sessionId,
+      n.quizRunId,
+      n.quizItemId,
       n.noteId,
     ].every((v) => v === undefined || typeof v === "string") &&
     (n.sourcePage === undefined ||
@@ -253,9 +261,6 @@ export function readNavigation(): NavigationPreferences {
       pins: Array.isArray(x.pins)
         ? x.pins.filter((v: unknown) => typeof v === "string").slice(0, 100)
         : [],
-      recent: Array.isArray(x.recent)
-        ? x.recent.filter((v: unknown) => typeof v === "string").slice(0, 12)
-        : [],
       current: validPosition(x.current) ? x.current : undefined,
       ...(x.collapsed === true ? { collapsed: true } : {}),
       ...(Array.isArray(x.expanded)
@@ -264,6 +269,10 @@ export function readNavigation(): NavigationPreferences {
               .filter((v: unknown) => typeof v === "string")
               .slice(0, 100),
           }
+        : {}),
+      ...(x.lessonFolders && typeof x.lessonFolders === "object" && !Array.isArray(x.lessonFolders)
+        ? { lessonFolders: Object.fromEntries(Object.entries(x.lessonFolders)
+            .filter((entry): entry is [string, string] => typeof entry[1] === "string" && !!entry[1])) }
         : {}),
       tabs:
         x.tabs && typeof x.tabs === "object"

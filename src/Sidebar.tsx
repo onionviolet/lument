@@ -135,15 +135,11 @@ export function Sidebar({
         selected={courseId}
         activeTab={page === "courses" && courseId ? navigation.tabs[courseId] || "Overview" : undefined}
         pins={navigation.pins}
-        recent={navigation.recent}
         expanded={navigation.expanded ?? []}
         disabled={!enabled}
         listActive={page === "courses" && !inCourse}
         openList={() => openPage("courses")}
-        open={(course) => {
-          openCourse(course.id);
-          setCourseExpanded(course.id, true);
-        }}
+        open={(course) => openCourse(course.id)}
         toggle={(course) =>
           setCourseExpanded(course.id, !(navigation.expanded ?? []).includes(course.id))
         }

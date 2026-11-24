@@ -7,7 +7,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, ChevronRight, Ellipsis } from "lucide-react";
-import { courseTone } from "./course-workspace";
+import { alphabeticalCourses, courseTone } from "./course-workspace";
 import type { Course } from "./model";
 import { dropTarget } from "./organize";
 
@@ -28,7 +28,6 @@ export function CourseRail({
   selected,
   activeTab,
   pins,
-  recent,
   expanded,
   disabled,
   listActive,
@@ -48,7 +47,6 @@ export function CourseRail({
   selected?: string;
   activeTab?: string;
   pins: string[];
-  recent: string[];
   expanded: string[];
   disabled: boolean;
   listActive: boolean;
@@ -64,11 +62,7 @@ export function CourseRail({
 }) {
   const [menu, setMenu] = useState<Menu | null>(null);
   const popup = useRef<HTMLDivElement>(null);
-  const ordered = [...courses].sort((a, b) => {
-    const rank = (c: Course) =>
-      recent.includes(c.id) ? recent.indexOf(c.id) : Infinity;
-    return rank(a) - rank(b) || a.title.localeCompare(b.title);
-  });
+  const ordered = alphabeticalCourses(courses);
   const pinned = ordered.filter((c) => pins.includes(c.id));
   const own = ordered.filter((c) => !c.demo && !pins.includes(c.id));
   const samples = ordered.filter((c) => c.demo && !pins.includes(c.id));
@@ -109,7 +103,7 @@ export function CourseRail({
   }
 
   function row(course: Course) {
-    const isOpen = expanded.includes(course.id) || selected === course.id;
+    const isOpen = expanded.includes(course.id);
     return (
       <div className="course-rail-item" key={course.id}>
       <div className={"course-rail-row" + (isOpen ? " expanded" : "")} {...dropTarget("course:" + course.id, "note")}>
@@ -117,7 +111,7 @@ export function CourseRail({
           className="quiet icon course-caret"
           aria-label={`${isOpen ? "Collapse" : "Expand"} ${course.title}`}
           aria-expanded={isOpen}
-          disabled={disabled || selected === course.id}
+          disabled={disabled}
           onClick={() => toggle(course)}
         >
           {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
@@ -129,6 +123,7 @@ export function CourseRail({
               : "course-rail-link"
           }
           disabled={disabled}
+          aria-current={selected === course.id && (!isOpen || !activeTab) ? "page" : undefined}
           data-tip={peek?.(course) ?? course.title}
           onClick={() => open(course)}
           onContextMenu={(event) => show(course, event)}
@@ -147,7 +142,7 @@ export function CourseRail({
           >
             {course.title.slice(0, 1)}
           </span>
-          <span>{course.title}</span>
+          <span className="course-rail-title">{course.title}</span>
         </button>
         <button
           className="quiet icon course-options-trigger"

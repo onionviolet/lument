@@ -5,6 +5,7 @@
 // This module imports only types from assessment.ts, so there is no load cycle.
 import type { ChoiceFormat, ChoiceItem, ChoiceRule } from "./assessment";
 import { id } from "./model";
+import { equivalentPolynomials, polynomialCoefficients, POLYNOMIAL_DEGREE } from "./polynomial";
 
 export const str = (v: any) => typeof v === "string";
 export const nonempty = (v: any) => str(v) && !!v.trim();
@@ -22,8 +23,82 @@ export const optionText = (s: string) =>
 const NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i;
 export const parseNumber = (x: unknown) =>
   typeof x === "string" && NUMBER.test(x.trim()) ? Number(x.trim()) : undefined;
+export function imagePercent(value: string | undefined): number | undefined {
+  const number = parseNumber(value);
+  return number !== undefined && number >= 0 && number <= 100 ? number : undefined;
+}
+export function hotspotRegion(key: readonly string[]) {
+  const [left, top, right, bottom] = key.map(imagePercent);
+  if (left === undefined || top === undefined || right === undefined || bottom === undefined ||
+      left >= right || top >= bottom) return;
+  return { left, top, right, bottom };
+}
+export const MAX_MATRIX_SIDE = 5;
+export function matrixSize(key: readonly string[]) {
+  const dimension = (value: string | undefined) => {
+    const n = parseNumber(value);
+    return n !== undefined && Number.isInteger(n) && n >= 1 && n <= MAX_MATRIX_SIDE ? n : undefined;
+  };
+  const rows = dimension(key[0]), columns = dimension(key[1]);
+  return rows && columns ? { rows, columns } : undefined;
+}
+function matrixNumber(text: string | undefined) {
+  const value = text?.trim() ?? "";
+  if (value.length > 128 || !Number.isFinite(parseNumber(value))) return;
+  const [mantissa, exponent = "0"] = value.toLowerCase().split("e");
+  const [whole, fraction = ""] = mantissa.replace(/^[+-]/, "").split(".");
+  const significant = (whole + fraction).replace(/^0+/, "");
+  if (!significant) return "0";
+  const digits = significant.replace(/0+$/, "");
+  const power = BigInt(exponent) + BigInt(significant.length - digits.length - fraction.length);
+  return `${mantissa.startsWith("-") ? "-" : ""}${digits}e${power}`;
+}
+export const MAX_PLOT_POINTS = 8;
+export const PLOT_LIMIT = 5;
+export function plotCoordinate(value: string | undefined) {
+  const n = parseNumber(value);
+  return n !== undefined && Number.isInteger(n) && Math.abs(n) <= PLOT_LIMIT ? n : undefined;
+}
+function plotPoints(entries: string[]) {
+  return Array.from({ length: Math.ceil(entries.length / 2) }, (_, index) => {
+    const x = plotCoordinate(entries[index * 2]), y = plotCoordinate(entries[index * 2 + 1]);
+    return x === undefined || y === undefined ? undefined : `${x}, ${y}`;
+  });
+}
+function plottedSet(entries: string[]) {
+  const points = plotPoints(entries);
+  return points.every((point) => point !== undefined) && unique(points)
+    ? new Set(points) : undefined;
+}
+
+export const UNIT_CONVERSION = "convert-v1";
+const UNIT_GROUPS: Record<string, number>[] = [
+  { mm: 0.001, cm: 0.01, m: 1, km: 1000 },
+  { mg: 0.001, g: 1, kg: 1000 },
+  { mL: 0.001, L: 1 },
+  { ms: 0.001, s: 1, min: 60, h: 3600 },
+];
+const unitsFor = (unit: string): Record<string, number> | undefined =>
+  UNIT_GROUPS.find((group) => Object.hasOwn(group, unit));
+export const compatibleUnits = (unit: string) => Object.keys(unitsFor(unit.trim()) ?? {});
+
+function convertedAnswer(q: ChoiceItem, text: string) {
+  const target = q.options[0].text.trim();
+  const value = text.normalize("NFC").trim();
+  const bare = parseNumber(value);
+  if (bare !== undefined) return Number.isFinite(bare) ? bare : undefined;
+  const group = unitsFor(target);
+  const suffix = /[A-Za-z]+$/.exec(value)?.[0];
+  if (!group || !suffix || !Object.hasOwn(group, suffix)) return;
+  const number = parseNumber(value.slice(0, -suffix.length));
+  if (number === undefined) return;
+  const converted = number * (group[suffix] / group[target]);
+  return Number.isFinite(converted) ? converted : undefined;
+}
 // A typed answer may repeat the unit ("12 mL"); the unit is stripped before parsing.
 export function numericAnswer(q: ChoiceItem, text: string) {
+  if (q.format === "numeric" && q.key[2] === UNIT_CONVERSION)
+    return convertedAnswer(q, text);
   const unit = optionText(q.options[0]?.text ?? "");
   const t = text.normalize("NFC").trim();
   const bare =
@@ -74,6 +149,8 @@ export interface FormatSpec {
   draftLabel?: string;
   // Two options may carry the same text (accepted answers of different blanks).
   repeatOptionText?: boolean;
+  // Positional keys carry different meaning if their entries are reordered.
+  orderedKey?: boolean;
   // Part-by-part marks for the review, when option-level marks do not fit.
   review?: (q: ChoiceItem, response: string[]) => ReviewPart[];
 }
@@ -792,6 +869,7 @@ export const FORMATS: Record<ChoiceFormat, FormatSpec> = {
   numeric: {
     family: "typed",
     rule: "numeric-tolerance-v1",
+    orderedKey: true,
     label: "Calculation with units",
     mix: 3,
     nremt: false,
@@ -802,15 +880,19 @@ export const FORMATS: Record<ChoiceFormat, FormatSpec> = {
       noRows(q);
       // key = [value, tolerance (absolute, 0 or more)]; the one option names the unit.
       const [v, t] = [parseNumber(q.key?.[0]), parseNumber(q.key?.[1])];
+      const conversionKey = q.key?.length === 3 && q.key[2] === UNIT_CONVERSION;
       if (
         !strings(q.key) ||
-        q.key.length !== 2 ||
+        (q.key.length !== 2 && !conversionKey) ||
         v === undefined ||
         t === undefined ||
         t < 0 ||
         q.options.length !== 1
       )
         bad("A numeric key is a value and a tolerance of 0 or more, with one unit option.");
+      if (conversionKey && (!Number.isFinite(v) || !Number.isFinite(t) ||
+          !compatibleUnits(q.options[0].text).length))
+        bad("Unit conversion needs a finite answer and tolerance and a supported unit.");
     },
     grade: (q, response) => {
       if (!strings(response) || response.length > 1)
@@ -821,12 +903,16 @@ export const FORMATS: Record<ChoiceFormat, FormatSpec> = {
       return x !== undefined && Math.abs(x - v) <= t + 1e-9 * Math.max(1, Math.abs(v));
     },
     complete: anyAnswer,
-    wanted: (q) => `Enter a number in ${q.options[0]?.text}`,
+    wanted: (q) => q.key[2] === UNIT_CONVERSION
+      ? `Enter a number in ${q.options[0].text}, or include another accepted unit`
+      : `Enter a number in ${q.options[0]?.text}`,
     lines: (q, response) => {
       const unit = q.options[0].text;
       return response === q.key
         ? [`${q.key[0]} ± ${q.key[1]} ${unit}`]
-        : response.map((r) => (r.toLowerCase().endsWith(unit.toLowerCase()) ? r : `${r} ${unit}`));
+        : response.map((r) => q.key[2] === UNIT_CONVERSION
+          ? (parseNumber(r) === undefined ? r : `${r} ${unit}`)
+          : (r.toLowerCase().endsWith(unit.toLowerCase()) ? r : `${r} ${unit}`));
     },
     pick: noPick,
     keys: KEYS,
@@ -834,6 +920,163 @@ export const FORMATS: Record<ChoiceFormat, FormatSpec> = {
     editorHint: CHOICE_HINT,
     maxOptions: 1,
     emptyKey: () => ["", "0"],
+  },
+  hotspot: {
+    family: "typed",
+    rule: "image-region-v1",
+    orderedKey: true,
+    label: "Image hotspot",
+    mix: 0,
+    nremt: false,
+    draftable: false,
+    optionsError: "An image hotspot needs one target region description.",
+    blank: (q) => ({
+      ...q,
+      options: [{ ...empty(), text: "Target region" }],
+      key: ["", "", "", ""],
+    }),
+    validateKey: (q) => {
+      noRows(q);
+      if (!q.image || q.options.length !== 1 || !strings(q.key) || q.key.length !== 4)
+        return bad("A hotspot needs an image and one rectangular target.");
+      if (!hotspotRegion(q.key))
+        bad("Set a target rectangle with increasing bounds from 0 to 100 percent.");
+    },
+    grade: (q, response) => {
+      if (!strings(response) || response.length > 2)
+        throw new Error("A hotspot response is one pair of coordinates.");
+      const [x, y] = response.map(imagePercent);
+      const [left, top, right, bottom] = q.key.map(Number);
+      return x !== undefined && y !== undefined && x >= left && x <= right && y >= top && y <= bottom;
+    },
+    complete: (_q, response) => response.length === 2 &&
+      response.every((coordinate) => imagePercent(coordinate) !== undefined),
+    wanted: () => "Select a point on the image",
+    lines: (q, response) => response === q.key
+      ? [q.options[0].text]
+      : response.length === 2 && response.every((coordinate) => imagePercent(coordinate) !== undefined)
+        ? [`${response[0]}% from left, ${response[1]}% from top`]
+        : [],
+    pick: noPick,
+    keys: "Enter coordinates using the labeled fields",
+    editor: "custom",
+    editorHint: "Add an image and describe its layout in the alt text. Set the target rectangle with two corners.",
+    maxOptions: 1,
+    emptyKey: noKey,
+  },
+  matrix: {
+    family: "typed",
+    rule: "matrix-number-v1",
+    orderedKey: true,
+    label: "Numeric matrix",
+    mix: 0,
+    nremt: false,
+    draftable: false,
+    optionsError: "A matrix needs one label.",
+    blank: (q) => ({ ...q, options: [{ ...empty(), text: "Matrix" }], key: ["2", "2", "", "", "", ""] }),
+    validateKey: (q) => {
+      noRows(q);
+      const size = matrixSize(q.key);
+      if (!size || q.options.length !== 1 || !strings(q.key) ||
+          q.key.length !== 2 + size.rows * size.columns || !q.key.slice(2).every(matrixNumber))
+        bad("Set matrix dimensions from 1 to 5 and a finite numeric answer for every cell.");
+    },
+    grade: (q, response) => {
+      const cells = q.key.slice(2);
+      if (!strings(response) || response.length > cells.length)
+        throw new Error("A matrix response has one entry per cell.");
+      return response.length === cells.length &&
+        response.every((value, index) => matrixNumber(value) === matrixNumber(cells[index]));
+    },
+    complete: (q, response) => response.length === q.key.length - 2 && response.every(matrixNumber),
+    wanted: () => "Enter a number in each matrix cell",
+    lines: (q, response) => {
+      const size = matrixSize(q.key)!;
+      const entries = response === q.key ? response.slice(2) : response;
+      return entries.length ? Array.from({ length: size.rows }, (_, row) =>
+        Array.from({ length: size.columns }, (_, column) =>
+          entries[row * size.columns + column]?.trim() || "·",
+        ).join(", "),
+      ) : [];
+    },
+    review: (q, response) => {
+      const { columns } = matrixSize(q.key)!;
+      return q.key.slice(2).map((answer, index) => {
+        const ok = matrixNumber(response[index]) === matrixNumber(answer);
+        return { ok, text: `Row ${Math.floor(index / columns) + 1}, column ${index % columns + 1}: ${response[index]?.trim() || "no answer"}${ok ? "" : ` (correct: ${answer})`}` };
+      });
+    },
+    pick: noPick,
+    keys: "Tab moves between matrix cells",
+    editor: "custom",
+    editorHint: "Choose the dimensions and enter a numeric answer for each cell.",
+    maxOptions: 1,
+    emptyKey: noKey,
+  },
+  "plot-points": {
+    family: "typed",
+    rule: "cartesian-points-v1",
+    orderedKey: true,
+    label: "Plot points on a graph",
+    mix: 0,
+    nremt: false,
+    draftable: false,
+    optionsError: "A graph needs one label.",
+    blank: (q) => ({ ...q, options: [{ ...empty(), text: "Coordinate grid" }], key: ["", ""] }),
+    validateKey: (q) => {
+      noRows(q);
+      if (q.options.length !== 1 || !strings(q.key) || !q.key.length ||
+          q.key.length > MAX_PLOT_POINTS * 2 || !plottedSet(q.key))
+        bad("Enter 1 to 8 distinct points with whole-number coordinates from −5 to 5.");
+    },
+    grade: (q, response) => {
+      if (!strings(response) || response.length > q.key.length)
+        throw new Error("A graph response has one coordinate pair per requested point.");
+      const points = plottedSet(response);
+      return response.length === q.key.length && !!points &&
+        plotPoints(q.key).every((point) => point !== undefined && points.has(point));
+    },
+    complete: (q, response) => response.length === q.key.length && !!plottedSet(response),
+    wanted: (q) => `Plot ${q.key.length / 2} ${q.key.length === 2 ? "point" : "points"}`,
+    lines: (_q, response) => plotPoints(response).flatMap((point) => point === undefined ? [] : [`(${point})`]),
+    pick: noPick,
+    keys: "Tab to the X and Y coordinate fields",
+    editor: "custom",
+    editorHint: "Enter the correct points. They can be plotted in any order.",
+    maxOptions: 1,
+    emptyKey: noKey,
+  },
+  polynomial: {
+    family: "typed",
+    rule: "integer-polynomial-v1",
+    label: "Polynomial expression",
+    mix: 0,
+    nremt: false,
+    draftable: false,
+    optionsError: "Enter one polynomial answer.",
+    blank: (q) => {
+      const option = empty();
+      return { ...q, options: [option], key: [option.id] };
+    },
+    validateKey: (q) => {
+      validateAccepted(q);
+      if (q.options.length !== 1 || !polynomialCoefficients(q.options[0].text))
+        bad(`Enter a polynomial in x with integer coefficients and degree up to ${POLYNOMIAL_DEGREE}.`);
+    },
+    grade: (q, response) => {
+      if (!strings(response) || response.length > 1)
+        throw new Error("A polynomial response is one expression.");
+      return !!response[0] && equivalentPolynomials(q.options[0].text, response[0]);
+    },
+    complete: (_q, response) => response.length === 1 && !!polynomialCoefficients(response[0]),
+    wanted: () => `Enter a polynomial in x. Use integer coefficients and ^ for powers up to ${POLYNOMIAL_DEGREE}`,
+    lines: (q, response) => response === q.key ? optionLines(q, response) : response,
+    pick: noPick,
+    keys: KEYS,
+    editor: "custom",
+    editorHint: "Equivalent expanded and factored forms receive the same mark.",
+    maxOptions: 1,
+    emptyKey: noKey,
   },
 };
 

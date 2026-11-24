@@ -1,3 +1,4 @@
+import { activeReviewRows } from "./engine";
 import type { Attempt, Review, Workspace } from "./model";
 
 export interface WorkspaceStats {
@@ -34,12 +35,7 @@ export function workspaceStats(w: Workspace, now = Date.now()): WorkspaceStats {
       if (a.time >= from && a.time < to) today.push(a);
     }
   const activeCards = w.sets.filter((s) => !s.archived).flatMap((s) => s.cards);
-  const activeRevisions = new Set(
-    activeCards.map((c) => c.id + ":" + c.revision),
-  );
-  const reviews = w.reviews.filter((r) =>
-    activeRevisions.has(r.cardId + ":" + r.revision),
-  );
+  const reviews = activeReviewRows(w);
   return {
     allAttempts,
     checked,

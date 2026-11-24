@@ -12,6 +12,7 @@ import {
 import { Rich, Modal, Empty, date } from "./ui";
 import { gradeActivity, scheduleObjective, objectiveReview } from "./engine";
 import { download } from "./storage";
+import { alphabeticalCourses } from "./course-workspace";
 export function Courses({
   w,
   embedded = false,
@@ -475,7 +476,7 @@ export function Courses({
         </>
       ) : (
         <div className="source-grid">
-          {w.courses.map((c) => (
+          {alphabeticalCourses(w.courses).map((c) => (
             <button
               className="panel course-card"
               key={c.id}

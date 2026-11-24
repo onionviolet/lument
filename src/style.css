@@ -2256,11 +2256,15 @@ summary {
   width: 100%;
   font-size: 13px;
 }
-.course-rail-link > span:nth-child(2) {
+.course-rail-title {
   flex: 1;
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 .course-rail-link.active {
   background: var(--soft);
@@ -2601,9 +2605,6 @@ html,
 body {
   background: var(--bg);
   color: var(--text);
-}
-.course-rail-link > span:nth-child(2) {
-  min-width: 0;
 }
 .course-rail,
 .course-rail-link {
@@ -4399,7 +4400,7 @@ kbd {
     display: inline-flex;
   }
   /* The expanded course row already lists the course's sections. */
-  .app-shell:not([data-rail]) .course-home > .course-tabs {
+  .app-shell:not([data-rail]):has(.course-rail-row.expanded .course-rail-link.active) .course-home > .course-tabs {
     display: none;
   }
   body:not([data-quiz-focus]) .app-shell[data-rail]:not([data-reading-focus]) {
@@ -4504,10 +4505,12 @@ body[data-quiz-focus] .app-header {
   gap: 10px;
   align-items: flex-start;
 }
+.today-continue h2,
 .today-grid h2 {
   font-size: 1rem;
   margin: 0;
 }
+.today-continue ul,
 .today-grid ul {
   list-style: none;
   margin: 0;
@@ -4516,11 +4519,26 @@ body[data-quiz-focus] .app-header {
   gap: 8px;
   width: 100%;
 }
+.today-continue li,
 .today-grid li {
   display: flex;
   gap: 10px;
   align-items: flex-start;
   min-width: 0;
+}
+.today-continue {
+  margin-bottom: 16px;
+}
+.today-continue li {
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  row-gap: 2px;
+}
+.today-continue li button.quiet {
+  padding-inline: 0;
+  font-weight: 600;
+  text-align: left;
 }
 .today-grid li > div {
   display: grid;
@@ -4533,6 +4551,7 @@ body[data-quiz-focus] .app-header {
   justify-content: flex-start;
   font-weight: 600;
 }
+.today-continue li small,
 .today-grid li small {
   color: var(--muted);
 }
@@ -5374,6 +5393,56 @@ nav.lesson-tabs button {
   text-align: center;
   box-shadow: var(--shadow);
 }
+.diagram-region {
+  position: absolute;
+  box-sizing: border-box;
+  pointer-events: none;
+  border: 2px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  box-shadow: 0 0 0 1px var(--surface);
+}
+.matrix-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.matrix-scroll input {
+  width: 100%;
+  min-width: 4.5rem;
+}
+.coordinate-plot {
+  box-sizing: border-box;
+  width: min(100%, 22rem);
+  padding: 1rem 0.75rem 1.75rem 1.75rem;
+}
+.coordinate-grid {
+  position: relative;
+  aspect-ratio: 1;
+  outline: 1px solid var(--line);
+  background-image:
+    linear-gradient(to right, transparent 49.8%, var(--text) 49.8% 50.2%, transparent 50.2%),
+    linear-gradient(to bottom, transparent 49.8%, var(--text) 49.8% 50.2%, transparent 50.2%),
+    repeating-linear-gradient(to right, var(--line) 0 1px, transparent 1px 10%),
+    repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px 10%);
+}
+.coordinate-grid[data-interactive] {
+  cursor: crosshair;
+}
+.coordinate-dot,
+.coordinate-tick {
+  position: absolute;
+  pointer-events: none;
+}
+.coordinate-dot {
+  translate: -50% -50%;
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--accent);
+}
+.coordinate-tick { font-size: 0.7rem; }
+.coordinate-tick.x { top: 100%; translate: -50% 0.25rem; }
+.coordinate-tick.y { right: 100%; translate: -0.35rem -50%; }
 .diagram-marker[data-active] {
   background: var(--flag);
   scale: 1.15;

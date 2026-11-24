@@ -4,6 +4,10 @@ import type { ReactNode } from "react";
 import { id } from "./model";
 import type { ChoiceFormat } from "./assessment";
 import type { EditableQuestion } from "./QuestionFields";
+import { HotspotImage } from "./Hotspot";
+import { hotspotRegion, imagePercent, matrixSize, MAX_MATRIX_SIDE, MAX_PLOT_POINTS } from "./formats";
+import MatrixFields from "./MatrixFields";
+import PlotPoints from "./PlotPoints";
 
 type Props = { q: EditableQuestion; edit: (q: EditableQuestion) => void };
 type Part = { id: string; text: string; rationale: string };
@@ -336,12 +340,105 @@ function NumberLine({ q, edit }: Props) {
   );
 }
 
+function Hotspot({ q, edit }: Props) {
+  const firstCorner = q.key.slice(0, 2);
+  const [left, top] = firstCorner.map(imagePercent);
+  const region = hotspotRegion(q.key);
+  return (
+    <fieldset className="panel">
+      <legend>Correct region</legend>
+      {q.image && <>
+        <p>{left === undefined || top === undefined || region
+          ? "Select the first corner on the image."
+          : "Select the opposite corner."}</p>
+        <HotspotImage image={q.image} point={firstCorner} region={region} place={(point) => {
+          if (left === undefined || top === undefined || region) {
+            edit({ ...q, key: [...point, "", ""] });
+            return;
+          }
+          const [x, y] = point.map(Number);
+          edit({ ...q, key: [
+            Math.min(left, x), Math.min(top, y), Math.max(left, x), Math.max(top, y),
+          ].map(String) });
+        }} />
+      </>}
+      <div className="row wrap">
+        {["Left", "Top", "Right", "Bottom"].map((edge, index) => (
+          <Field key={edge} label={`${edge} edge (%)`} value={q.key[index] ?? ""} mode="decimal"
+            set={(value) => edit({ ...q, key: q.key.map((entry, i) => i === index ? value : entry) })} />
+        ))}
+      </div>
+      <Field label="Correct region description" value={q.options[0]?.text ?? ""}
+        set={(value) => edit({ ...q, options: [{ ...q.options[0], text: value }] })} />
+    </fieldset>
+  );
+}
+
+function Matrix({ q, edit }: Props) {
+  const { rows, columns } = matrixSize(q.key) ?? { rows: 2, columns: 2 };
+  const cells = q.key.slice(2);
+  const resize = (nextRows: number, nextColumns: number) => {
+    const values = Array.from({ length: nextRows * nextColumns }, (_, index) => {
+      const row = Math.floor(index / nextColumns), column = index % nextColumns;
+      return row < rows && column < columns ? cells[row * columns + column] ?? "" : "";
+    });
+    edit({ ...q, key: [String(nextRows), String(nextColumns), ...values] });
+  };
+  const dimensions = Array.from({ length: MAX_MATRIX_SIDE }, (_, index) => index + 1);
+  return (
+    <fieldset className="panel">
+      <legend>Correct matrix</legend>
+      <div className="row wrap">
+        <label>Rows
+          <select value={rows} onChange={(e) => resize(Number(e.target.value), columns)}>
+            {dimensions.map((count) => <option key={count}>{count}</option>)}
+          </select>
+        </label>
+        <label>Columns
+          <select value={columns} onChange={(e) => resize(rows, Number(e.target.value))}>
+            {dimensions.map((count) => <option key={count}>{count}</option>)}
+          </select>
+        </label>
+      </div>
+      <MatrixFields rows={rows} columns={columns} values={cells}
+        change={(values) => edit({ ...q, key: [String(rows), String(columns), ...values] })} />
+    </fieldset>
+  );
+}
+
 const EDITORS: Partial<Record<ChoiceFormat, (p: Props) => ReactNode>> = {
   cloze: Cloze,
   "tiered-order": Tiered,
   "answer-reason": AnswerReason,
   "short-answer": ShortAnswer,
   "number-line": NumberLine,
+  hotspot: Hotspot,
+  matrix: Matrix,
+  "plot-points": ({ q, edit }) => {
+    const count = Math.max(1, Math.min(MAX_PLOT_POINTS, Math.ceil(q.key.length / 2)));
+    return (
+      <fieldset className="panel">
+        <legend>Correct points</legend>
+        <label>Number of points
+          <select value={count} onChange={(e) => edit({
+            ...q, key: Array.from({ length: 2 * Number(e.target.value) }, (_, index) => q.key[index] ?? ""),
+          })}>
+            {Array.from({ length: MAX_PLOT_POINTS }, (_, index) =>
+              <option key={index}>{index + 1}</option>)}
+          </select>
+        </label>
+        <PlotPoints count={count} values={q.key} label="Correct points"
+          change={(key) => edit({ ...q, key: key.length ? key : Array(count * 2).fill("") })} />
+      </fieldset>
+    );
+  },
+  polynomial: ({ q, edit }) => (
+    <Field label="Correct polynomial in x" value={q.options[0]?.text ?? ""}
+      set={(text) => {
+        const option = { ...(q.options[0] ?? fresh()), text };
+        edit({ ...q, options: [option], key: [option.id] });
+      }} />
+  ),
 };
 export default function CustomEditor(p: Props) {
   const Editor = EDITORS[p.q.format];

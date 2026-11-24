@@ -1,3 +1,4 @@
+import { studyableCard } from "./engine";
 import { useState } from "react";
 import {
   Plus,
@@ -221,7 +222,7 @@ export default function Editor({
           >
             Export JSON
           </button>
-          <button className="primary" onClick={study}>
+          <button className="primary" disabled={!set.cards.some(studyableCard)} onClick={study}>
             Study set
           </button>
         </div>

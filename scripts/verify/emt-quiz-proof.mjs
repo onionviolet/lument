@@ -549,7 +549,7 @@ await drafts.locator("button").first().click();
   const first = page.locator(".question-fields").first();
   await first.getByLabel("Correct value").fill("10");
   await first.getByLabel("Tolerance").fill("0.5");
-  await first.getByLabel("Unit").fill("kg");
+  await first.getByLabel("Unit", { exact: true }).fill("kg");
   await expect(first.getByLabel("Option rationale 1")).toHaveCount(0);
   await first.getByLabel("Question format").selectOption({ label: "Multiple choice" });
   await expect(first.getByLabel("Correct value")).toHaveCount(0);

@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { studyableCard } from "./engine";
+import { useEffect, useState } from "react";
 import type { Workspace, Session } from "./model";
 import { activeTest, keepCaseItems, runnable, startRun } from "./assessment";
 import { deckGroup, compareDeckTitles } from "./deck-groups";
@@ -13,12 +14,11 @@ function readBrowse(): Browse {
   } catch { /* Browsing remains usable when storage is unavailable. */ }
   return { query: "", expanded: {}, anchor: "" };
 }
-export default function StudyDecks({ w, change, start, resumeSession, openSource, openCourse, manage, add, header }: {
+export default function StudyDecks({ w, change, start, resumeSession, openSource, readCitation, openCourse, manage, add }: {
   w: Workspace; change: (w: Workspace) => void; start: (s: Session) => void; resumeSession: (id: string) => void;
   openSource: (id: string, revision?: string, page?: number) => void;
+  readCitation?: import("react").ComponentProps<typeof QuizRunner>["readCitation"];
   openCourse: (id: string) => void; manage: () => void; add: () => void;
-  // Replaces the page title block (the Today summary sits here on the home page).
-  header?: ReactNode;
 }) {
   const [browse, setBrowse] = useState(readBrowse);
   const [runId, setRunId] = useState("");
@@ -42,7 +42,7 @@ export default function StudyDecks({ w, change, start, resumeSession, openSource
         group: deckGroup(w, c.title, undefined, items.flatMap(q => q.objectiveId ? [q.objectiveId] : [])), disabled: !!test,
         launch: () => { if (resume) setRunId(resume.id); else { const next = startRun(w, c, "practice", keepCaseItems(items)); change(next); setRunId(next.assessmentRuns!.at(-1)!.id); } }, action: "Practice" };
     }),
-    ...w.sets.filter(s => !s.archived && s.cards.length).map(s => {
+    ...w.sets.filter(s => !s.archived && s.cards.some(studyableCard)).map(s => {
       const resume = [...w.sessions].reverse().find(r => !r.done && r.questions.length && r.setIds.length === 1 && r.setIds[0] === s.id);
       return { id: "cards-" + s.id, title: s.title, type: s.demo ? "Sample · Cards" : "Cards", count: `${s.cards.length} cards`, resume: !!resume,
         group: deckGroup(w, s.title, s.id, [], s.folderId, s.demo), disabled: false,
@@ -62,9 +62,9 @@ export default function StudyDecks({ w, change, start, resumeSession, openSource
   }
   const card = (d: typeof decks[number]) => <button id={d.id} key={d.id} className="panel deck-card" disabled={d.disabled} onClick={() => launch(d)}>
     <span className="muted small">{d.type}</span><h3>{d.title}</h3><p>{d.count}</p><b>{d.resume ? "Continue" : d.action} →</b></button>;
-  if (runId) return <><button onClick={() => setRunId("")}>Back to decks</button><QuizRunner key={runId} w={w} runId={runId} change={change} openSource={openSource} openRun={setRunId} exit={() => setRunId("")} /></>;
+  if (runId) return <><button onClick={() => setRunId("")}>Back to decks</button><QuizRunner key={runId} w={w} runId={runId} change={change} openSource={openSource} readCitation={readCitation} openRun={setRunId} exit={() => setRunId("")} /></>;
   return <>
-    {header ?? <div className="page-top row between wrap"><div><h1>Study</h1><p className="muted">Pick a deck and start. Your progress stays with you.</p></div><div className="row wrap"><button onClick={add}>Add material</button><button onClick={manage}>Manage questions & drafts</button></div></div>}
+    <div className="page-top row between wrap"><div><h1>Grouped decks</h1><p className="muted">Pick a deck and start. Your progress stays with you.</p></div><div className="row wrap"><button onClick={add}>Add material</button><button onClick={manage}>Manage questions & drafts</button></div></div>
     <div className="study-toolbar">
       <label className="deck-search">Find a deck<input type="search" value={query} onChange={e => update({ ...browse, query: e.target.value, anchor: "" })} placeholder="Search decks, subjects and practice types" /></label>
       <div className="row wrap"><span role="status" aria-live="polite">{filtered.length} decks{query.trim() ? " found" : " available"}</span>

@@ -1,7 +1,8 @@
 // The editor, runner-key and draft-request parts of the format registry.
 import { describe, expect, it } from "vitest";
-import { CHOICE_FORMATS, blankFor, type ChoiceItem } from "./assessment";
-import { FORMATS, displayOptions, draftFormats } from "./formats";
+import { CHOICE_FORMATS, blankFor, demand, gradeChoice, validateItem, type ChoiceItem } from "./assessment";
+import { FORMATS, UNIT_CONVERSION, displayOptions, draftFormats } from "./formats";
+import { equivalentPolynomials, polynomialCoefficients } from "./polynomial";
 
 const source = { id: "s", revision: "r", title: "Synthetic", excerpt: "Synthetic passage." };
 const o = (id: string) => ({ id, text: id.toUpperCase(), rationale: "" });
@@ -12,6 +13,41 @@ const withOptions = (format: ChoiceItem["format"], key: string[] = []): ChoiceIt
 });
 
 describe("format registry: editor and runner parts", () => {
+  it("converts only configured compatible units and preserves legacy numeric grading", () => {
+    const q: ChoiceItem = {
+      ...blankFor("numeric", source),
+      prompt: "Measure the length.",
+      options: [{ ...o("m"), text: "m" }],
+      key: ["1.5", "0.01", UNIT_CONVERSION],
+    };
+    expect(gradeChoice(q, ["150 cm"])).toBe(true);
+    expect(gradeChoice(q, ["0.0015km"])).toBe(true);
+    expect(gradeChoice(q, ["1.5"])).toBe(true);
+    expect(gradeChoice(q, ["152 cm"])).toBe(false);
+    expect(gradeChoice(q, ["1.5 kg"])).toBe(false);
+    expect(gradeChoice(q, ["1.5 M"])).toBe(false);
+    expect(gradeChoice({ ...q, key: ["1.5", "0.01"] }, ["150 cm"])).toBe(false);
+    expect(() => validateItem({ ...q, options: [o("unknown")] })).toThrow();
+  });
+
+  it("preserves matrix cell positions and compares decimal entries exactly", () => {
+    const q: ChoiceItem = {
+      ...blankFor("matrix", source),
+      prompt: "Fill the row vector.",
+      key: ["1", "2", "0.01", "9007199254740993"],
+    };
+    expect(gradeChoice(q, ["1e-2", "9007199254740993.0"])).toBe(true);
+    expect(gradeChoice(q, ["0.01", "9007199254740992"])).toBe(false);
+    const reordered = { ...q, key: ["1", "2", "9007199254740993", "0.01"] };
+    expect(demand(q)).not.toBe(demand(reordered));
+  });
+
+  it("checks polynomial equivalence with exact coefficients and rejects other syntax", () => {
+    expect(equivalentPolynomials("-(x^2) + 4", "(2-x)(2+x)")).toBe(true);
+    expect(equivalentPolynomials("9007199254740993x", "9007199254740992x")).toBe(false);
+    for (const response of ["x/2", "x^-1", "x^9", "x^2 = 1", "1.2x", "x; alert(1)", "(".repeat(129)])
+      expect(polynomialCoefficients(response)).toBeUndefined();
+  });
   it("offers draft formats with the wording the request forms used", () => {
     expect(draftFormats()).toEqual([
       { value: "single-choice", label: "Single choice", nremt: true },

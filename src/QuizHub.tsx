@@ -50,6 +50,10 @@ export default function QuizHub({
   w,
   change,
   openSource,
+  readCitation,
+  runId: routedRunId,
+  reviewItemId,
+  onRunChange,
   openQuestions,
   generateChapter,
   openCourse,
@@ -59,6 +63,10 @@ export default function QuizHub({
   w: Workspace;
   change: (w: Workspace) => void;
   openSource: (id: string, revision?: string, page?: number) => void;
+  readCitation?: import("react").ComponentProps<typeof QuizRunner>["readCitation"];
+  runId?: string;
+  reviewItemId?: string;
+  onRunChange?: (id: string) => void;
   openQuestions: () => void;
   openCourse: (id: string) => void;
   browseSets: () => void;
@@ -70,7 +78,9 @@ export default function QuizHub({
   const [target, setTarget] = useState<"course" | "emt">("course");
   const missedCount = useMemo(() => missedQuestions(w).length, [w]);
   const [tab, setTab] = useState<Tab>("start");
-  const [runId, setRunId] = useState(activeTest(w)?.id || "");
+  const [localRunId, setLocalRunId] = useState(activeTest(w)?.id || "");
+  const runId = routedRunId ?? localRunId;
+  const setRunId = onRunChange ?? setLocalRunId;
   const [error, setError] = useState("");
   const [domain, setDomain] = useState<string>("all");
   const [count, setCount] = useState(10);
@@ -134,6 +144,8 @@ export default function QuizHub({
         glossary={practiceRunGlossary(w, w.assessmentRuns!.find((r) => r.id === runId)!.collectionId)}
         change={change}
         openSource={openSource}
+        readCitation={readCitation}
+        reviewItemId={reviewItemId}
         openRun={setRunId}
         exit={() => setRunId("")}
       />
@@ -180,7 +192,9 @@ export default function QuizHub({
         {!completed.length && <p>No completed quizzes match this search.</p>}
         <ul className="quiz-history-list">{completed.slice(0, resultLimit).map(r => {
           const lines = runLines(w,r);
-          return <li key={r.id}><button onClick={() => setRunId(r.id)}>Review results: {r.title}</button><span>{r.mode === "test" ? "Test" : "Practice"} · {lines.filter(l => l.correct).length} of {lines.length} correct · {new Date(r.submitted!).toLocaleString()}</span></li>;
+          const pending = lines.filter((line) => line.pending).length;
+          const graded = lines.length - pending;
+          return <li key={r.id}><button onClick={() => setRunId(r.id)}>Review results: {r.title}</button><span>{r.mode === "test" ? "Test" : "Practice"}{graded > 0 && ` · ${lines.filter(l => l.correct).length} of ${graded} correct`}{pending > 0 && ` · ${pending} awaiting marks`} · {new Date(r.submitted!).toLocaleString()}</span></li>;
         })}</ul>
         {completed.length > resultLimit && <button onClick={() => setResultLimit(n => n + 10)}>Show more results</button>}
       </details>}

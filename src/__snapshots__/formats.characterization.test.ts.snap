@@ -158,6 +158,34 @@ exports[`question formats (characterization) > fill-blank > keeps response and k
 }
 `;
 
+exports[`question formats (characterization) > hotspot > keeps blank shapes 1`] = `
+{
+  "key": [
+    "",
+    "",
+    "",
+    "",
+  ],
+  "options": 1,
+  "rows": undefined,
+  "rule": "image-region-v1",
+}
+`;
+
+exports[`question formats (characterization) > hotspot > keeps response and key lines 1`] = `
+{
+  "display": [
+    "target",
+  ],
+  "key": [
+    "Top left",
+  ],
+  "right": [
+    "10% from left, 25% from top",
+  ],
+}
+`;
+
 exports[`question formats (characterization) > keeps shape-specific key errors 1`] = `
 {
   "build": "A build list keys an ordered subset and leaves at least one distractor.",
@@ -197,6 +225,38 @@ exports[`question formats (characterization) > matching > keeps response and key
   "right": [
     "R2: B",
     "R1: A",
+  ],
+}
+`;
+
+exports[`question formats (characterization) > matrix > keeps blank shapes 1`] = `
+{
+  "key": [
+    "2",
+    "2",
+    "",
+    "",
+    "",
+    "",
+  ],
+  "options": 1,
+  "rows": undefined,
+  "rule": "matrix-number-v1",
+}
+`;
+
+exports[`question formats (characterization) > matrix > keeps response and key lines 1`] = `
+{
+  "display": [
+    "matrix",
+  ],
+  "key": [
+    "1, 0",
+    "-2, 3",
+  ],
+  "right": [
+    "1.0, 0",
+    "-2, 3",
   ],
 }
 `;
@@ -333,6 +393,59 @@ exports[`question formats (characterization) > ordering > keeps response and key
     "C",
     "A",
     "B",
+  ],
+}
+`;
+
+exports[`question formats (characterization) > plot-points > keeps blank shapes 1`] = `
+{
+  "key": [
+    "",
+    "",
+  ],
+  "options": 1,
+  "rows": undefined,
+  "rule": "cartesian-points-v1",
+}
+`;
+
+exports[`question formats (characterization) > plot-points > keeps response and key lines 1`] = `
+{
+  "display": [
+    "plot",
+  ],
+  "key": [
+    "(1, 2)",
+    "(-3, 4)",
+  ],
+  "right": [
+    "(-3, 4)",
+    "(1, 2)",
+  ],
+}
+`;
+
+exports[`question formats (characterization) > polynomial > keeps blank shapes 1`] = `
+{
+  "key": [
+    "o0",
+  ],
+  "options": 1,
+  "rows": undefined,
+  "rule": "integer-polynomial-v1",
+}
+`;
+
+exports[`question formats (characterization) > polynomial > keeps response and key lines 1`] = `
+{
+  "display": [
+    "p",
+  ],
+  "key": [
+    "x^2 - 1",
+  ],
+  "right": [
+    "(x+1)(x-1)",
   ],
 }
 `;
