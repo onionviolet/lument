@@ -5,7 +5,7 @@ import MedicalTerms, { type TermEntry } from "./MedicalTerms";
 import { HotspotAnswer, HotspotImage } from "./Hotspot";
 import MatrixFields from "./MatrixFields";
 import PlotPoints from "./PlotPoints";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Flag, Star, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useCountdown, useClock } from "./useCountdown";
 import type { Workspace } from "./model";
@@ -132,6 +132,13 @@ export default function QuizRunner({
   const [announce, setAnnounce] = useState("");
   const [orderText, setOrderText] = useState("");
   const [drag, setDrag] = useState(-1);
+  const [sequenceEdit, setSequenceEdit] = useState<{
+    optionId: string;
+    message: string;
+    focus: boolean;
+    direction?: "up" | "down";
+  } | null>(null);
+  const sequence = useRef<HTMLDivElement>(null);
   const [reviewFilter, setReviewFilter] = useState("all");
   const [confirmIncomplete, setConfirmIncomplete] = useState(false);
   const confirmationHeading = useRef<HTMLHeadingElement>(null);
@@ -167,11 +174,20 @@ export default function QuizRunner({
   const now = useClock(1000, !!run && !done && run.deadline === undefined);
   const position = Math.min(run?.position ?? 0, (run?.items.length ?? 1) - 1);
   const q = run?.items[position];
-  // A typed order or half-finished drag belongs to one question.
+  // Sequence editing state belongs to one question.
   useEffect(() => {
     setOrderText("");
     setDrag(-1);
+    setSequenceEdit(null);
   }, [q?.id]);
+  useLayoutEffect(() => {
+    if (!sequenceEdit?.focus) return;
+    const row = [...(sequence.current?.querySelectorAll<HTMLLIElement>("[data-sequence-option]") ?? [])]
+      .find((el) => el.dataset.sequenceOption === sequenceEdit.optionId);
+    const direction = sequenceEdit.direction;
+    const preferred = direction && row?.querySelector<HTMLButtonElement>(`button[data-direction="${direction}"]:not(:disabled)`);
+    (preferred || row?.querySelector<HTMLButtonElement>("button:not(:disabled)"))?.focus();
+  }, [sequenceEdit]);
   useMarks(promptBox, (q && run?.highlights?.[q.id]) || []);
   const checked = (item: ChoiceItem) =>
     (w.questionAttempts || []).some(
@@ -234,7 +250,7 @@ export default function QuizRunner({
         primary();
       } else if (
         (k === "n" || k === "N" || (k === "ArrowRight" && tag !== "INPUT")) &&
-        !(exam && run.nav === "forward" && !answered(q))
+        !mustAnswer
       ) {
         e.preventDefault();
         if (position < run.items.length - 1) go(position + 1);
@@ -270,13 +286,17 @@ export default function QuizRunner({
   const answered = (item: ChoiceItem) => exam && item.format === "short-answer"
     ? !!run.responses[item.id]?.[0]?.trim()
     : responseComplete(item, run.responses[item.id] || []);
+  const mustAnswer = exam && run.nav === "forward" && !answered(q);
   const flagged = (item: ChoiceItem) => !!run.flags?.includes(item.id);
   const progressCount = exam
     ? run.items.filter(answered).length
     : run.items.filter(checked).length;
 
-  function put(next: string[]) {
-    act(() => change(answerRun(w, run!.id, q!.id, next)));
+  function put(next: string[], afterChange?: () => void) {
+    act(() => {
+      change(answerRun(w, run!.id, q!.id, next));
+      afterChange?.();
+    });
   }
   function choose(index: number) {
     if (locked) return;
@@ -330,6 +350,7 @@ export default function QuizRunner({
   }
   function primary() {
     if (exam) {
+      if (mustAnswer) return;
       if (position < run!.items.length - 1) go(position + 1);
       else setScreen("review");
     } else if (!isChecked) {
@@ -1089,24 +1110,28 @@ export default function QuizRunner({
     const free = displayOptions(item).filter((o) => !response.includes(o.id));
     const text = orderText,
       setText = setOrderText;
-    const move = (from: number, to: number) => {
-      if (locked || from < 0 || from >= response.length || to < 0 || to >= response.length) return;
-      const next = [...response];
-      const [x] = next.splice(from, 1);
-      next.splice(to, 0, x);
-      put(next);
-    };
     const name = (oid: string) => item.options.find((o) => o.id === oid)!.text;
+    const edit = (next: string[], optionId: string, message: string, focus: boolean, direction?: "up" | "down") =>
+      put(next, () => setSequenceEdit({ optionId, message, focus, direction }));
+    const move = (from: number, to: number, focus = false) => {
+      if (locked || from === to || from < 0 || from >= response.length || to < 0 || to >= response.length) return;
+      const next = [...response];
+      const [oid] = next.splice(from, 1);
+      next.splice(to, 0, oid);
+      edit(next, oid, `${name(oid)} moved to position ${to + 1}.`, focus, to < from ? "up" : "down");
+    };
     return (
-      <div className="quiz-seq">
+      <div className="quiz-seq" ref={sequence}>
+        <div className="sr-only" role="status">{sequenceEdit?.message}</div>
         <div>
           <h4>Available</h4>
           <ul>
             {free.map((o, i) => (
-              <li key={o.id}>
+              <li key={o.id} data-sequence-option={o.id}>
                 <button
                   disabled={locked}
-                  onClick={() => put([...response, o.id])}
+                  onClick={(e) => edit([...response, o.id], o.id,
+                    `${o.text} added at position ${response.length + 1}.`, e.detail === 0)}
                 >
                   <span className="quiz-key" aria-hidden="true">
                     {i + 1}
@@ -1124,6 +1149,7 @@ export default function QuizRunner({
             {response.map((oid, i) => (
               <li
                 key={oid}
+                data-sequence-option={oid}
                 draggable={!locked}
                 onDragStart={() => { if (!locked) setDrag(i); }}
                 onDragEnd={() => setDrag(-1)}
@@ -1137,22 +1163,25 @@ export default function QuizRunner({
                 <span className="row">
                   <button
                     disabled={locked || i === 0}
+                    data-direction="up"
                     aria-label={`Move ${name(oid)} up`}
-                    onClick={() => move(i, i - 1)}
+                    onClick={(e) => move(i, i - 1, e.detail === 0)}
                   >
                     ↑
                   </button>
                   <button
                     disabled={locked || i === response.length - 1}
+                    data-direction="down"
                     aria-label={`Move ${name(oid)} down`}
-                    onClick={() => move(i, i + 1)}
+                    onClick={(e) => move(i, i + 1, e.detail === 0)}
                   >
                     ↓
                   </button>
                   <button
                     disabled={locked}
                     aria-label={`Remove ${name(oid)}`}
-                    onClick={() => put(response.filter((r) => r !== oid))}
+                    onClick={(e) => edit(response.filter((r) => r !== oid), oid,
+                      `${name(oid)} returned to Available.`, e.detail === 0)}
                   >
                     ×
                   </button>
@@ -1329,7 +1358,6 @@ export default function QuizRunner({
     (e) => e.itemId === q.id && e.kind === "hint",
   );
   const last = position === run.items.length - 1;
-  const mustAnswer = exam && run.nav === "forward" && !answered(q);
   return (
     <section className="quiz-shell" aria-label="Quiz">
       {Header()}

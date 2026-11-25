@@ -94,6 +94,68 @@ const shot = (page, name) => page.screenshot({ path: `${OUT}/${name}.png` });
   await c2.ctx.close();
 }
 
+// A deterministic two-question sequence quiz, in either question order.
+{
+  const backup = JSON.parse(await readFile(`${FIX}/old-v1-backup.json`, "utf8"));
+  const [collection] = backup.workspace.questionCollections;
+  const [template] = collection.items;
+  collection.id = "sequence-proof";
+  collection.title = "Synthetic sequence quiz";
+  collection.items = ["ordering", "build-list"].map((format) => ({
+    ...template, id: format, format, prompt: `Synthetic ${format} question`,
+    rule: "exact-sequence-v1",
+    options: ["Alpha", "Beta", "Gamma"].map((text) => ({ id: text, text, rationale: "" })),
+    key: format === "ordering" ? ["Alpha", "Beta", "Gamma"] : ["Alpha", "Beta"],
+  }));
+  backup.workspace.assessmentRuns = [];
+  backup.workspace.questionAttempts = [];
+  backup.workspace.questionMarks = [];
+  const file = `${OUT}/synthetic-sequence-backup.json`;
+  await writeFile(file, JSON.stringify(backup));
+  const { ctx, page } = await fresh();
+  await restore(page, file);
+  await nav(page, "Practice quizzes");
+  await page.getByLabel("Quiz domain").selectOption("collection:sequence-proof");
+  await page.getByLabel("Quiz length").fill("2");
+  await page.getByRole("button", { name: "Start quiz", exact: true }).click();
+
+  const sequence = page.locator(".quiz-seq");
+  const list = sequence.getByRole("list", { name: "Your list", exact: true });
+  const status = sequence.getByRole("status");
+  async function tabTo(button) {
+    for (let n = 0; n < 15 && !(await button.evaluate((el) => el === document.activeElement)); n++)
+      await page.keyboard.press("Tab");
+    await expect(button).toBeFocused();
+  }
+  for (let n = 1; n <= 2; n++) {
+    await expect(page.getByRole("heading", { name: `Question ${n} of 2` })).toBeFocused();
+    await expect(status).toHaveText("");
+    await tabTo(sequence.getByRole("button", { name: "Add: Alpha", exact: true }));
+    await page.keyboard.press("Enter");
+    await expect(list.getByRole("button", { name: "Remove Alpha" })).toBeFocused();
+    await expect(status).toHaveText("Alpha added at position 1.");
+    const addBeta = sequence.getByRole("button", { name: "Add: Beta", exact: true });
+    await addBeta.press("Enter");
+    const up = list.getByRole("button", { name: "Move Beta up" });
+    const down = list.getByRole("button", { name: "Move Beta down" });
+    await expect(up).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(down).toBeFocused();
+    await expect(status).toHaveText("Beta moved to position 1.");
+    await page.keyboard.press("Enter");
+    await expect(up).toBeFocused();
+    await expect(status).toHaveText("Beta moved to position 2.");
+    await page.keyboard.press("Tab");
+    await expect(list.getByRole("button", { name: "Remove Beta" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(addBeta).toBeFocused();
+    await expect(status).toHaveText("Beta returned to Available.");
+    if (n === 1) await page.keyboard.press("n");
+  }
+  record("Ordering and build-list keyboard edits keep focus and report each change");
+  await ctx.close();
+}
+
 // ---------- B. main flow on the synthetic EMT library ----------
 let { ctx, page } = await fresh();
 globalThis.__page = page;
@@ -234,6 +296,11 @@ await page.getByRole("button", { name: /Start mock exam/ }).click();
 await expect(page.getByRole("heading", { name: /Question 1 of 70/ })).toBeVisible();
 await expect(page.getByRole("button", { name: "Previous" })).toHaveCount(0);
 await expect(page.getByRole("button", { name: "Next" })).toBeDisabled();
+await expect(page.getByRole("heading", { name: "Question 1 of 70" })).toBeFocused();
+for (const key of ["Enter", "n", "ArrowRight"]) {
+  await page.keyboard.press(key);
+  await expect(page.getByRole("heading", { name: "Question 1 of 70" })).toBeFocused();
+}
 await answerOne(true);
 await expect(page.getByRole("button", { name: "Next" })).toBeEnabled();
 const t = await page.getByRole("timer").innerText();
