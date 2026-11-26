@@ -37,7 +37,7 @@ export default function ProgressTable({
               <td>{r.seenItems} of {r.items}</td>
               <td>{r.correct} of {r.attempts}</td>
               <td>{r.accuracy === undefined ? "Not enough attempts" : `${r.accuracy}%`}</td>
-              <td>{r.lastSeen ? new Date(r.lastSeen).toLocaleDateString() : "Never"}</td>
+              <td>{r.lastSeen !== undefined ? new Date(r.lastSeen).toLocaleDateString() : "Never"}</td>
               <td>{r.band}</td>
             </tr>
           ))}

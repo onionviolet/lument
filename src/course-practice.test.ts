@@ -76,6 +76,7 @@ describe("shared course-to-practice flow", () => {
   it("restores the course glossary when a run resumes globally and avoids a medical fallback for a removed course", () => {
     const {w,fireCourse}=fixture();
     expect(practiceRunGlossary(w,`course-practice:${fireCourse.id}`)?.[0].term).toBe("scene hazards");
+    expect(practiceRunGlossary(w,`quiz:learner-course:${fireCourse.id}`)?.[0].term).toBe("scene hazards");
     expect(practiceRunGlossary(w,"course-practice:missing")).toEqual([]);
     expect(practiceRunGlossary(w,"other-run")).toBeUndefined();
   });

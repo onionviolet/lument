@@ -3,10 +3,12 @@ import type { Course, Note, Session, Workspace } from "./model";
 import { readPdfResume } from "./pdf-resume";
 import { ReadingProgress } from "./ReadingProgress";
 import { classDayLabel, todayOf, type TodayReading } from "./today";
+import { useMemo } from "react";
+import { scheduledQuestions } from "./weak-spots";
 
 export default function Today({
   w, now: time, enabled, read, openNote, openSchedule, markRead,
-  resumeStudy, resumeQuiz, review, browse, add,
+  resumeStudy, resumeQuiz, review, reviewQuestions, browse, add,
 }: {
   w: Workspace;
   now: number;
@@ -18,11 +20,16 @@ export default function Today({
   resumeStudy: (session: Session) => void;
   resumeQuiz: (id: string) => void;
   review: (setId?: string) => void;
+  reviewQuestions?: () => void;
   browse: () => void;
   add: () => void;
 }) {
   const now = new Date(time);
   const today = todayOf(w, now);
+  const schedule = useMemo(() => scheduledQuestions(w), [w]);
+  const dueQuestions = schedule.filter((row) => row.due <= time);
+  const unfinishedDue = w.assessmentRuns?.some((run) => run.submitted === undefined && run.mode === "practice" && run.collectionId === "quiz:due");
+  const questionHeadline = `${dueQuestions.length} ${dueQuestions.length === 1 ? "question" : "questions"} to review today.`;
   const resumable = [
     ...w.sessions.filter((s) => !s.done && s.questions.length).map((session) => ({
       id: session.id,
@@ -109,7 +116,8 @@ export default function Today({
             {now.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}
           </span>
           <h1>Today</h1>
-          <p className="today-headline">{today.headline}</p>
+          <p className="today-headline">{dueQuestions.length && !today.dueCount && !today.readings.some((r) => !r.item.done)
+            ? questionHeadline : today.headline + (dueQuestions.length ? " " + questionHeadline : "")}</p>
         </div>
         <div className="row wrap">
           <button onClick={browse} disabled={!enabled}>Browse study sets</button>
@@ -171,6 +179,12 @@ export default function Today({
                 : "Cards come back here after you study them, when their next review is due."}
             </p>
           )}
+          {schedule.length > 0 && <section aria-label="Question review">
+            <p className="today-count"><strong>{dueQuestions.length}</strong> {dueQuestions.length === 1 ? "question" : "questions"}</p>
+            {unfinishedDue ? <p className="muted">{enabled ? "Continue your unfinished due review in Continue studying." : "Finish your open test before continuing question review."}</p>
+              : dueQuestions.length ? <button disabled={!enabled || !reviewQuestions} onClick={reviewQuestions}>Review due questions ({Math.min(10, dueQuestions.length)})</button>
+                : <p className="muted">Next question review {whenDue(schedule[0].due, now)}.</p>}
+          </section>}
         </section>
         {today.upcoming.length > 0 && (
         <section className="panel" aria-labelledby="today-upcoming">

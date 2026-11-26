@@ -39,6 +39,7 @@ export function CourseHome({
   onPin,
   read,
   readCitation,
+  practiceRoute,
   note,
   study,
   resume,
@@ -63,6 +64,7 @@ export function CourseHome({
   onPin: () => void;
   read: OpenSource;
   readCitation?: import("react").ComponentProps<typeof CoursePractice>["readCitation"];
+  practiceRoute?: Pick<import("react").ComponentProps<typeof CoursePractice>, "runId" | "reviewItemId" | "onRunChange">;
   note: (n: Note) => void;
   study: (s: SetData) => void;
   resume: (s: Session) => void;
@@ -363,7 +365,7 @@ export function CourseHome({
       )}
       {tab === "Practice & questions" && (
         <>
-          <CoursePractice key={course.id} w={w} course={course} change={recordPractice} read={read} readCitation={readCitation} generate={generatePractice} />
+          <CoursePractice key={course.id} w={w} course={course} change={recordPractice} read={read} readCitation={readCitation} generate={generatePractice} {...practiceRoute} />
           <h2>Study sets</h2>
           {setStudySetLink && (
             <details className="panel">

@@ -1,4 +1,5 @@
 import type { Course, Note, Workspace, Mode } from "./model";
+import type { ChoiceItem } from "./assessment";
 import { hasTag } from "./note-links";
 
 import { courseLink } from "./course-reference";
@@ -102,6 +103,7 @@ export function courseResources(w: Workspace, course: Course) {
     Object.values(graph?.artifacts || {}).flat(),
   );
   const graphObjectiveIds = new Set((graph?.objectives || []).map((o) => o.id));
+  const objectiveIds = new Set([...graphObjectiveIds, ...course.objectives.map(o => o.id)]);
   const scheduled = (course.readingSchedule ?? []).flatMap((day) => day.items);
   const scheduledNotes = new Set(
     scheduled.filter((item) => item.kind === "note").map((item) => item.target),
@@ -130,14 +132,10 @@ export function courseResources(w: Workspace, course: Course) {
         course.objectives.some((o) => o.setId === s.id) ||
         s.cards.some((c) => !!c.sourceId && sourceIds.has(c.sourceId))),
   );
-  const collections = (w.questionCollections || []).filter((c) =>
-    c.items.some(
-      (q) =>
-        sourceIds.has(q.source.id) ||
-        course.objectives.some((o) => o.id === q.objectiveId) ||
-        graphObjectiveIds.has(q.objectiveId || ""),
-    ),
-  );
+  const includesQuestion = (q: ChoiceItem) => sourceIds.has(q.source.id) ||
+    (!!q.objectiveId && objectiveIds.has(q.objectiveId)) ||
+    !!q.meta?.objectiveLinks?.some(link => objectiveIds.has(link.objectiveId) && sourceIds.has(link.sourceId));
+  const collections = (w.questionCollections || []).filter(c => c.items.some(includesQuestion));
   const artifacts = (w.artifacts || []).filter(
     (a) =>
       graphArtifactIds.has(a.id) ||
@@ -150,7 +148,7 @@ export function courseResources(w: Workspace, course: Course) {
   const sessions = w.sessions.filter(
     (s) => !s.done && s.setIds.some((id) => sets.some((set) => set.id === id)),
   );
-  return { notes, sources, sets, collections, artifacts, sessions };
+  return { notes, sources, sets, collections, artifacts, sessions, includesQuestion };
 }
 
 export function safeWebsite(value: string) {
@@ -193,6 +191,7 @@ export type Navigation = {
   sessionId?: string;
   quizRunId?: string;
   quizItemId?: string;
+  quizOrigin?: "courses" | "questions" | "stats";
   noteId?: string;
 };
 export type NavigationPreferences = {
@@ -234,6 +233,7 @@ function validPosition(x: unknown): x is Navigation {
   const n = x as Navigation;
   return (
     pages.has(n.page) &&
+    (n.quizOrigin === undefined || ["courses", "questions", "stats"].includes(n.quizOrigin)) &&
     (n.mode === undefined ||
       ["Flashcards", "Learn", "Test", "Write", "Spell", "Match"].includes(
         n.mode,

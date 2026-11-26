@@ -1,7 +1,27 @@
 import { historyOf, keepCases, pool, type Built, type Rng } from "./emt";
 import type { Workspace } from "./model";
+import { indexedQuestionReview, practiceRecord } from "./quiz-history";
 
 const WEEK = 7 * 86_400_000;
+
+// The schedule belongs to the version of the question the learner answered.
+export function scheduledQuestions(w: Workspace, nremtOnly = false) {
+  return pool(w, { nremtOnly }).flatMap(p => {
+    if (!practiceRecord(w, p.q).attempts) return [];
+    const review = indexedQuestionReview(w, p.q);
+    return review.due ? [{ p, due: review.due }] : [];
+  }).sort((a, b) => a.due - b.due);
+}
+
+export function buildDueQuestions(w: Workspace, n = 10, now = Date.now(), nremtOnly = false): Built {
+  const limit = Number.isFinite(n) ? Math.max(1, Math.min(100, Math.round(n))) : 10;
+  const items = keepCases(w, scheduledQuestions(w, nremtOnly)
+    .filter((row) => row.due <= now).slice(0, limit).map((row) => row.p));
+  return {
+    items, short: 0, notes: [],
+    profile: { kind: "due", scored: false, reviewedFallbacks: items.filter((p) => p.status !== "verified").length },
+  };
+}
 
 // Questions the learner's own history shows they missed last time, newest misses first.
 // Works for any collection, not only EMT-tagged items, and runs only items that may run

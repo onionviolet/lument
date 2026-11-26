@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 // Short, source-linked orientation definitions. This is deliberately a small
 // reviewed vocabulary, not a general medical dictionary or clinical protocol.
 export const medicalTerms = [
@@ -42,17 +42,32 @@ export function termsIn(text: string, entries: TermEntry[] = medicalTerms) {
 }
 export default function MedicalTerms({ text, onOpen, entries = medicalTerms, openSource }: { text: string; onOpen: (term: string) => void; entries?: TermEntry[]; openSource?: (id: string, revision?: string, page?: number) => void }) {
   const [active, setActive] = useState("");
+  const disclosure = useRef<HTMLDetailsElement>(null);
+  const trigger = useRef<HTMLButtonElement | null>(null);
   const terms = termsIn(text, entries);
   if (!terms.length) return null;
   function open(term: string) { setActive(term); onOpen(term); }
-  return <aside className="medical-terms" aria-label="Term help">
-    <p>Term help · using a definition counts as assistance</p>
-    {terms.map((entry) => <span className="medical-term" key={entry.term} onMouseEnter={() => open(entry.term)} onMouseLeave={(e) => { if (!e.currentTarget.contains(document.activeElement)) setActive(""); }}>
-      <button type="button" aria-expanded={active === entry.term} onFocus={() => open(entry.term)} onClick={() => open(entry.term)} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setActive(""); } }}>{entry.term}</button>
+  return <aside className="medical-terms" aria-label="Term help" onKeyDown={event => {
+    if (event.key !== "Escape") return;
+    event.preventDefault(); event.stopPropagation();
+    if (active) {
+      trigger.current?.focus();
+      setActive("");
+    } else if (disclosure.current) {
+      disclosure.current.open = false;
+      disclosure.current.querySelector("summary")?.focus();
+    }
+  }}>
+    <details ref={disclosure} onToggle={event => { if (!event.currentTarget.open) setActive(""); }}>
+    <summary>Term help (definitions count as assistance)</summary>
+    <p>Opening this group does not count as help. Hover, focus or tap a term to open its definition and record assistance.</p>
+    {terms.map((entry) => <span className="medical-term" key={entry.term} onMouseEnter={(event) => { trigger.current = event.currentTarget.querySelector("button"); open(entry.term); }} onMouseLeave={(e) => { if (!e.currentTarget.contains(document.activeElement)) setActive(""); }}>
+      <button type="button" aria-expanded={active === entry.term} onFocus={(event) => { trigger.current = event.currentTarget; open(entry.term); }} onClick={() => open(entry.term)}>{entry.term}</button>
       {active === entry.term && <span className="medical-definition">{entry.definition}{" "}
         {entry.url && <a href={entry.url} target="_blank" rel="noreferrer">Source: MedlinePlus</a>}
         {entry.sourceId && openSource && <button type="button" onClick={() => openSource(entry.sourceId!, entry.revision, entry.page)}>Source: {entry.sourceTitle}</button>}{" "}
         <button type="button" aria-label={`Close ${entry.term} definition`} onClick={() => setActive("")}>Close</button></span>}
     </span>)}
+    </details>
   </aside>;
 }

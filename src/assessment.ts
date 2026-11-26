@@ -1,5 +1,6 @@
 import { id, type Workspace, type ContextItem, type Review } from "./model";
 import { schedule } from "./engine";
+import { readCourseGraph } from "./course-graph";
 import { isDataUrl, isRef } from "./media";
 import {
   FORMATS,
@@ -188,6 +189,8 @@ export interface ItemImage {
   src: string;
   alt: string;
 }
+export type CalculatorPermission = "basic" | "scientific" | "graphing";
+export const CALCULATOR_PERMISSIONS: CalculatorPermission[] = ["basic", "scientific", "graphing"];
 export interface ChoiceItem {
   id: string;
   revision: number;
@@ -205,6 +208,8 @@ export interface ChoiceItem {
   meta?: ItemMeta;
   case?: ItemCase;
   image?: ItemImage;
+  // Author permission, frozen with each run snapshot. Absence means off.
+  calculator?: CalculatorPermission;
 }
 export interface QuestionCollection {
   id: string;
@@ -243,6 +248,12 @@ export interface ChoiceMark {
   note: string;
   time: number;
 }
+export interface MarkOffset { text: string; start: number; }
+export interface ItemMarkOffsets {
+  stemLength: number;
+  highlights?: MarkOffset[];
+  underlines?: MarkOffset[];
+}
 export interface AssessmentRun {
   id: string;
   collectionId: string;
@@ -263,12 +274,21 @@ export interface AssessmentRun {
   nav?: "free" | "forward";
   origins?: Record<string, string>;
   profile?: RunProfile;
-  // Learner notes and highlighted passages, keyed by item id. Never graded.
+  // Learner notes and marked passages, keyed by item id. Never graded.
   notes?: Record<string, string>;
   highlights?: Record<string, string[]>;
+  underlines?: Record<string, string[]>;
+  // Only ambiguous quote occurrences need anchors. Offsets are UTF-16 positions
+  // in the whitespace-normalized rendered stem, checked again when painted.
+  markOffsets?: Record<string, ItemMarkOffsets>;
+  // Personal process-of-elimination marks, keyed by saved item and option IDs.
+  // They never change a response or count as disclosed help.
+  eliminated?: Record<string, string[]>;
 }
 export const NOTE_MAX = 4000;
 export const HIGHLIGHT_MAX = 500;
+export const MARK_STEM_MAX = 100000;
+export const MARK_OFFSETS_MAX = 200;
 export interface RunProfile {
   kind: "domain" | "weak" | "due" | "mock" | "custom" | "missed";
   scored: boolean;
@@ -296,6 +316,9 @@ export const RUN_FIELDS = [
   "profile",
   "notes",
   "highlights",
+  "underlines",
+  "markOffsets",
+  "eliminated",
 ];
 export const ITEM_FIELDS = [
   "id",
@@ -314,12 +337,15 @@ export const ITEM_FIELDS = [
   "meta",
   "case",
   "image",
+  "calculator",
 ];
 const obj = (v: any) => !!v && typeof v === "object" && !Array.isArray(v);
 const finite = (v: any) => typeof v === "number" && Number.isFinite(v);
 export function validateItem(v: unknown): ChoiceItem {
   const q = v as ChoiceItem;
   fields(q, ITEM_FIELDS);
+  if (q.calculator !== undefined && !CALCULATOR_PERMISSIONS.includes(q.calculator))
+    throw new Error("Calculator permission must be basic, scientific, graphing or omitted.");
   if (
     !nonempty(q.id) ||
     !Number.isInteger(q.revision) ||
@@ -557,6 +583,20 @@ export function validateCollection(v: unknown): QuestionCollection {
   return c;
 }
 export function validateBindings(w: Workspace, c: QuestionCollection) {
+  let graphObjectives: Set<string> | undefined;
+  function objectiveExists(id: string) {
+    // Preserve the historical legacy path even if an unrelated graph needs repair.
+    if (w.courses.some((course) => course.objectives.some((objective) => objective.id === id))) return true;
+    if (!graphObjectives) {
+      graphObjectives = new Set();
+      for (const course of w.courses) {
+        try {
+          for (const objective of readCourseGraph(w, course, true).graph.objectives || []) graphObjectives.add(objective.id);
+        } catch { /* A malformed graph cannot establish an objective binding. */ }
+      }
+    }
+    return graphObjectives.has(id);
+  }
   for (const q of c.items) {
     const source = w.sources.find((s) => s.id === q.source.id),
       r = source?.revisions.find((r) => r.id === q.source.revision);
@@ -573,7 +613,7 @@ export function validateBindings(w: Workspace, c: QuestionCollection) {
       throw new Error("Passage must exist on the cited page.");
     if (
       q.objectiveId &&
-      !w.courses.some((c) => c.objectives.some((o) => o.id === q.objectiveId))
+      !objectiveExists(q.objectiveId)
     )
       throw new Error("Choose an existing objective or leave it unattached.");
   }
@@ -599,6 +639,7 @@ export function demand(q: ChoiceItem) {
       ]
     : base;
   const extra = {
+    ...(q.calculator ? { calculator: q.calculator } : {}),
     ...(q.case ? { case: q.case.text } : {}),
     ...(q.image ? { image: q.image.src } : {}),
     ...(q.format === "hotspot" && q.image ? { alt: q.image.alt } : {}),
@@ -722,6 +763,34 @@ export function keepCaseItems(
     return groups.get(q.case.id)!.sort((a, b) => at(a) - at(b));
   });
 }
+// A recent submitted test exposes every item in that sitting. In practice
+// only disclosures for that item count. Reopening a previous exposure never
+// extends its time window, and a changed answer demand starts independently.
+function recentlyExposedItems(w: Workspace, items: ChoiceItem[], time: number) {
+  const exposed = new Set<string>();
+  if (!w.assessmentRuns?.length) return exposed;
+  const candidates = new Map(items.map(item => [item.id, item]));
+  const fingerprints = new Map<string, string>();
+  const recent = (at: number) => at <= time && at + 86400000 > time;
+  for (const prior of w.assessmentRuns) {
+    const wholeTest = prior.mode === "test" && prior.submitted !== undefined && recent(prior.submitted);
+    const disclosed = wholeTest ? undefined : new Set(prior.events.filter(event =>
+      event.kind !== "prior-exposure" && recent(event.time) && candidates.has(event.itemId)
+    ).map(event => event.itemId));
+    if (disclosed?.size === 0) continue;
+    for (const old of prior.items) {
+      const candidate = candidates.get(old.id);
+      if (!candidate || (disclosed && !disclosed.has(old.id))) continue;
+      const fingerprint = fingerprints.get(old.id) ?? demand(candidate);
+      fingerprints.set(old.id, fingerprint);
+      if (demand(old) !== fingerprint) continue;
+      exposed.add(old.id);
+      candidates.delete(old.id);
+    }
+    if (!candidates.size) break;
+  }
+  return exposed;
+}
 export function startRun(
   w: Workspace,
   c: QuestionCollection,
@@ -746,6 +815,7 @@ export function startRun(
     throw new Error(
       "Draft, disputed and retired questions cannot be practiced or scored.",
     );
+  const exposed = recentlyExposedItems(w, items, time);
   const run: AssessmentRun = {
     id: id(),
     collectionId: c.id,
@@ -753,37 +823,10 @@ export function startRun(
     mode,
     items: structuredClone(items),
     responses: {},
-    events: items.flatMap((q) => {
-      const exposed = (w.assessmentRuns || []).some((prior) => {
-        if (
-          !prior.items.some(
-            (old) => old.id === q.id && demand(old) === demand(q),
-          )
-        )
-          return false;
-        return (
-          (prior.mode === "test" &&
-            prior.submitted !== undefined &&
-            prior.submitted <= time &&
-            prior.submitted + 86400000 > time) ||
-          prior.events.some(
-            (e) =>
-              e.itemId === q.id && e.time <= time && e.time + 86400000 > time,
-          )
-        );
-      });
-      return exposed
-        ? [
-            {
-              id: id(),
-              itemId: q.id,
-              kind: "prior-exposure" as const,
-              time,
-              text: "Earlier feedback or answer disclosure is recent. This response is assisted; independent retrieval returns after a day without disclosure.",
-            },
-          ]
-        : [];
-    }),
+    events: items.filter(q => exposed.has(q.id)).map(q => ({
+      id: id(), itemId: q.id, kind: "prior-exposure", time,
+      text: "Earlier feedback or answer disclosure is recent. This response is assisted; independent retrieval returns after a day without disclosure.",
+    })),
     started: time,
     attemptIds: [],
     ...extras,
@@ -897,13 +940,29 @@ export function setRunProgress(
     ...(position === undefined ? {} : { position }),
   });
 }
-// Notes and highlights stay editable after submit so the answer review can use them.
+export function setRunEliminated(w: Workspace, runId: string, itemId: string, options: string[]): Workspace {
+  const r = runFor(w, runId);
+  if (r.submitted !== undefined || (r.mode === "practice" &&
+    w.questionAttempts?.some((a) => a.runId === runId && a.snapshot.id === itemId))) return w;
+  const item = r.items.find((q) => q.id === itemId);
+  if (!item || !["single-choice", "multiple-response"].includes(item.format) ||
+    !strings(options) || !unique(options) || options.some((id) => !item.options.some((o) => o.id === id)))
+    throw new Error("Eliminated choices must belong to a choice question in this run.");
+  const eliminated = { ...r.eliminated };
+  if (options.length) eliminated[itemId] = [...options];
+  else delete eliminated[itemId];
+  const next = { ...r };
+  if (Object.keys(eliminated).length) next.eliminated = eliminated;
+  else delete next.eliminated;
+  return replaceRun(w, next);
+}
+// Notes and passage marks stay editable after submit so answer review can use them.
 // They never touch responses, items or grading.
 export function setRunNote(
   w: Workspace,
   runId: string,
   itemId: string,
-  patch: { note?: string; highlights?: string[] },
+  patch: { note?: string; highlights?: string[]; underlines?: string[]; markOffsets?: ItemMarkOffsets },
 ): Workspace {
   const r = runFor(w, runId);
   if (!r.items.some((q) => q.id === itemId))
@@ -919,21 +978,60 @@ export function setRunNote(
     return Object.keys(next).length ? next : undefined;
   };
   const note = patch.note?.slice(0, NOTE_MAX);
-  const marks = patch.highlights
-    ?.map((t) => t.replace(/\s+/g, " ").trim().slice(0, HIGHLIGHT_MAX))
-    .filter(Boolean);
   const next = { ...r };
   if (note !== undefined) {
     const notes = keep(r.notes, note, !note.trim());
     if (notes) next.notes = notes;
     else delete next.notes;
   }
-  if (marks !== undefined) {
-    const highlights = keep(r.highlights, [...new Set(marks)], !marks.length);
-    if (highlights) next.highlights = highlights;
-    else delete next.highlights;
+  for (const field of ["highlights", "underlines"] as const) {
+    const marks = patch[field]
+      ?.map((t) => t.replace(/\s+/g, " ").trim().slice(0, HIGHLIGHT_MAX))
+      .filter(Boolean);
+    if (marks !== undefined) {
+      const saved = keep(r[field], [...new Set(marks)], !marks.length);
+      if (saved) next[field] = saved;
+      else delete next[field];
+    }
+  }
+  if (patch.markOffsets !== undefined) validateMarkOffsets(patch.markOffsets, next, itemId, true);
+  const existingOffsets = patch.markOffsets ?? r.markOffsets?.[itemId];
+  if (existingOffsets) {
+    const cleaned: ItemMarkOffsets = { stemLength: existingOffsets.stemLength };
+    for (const style of ["highlights", "underlines"] as const) {
+      const offsets = existingOffsets[style]?.filter((anchor) => next[style]?.[itemId]?.includes(anchor.text));
+      if (offsets?.length) cleaned[style] = offsets;
+    }
+    const saved = keep(r.markOffsets, cleaned, !cleaned.highlights?.length && !cleaned.underlines?.length);
+    if (saved) next.markOffsets = saved;
+    else delete next.markOffsets;
   }
   return replaceRun(w, next);
+}
+
+function validateMarkOffsets(value: ItemMarkOffsets, run: AssessmentRun, itemId: string, allowEmpty = false) {
+  fields(value, ["stemLength", "highlights", "underlines"]);
+  if (!Number.isSafeInteger(value.stemLength) || value.stemLength < 1 || value.stemLength > MARK_STEM_MAX)
+    throw new Error("Invalid passage mark stem length.");
+  let count = 0;
+  for (const style of ["highlights", "underlines"] as const) {
+    const offsets = value[style];
+    if (offsets === undefined) continue;
+    if (!Array.isArray(offsets) || (!allowEmpty && !offsets.length) || offsets.length > MARK_OFFSETS_MAX)
+      throw new Error("Invalid passage mark offset count.");
+    const seen = new Set<string>();
+    for (const anchor of offsets) {
+      fields(anchor, ["text", "start"]);
+      if (!str(anchor.text) || !anchor.text.trim() || anchor.text !== anchor.text.replace(/\s+/g, " ").trim() || anchor.text.length > HIGHLIGHT_MAX ||
+          !Number.isSafeInteger(anchor.start) || anchor.start < 0 || anchor.start + anchor.text.length > value.stemLength ||
+          !run[style]?.[itemId]?.includes(anchor.text)) throw new Error("Invalid passage mark offset.");
+      const key = JSON.stringify([anchor.text, anchor.start]);
+      if (seen.has(key)) throw new Error("Duplicate passage mark offset.");
+      seen.add(key);
+      count++;
+    }
+  }
+  if (!allowEmpty && !count) throw new Error("Empty passage mark offsets must be omitted.");
 }
 // The learner promotes. Content, citation and key are untouched, so evidence stays.
 export function setItemMeta(
@@ -1094,6 +1192,11 @@ export function questionReview(w: Workspace, q: ChoiceItem, time = Date.now()) {
     .filter((a) => a.snapshot.id === q.id)
     .sort((a, b) => a.time - b.time);
   const history = all.filter((a) => demand(a.snapshot) === demand(q));
+  return questionReviewFromHistory(q, history, all.length > 0, time);
+}
+// Callers that already indexed matching demands can reuse the exact scheduling
+// replay. History must retain chronological order, including stable time ties.
+export function questionReviewFromHistory(q: ChoiceItem, history: readonly ChoiceAttempt[], hasPrior: boolean, time = Date.now()) {
   let review: Review | undefined;
   for (const a of history)
     review = schedule(review, {
@@ -1109,7 +1212,7 @@ export function questionReview(w: Workspace, q: ChoiceItem, time = Date.now()) {
       latency: 0,
     });
   const reason = !history.length
-    ? all.length
+    ? hasPrior
       ? "Learning demand changed; prior streak does not apply."
       : "No checked response yet."
     : history.at(-1)!.assistance !== "none"
@@ -1261,6 +1364,8 @@ export function validateAssessmentWorkspace(w: Workspace) {
       throw new Error("Invalid authoring draft structure.");
     for (const q of c.items) {
       fields(q, ITEM_FIELDS);
+      if (q.calculator !== undefined && !CALCULATOR_PERMISSIONS.includes(q.calculator))
+        throw new Error("Invalid draft calculator permission.");
       if (q.meta !== undefined) fields(q.meta, META_KEYS);
       if (
         !nonempty(q.id) ||
@@ -1322,6 +1427,12 @@ export function validateAssessmentWorkspace(w: Workspace) {
           )))
     )
       throw new Error("Invalid quiz progress.");
+    if (r.eliminated !== undefined && (!obj(r.eliminated) ||
+      !Object.entries(r.eliminated).every(([itemId, options]) => {
+        const item = r.items.find((q) => q.id === itemId);
+        return item && ["single-choice", "multiple-response"].includes(item.format) &&
+          strings(options) && unique(options) && options.every((id) => item.options.some((o) => o.id === id));
+      }))) throw new Error("Invalid eliminated choices.");
     if (
       (r.notes !== undefined &&
         (!obj(r.notes) ||
@@ -1329,16 +1440,23 @@ export function validateAssessmentWorkspace(w: Workspace) {
             ([k, v]) =>
               str(v) && v.length <= NOTE_MAX && r.items.some((q) => q.id === k),
           ))) ||
-      (r.highlights !== undefined &&
-        (!obj(r.highlights) ||
-          !Object.entries(r.highlights).every(
+      [r.highlights, r.underlines].some((marks) => marks !== undefined &&
+        (!obj(marks) ||
+          !Object.entries(marks).every(
             ([k, v]) =>
               strings(v) &&
               v.every((t) => !!t.trim() && t.length <= HIGHLIGHT_MAX) &&
               r.items.some((q) => q.id === k),
           )))
     )
-      throw new Error("Invalid notes or highlights.");
+      throw new Error("Invalid notes, highlights or underlines.");
+    if (r.markOffsets !== undefined) {
+      if (!obj(r.markOffsets) || !Object.keys(r.markOffsets).length) throw new Error("Invalid passage mark offsets.");
+      for (const [itemId, offsets] of Object.entries(r.markOffsets)) {
+        if (!r.items.some((q) => q.id === itemId)) throw new Error("Passage mark offsets outside run.");
+        validateMarkOffsets(offsets, r, itemId);
+      }
+    }
     if (r.profile !== undefined) {
       fields(r.profile, ["kind", "scored", "reviewedFallbacks", "note"]);
       if (

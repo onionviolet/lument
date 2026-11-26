@@ -162,6 +162,8 @@ export function CourseRail({
             return (
               <button
                 key={tab}
+                data-warm-page="courses"
+                data-warm-course={course.id}
                 className={current ? "active" : ""}
                 aria-current={current ? "page" : undefined}
                 disabled={disabled}
@@ -183,6 +185,7 @@ export function CourseRail({
         <span className="sidebar-caption">Your courses</span>
         <button
           className={"quiet small" + (listActive ? " active" : "")}
+          data-warm-page="courses"
           aria-current={listActive ? "page" : undefined}
           disabled={disabled}
           onClick={openList}

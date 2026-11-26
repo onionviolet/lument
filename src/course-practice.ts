@@ -9,9 +9,7 @@ import { pool } from "./emt";
 export function coursePractice(w: Workspace, course: Course) {
   const { graph } = readCourseGraph(w, course, true);
   const resources = courseResources(w, course);
-  const sourceIds = new Set(resources.sources.map((s) => s.id));
-  const objectiveIds = new Set([...course.objectives.map((o) => o.id), ...(graph.objectives || []).map((o) => o.id)]);
-  const items = pool(w).filter((p) => sourceIds.has(p.q.source.id) || (!!p.q.objectiveId && objectiveIds.has(p.q.objectiveId)) || (p.q.meta?.objectiveLinks || []).some((l) => objectiveIds.has(l.objectiveId) && sourceIds.has(l.sourceId)));
+  const items = pool(w).filter(p => resources.includesQuestion(p.q));
   const all = [
     ...course.objectives.map((o) => ({ id: o.id, title: o.title, sourceId: o.sourceId, sourceRevision: undefined as string | undefined })),
     ...(graph.objectives || []).map((o) => {
@@ -46,17 +44,22 @@ export function courseGlossary(w: Workspace, course: Course) {
       sourceTitle: source.title, revision: card.sourceRevision, page: card.sourcePage }];
   }));
   // Conflicting course-specific meanings are not resolved by arbitrary set order.
-  return entries.filter((entry, i, all) => {
-    const same = all.filter((x) => x.term.toLowerCase() === entry.term.toLowerCase());
-    return same.every((x) => x.definition === entry.definition) && all.findIndex((x) => x.term.toLowerCase() === entry.term.toLowerCase()) === i;
-  });
+  const byTerm = new Map<string, typeof entries[number]>();
+  const conflicts = new Set<string>();
+  for (const entry of entries) {
+    const term = entry.term.toLowerCase();
+    const first = byTerm.get(term);
+    if (!first) byTerm.set(term, entry);
+    else if (first.definition !== entry.definition) conflicts.add(term);
+  }
+  return [...byTerm].filter(([term]) => !conflicts.has(term)).map(([, entry]) => entry);
 }
 
 // A course run can resume from the global quiz hub. Keep its own glossary,
 // and never fall back to medical terms if the originating course was removed.
 export function practiceRunGlossary(w: Workspace, collectionId: string) {
-  const prefix = "course-practice:";
-  if (!collectionId.startsWith(prefix)) return undefined;
+  const prefix = ["course-practice:", "quiz:learner-course:"].find(p => collectionId.startsWith(p));
+  if (!prefix) return undefined;
   const course = w.courses.find((c) => c.id === collectionId.slice(prefix.length));
   return course ? courseGlossary(w, course) : [];
 }

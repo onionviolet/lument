@@ -9,7 +9,7 @@ import {
   submitRun,
   type ChoiceItem,
 } from "./assessment";
-import { buildMissed, missedQuestions } from "./weak-spots";
+import { buildDueQuestions, buildMissed, missedQuestions } from "./weak-spots";
 import { pool } from "./emt";
 
 const DAY = 86_400_000;
@@ -49,6 +49,22 @@ function sit(w: ReturnType<typeof course>, answers: Record<string, string>, at: 
 }
 
 describe("missed-question practice for any course", () => {
+  it("builds oldest due questions only, sharing a version-bound pool without changing saved history", () => {
+    const now = 100 * DAY;
+    let w = sit(course(), { g0: "b" }, now - 5 * DAY);
+    w = sit(w, { g1: "b" }, now - 3 * DAY);
+    w = sit(w, { g2: "b" }, now);
+    const before = structuredClone(w);
+    const built = buildDueQuestions(w, 1, now);
+    expect(built.items.map((p) => p.q.id)).toEqual(["g0"]);
+    expect(built.profile).toMatchObject({ kind: "due", scored: false });
+    expect(buildDueQuestions(w, 10, now).items.map((p) => p.q.id)).toEqual(["g0", "g1"]);
+    expect(w).toEqual(before);
+    w.questionCollections![0].items[0].prompt = "Changed synthetic demand";
+    expect(buildDueQuestions(w, 10, now).items.map((p) => p.q.id)).toEqual(["g1"]);
+    w = setItemMeta(w, "g1", { status: "retired" });
+    expect(buildDueQuestions(w, 10, now).items).toEqual([]);
+  });
   it("returns nothing before any attempt", () => {
     expect(missedQuestions(course())).toEqual([]);
     expect(buildMissed(course(), 5).items).toEqual([]);

@@ -1,5 +1,6 @@
 import { responseLines } from "./QuizRunner";
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { QuestionPager, questionPageStart } from "./QuestionPager";
 import { useClock } from "./useCountdown";
 import { id, type Workspace, type ContextItem } from "./model";
 import {
@@ -26,6 +27,9 @@ import {
   type AssessmentRun,
 } from "./assessment";
 import QuestionFields from "./QuestionFields";
+import { QuestionDraftManager } from "./QuestionDraftManager";
+import { questionDraftTarget } from "./question-draft-lookup";
+import { QuestionObjectiveSelect } from "./QuestionObjectiveSelect";
 import QuizRunner from "./QuizRunner";
 import ItemMetaEditor from "./ItemMetaEditor";
 import { importDraftBody, lintItems } from "./emt";
@@ -43,6 +47,9 @@ export default function Assessments({
   assist,
   seed,
   initialCollectionId,
+  runId: routedRunId,
+  reviewItemId,
+  onRunChange,
 }: {
   w: Workspace;
   change: (w: Workspace) => void;
@@ -51,10 +58,11 @@ export default function Assessments({
   assist: (context: ContextItem[]) => void;
   seed?: QuestionSource;
   initialCollectionId?: string;
+  runId?: string; reviewItemId?: string; onRunChange?: (id: string) => void;
 }) {
   const [selected, setSelected] = useState(initialCollectionId || ""),
     [draftId, setDraftId] = useState(""),
-    [runId, setRunId] = useState(activeTest(w)?.id || ""),
+    [localRunId, setLocalRunId] = useState(activeTest(w)?.id || ""),
     [error, setError] = useState(""),
     [sourceId, setSourceId] = useState(seed?.id || w.sources[0]?.id || ""),
     [revision, setRevision] = useState(seed?.revision || ""),
@@ -71,12 +79,18 @@ export default function Assessments({
     [subset, setSubset] = useState<string[]>([]),
     [sourceFilter, setSourceFilter] = useState(""),
     [objectiveFilter, setObjectiveFilter] = useState("");
+  const [draftPage, setDraftPage] = useState(0);
+  const draftHeading = useRef<HTMLHeadingElement>(null);
+  const [showAdvisories, setShowAdvisories] = useState(false);
+  const [checkedDraft, setCheckedDraft] = useState<QuestionCollection>();
+  const runId = onRunChange ? routedRunId : localRunId;
+  const setRunId = onRunChange ?? setLocalRunId;
   const c = w.questionCollections?.find((c) => c.id === selected),
     draft = w.questionDrafts?.find((d) => d.id === draftId),
     run = activeTest(w) || w.assessmentRuns?.find((r) => r.id === runId);
   const source = w.sources.find((s) => s.id === sourceId),
     rev = source?.revisions.find((r) => r.id === (revision || source.current));
-  const now = useClock(60000);
+  const now = useClock(60000, !run);
   function act(fn: () => void) {
     try {
       setError("");
@@ -109,6 +123,7 @@ export default function Assessments({
         d,
       ],
     });
+    if (d.id !== draftId) { setDraftPage(0); setShowAdvisories(false); }
     setDraftId(d.id);
   }
   function openDraft(collection: QuestionCollection) {
@@ -248,20 +263,27 @@ export default function Assessments({
       </div>
     );
   }
-  function draftTitle(body: string, fallback: string) {
-    try {
-      return JSON.parse(body).title || fallback;
-    } catch {
-      return fallback;
-    }
+  const editing = useMemo((): QuestionCollection | undefined => {
+    try { return draft ? JSON.parse(draft.body) : undefined; }
+    catch { return undefined; }
+  }, [draft?.body]);
+  const pageSize = 8;
+  const firstDraftItem = questionPageStart(draftPage, editing?.items.length ?? 0, pageSize);
+  const visibleDraftItems = editing?.items.slice(firstDraftItem, firstDraftItem + pageSize) ?? [];
+  const cases = useMemo(() => editing?.items.flatMap(x => x.case ? [x.case] : []) ?? [], [editing]);
+  const auditTarget = editing && editing.items.length <= pageSize ? editing :
+    showAdvisories && checkedDraft?.id === editing?.id ? checkedDraft : undefined;
+  const advisories = useMemo(() => auditTarget ? lintItems(auditTarget.items) : [], [auditTarget]);
+  const staleAdvisories = showAdvisories && auditTarget !== editing;
+  const pageIds = new Set(visibleDraftItems.map(q => q.id));
+  const pageAdvisories = advisories.filter(f => !f.itemId || pageIds.has(f.itemId));
+  function turnDraftPage(page: number) {
+    setDraftPage(page);
+    requestAnimationFrame(() => draftHeading.current?.focus());
   }
-  let editing: QuestionCollection | undefined;
-  try {
-    if (draft) editing = JSON.parse(draft.body);
-  } catch {}
   const selection =
-    c?.items
-      .filter(
+    (!run && c ? c.items : undefined)
+      ?.filter(
         (q) =>
           runnable(q) &&
           (!subset.length || subset.includes(q.id)) &&
@@ -272,13 +294,13 @@ export default function Assessments({
       .slice(0, count) || [];
   return (
     <>
-      <div className="page-top">
+      {run ? <h1 className="sr-only">{run.submitted === undefined ? "Quiz" : "Quiz results"}</h1> : <div className="page-top">
         <h1>Question collections</h1>
         <p>
           Write questions from a passage, check each against its source, then
           practice them.
         </p>
-      </div>
+      </div>}
       {error && (
         <p role="alert" className="error">
           {error}
@@ -286,13 +308,15 @@ export default function Assessments({
       )}
       {run ? (
         <QuizRunner
-          key={run.id}
+          key={`${run.id}/${reviewItemId ?? ""}`}
           w={w}
           runId={run.id}
+          reviewItemId={reviewItemId}
           change={change}
           openSource={openSource}
           readCitation={readCitation}
           openRun={setRunId}
+          exitLabel="Back to question collections"
           exit={() => {
             if (run.collectionId) setSelected(run.collectionId);
             setRunId("");
@@ -300,7 +324,7 @@ export default function Assessments({
         />
       ) : editing ? (
         <section>
-          <h2>{c ? "Edit collection" : "Author a collection"}</h2>
+          <h2 ref={draftHeading} tabIndex={-1}>{c ? "Edit collection" : "Author a collection"}</h2>
           <p className="muted">
             Authoring draft autosaves separately. Save reviewed collection
             validates every item before changing accepted content.
@@ -312,28 +336,30 @@ export default function Assessments({
               onChange={(e) => putDraft({ ...editing!, title: e.target.value })}
             />
           </label>
-          {!!lintItems(editing.items).length && (
-            <details className="panel" open>
-              <summary>
-                Advisory checks ({lintItems(editing.items).length}). These never
-                block saving.
-              </summary>
-              <ul aria-label="Advisory checks">
-                {lintItems(editing.items).map((f, i) => (
-                  <li key={i}>{f.message}</li>
-                ))}
-              </ul>
-            </details>
-          )}
-          {editing.items.map((q, i) => (
+          {(editing.items.length > pageSize || advisories.length > 0) &&
+            <details className="panel" open={editing.items.length <= pageSize || showAdvisories}
+              onToggle={e => {
+                if (editing.items.length > pageSize) {
+                  setShowAdvisories(e.currentTarget.open);
+                  setCheckedDraft(e.currentTarget.open ? editing : undefined);
+                }
+              }}>
+              <summary>Advisory checks{!staleAdvisories && pageAdvisories.length > 0 ? ` (${pageAdvisories.length})` : ""}</summary>
+              {staleAdvisories ? <p>The draft has changed. <button onClick={() => setCheckedDraft(editing)}>Recheck draft</button></p> :
+                pageAdvisories.length ? <ul aria-label="Advisory checks">{pageAdvisories.map((f, i) =>
+                <li key={i}>{f.message}</li>)}</ul> : <p>No advisory findings for the questions on this page.</p>}
+            </details>}
+          {editing.items.length > pageSize && <p role="status">Editing questions {firstDraftItem + 1} to {firstDraftItem + visibleDraftItems.length} of {editing.items.length}</p>}
+          <QuestionPager label="Draft question pages" first={firstDraftItem} total={editing.items.length} size={pageSize} onPage={turnDraftPage} />
+          {visibleDraftItems.map((q, i) => (
             <article className="panel" key={q.id}>
-              <h3>
-                Item {i + 1} · revision {q.revision}
+              <h3 tabIndex={-1} id={`draft-item-${q.id}`}>
+                Item {firstDraftItem + i + 1} · revision {q.revision}
                 {q.meta?.status ? " · " + q.meta.status : ""}
               </h3>
               <QuestionFields
                 q={q}
-                cases={editing!.items.flatMap((x) => (x.case ? [x.case] : []))}
+                cases={cases}
                 edit={(changes) =>
                   putDraft({
                     ...editing!,
@@ -367,32 +393,16 @@ export default function Assessments({
                   })
                 }
               />
-              <label>
-                Linked objective (optional)
-                <select
-                  aria-label="Linked objective (optional)"
-                  value={q.objectiveId || ""}
-                  onChange={(e) =>
+              <QuestionObjectiveSelect w={w} value={q.objectiveId} change={(objectiveId) =>
                     putDraft({
                       ...editing!,
                       items: editing!.items.map((x) =>
                         x.id === q.id
-                          ? { ...q, objectiveId: e.target.value || undefined }
+                          ? { ...q, objectiveId }
                           : x,
                       ),
                     })
-                  }
-                >
-                  <option value="">Standalone question</option>
-                  {w.courses.flatMap((c) =>
-                    c.objectives.map((o) => (
-                      <option value={o.id} key={o.id}>
-                        {c.title} · {o.title}
-                      </option>
-                    )),
-                  )}
-                </select>
-              </label>
+                  } />
               <button
                 disabled={editing!.items.length === 1}
                 onClick={() =>
@@ -402,10 +412,11 @@ export default function Assessments({
                   })
                 }
               >
-                Remove item {i + 1} from draft
+                Remove item {firstDraftItem + i + 1} from draft
               </button>
             </article>
           ))}
+          <QuestionPager label="Draft question pages, bottom" first={firstDraftItem} total={editing.items.length} size={pageSize} onPage={turnDraftPage} />
           <div className="row wrap">
             <label>
               New question format
@@ -438,6 +449,8 @@ export default function Assessments({
                       }
                     : blankFor(newFormat, src);
                 putDraft({ ...editing!, items: [...editing!.items, item] });
+                setDraftPage(Math.floor(editing!.items.length / pageSize));
+                requestAnimationFrame(() => document.getElementById(`draft-item-${item.id}`)?.focus());
               }}
             >
               Add question
@@ -469,6 +482,16 @@ export default function Assessments({
             <h2>Questions from your material</h2>
             <p>Collections hold questions with answer keys and source-linked explanations. Study sets hold cards for quick recall. Start with a source passage below, then review the questions before practice.</p>
           </section>
+          <QuestionDraftManager drafts={w.questionDrafts || []} openDraft={(d, itemId) => act(() => {
+            const target = questionDraftTarget(w.questionDrafts || [], d.id, itemId, pageSize);
+            setDraftPage(target.page); setShowAdvisories(false);
+            setDraftId(target.draft.id);
+            setSelected(target.draft.collectionId);
+            requestAnimationFrame(() => {
+              if (target.itemId) document.getElementById(`draft-item-${target.itemId}`)?.focus();
+              else draftHeading.current?.focus();
+            });
+          })} />
           <details open={!w.questionCollections?.length}>
             <summary>Create from a source passage</summary>
             {SourceControls({})}
@@ -600,22 +623,6 @@ export default function Assessments({
             </label>
           </section>
           </details>
-          {!!w.questionDrafts?.length && (
-            <details className="panel">
-              <summary>Manage unfinished drafts ({w.questionDrafts.length})</summary>
-              {w.questionDrafts.map((d) => (
-                <button
-                  key={d.id}
-                  onClick={() => {
-                    setDraftId(d.id);
-                    setSelected(d.collectionId);
-                  }}
-                >
-                  {draftTitle(d.body, d.collectionId)}
-                </button>
-              ))}
-            </details>
-          )}
           {!!w.assessmentRuns?.length && (
             <section className="panel">
               <h2>Saved runs</h2>

@@ -1,0 +1,36 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { blank } from "./model";
+import { newItem } from "./assessment";
+import { place } from "./emt";
+import { courseSessionItems, readCoursePracticeSetup, saveCoursePracticeSetup, validCoursePracticeLength } from "./course-practice-setup";
+afterEach(() => vi.unstubAllGlobals());
+it("restores validated course-scoped per-tab setup and falls back for unavailable storage or bad preferences", () => {
+  const storage = new Map<string, string>();
+  vi.stubGlobal("sessionStorage", { getItem: (key: string) => storage.get(key), setItem: (key: string, value: string) => storage.set(key, value) });
+  const setup = { objective: "objective", history: "correct" as const, length: "2", shuffle: true };
+  saveCoursePracticeSetup("one", setup);
+  expect(readCoursePracticeSetup("one")).toEqual(setup);
+  expect(readCoursePracticeSetup("two")).toMatchObject({ objective: "", history: "any", length: "all", shuffle: false });
+  storage.set("lumen.course-practice.setup.v1:two", JSON.stringify({ objective: 3, history: "invalid", length: "NaN", shuffle: "yes" }));
+  expect(readCoursePracticeSetup("two")).toMatchObject({ objective: "", history: "any", length: "all", shuffle: false });
+  vi.stubGlobal("sessionStorage", { getItem() { throw Error("disabled"); }, setItem() { throw Error("disabled"); } });
+  expect(readCoursePracticeSetup("one").length).toBe("all");
+  expect(() => saveCoursePracticeSetup("one", setup)).not.toThrow();
+});
+it("validates session size and keeps only matched case siblings together in saved order when shuffling", () => {
+  for (const value of ["", "0", "-1", "1.2", "Infinity", "1001", "01"]) expect(validCoursePracticeLength(value)).toBe(false);
+  const w = blank();
+  const items = Array.from({ length: 4 }, (_, i) => ({ ...newItem({ id: "s", revision: "r", title: "Source", excerpt: "Synthetic" }), id: `q${i}`, ...(i === 0 || i === 2 ? { case: { id: "case", text: "Synthetic shared case" } } : {}) }));
+  const c = { id: "c", title: "Synthetic", items, updated: 1 };
+  w.questionCollections = [c];
+  const matches = items.map(q => place(q, c));
+  expect(courseSessionItems(w, matches, "all").map(p => p.q.id)).toEqual(["q0", "q2", "q1", "q3"]);
+  expect(courseSessionItems(w, matches, "1").map(p => p.q.id)).toEqual(["q0", "q2"]);
+  expect(courseSessionItems(w, matches.filter(p => p.q.id !== "q2"), "1").map(p => p.q.id)).toEqual(["q0"]);
+  const shuffled = courseSessionItems(w, matches, "all", true, () => 0);
+  const at = shuffled.findIndex(p => p.q.id === "q0");
+  expect(shuffled[at + 1].q.id).toBe("q2");
+  expect(shuffled.map(p => p.q.id).sort()).toEqual(items.map(q => q.id).sort());
+  expect(courseSessionItems(w, matches, "invalid")).toEqual([]);
+  expect(matches.map(p => p.q.id)).toEqual(items.map(q => q.id));
+});

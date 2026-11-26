@@ -372,6 +372,34 @@ describe("assessment release invariants", () => {
     w = submitRun(w, run.id, 86400108);
     expect(w.questionAttempts!.at(-1)!.assistance).toBe("none");
   });
+  it("does not renew disclosure expiry by merely opening another practice run", () => {
+    let { w, c, q } = fixture();
+    w = startRun(w, c, "practice", [q], 0, 100);
+    w = disclose(w, w.assessmentRuns!.at(-1)!.id, q.id, "reveal", 101);
+    w = startRun(w, c, "practice", [q], 0, 86400100);
+    expect(w.assessmentRuns!.at(-1)!.events.map((e) => e.kind)).toEqual(["prior-exposure"]);
+    // Persisted markers describe earlier feedback; opening a run exposes no key.
+    w = validate(backup(w));
+    w = startRun(w, c, "practice", [q], 0, 86400101);
+    const run = w.assessmentRuns!.at(-1)!;
+    expect(run.events).toHaveLength(0);
+    w = answerRun(w, run.id, q.id, ["red"], 86400102);
+    w = checkPractice(w, run.id, q.id, 86400103);
+    expect(w.questionAttempts!.at(-1)!.assistance).toBe("none");
+  });
+  it("carries only matching, recently disclosed demands in new session order", () => {
+    let { w, c, q } = fixture();
+    const edited = { ...q, id: "edited" };
+    const future = { ...q, id: "future" };
+    const unseen = { ...q, id: "unseen" };
+    const second = { ...q, id: "second" };
+    w = startRun(w, c, "practice", [q, edited, future, unseen, second], 0, 100);
+    const runId = w.assessmentRuns!.at(-1)!.id;
+    for (const item of [q, edited, second]) w = disclose(w, runId, item.id, "reveal", 110);
+    w = disclose(w, runId, future.id, "reveal", 125);
+    w = startRun(w, c, "practice", [second, future, { ...edited, prompt: "A different demand?" }, unseen, q], 0, 120);
+    expect(w.assessmentRuns!.at(-1)!.events.map(event => event.itemId)).toEqual([second.id, q.id]);
+  });
   it("accepts reviewed generation into the same objects with zero attempts and exact source context", () => {
     const { w } = fixture();
     const p: AIProvider = {
