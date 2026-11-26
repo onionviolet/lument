@@ -80,6 +80,7 @@ const keys = {
   sessionId: "session",
   quizRunId: "run",
   quizItemId: "question",
+  quizOrigin: "from",
   noteId: "note",
   mode: "mode",
 } as const;
@@ -91,7 +92,8 @@ export function toHash(n: Navigation): string {
     if (value === undefined || value === "") continue;
     if (field === "mode" && !["setup", "study"].includes(n.page)) continue;
     if (field === "selected" && !["set", "editor", "setup", "study"].includes(n.page)) continue;
-    if ((field === "quizRunId" || field === "quizItemId") && !["quiz", "sources"].includes(n.page)) continue;
+    if ((field === "quizRunId" || field === "quizItemId") && !(["quiz", "questions", "sources"].includes(n.page) || (n.page === "courses" && n.courseId))) continue;
+    if (field === "quizOrigin" && (!n.quizRunId || !(n.page === "sources" || (n.page === "quiz" && n.quizOrigin === "stats")))) continue;
     if (field === "sessionId" && n.page !== "study") continue;
     if ((field === "sourceId" || field === "sourceRevision" || field === "sourcePage" || field === "assignmentId" || field === "noteId") && n.page !== "sources") continue;
     params.set(key, String(value));
@@ -118,6 +120,9 @@ export function parseHash(hash: string): ParsedHash {
     if (field === "sourcePage") {
       const n = Number(value);
       if (Number.isInteger(n) && n > 0) position.sourcePage = n;
+    } else if (field === "quizOrigin") {
+      if (value === "stats" && (page === "sources" || page === "quiz")) position.quizOrigin = value;
+      else if (page === "sources" && (value === "courses" || value === "questions")) position.quizOrigin = value;
     } else if (field === "mode") position.mode = value as Mode;
     else position[field] = value;
   }

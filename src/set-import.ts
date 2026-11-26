@@ -67,6 +67,24 @@ export function setFromRequest(input: unknown): SetData {
   return { ...newSet(title), description, cards };
 }
 
+export function setPatchFromRequest(input: unknown): { setId: string; title?: string; description?: string; cards?: Card[]; expectedUpdated?: string } {
+  if (!plain(input)) throw new Error("Send an update object with setId and changed fields.");
+  const extra = extraKeys(input, ["setId", "title", "description", "cards", "expectedUpdated"]);
+  if (extra.length) throw new Error(`Unknown update fields: ${extra.join(", ")}.`);
+  if (typeof input.setId !== "string" || !input.setId.trim()) throw new Error("Choose an existing setId.");
+  if (input.title === undefined && input.description === undefined && input.cards === undefined) throw new Error("Send a title, description or new cards to update.");
+  const patch: ReturnType<typeof setPatchFromRequest> = { setId: input.setId };
+  if (input.title !== undefined) patch.title = checkedText(input.title, "title", MAX_TITLE, true);
+  if (input.description !== undefined) patch.description = checkedText(input.description, "description", MAX_DESCRIPTION, false);
+  if (input.expectedUpdated !== undefined) {
+    if (typeof input.expectedUpdated !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(input.expectedUpdated) || !Number.isFinite(Date.parse(input.expectedUpdated)))
+      throw new Error("expectedUpdated must be the ISO updated value from list_sets.");
+    patch.expectedUpdated = new Date(input.expectedUpdated).toISOString();
+  }
+  if (input.cards !== undefined) patch.cards = setFromRequest({ title: "New cards", cards: input.cards }).cards;
+  return patch;
+}
+
 // A set from a lesson's `## Terms` rows. Aliases become accepted alternatives.
 export function setFromLesson(
   markdown: string,

@@ -150,7 +150,6 @@ export function Importer({
 export default function Editor({
   set,
   w,
-  update,
   updateLatest,
   back,
   study,
@@ -158,9 +157,8 @@ export default function Editor({
 }: {
   set: SetData;
   w: Workspace;
-  update: (s: SetData) => void;
-  // For changes that wait on a confirmation: applied to the latest saved set.
-  updateLatest: (setId: string, fn: (s: SetData) => SetData) => void;
+  // Includes queued learner and background edits, even after an async wait.
+  updateLatest: (setId: string, fn: (s: SetData) => SetData, separateUndo?: boolean) => void;
   back: () => void;
   study: () => void;
   notify: (s: string) => void;
@@ -168,17 +166,19 @@ export default function Editor({
   const [importing, setImporting] = useState(false),
     [preview, setPreview] = useState(false),
     [page, setPage] = useState(0);
-  const put = (patch: Partial<SetData>) =>
-    update({ ...set, ...patch, updated: Date.now() });
+  const put = (patch: Partial<SetData> | ((latest: SetData) => Partial<SetData>)) =>
+    updateLatest(set.id, (latest) => ({ ...latest, ...(typeof patch === "function" ? patch(latest) : patch), updated: Math.max(Date.now(), latest.updated + 1) }));
   const change = (c: Card, patch: Partial<Card>) =>
-    put({
-      cards: set.cards.map((x) => (x.id === c.id ? editCard(x, patch) : x)),
-    });
-  const move = (index: number, delta: number) => {
-    const cards = [...set.cards];
+    put((latest) => ({
+      cards: latest.cards.map((x) => (x.id === c.id ? editCard(x, patch) : x)),
+    }));
+  const move = (cardId: string, delta: number) => put((latest) => {
+    const index = latest.cards.findIndex((card) => card.id === cardId);
+    if (index < 0 || index + delta < 0 || index + delta >= latest.cards.length) return {};
+    const cards = [...latest.cards];
     [cards[index], cards[index + delta]] = [cards[index + delta], cards[index]];
-    put({ cards });
-  };
+    return { cards };
+  });
   async function image(
     c: Card,
     side: "termImage" | "definitionImage",
@@ -307,11 +307,11 @@ export default function Editor({
                     aria-label={`Star card ${i + 1}`}
                     aria-pressed={c.starred}
                     onClick={() =>
-                      put({
-                        cards: set.cards.map((x) =>
+                      put((latest) => ({
+                        cards: latest.cards.map((x) =>
                           x.id === c.id ? { ...x, starred: !x.starred } : x,
                         ),
-                      })
+                      }))
                     }
                   >
                     <Star
@@ -322,27 +322,28 @@ export default function Editor({
                   <button
                     aria-label={`Move card ${i + 1} up`}
                     disabled={i === 0}
-                    onClick={() => move(i, -1)}
+                    onClick={() => move(c.id, -1)}
                   >
                     <ArrowUp size={16} />
                   </button>
                   <button
                     aria-label={`Move card ${i + 1} down`}
                     disabled={i === set.cards.length - 1}
-                    onClick={() => move(i, 1)}
+                    onClick={() => move(c.id, 1)}
                   >
                     <ArrowDown size={16} />
                   </button>
                   <button
                     aria-label={`Duplicate card ${i + 1}`}
                     onClick={() => {
-                      const cards = [...set.cards];
-                      cards.splice(i + 1, 0, {
-                        ...structuredClone(c),
-                        id: id(),
-                        revision: 1,
+                      const copyId = id();
+                      put((latest) => {
+                        const at = latest.cards.findIndex((card) => card.id === c.id);
+                        if (at < 0) return {};
+                        const cards = [...latest.cards];
+                        cards.splice(at + 1, 0, { ...structuredClone(cards[at]), id: copyId, revision: 1 });
+                        return { cards };
                       });
-                      put({ cards });
                     }}
                   >
                     <Copy size={16} />
@@ -359,8 +360,8 @@ export default function Editor({
                         updateLatest(set.id, (latest) => ({
                           ...latest,
                           cards: latest.cards.filter((x) => x.id !== c.id),
-                          updated: Date.now(),
-                        }));
+                          updated: Math.max(Date.now(), latest.updated + 1),
+                        }), true);
                         notify(
                           "Card deleted. Undo in the save bar restores it until your next edit.",
                         );
@@ -514,7 +515,8 @@ export default function Editor({
       <button
         className="add-card"
         onClick={() => {
-          put({ cards: [...set.cards, newCard()] });
+          const card = newCard();
+          put((latest) => ({ cards: [...latest.cards, card] }));
           setPage(Math.floor(set.cards.length / 30));
         }}
       >
@@ -525,14 +527,14 @@ export default function Editor({
         <Importer
           close={() => setImporting(false)}
           add={(cards) =>
-            put({
+            put((latest) => ({
               cards: [
-                ...set.cards.filter(
+                ...latest.cards.filter(
                   (c) => c.term.trim() || c.definition.trim(),
                 ),
                 ...cards,
               ],
-            })
+            }))
           }
         />
       )}

@@ -4,6 +4,7 @@ import { beforeEach, describe, it, expect, vi } from "vitest";
 import { demo } from "./demo";
 import { newCard, type Workspace } from "./model";
 import { isRef, refHash } from "./media";
+import { answerRun, newItem, setRunProgress, startRun, submitRun, validateAssessmentWorkspace } from "./assessment";
 
 // Each import after resetModules is a separate tab sharing one IndexedDB.
 async function tab() {
@@ -19,6 +20,18 @@ const png = (n: number) =>
     String.fromCharCode(...Array.from({ length: n }, (_, i) => (i * 7) & 255)),
   );
 const pdf = "data:application/pdf;base64," + btoa("%PDF-1.4 synthetic bytes");
+function quizWorkspace() {
+  const w = demo();
+  const q = {
+    ...newItem({ id: "fixture-source", revision: "r1", title: "Synthetic colors", excerpt: "Red is warm." }),
+    prompt: "Which color is warm?",
+    options: [{ id: "red", text: "Red", rationale: "Warm." }, { id: "blue", text: "Blue", rationale: "Cool." }],
+    key: ["red"],
+  };
+  const c = { id: "fixture-quiz", title: "Synthetic quiz", items: [q], updated: 100 };
+  const state = startRun({ ...w, questionCollections: [c] }, c, "test", [q], 1, 100);
+  return { state, run: state.assessmentRuns![0], q };
+}
 function v1Workspace(): Workspace {
   const w = demo();
   const card = {
@@ -68,6 +81,62 @@ async function readV1() {
   d.close();
   return { data, generation, movedTo };
 }
+
+describe("quiz persistence across interrupted and repeated saves", () => {
+  it("serializes overlapping snapshots so returning to a saved response persists", async () => {
+    const a = await tab();
+    await a.load();
+    const { state, run, q } = quizWorkspace();
+    await a.save(state);
+    const answered = answerRun(state, run.id, q.id, ["red"], 101);
+    // Both calls begin before either has completed. The second restores the
+    // original run object, which equals the old diff base until the first commits.
+    await Promise.all([a.save(answered), a.save(state)]);
+    expect((await (await tab()).load())!.assessmentRuns![0].responses).toEqual({});
+  });
+
+  it("keeps the last complete run on abort, then retries and resumes without duplicate grading", async () => {
+    const a = await tab();
+    await a.load();
+    const { state, run, q } = quizWorkspace();
+    const partial = setRunProgress(answerRun(state, run.id, q.id, ["red"], 101), run.id, { position: 0, flags: [q.id] });
+    await a.save(partial);
+    const submitted = submitRun(partial, run.id, 102);
+    const put = IDBObjectStore.prototype.put;
+    let aborted = false;
+    const fault = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (this: IDBObjectStore, value, key) {
+      const result = put.call(this, value, key);
+      if (!aborted && this.name === "history" && String(key).startsWith("qattempt:")) {
+        aborted = true;
+        const transaction = this.transaction;
+        queueMicrotask(() => transaction.abort());
+      }
+      return result;
+    });
+    try {
+      await expect(a.save(submitted)).rejects.toThrow(/abort/i);
+    } finally {
+      fault.mockRestore();
+    }
+    expect(aborted).toBe(true);
+    const restarted = await tab();
+    const restored = (await restarted.load())!;
+    expect(restored.assessmentRuns).toEqual(partial.assessmentRuns);
+    expect(restored.questionAttempts || []).toEqual([]);
+    validateAssessmentWorkspace(restored);
+
+    // The failed writer can retry too: an aborted transaction did not advance
+    // its generation or diff base. A repeated submit remains the same result.
+    await a.save(submitted);
+    const resumed = (await restarted.load())!;
+    expect(submitRun(resumed, run.id, 103)).toBe(resumed);
+    await restarted.save(resumed);
+    const final = (await (await tab()).load())!;
+    expect(final.assessmentRuns![0]).toMatchObject({ submitted: 102, score: 1, denominator: 1, flags: [q.id], position: 0 });
+    expect(final.questionAttempts).toHaveLength(1);
+    validateAssessmentWorkspace(final);
+  });
+});
 
 describe("v1 to v2 migration", () => {
   it("moves media to blobs byte-exactly and leaves v1 data unchanged", async () => {

@@ -2017,6 +2017,7 @@ summary {
   }
 }
 .skip-link {
+  clip-path: inset(50%);
   position: fixed;
   top: -100px;
   left: 16px;
@@ -2027,6 +2028,7 @@ summary {
   border-radius: var(--r-m);
 }
 .skip-link:focus {
+  clip-path: none;
   top: 10px;
 }
 
@@ -2688,6 +2690,7 @@ body {
   background: var(--soft);
   border-color: var(--accent);
 }
+.quiz-filter-recovery { margin-bottom: 12px; }
 .quiz-form {
   display: grid;
   gap: 12px;
@@ -2844,6 +2847,11 @@ body {
 }
 .quiz-options-why {
   padding-left: 18px;
+}
+/* Leave space for the sticky header and fixed controls when Tab scrolls a
+   question control into view, including at narrow widths and high zoom. */
+html:has(body[data-quiz-focus]) {
+  scroll-padding-block: 8rem calc(7rem + env(safe-area-inset-bottom));
 }
 .quiz-bar {
   position: fixed;
@@ -3157,6 +3165,37 @@ body.quiz-focus .notice {
   background-color: var(--mark-bg);
   color: var(--mark-fg);
 }
+::highlight(quiz-underline) {
+  text-decoration-line: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+}
+.quiz-underline {
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+.quiz-mark-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-block: 8px;
+}
+.quiz-mark-selection summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding-block: 10px;
+}
+.quiz-mark-selection textarea {
+  width: 100%;
+}
+@media (hover: hover) {
+  .quiz-mark-selection summary:hover {
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  }
+}
 .quiz-notes {
   margin-top: 14px;
 }
@@ -3390,6 +3429,9 @@ kbd {
 .quiz-history-list span { color: var(--muted); font-size: .85rem; }
 .quiz-question-nav { margin: .75rem 0; padding: .75rem; border: 1px solid var(--line); border-radius: .7rem; }
 .quiz-question-nav summary { cursor: pointer; }
+.practice-next { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: .75rem; }
+.practice-next h4 { margin: 0; overflow-wrap: anywhere; }
+.practice-next p { margin: .4rem 0; }
 .quiz-grid [aria-current="step"] { outline: 3px solid var(--accent); outline-offset: 2px; }
 .quiz-confirm { border: 2px solid var(--accent); padding: 1rem; border-radius: .7rem; margin-top: 1rem; }
 .quiz-confirm button { margin: .3rem; min-height: 44px; }
@@ -5480,5 +5522,32 @@ button.diagram-marker {
 @media (max-width: 800px) {
   .header-right .palette-button {
     display: none;
+  }
+}
+.quiz-diagnostics th[scope="row"] { overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .quiz-diagnostics { display: block; }
+  .quiz-diagnostics caption { display: block; }
+  .quiz-diagnostics thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .quiz-diagnostics tbody { display: block; }
+  .quiz-diagnostics tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding-block: 0.5rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .quiz-diagnostics tbody :is(th, td) { border: 0; }
+  .quiz-diagnostics tbody th, .quiz-diagnostics td:last-child { grid-column: 1 / -1; }
+  .quiz-diagnostics td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.8rem;
+    color: var(--muted);
   }
 }

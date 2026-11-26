@@ -38,6 +38,29 @@ export interface MediaEntry {
 // such backups rather than silently discarding their reviewed links.
 export const needsObjectiveModel = (w: Workspace) =>
   /\\?"objectiveLinks\\?":/.test(JSON.stringify([w.questionCollections, w.questionDrafts, w.assessmentRuns, w.questionAttempts]));
+// Older readers must reject personal elimination marks rather than restore a
+// backup that cannot preserve them. Libraries without marks keep their envelope.
+export const needsEliminationModel = (w: Workspace) =>
+  (w.assessmentRuns || []).some((run) => run.eliminated !== undefined);
+// A reader without underline support must refuse the newer envelope. Mark-free
+// libraries continue exporting through their previous conditional version.
+export const needsUnderlineModel = (w: Workspace) =>
+  (w.assessmentRuns || []).some((run) => run.underlines !== undefined);
+export const needsMarkOffsetModel = (w: Workspace) =>
+  (w.assessmentRuns || []).some((run) => run.markOffsets !== undefined);
+// Include stringified author drafts and frozen historical snapshots. Older
+// readers must reject a permission they cannot represent, rather than lose it.
+export const needsCalculatorModel = (w: Workspace) =>
+  (w.questionCollections || []).some((c) => c.items.some((q) => q.calculator !== undefined)) ||
+  (w.assessmentRuns || []).some((r) => r.items.some((q) => q.calculator !== undefined)) ||
+  (w.questionAttempts || []).some((a) => a.snapshot.calculator !== undefined) ||
+  (w.questionDrafts || []).some((draft) => {
+    try {
+      const body = JSON.parse(draft.body);
+      return Array.isArray(body?.items) && body.items.some((q: unknown) =>
+        !!q && typeof q === "object" && "calculator" in q && q.calculator !== undefined);
+    } catch { return false; }
+  });
 export async function exportBackup(w: Workspace, getMedia = getBlob) {
   const media: MediaEntry[] = [],
     missing: string[] = [],
@@ -54,7 +77,7 @@ export async function exportBackup(w: Workspace, getMedia = getBlob) {
   }
   const json = JSON.stringify({
     format: "lumen-backup",
-    version: needsObjectiveModel(w) ? 4 : needsModel2(w) ? 3 : 2,
+    version: needsUnderlineModel(w) || needsMarkOffsetModel(w) ? 7 : needsCalculatorModel(w) ? 6 : needsEliminationModel(w) ? 5 : needsObjectiveModel(w) ? 4 : needsModel2(w) ? 3 : 2,
     exported: new Date().toISOString(),
     media,
     missing,
@@ -79,7 +102,7 @@ export interface ReadBackup {
   workspace: Workspace;
   blobs: Map<string, StoredBlob>;
   missing: string[];
-  version: 1 | 2 | 3 | 4;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7;
 }
 // Validates everything before returning; the caller writes nothing on failure.
 export async function readBackup(file: Blob): Promise<ReadBackup> {
@@ -119,7 +142,7 @@ export async function readBackup(file: Blob): Promise<ReadBackup> {
     throw new Error(
       "The backup's media list is not valid. Nothing was changed.",
     );
-  const envelope = manifest?.version === 4 ? 4 : manifest?.version === 3 ? 3 : 2;
+  const envelope = manifest?.version === 7 ? 7 : manifest?.version === 6 ? 6 : manifest?.version === 5 ? 5 : manifest?.version === 4 ? 4 : manifest?.version === 3 ? 3 : 2;
   const workspace = validate(manifest, {
     version: envelope,
     media: [...media.map((e) => e.hash), ...missing],

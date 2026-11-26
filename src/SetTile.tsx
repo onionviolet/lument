@@ -2,7 +2,7 @@ import { studyableCard } from "./engine";
 import { ArrowRight, Star } from "lucide-react";
 import type { SetData, Workspace } from "./model";
 import { peeks } from "./today";
-import { date } from "./ui";
+import { date } from "./ui-core";
 import { readSetMode } from "./study-mode";
 
 // One set in search results: favorite, open, and study in its last mode.

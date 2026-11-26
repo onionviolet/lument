@@ -109,6 +109,7 @@ export function Sidebar({
           return (
             <button
               key={v.id}
+              data-warm-verb={v.id}
               className={active ? "nav-active" : ""}
               aria-current={active ? "page" : undefined}
               data-tip={rail ? v.label : undefined}
@@ -123,6 +124,7 @@ export function Sidebar({
           className={"rail-only" + (page === "courses" ? " nav-active" : "")}
           aria-current={page === "courses" ? "page" : undefined}
           data-tip="Courses"
+          data-warm-page="courses"
           disabled={!enabled}
           onClick={() => openPage("courses")}
         >
@@ -192,6 +194,7 @@ export function Sidebar({
         </button>
         <button
           className="sidebar-backup"
+          data-warm-page="settings"
           aria-label={rail ? backup.label : undefined}
           data-tip={rail ? backup.label : undefined}
           data-stale={backup.stale || undefined}
@@ -202,6 +205,7 @@ export function Sidebar({
         </button>
         <button
           className={page === "settings" ? "nav-active" : ""}
+          data-warm-page="settings"
           aria-current={page === "settings" ? "page" : undefined}
           aria-label={rail ? "Settings & backup" : undefined}
           data-tip={rail ? "Settings & backup" : undefined}

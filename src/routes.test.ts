@@ -17,6 +17,19 @@ describe("routes", () => {
     expect(hash).toBe("#page=courses&course=c");
   });
 
+  it("preserves the checked question when returning to a course practice run", () => {
+    const position = { page: "courses", courseId: "course", quizRunId: "run", quizItemId: "item" };
+    expect(parseHash(toHash(position))).toEqual({ kind: "position", position });
+    expect(toHash({ ...position, courseId: undefined })).toBe("#page=courses");
+  });
+
+  it("carries the citation's return destination only on source links for a run", () => {
+    const position = { page: "sources", sourceId: "s", quizRunId: "r", quizItemId: "q", quizOrigin: "questions" as const };
+    expect(parseHash(toHash(position))).toEqual({ kind: "position", position });
+    expect(toHash({ ...position, page: "questions" })).toBe("#page=questions&run=r&question=q");
+    expect(toHash({ ...position, quizRunId: undefined })).not.toContain("from=");
+  });
+
   it("keeps study session and mode", () => {
     const n = { page: "study", selected: "set1", sessionId: "run1", mode: "Learn" as const };
     expect(parseHash(toHash(n))).toEqual({ kind: "position", position: n });

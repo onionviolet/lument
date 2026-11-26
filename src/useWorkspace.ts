@@ -5,6 +5,21 @@ import { loadOrSeed, save } from "./storage";
 import { withSession } from "./engine";
 import { expireTrash } from "./trash";
 
+// Evaluate fallible transforms before React schedules a render. Callers can
+// catch validation errors, and failed changes never alter undo or current state.
+export function applyLatestWorkspace(
+  latest: { current: Workspace | null },
+  change: (current: Workspace) => Workspace,
+  commit: (next: Workspace, previous: Workspace) => void,
+) {
+  const previous = latest.current;
+  if (!previous) return;
+  const next = change(previous);
+  if (next === previous) return;
+  latest.current = next;
+  commit(next, previous);
+}
+
 // One owner for workspace state: loading, debounced persistence, and the undo rule.
 // Undo holds one snapshot per burst of edits. Anything that records learning
 // evidence (attempts, assessment events, course evidence) clears it, so an older
@@ -22,7 +37,10 @@ export function useWorkspace(onLoaded?: (w: Workspace) => void) {
     latest = useRef<Workspace | null>(null),
     lastMutate = useRef(0),
     loaded = useRef(onLoaded);
-  latest.current = w;
+  const replace = (next: Workspace) => {
+    latest.current = next;
+    setW(next);
+  };
   loaded.current = onLoaded;
   useEffect(() => {
     let live = true;
@@ -32,13 +50,13 @@ export function useWorkspace(onLoaded?: (w: Workspace) => void) {
         // Recently deleted entries past their time leave now; the next save removes them.
         const state = expireTrash(loadedState);
         ready.current = true;
-        setW(state);
+        replace(state);
         loaded.current?.(state);
         setStatus("Saved on this device");
       })
       .catch((e) => {
         if (!live) return;
-        setW(blank());
+        replace(blank());
         ready.current = true;
         setStorageError((e as Error).message);
         setStatus("Storage unavailable");
@@ -94,29 +112,34 @@ export function useWorkspace(onLoaded?: (w: Workspace) => void) {
     const now = Date.now();
     if (w && (separateUndo || !undo || now - lastMutate.current > 1500)) setUndo(w);
     lastMutate.current = now;
-    setW(next);
+    replace(next);
   };
   // A change that records evidence. It cannot be undone, and older snapshots are dropped.
   const record = (next: Workspace) => {
     setUndo(null);
-    setW(next);
+    replace(next);
   };
   // An undoable edit computed from the latest state, for changes that wait on the
   // learner (a confirmation) and must not overwrite anything saved meanwhile.
-  const mutateLatest = (fn: (current: Workspace) => Workspace) => {
-    if (latest.current) setUndo(latest.current);
-    lastMutate.current = Date.now();
-    setW((current) => current && fn(current));
+  const mutateLatest = (fn: (current: Workspace) => Workspace, separateUndo = true) => {
+    applyLatestWorkspace(latest, fn, (next, previous) => {
+      const now = Date.now();
+      if (separateUndo || !undo || now - lastMutate.current > 1500) setUndo(previous);
+      lastMutate.current = now;
+      setW(next);
+    });
   };
   // Apply a change from outside the editor, such as an agent-created set, to the
   // latest state. Undo is cleared so an older snapshot cannot erase it.
   const external = (fn: (current: Workspace) => Workspace) => {
-    setUndo(null);
-    setW((current) => current && fn(current));
+    applyLatestWorkspace(latest, fn, (next) => {
+      setUndo(null);
+      setW(next);
+    });
   };
   // Apply a change to the latest state without touching undo (async results).
   const update = (fn: (current: Workspace) => Workspace) =>
-    setW((current) => current && fn(current));
+    applyLatestWorkspace(latest, fn, (next) => setW(next));
   const changeSession = (s: Session) => {
     // A recorded or corrected attempt is evidence; draft responses and navigation are not.
     if (w?.sessions.find((x) => x.id === s.id)?.attempts !== s.attempts)
@@ -125,7 +148,7 @@ export function useWorkspace(onLoaded?: (w: Workspace) => void) {
   };
   const revert = () => {
     if (!undo) return;
-    setW(undo);
+    replace(undo);
     setUndo(null);
   };
   return {

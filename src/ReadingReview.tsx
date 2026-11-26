@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Course } from "./model";
 import type { ReadingImport } from "./reading-intake";
-import { Modal, useMediaUrl } from "./ui";
+import { Modal, useMediaUrl } from "./ui-core";
 
 type Pending = Extract<ReadingImport, { status: "pending" }>;
 

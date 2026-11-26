@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Workspace, Note, Source } from "./model";
 import { id } from "./model";
-import { Modal } from "./ui";
+import { Modal } from "./ui-core";
 import { courseLink, safeWebsite } from "./course-workspace";
 import { readSourceFile, type ImportedDocument } from "./documents";
 import { sourceFileAccept, supportedSourceFile } from "./document-contract";

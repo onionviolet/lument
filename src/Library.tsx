@@ -55,6 +55,7 @@ export function Sources({
   initialRevision,
   initialAssignmentId,
   initialPage,
+  quizCitation,
   initialNoteId,
   activeCourseId,
   onReadingSchedule,
@@ -76,6 +77,7 @@ export function Sources({
   initialRevision?: string;
   initialAssignmentId?: string;
   initialPage?: number;
+  quizCitation?: import("./assessment").QuestionSource;
   initialNoteId?: string;
   activeCourseId?: string;
   onReadingSchedule?: () => void;
@@ -220,6 +222,15 @@ export function Sources({
   };
   const pageText = pdfPages?.find((p) => p.number === pageNumber)?.text;
   const sourceText = pdfPages ? (pageText ?? "") : (r?.text ?? "");
+  const citation = quizCitation?.id === s?.id && quizCitation?.revision === r?.id ? quizCitation : undefined;
+  const citationQuote = citation?.excerpt.trim() || "";
+  const citationPage = pdfPages?.find((p) => p.number === citation?.page);
+  const citationText = citation?.page && pdfPages ? citationPage?.text || "" : r?.text || "";
+  const citationFound = !!citationQuote && citationText.includes(citationQuote);
+  const citationRegion = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (citation) citationRegion.current?.scrollIntoView?.({ block: "center" });
+  }, [citation]);
   function jumpPdfPage(page: number) {
     setPageNumber(page);
     onPageChange?.(page);
@@ -424,7 +435,9 @@ export function Sources({
       return [];
     const detail = noteSummary({ ...n, excerpt: undefined }, 600);
     return detail ? [{ quote: n.excerpt, detail }] : [];
-  });
+  }).concat(citationQuote && (!pdfPages || citation?.page === pageNumber)
+    ? [{ quote: citationQuote, detail: "Cited passage from the saved quiz question." }]
+    : []);
   function sourceNoteCard(n: Note) {
     return (
       <details className="source-note-entry" key={n.id}>
@@ -889,6 +902,15 @@ export function Sources({
             }
           >
             <div>
+              {citation && <section ref={citationRegion} className="panel" aria-label="Cited passage">
+                <h2>Cited passage</h2>
+                <p>From the saved quiz question · revision {citation.revision}{citation.page ? ` · PDF page ${citation.page}` : ""}.</p>
+                {citationQuote ? <blockquote>{citation.excerpt}</blockquote> : <p>No excerpt was saved with this question. Read the source to check its support.</p>}
+                {citationQuote && <p className="muted small">{citationFound
+                  ? "This exact passage is present in the saved source text."
+                  : "This excerpt could not be located exactly in the saved source text. Check the original; extraction or the saved quote may differ."}</p>}
+                {citationPage && pageNumber !== citation.page && <button onClick={() => jumpPdfPage(citation.page!)}>Show cited page {citation.page}</button>}
+              </section>}
               {r && r.id !== s.current && (
                 <p className="warning">
                   Reading a preserved older revision.{" "}

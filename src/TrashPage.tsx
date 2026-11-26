@@ -2,7 +2,7 @@ import { RotateCcw, Trash2 } from "lucide-react";
 import type { TrashEntry, Workspace } from "./model";
 import { askConfirm } from "./confirm";
 import { daysLeft, purgeTrash, restoreTrash, TRASH_DAYS } from "./trash";
-import { date, Empty } from "./ui";
+import { date, Empty } from "./ui-core";
 
 // Deleted sets and notes, newest first. Restoring is undoable from the save bar;
 // Delete now and Empty ask first.

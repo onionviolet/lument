@@ -3,7 +3,7 @@
 // askConfirm resolves true only when the learner chooses the confirming button;
 // Escape, Cancel, the backdrop, or no mounted host all resolve false.
 import { useEffect, useRef, useState } from "react";
-import { Modal } from "./ui";
+import { Modal } from "./ui-core";
 
 export type ConfirmOptions = { title?: string; confirmLabel?: string; danger?: boolean };
 type Request = ConfirmOptions & { message: string; resolve: (answer: boolean) => void };

@@ -2,7 +2,7 @@ import { Plus } from "lucide-react";
 import type { SetData, Workspace } from "./model";
 import { SetLibrary, type SetActions } from "./SetLibrary";
 import { dropTarget } from "./organize";
-import { Empty } from "./ui";
+import { Empty } from "./ui-core";
 
 // The study-set library: scope tabs (all, favorites, archived or one folder),
 // folder actions, sort, and the grouped set list.

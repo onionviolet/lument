@@ -1,7 +1,8 @@
 import { decideReadingImport, setReadingDone, type OpenSource } from "./reading-intake";
 import { ReadingReview } from "./ReadingReview";
 import { PanelResize, usePanelWidth } from "./PanelResize";
-import { addStarredSet, type StarredEntry } from "./starred-cards";
+import { addStarredSet } from "./starred-set";
+import type { StarredEntry } from "./starred-cards";
 import { readPdfResume, writePdfResume } from "./pdf-resume";
 import Tooltips from "./Tooltip";
 import { Capture } from "./Capture";
@@ -12,10 +13,12 @@ import {
   unlinkNoteFromCourse,
   type Navigation,
 } from "./course-workspace";
-import { activeTest, type QuestionSource } from "./assessment";
+import { activeTest, startRun, type QuestionSource } from "./assessment";
+import { buildDueQuestions } from "./weak-spots";
+import { originsOf } from "./emt";
 import { version as appVersion } from "../package.json";
 import { defaultPalette, type Page } from "./model";
-import { routes, verbOf, parseHash, toHash, isNewPlace, type Verb } from "./routes";
+import { routes, verbs, verbOf, parseHash, toHash, isNewPlace, isPage, type Verb } from "./routes";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   Settings,
@@ -58,13 +61,13 @@ import { TRASH_DAYS, trashSets } from "./trash";
 import { TrashPage } from "./TrashPage";
 import { useContextMenu } from "./organize";
 import { workspaceStats, noStats } from "./stats";
-import { StudySetup } from "./StudySetup";
 import type { ReaderState } from "./FolderReader";
+import { StudySetup } from "./StudySetup";
 import {
   StudyDecks, SetPage, Editor, Study, FolderReader, Sources, CourseHome, Courses,
-  QuizHub, Assessments, AIWorkspace, ActivityPage, SettingsPage, preloadPages,
+  QuizHub, Assessments, AIWorkspace, ActivityPage, SettingsPage, preloadPage,
 } from "./pages";
-import { Modal, Empty, TextEntry } from "./ui";
+import { Modal, Empty, TextEntry } from "./ui-core";
 import Today from "./TodayPage";
 import { Sidebar } from "./Sidebar";
 import { SetsPage } from "./SetsPage";
@@ -145,8 +148,9 @@ export default function App() {
       sourcePage,
       courseId,
       sessionId: page === "study" ? sessionId : undefined,
-      quizRunId: page === "quiz" || page === "sources" ? quizRunId : undefined,
-      quizItemId: page === "quiz" || page === "sources" ? quizItemId : undefined,
+      quizRunId: ["quiz", "sources", "courses", "questions"].includes(page) ? quizRunId : undefined,
+      quizItemId: ["quiz", "sources", "courses", "questions"].includes(page) ? quizItemId : undefined,
+      quizOrigin: (page === "sources" || page === "quiz") && quizRunId ? quizOrigin : undefined,
       noteId,
       mode,
     };
@@ -163,11 +167,24 @@ export default function App() {
     sSession(n.sessionId || "");
     setQuizRunId(n.quizRunId);
     setQuizItemId(n.quizItemId);
+    setQuizOrigin(n.quizOrigin);
     setNoteId(n.noteId);
     if (n.mode) sm(n.mode);
   }
+  function resumeLockedTest(state: Workspace) {
+    const quiz = activeTest(state);
+    if (quiz) {
+      restorePosition({ page: "quiz", quizRunId: quiz.id });
+      return true;
+    }
+    const session = state.sessions.find(lockedSetTest);
+    if (!session) return false;
+    restorePosition({ page: "study", sessionId: session.id, selected: session.setIds[0], mode: session.mode });
+    return true;
+  }
   const [quizRunId, setQuizRunId] = useState<string>();
   const [quizItemId, setQuizItemId] = useState<string>();
+  const [quizOrigin, setQuizOrigin] = useState<Navigation["quizOrigin"]>();
   const [assignmentId, setAssignmentId] = useState<string>();
   const [sourcePage, setSourcePage] = useState<number | undefined>();
   const [sourceRevision, setSourceRevision] = useState<string | undefined>();
@@ -217,15 +234,7 @@ export default function App() {
         writePdfResume(saved.courseId, source.id, revision.id, { page: saved.sourcePage, view: "original" }, saved.assignmentId);
       }
     }
-    const pendingSetTest = state.sessions.find(lockedSetTest);
-    const pendingQuizTest = activeTest(state);
-    if (pendingQuizTest) {
-      setQuizRunId(pendingQuizTest.id);
-      sp("quiz");
-    } else if (pendingSetTest) {
-      sSession(pendingSetTest.id);
-      sp("study");
-    } else {
+    if (!resumeLockedTest(state)) {
       const n = current;
       if (
         n &&
@@ -307,16 +316,12 @@ export default function App() {
     sessionId,
     quizRunId,
     quizItemId,
+    quizOrigin,
     assignmentId,
     noteId,
     mode,
     navigation,
   ]);
-  useEffect(() => {
-    if (!w) return;
-    const t = setTimeout(preloadPages, 0);
-    return () => clearTimeout(t);
-  }, [!!w]);
   // Browser history: every place in the app has a URL fragment (routes.ts), so
   // back/forward, reload and copied links return to it. Older single-key links
   // in notes (#course=…) still open through the original handlers.
@@ -388,20 +393,20 @@ export default function App() {
     if (hash !== location.hash) {
       const previous = lastPlace.current;
       if (parseHash(location.hash).kind === "position" && isNewPlace(previous, current)) {
-        const returnToQuiz = current.page === "sources" && previous?.page === "quiz" &&
+        const returnToQuiz = current.page === "sources" && (previous?.page === "quiz" || previous?.page === "courses" || previous?.page === "questions") &&
           current.quizRunId === previous.quizRunId ? current.quizRunId : undefined;
         history.pushState(returnToQuiz ? { returnToQuiz } : null, "", hash);
       } else history.replaceState(history.state, "", hash);
     }
     lastHash.current = hash;
     lastPlace.current = current;
-  }, [w, hashReady, page, selected, sourceId, sourceRevision, sourcePage, assignmentId, courseId, sessionId, quizRunId, quizItemId, noteId, mode]);
+  }, [w, hashReady, page, selected, sourceId, sourceRevision, sourcePage, assignmentId, courseId, sessionId, quizRunId, quizItemId, quizOrigin, noteId, mode]);
   useEffect(() => window.lumenDesktop?.reader?.onOpen(() => setReaderRequest((request) => request + 1)), []);
   useEffect(() => window.lumenDesktop?.reader?.onError(sNotice), []);
   const folderMenu = useContextMenu();
   useAgentRequests(
     w,
-    (set) => external((current) => ({ ...current, sets: [...current.sets, set] })),
+    external,
     sNotice,
     (draft) => {
       external((current) => current.readingImports?.some((item) => item.id === draft.id) ? current :
@@ -526,6 +531,7 @@ export default function App() {
       return;
     }
     setQuizRunId(p === "quiz" ? quizTest?.id : undefined);
+    setQuizOrigin(undefined);
     setQuizItemId(undefined);
     sp(p);
     if (p !== "ai") setAIAction(undefined);
@@ -569,20 +575,26 @@ export default function App() {
     setSourcePage(page);
     go("sources");
   };
-  function openQuizRun(runId?: string, itemId?: string) {
+  function openQuizRun(runId?: string, itemId?: string, origin?: "stats") {
     if (!w || w.sessions.some(lockedSetTest)) return;
     sCourse(undefined);
     go("quiz");
     setQuizRunId(activeTest(w)?.id ?? runId);
     setQuizItemId(itemId);
+    setQuizOrigin(origin);
   }
-  function readQuizCitation(runId: string, itemId: string, source: QuestionSource) {
+  function readQuizCitation(runId: string, itemId: string) {
     if (!allowed() || !w) return;
+    const source = w.assessmentRuns?.find((run) => run.id === runId)?.items.find((item) => item.id === itemId)?.source;
+    if (!source) {
+      sNotice("This question is unavailable in the saved run.");
+      return;
+    }
     if (!w.sources.some((entry) => entry.id === source.id && entry.revisions.some((r) => r.id === source.revision))) {
       sNotice("This saved source revision is unavailable.");
       return;
     }
-    if (page === "quiz" && quizRunId === runId) {
+    if (quizRunId === runId && ["quiz", "courses", "questions"].includes(page)) {
       // Browser Back should restore the feedback focus as well as the run.
       const previous = { ...position(), quizItemId: itemId };
       const hash = toHash(previous);
@@ -591,6 +603,8 @@ export default function App() {
       lastPlace.current = previous;
     }
     openSource(source.id, source.revision, source.page);
+    if (page === "quiz") sCourse(undefined);
+    setQuizOrigin(page === "courses" || page === "questions" ? page : quizOrigin);
     setQuizRunId(runId);
     setQuizItemId(itemId);
   }
@@ -695,6 +709,17 @@ export default function App() {
     else if (next) start({ ...next, reviewFrom: from });
     else sNotice("There are no cards due to review.");
   }
+  function startQuestionReview() {
+    if (!w || !allowed()) return;
+    const saved = w.assessmentRuns?.find((run) => run.submitted === undefined && run.mode === "practice" && run.collectionId === "quiz:due");
+    if (saved) { openQuizRun(saved.id); return; }
+    const built = buildDueQuestions(w);
+    if (!built.items.length) { sNotice("There are no questions due to review."); return; }
+    const items = built.items.map((p) => p.q);
+    const next = startRun(w, { id: "quiz:due", title: "Due review", items, updated: Date.now() }, "practice", items, 0, Date.now(), { origins: originsOf(built.items), profile: built.profile });
+    mutate(next);
+    openQuizRun(next.assessmentRuns!.at(-1)!.id);
+  }
   function abandonSetTest(s: Session) {
     // Nothing was recorded yet: test attempts exist only after submission.
     if (!w || !lockedSetTest(s)) return;
@@ -705,8 +730,10 @@ export default function App() {
     sq("");
     window.scrollTo(0, 0);
   }
+  // SetPage and search use this only for favorite/archive toggles. Keep cards
+  // from the latest state if a background append arrived since their render.
   function updateSet(s: SetData) {
-    if (w) mutate({ ...w, sets: w.sets.map((x) => (x.id === s.id ? s : x)) });
+    mutateLatest((current) => ({ ...current, sets: current.sets.map((x) => x.id === s.id ? { ...x, favorite: s.favorite, archived: s.archived } : x) }), false);
   }
   function duplicate(s: SetData) {
     if (!w) return;
@@ -914,23 +941,37 @@ export default function App() {
     }
     go(p);
   }
-  function openVerb(v: Verb) {
-    if (!v.tabs) return openPage(v.pages[0]);
+  function verbTarget(v: Verb) {
+    if (!v.tabs) return v.pages[0];
     const tabs = v.tabs.filter(reachable);
     const remembered = hubTabs[v.id];
     const target = !allowed()
       ? tabs.find((p) => routes[p].duringTest) ?? tabs[0]
       : remembered && tabs.includes(remembered) ? remembered : tabs[0];
-    openPage(target);
+    return target;
+  }
+  function openVerb(v: Verb) {
+    openPage(verbTarget(v));
+  }
+  function warmIntent(event: React.PointerEvent<HTMLElement> | React.FocusEvent<HTMLElement>) {
+    const control = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-warm-page],[data-warm-verb]") : null;
+    if (!control || (control instanceof HTMLButtonElement && control.disabled)) return;
+    const verb = verbs.find((v) => v.id === control.dataset.warmVerb);
+    const target = verb ? verbTarget(verb) : control.dataset.warmPage;
+    if (!isPage(target) || !reachable(target) || (!allowed() && !routes[target].duringTest)) return;
+    void preloadPage(target, control.dataset.warmCourse).catch(() => {});
   }
   const backup = backupStatus(w);
   const rail = !!navigation.collapsed;
   return (
-    <div className="app-shell" style={{ "--sidebar-width": `${sidebarWidth.width}px` } as React.CSSProperties} data-reading-focus={page === "reader" && readerFocus && !matches && !!readerState.last || undefined} data-rail={rail || undefined}>
+    <div className="app-shell" onPointerOverCapture={warmIntent} onFocusCapture={warmIntent} style={{ "--sidebar-width": `${sidebarWidth.width}px` } as React.CSSProperties} data-reading-focus={page === "reader" && readerFocus && !matches && !!readerState.last || undefined} data-rail={rail || undefined}>
       <Tooltips />
       <ConfirmHost />
       {folderMenu.element}
-      <a className="skip-link" href="#main-content">
+      <a className="skip-link" href="#main-content" onClick={event => {
+        event.preventDefault();
+        document.getElementById("main-content")?.focus();
+      }}>
         Skip to learning content
       </a>
       <Sidebar
@@ -970,6 +1011,8 @@ export default function App() {
           <button
             className="mobile-menu quiet"
             aria-label="Toggle navigation"
+            aria-controls="workspace-sidebar"
+            aria-expanded={menu}
             onClick={() => sMenu(!menu)}
           >
             <Menu size={22} />
@@ -1034,12 +1077,12 @@ export default function App() {
             {storageError ? "⚠" : status.startsWith("Saving") ? "◌" : "✓"}{" "}
             {status}
           </span>
-          {backupStatus(w).stale && (
+          {allowed() && backupStatus(w).stale && (
             <button className="quiet small" onClick={() => go("settings")}>
               {backupStatus(w).label}. Back up
             </button>
           )}
-          {undo && !openSetTest && (
+          {undo && allowed() && (
             <button className="quiet small" onClick={revert}>
               Undo last change
             </button>
@@ -1071,7 +1114,7 @@ export default function App() {
             {page !== "sources" && allowed() && w.readingImports?.some((draft) => draft.status === "pending") && (
               <button className="quiet small" onClick={() => openSource()}>Review reading imports</button>
             )}
-            {undo && /^Deleted /.test(notice) && (
+            {undo && allowed() && /^Deleted /.test(notice) && (
               <button
                 className="quiet small"
                 onClick={() => {
@@ -1134,6 +1177,7 @@ export default function App() {
               {hubOf.tabs!.filter(reachable).map((p) => (
                 <button
                   key={p}
+                  data-warm-page={p}
                   aria-pressed={page === p}
                   className={page === p ? "active" : ""}
                   onClick={() => openPage(p)}
@@ -1189,6 +1233,7 @@ export default function App() {
               markRead={markReading}
               resumeStudy={resumeStudy} resumeQuiz={openQuizRun}
               review={(setId) => startReview("home", setId)}
+              reviewQuestions={startQuestionReview}
               browse={() => openPage("sets")} add={() => beginCapture()} />
           ) : page === "decks" ? (
             <StudyDecks w={w} change={record} start={start}
@@ -1248,12 +1293,11 @@ export default function App() {
             <Editor
               set={set}
               w={w}
-              update={updateSet}
-              updateLatest={(setId, fn) =>
+              updateLatest={(setId, fn, separateUndo = false) =>
                 mutateLatest((current) => ({
                   ...current,
                   sets: current.sets.map((x) => (x.id === setId ? fn(x) : x)),
-                }))
+                }), separateUndo)
               }
               back={() => go("set")}
               study={() => setup(readSetMode(set.id))}
@@ -1349,12 +1393,16 @@ export default function App() {
               external((current) => decideReadingImport(current, id, accept));
             }} />
             <Sources
+              quizCitation={w.assessmentRuns?.find((run) => run.id === quizRunId)?.items.find((item) => item.id === quizItemId)?.source}
               activeCourseId={courseId}
               onMarkReading={markReading}
               onReturnToQuiz={quizRunId && w.assessmentRuns?.some((run) => run.id === quizRunId)
                 ? () => {
                     if (history.state?.returnToQuiz === quizRunId) history.back();
-                    else openQuizRun(quizRunId, quizItemId);
+                    else if (quizOrigin === "stats") openQuizRun(quizRunId, quizItemId, "stats");
+                    else if (quizOrigin && (quizOrigin === "questions" || w.courses.some(course => course.id === courseId)) && allowed()) {
+                      restorePosition({ page: quizOrigin, courseId, quizRunId, quizItemId });
+                    } else openQuizRun(quizRunId, quizItemId);
                   } : undefined}
               onReadingSchedule={courseId ? () => {
                 const course = w.courses.find((entry) => entry.id === courseId);
@@ -1417,13 +1465,28 @@ export default function App() {
                 key={courseId}
                 w={w}
                 course={w.courses.find((c) => c.id === courseId)!}
-                tab={navigation.tabs[courseId] || "Overview"}
-                onTab={(tab) =>
+                tab={quizRunId ? "Practice & questions" : navigation.tabs[courseId] || "Overview"}
+                practiceRoute={{
+                  runId: quizRunId,
+                  reviewItemId: quizItemId,
+                  onRunChange: (id) => {
+                    setQuizRunId(id || undefined);
+                    setQuizItemId(undefined);
+                    setNavigation(n => n.tabs[courseId] === "Practice & questions" ? n : {
+                      ...n, tabs: { ...n.tabs, [courseId]: "Practice & questions" },
+                    });
+                  },
+                }}
+                onTab={(tab) => {
+                  if (tab !== "Practice & questions") {
+                    setQuizRunId(undefined);
+                    setQuizItemId(undefined);
+                  }
                   setNavigation((n) => ({
                     ...n,
                     tabs: { ...n.tabs, [courseId]: tab },
-                  }))
-                }
+                  }));
+                }}
                 pinned={navigation.pins.includes(courseId)}
                 onPin={() => toggleCoursePin(w.courses.find((c) => c.id === courseId)!)}
                 read={openSource}
@@ -1510,7 +1573,11 @@ export default function App() {
               readCitation={readQuizCitation}
               runId={activeTest(w)?.id ?? quizRunId ?? ""}
               reviewItemId={quizItemId}
-              onRunChange={(id) => openQuizRun(id || undefined)}
+              exitLabel={quizOrigin === "stats" ? "Back to Progress" : undefined}
+              onRunChange={(id, itemId) => {
+                if (!id && quizOrigin === "stats") go("stats");
+                else openQuizRun(id || undefined, itemId, quizOrigin === "stats" ? "stats" : undefined);
+              }}
               openQuestions={() => { setCollectionId(""); setQuestionSeed(undefined); go("questions"); }}
               openCourse={(id) => { openCourse(id); setNavigation((n) => ({ ...n, tabs: { ...n.tabs, [id]: "Practice & questions" } })); }}
               browseSets={() => { sScope("all"); go("sets"); }}
@@ -1528,6 +1595,9 @@ export default function App() {
             <Assessments
               key={collectionId}
               initialCollectionId={collectionId}
+              runId={quizRunId}
+              reviewItemId={quizItemId}
+              onRunChange={(id) => { setQuizRunId(id || undefined); setQuizItemId(undefined); }}
               w={w}
               change={record}
               seed={questionSeed}
@@ -1567,6 +1637,7 @@ export default function App() {
           ) : page === "stats" ? (
             <ActivityPage
               w={w}
+              openQuizResult={(id) => openQuizRun(id, undefined, "stats")}
               allAttempts={allAttempts}
               checked={checked}
               correct={correct}
@@ -1781,14 +1852,14 @@ export default function App() {
                   storageMode() === "v1"
                     ? await inlineMedia(restore.workspace, restore.blobs)
                     : restore.workspace;
-                const next = merge(w, incoming, {
-                  settings: restoreSettings,
-                });
                 // Media first: it is content-addressed, so an interrupted restore leaves only unused files.
                 if (storageMode() === "v2") await putBlobs(restore.blobs);
-                mutate(next);
+                mutateLatest((current) => merge(current, incoming, {
+                  settings: restoreSettings,
+                }));
                 sRestore(null);
                 sRestoreSettings(false);
+                resumeLockedTest(incoming);
                 notify(
                   "Backup imported into your workspace. Watch for the saved status before closing.",
                 );

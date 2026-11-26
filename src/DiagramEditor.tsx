@@ -17,7 +17,7 @@ export function DiagramEditor({
   reveal,
 }: {
   set: SetData;
-  put: (patch: Partial<SetData>) => void;
+  put: (patch: Partial<SetData> | ((latest: SetData) => Partial<SetData>)) => void;
   notify: (s: string) => void;
   // Show a card in the editor list (its page and position).
   reveal: (cardId: string) => void;
@@ -44,13 +44,13 @@ export function DiagramEditor({
   function place(at: { x: number; y: number }) {
     if (!image) return;
     if (moving) {
-      put({ cards: set.cards.map((c) => (c.id === moving ? editCard(c, { hotspot: at }) : c)) });
+      put((latest) => ({ cards: latest.cards.map((c) => (c.id === moving ? editCard(c, { hotspot: at }) : c)) }));
       setMoving(undefined);
       notify("Marker moved. Its review record starts again.");
       return;
     }
     const card: Card = { ...newCard(), definitionImage: image, hotspot: at };
-    put({ cards: [...set.cards, card] });
+    put((latest) => ({ cards: [...latest.cards, card] }));
     notify(`Label ${labels.length + 1} added as card ${set.cards.length + 1}. Type the name it should recall.`);
     reveal(card.id);
   }

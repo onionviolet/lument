@@ -23,7 +23,7 @@ interface Window {
     };
     requests?: {
       take: () => Promise<unknown[]>;
-      receipt: (id: string, receipt: import("./agent-requests").Receipt | import("./agent-reading").ReadingReceipt) => Promise<void>;
+      receipt: (id: string, receipt: import("./agent-requests").Receipt | import("./agent-reading").ReadingReceipt | import("./agent-sources").SourceReceipt | import("./agent-question-corrections").QuestionDraftReadReceipt) => Promise<void>;
       onRequest: (callback: () => void) => () => void;
     };
     ready: () => Promise<void>;

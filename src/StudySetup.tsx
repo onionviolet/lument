@@ -25,7 +25,7 @@ import {
   matchAllowed,
   makeQuestion,
 } from "./engine";
-import { Rich, Empty } from "./ui";
+import { Empty } from "./ui-core";
 export const modes: Mode[] = [
   "Flashcards",
   "Learn",

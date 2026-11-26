@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Workspace } from "./model";
-import { Modal } from "./ui";
+import { Modal } from "./ui-core";
 export function CommandPalette({
   w,
   close,

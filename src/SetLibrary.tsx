@@ -3,7 +3,7 @@ import { readSetMode } from "./study-mode";
 import type React from "react";
 import { ArrowRight, Star } from "lucide-react";
 import type { Folder, SetData } from "./model";
-import { date } from "./ui";
+import { date } from "./ui-core";
 import {
   GroupSection,
   SelectionBar,

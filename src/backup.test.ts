@@ -50,7 +50,7 @@ describe("zip", () => {
   it("computes the standard CRC-32 check value", () => {
     expect(crc32(new TextEncoder().encode("123456789"))).toBe(0xcbf43926);
   });
-  it("round-trips entries and opens with the system unzip", async () => {
+  it("round-trips entries and extracts them with an independent system tool", async () => {
     const zip = await buildZip([
       { name: "manifest.json", blob: new Blob(['{"ok":true}']) },
       { name: "media/ä.bin", blob: new Blob([new Uint8Array([0, 1, 2, 255])]) },
@@ -63,14 +63,20 @@ describe("zip", () => {
     // Node modules load untyped: the browser tsconfig has no Node types.
     const node = (m: string) => import(m as string) as Promise<any>;
     const { execFileSync } = await node("node:child_process"),
-      { mkdtempSync, writeFileSync } = await node("node:fs"),
-      { tmpdir } = await node("node:os"),
+      { mkdtempSync, readFileSync, rmSync, writeFileSync } = await node("node:fs"),
+      { platform, tmpdir } = await node("node:os"),
       { join } = await node("node:path");
     const dir = mkdtempSync(join(tmpdir(), "lumen-zip-"));
-    writeFileSync(join(dir, "b.zip"), await bytes(zip));
-    expect(
-      execFileSync("unzip", ["-t", join(dir, "b.zip")]).toString(),
-    ).toMatch(/No errors/);
+    try {
+      const file = join(dir, "b.zip");
+      writeFileSync(file, await bytes(zip));
+      if (platform() === "win32") execFileSync("tar.exe", ["-xf", file, "-C", dir]);
+      else execFileSync("unzip", [file, "-d", dir]);
+      expect(readFileSync(join(dir, "manifest.json"), "utf8")).toBe('{"ok":true}');
+      expect([...readFileSync(join(dir, "media", "ä.bin"))]).toEqual([0, 1, 2, 255]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

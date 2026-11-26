@@ -1,5 +1,6 @@
 import type { ReadingImport } from "./reading-intake";
 import type { SetData, Workspace } from "./model";
+import type { QuestionCollection, QuestionDraft } from "./assessment";
 import {
   externalize,
   blobToRef,
@@ -346,6 +347,17 @@ export async function readSet(id: string): Promise<SetData | undefined> {
   const value = await req(tx.objectStore("objects").get("set:" + id));
   return value as SetData | undefined;
 }
+// Targeted readback must not reset the save path's generation or diff base.
+export async function readQuestionRecords(targets: readonly { kind: "draft" | "collection"; id: string }[]) {
+  const tx = (await open()).transaction("objects", "readonly");
+  const finished = done(tx);
+  const values = await Promise.all(targets.map(async (target) => {
+    const value = await req<QuestionDraft | QuestionCollection | undefined>(tx.objectStore("objects").get(target.kind + ":" + target.id));
+    return value ? { kind: target.kind, id: target.id, value } : undefined;
+  }));
+  await finished;
+  return values.filter((value): value is NonNullable<typeof value> => value !== undefined);
+}
 export async function readReadingImport(id: string): Promise<ReadingImport | undefined> {
   const tx = (await open()).transaction("objects", "readonly");
   return req(tx.objectStore("objects").get("reading-import:" + id));
@@ -414,7 +426,16 @@ async function resetV2() {
     r.onsuccess = r.onerror = r.onblocked = () => ok();
   });
 }
-export async function save(w: Workspace) {
+let saveChain = Promise.resolve();
+export function save(w: Workspace): Promise<void> {
+  // Build each diff only after the preceding save has committed. Otherwise a
+  // quick second save (including an undo) can use an obsolete diff base while
+  // the first save is still externalizing media or writing its transaction.
+  const pending = saveChain.then(() => saveWorkspace(w));
+  saveChain = pending.catch(() => {});
+  return pending;
+}
+async function saveWorkspace(w: Workspace) {
   if (mode === "v1") return saveV1(w);
   if (!db)
     throw new Error("Storage is unavailable. Your draft stays in this tab.");
