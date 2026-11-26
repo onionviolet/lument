@@ -1,3 +1,4 @@
+import AuthorChoiceFeedback from "./AuthorChoiceFeedback";
 import { useState } from "react";
 import { id } from "./model";
 import {
@@ -18,15 +19,17 @@ import { MediaImage } from "./ui";
 export type EditableQuestion = Pick<
   ChoiceItem,
   "prompt" | "format" | "options" | "key" | "rule" | "explanation" | "hints"
-> & { rows?: ChoiceItem["rows"]; case?: ItemCase; image?: ItemImage };
+> & { rows?: ChoiceItem["rows"]; case?: ItemCase; image?: ItemImage; calculator?: ChoiceItem["calculator"] };
 export default function QuestionFields({
   q,
   edit,
   cases = [],
+  calculatorPermissionEditable = true,
 }: {
   q: EditableQuestion;
   edit: (q: EditableQuestion) => void;
   cases?: ItemCase[];
+  calculatorPermissionEditable?: boolean;
 }) {
   const [imageError, setImageError] = useState("");
   const spec = q && FORMATS[q.format];
@@ -61,6 +64,22 @@ export default function QuestionFields({
           onChange={(e) => edit({ ...q, prompt: e.target.value })}
         />
       </label>
+      {calculatorPermissionEditable ? <>
+        <label>
+          Calculator allowed
+          <select
+            aria-label="Calculator allowed"
+            value={q.calculator ?? ""}
+            onChange={(e) => edit({ ...q, calculator: (e.target.value || undefined) as ChoiceItem["calculator"] })}
+          >
+            <option value="">None</option>
+            <option value="basic">Basic</option>
+            <option value="scientific">Scientific</option>
+            <option value="graphing">Graphing</option>
+          </select>
+        </label>
+        <p className="muted small">Enables the calculator during practice and tests for this question.</p>
+      </> : <p className="muted small">Enable calculator permission in the saved collection editor after accepting this draft.</p>}
       <fieldset className="panel question-case">
         <legend>Shared case (optional)</legend>
         <p className="muted small">
@@ -492,6 +511,7 @@ export default function QuestionFields({
             )}
             <label>
               Option rationale {i + 1}
+              {(q.format === "single-choice" || q.format === "multiple-response") && <span className="muted small">{q.key.includes(o.id) ? "Explain why the cited passage supports this option." : "Explain why this option does not fit the cited passage."}</span>}
               <textarea
                 aria-label={`Option rationale ${i + 1}`}
                 value={o.rationale}
@@ -567,6 +587,7 @@ export default function QuestionFields({
           }
         />
       </label>
+      <AuthorChoiceFeedback q={q} />
     </div>
   );
 }
