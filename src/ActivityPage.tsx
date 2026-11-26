@@ -1,6 +1,19 @@
 import { ArrowRight } from "lucide-react";
+import { useMemo, useState } from "react";
 import type { Workspace, Attempt, Review, Card, Page, Session } from "./model";
 import { Rich, date } from "./ui";
+import { useClock } from "./useCountdown";
+import { questionActivity } from "./question-activity";
+import "./ActivityPage.css";
+
+type QuizPeriod = 7 | 30 | "all";
+const periodKey = "lumen.quiz-activity.period.v1";
+function savedPeriod(): QuizPeriod {
+  try {
+    const value = sessionStorage.getItem(periodKey);
+    return value === "30" ? 30 : value === "all" ? "all" : 7;
+  } catch { return 7; }
+}
 export default function ActivityPage({
   w,
   allAttempts,
@@ -13,6 +26,7 @@ export default function ActivityPage({
   resumeStudy,
   go,
   review,
+  openQuizResult,
 }: {
   w: Workspace;
   allAttempts: Attempt[];
@@ -25,26 +39,94 @@ export default function ActivityPage({
   resumeStudy: (s: Session) => void;
   go: (p: Page) => void;
   review?: () => void;
+  openQuizResult?: (runId: string) => void;
 }) {
+  const [period, setPeriod] = useState<QuizPeriod>(savedPeriod);
+  const now = useClock(60_000);
+  const quizzes = useMemo(() => questionActivity(w, period, now), [w, period, now]);
+  const hasQuizHistory = !!(w.questionAttempts?.length || w.assessmentRuns?.length);
+  const maxInterval = Math.max(1, ...quizzes.intervals.map(bucket => bucket.scored));
+  function choosePeriod(next: QuizPeriod) {
+    setPeriod(next);
+    try { sessionStorage.setItem(periodKey, String(next)); } catch { /* The selected range still works in this view. */ }
+  }
+  const hasCardActivity = !!(allAttempts.length || reviews.length || due.length || w.sessions.length);
   const localDay = (n: number) => new Date(n).toLocaleDateString();
   return (
     <>
       <div className="page-top">
         <h1>Progress</h1>
         <p className="muted">
-          Checked answers from this device by day, and which cards are due for review.
+          Quiz responses, card practice and cards due for review on this device.
         </p>
       </div>
-      {!allAttempts.length && <section className="panel">
+      {!allAttempts.length && !hasQuizHistory && !w.sessions.length && <section className="panel">
         <h2>Your first session starts here</h2>
-        <p>Complete a practice response to begin your activity history. Self-checks and checked answers are tracked separately.</p>
-        <button className="primary" onClick={() => go("sets")}>Find a study set</button>
+        <p>Answer a quiz question or study a card to begin your activity history.</p>
+        <div className="row wrap">
+          <button className="primary" onClick={() => go("quiz")}>Choose quiz questions</button>
+          <button onClick={() => go("sets")}>Find a study set</button>
+        </div>
       </section>}
+      <section className="panel quiz-activity" aria-label="Quiz activity">
+        <h2>Quiz activity</h2>
+        <fieldset className="quiz-activity-controls">
+          <legend>Quiz activity period</legend>
+          {([7, 30, "all"] as const).map((value) => <button type="button" key={value} aria-pressed={period === value} onClick={() => choosePeriod(value)}>
+            {value === "all" ? "All time" : `${value} days`}
+          </button>)}
+        </fieldset>
+        <p className="muted small">{quizzes.start === null ? "All saved quiz history." : `Since ${new Date(quizzes.start).toLocaleDateString()}.`} Totals and recent scores use this period. Assisted means recorded help or an answer reveal. Unknown independence is shown separately. Practice totals count every check, including retries; saved quiz summaries use the first check per question. Written answers awaiting rubric marking are not scored.</p>
+        <dl className="quiz-activity-stats" aria-label="Quiz activity totals">
+          <div><dt>Scored responses</dt><dd>{quizzes.correct}/{quizzes.scored} correct{quizzes.scored > 0 && <span> ({Math.round(quizzes.correct / quizzes.scored * 100)}%)</span>}</dd></div>
+          <div><dt>Distinct scored questions</dt><dd>{quizzes.distinctQuestions}</dd></div>
+          <div><dt>Quiz sessions</dt><dd>{quizzes.sessions}</dd></div>
+          <div><dt>Awaiting rubric marking</dt><dd>{quizzes.pendingRubric}</dd></div>
+          <div><dt>Assisted responses</dt><dd>{quizzes.assisted}</dd></div>
+          {quizzes.unknownIndependence > 0 && <div><dt>Independence unknown</dt><dd>{quizzes.unknownIndependence}</dd></div>}
+        </dl>
+        {!quizzes.scored && <p role="status">No scored quiz responses in this period.</p>}
+        {quizzes.scored > 0 && quizzes.intervals.length > 0 && <figure className="quiz-activity-trend">
+          <figcaption>{period === 7 ? "Daily quiz responses" : "Quiz responses by five-day period"}</figcaption>
+          <p className="small muted">Correct / scored</p>
+          <ol>{quizzes.intervals.map(interval => {
+            const label = new Date(interval.start).toLocaleDateString(undefined, { month: "numeric", day: "numeric" });
+            const end = new Date(interval.end - 1).toLocaleDateString(undefined, { month: "numeric", day: "numeric" });
+            return <li key={interval.start} aria-label={`${label}${period === 30 ? ` to ${end}` : ""}, ${interval.correct} of ${interval.scored} correct`}>
+              <b aria-hidden="true">{interval.correct}/{interval.scored}</b>
+              <span className="trend-column" aria-hidden="true"><i style={{height: `${interval.scored / maxInterval * 100}%`}}>
+                <i style={{height: `${interval.scored ? interval.correct / interval.scored * 100 : 0}%`}} /></i></span>
+              <small aria-hidden="true">{label}{period === 30 && <>–<br />{end}</>}</small>
+            </li>;
+          })}</ol>
+        </figure>}
+        <h3>Recent quiz sessions</h3>
+        {!quizzes.recentRuns.length ? <p className="muted">No saved quiz sessions in this period.</p> : <>
+          <ul className="quiz-activity-recent" aria-label="Recent quiz sessions">
+            {quizzes.recentRuns.slice(0, 10).map((run) => {
+              const description = <>
+                <span className="quiz-activity-run-content"><strong>{run.title}</strong>
+                  <span>{run.mode === "practice" ? "Practice" : "Test"} · {run.inProgress ? "In progress" : "Completed"} · {new Date(run.time).toLocaleString()}</span>
+                  <span>{run.correct}/{run.scored} scored responses correct · {run.distinctQuestions} distinct scored {run.distinctQuestions === 1 ? "question" : "questions"}{run.pendingRubric > 0 ? ` · ${run.pendingRubric} awaiting rubric marking` : ""}{run.assisted > 0 ? ` · ${run.assisted} assisted` : ""}{run.unknownIndependence > 0 ? ` \u00b7 ${run.unknownIndependence} independence unknown` : ""}</span>
+                </span>
+                {openQuizResult && <ArrowRight size={18} aria-hidden="true" />}
+              </>;
+              return <li key={run.id}>{openQuizResult
+                ? <button type="button" className="quiz-activity-run" aria-label={`${run.inProgress ? "Resume" : "Review"} quiz: ${run.title}`} onClick={() => openQuizResult(run.id)}>{description}</button>
+                : <div className="quiz-activity-run">{description}</div>}</li>;
+            })}
+          </ul>
+          {quizzes.sessions > 10 && <p className="muted small">Showing the 10 most recent of {quizzes.sessions} quiz sessions in this period.</p>}
+        </>}
+      </section>
+      <h2>Card activity</h2>
+      {!hasCardActivity ? <p className="muted">No card practice recorded yet.</p> : <>
+      <p className="muted small">All recorded card history. The quiz period above does not filter these card totals.</p>
       <div className="dashboard-stats">
         <div className="stat">
           <div>
             <b>{checked.length}</b>
-            <span>Checked responses</span>
+            <span>Checked card responses</span>
           </div>
         </div>
         <div className="stat">
@@ -54,21 +136,21 @@ export default function ActivityPage({
                 ? Math.round((correct / checked.length) * 100) + "%"
                 : "—"}
             </b>
-            <span>Checked accuracy</span>
+            <span>Checked card accuracy</span>
           </div>
         </div>
         <div className="stat">
           <div>
             <b>{known}</b>
-            <span>Self-reported known</span>
+            <span>Known self-checks</span>
           </div>
         </div>
       </div>
       <div className="panel">
-        <h2>The last seven days</h2>
+        <h2>Card responses in the last seven days</h2>
         <div className="activity-bars">
           {Array.from({ length: 7 }, (_, i) => {
-            const day = new Date();
+            const day = new Date(now);
             day.setDate(day.getDate() - 6 + i);
             const n = checked.filter(
               (a) => localDay(a.time) === localDay(day.getTime()),
@@ -88,11 +170,11 @@ export default function ActivityPage({
         </div>
         <p className="muted">
           {Math.round(allAttempts.reduce((n, a) => n + a.latency, 0) / 60000)}{" "}
-          minutes of recorded response time. Timed tests do not currently record
+          minutes of recorded card response time. Card tests do not currently record
           per-question latency.
         </p>
       </div>
-      <h2>Review queue</h2>
+      <h2>Card review queue</h2>
       <p className="muted">
         {due.length} due now · {reviews.filter((r) => r.streak >= 3).length}{" "}
         cards with at least 3 checked successes in a row. Mastery can weaken
@@ -117,7 +199,8 @@ export default function ActivityPage({
           </div>
         );
       })}
-      <h2>Saved sessions</h2>
+      <h2>Saved card sessions</h2>
+      {!w.sessions.length && <p className="muted">No saved card sessions.</p>}
       {[...w.sessions].reverse().map((s) => (
         <button
           className="resume-bar"
@@ -135,6 +218,7 @@ export default function ActivityPage({
           <ArrowRight size={18} />
         </button>
       ))}
+      </>}
     </>
   );
 }

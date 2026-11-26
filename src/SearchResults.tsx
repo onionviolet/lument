@@ -2,7 +2,7 @@ import type { Note, SetData, Workspace } from "./model";
 import type { SearchMatches } from "./set-library-data";
 import type { OpenSource } from "./reading-intake";
 import { SetTile } from "./SetTile";
-import { Empty } from "./ui";
+import { Empty } from "./ui-core";
 
 // Workspace search results: sets, original sources, notes, AI artifacts, courses.
 export function SearchResults({

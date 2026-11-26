@@ -1,0 +1,30 @@
+.quiz-activity { min-width: 0; }
+.quiz-activity-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 12px; padding: 0; border: 0; }
+.quiz-activity-controls legend { margin-block-end: 8px; font-weight: 600; }
+.quiz-activity-controls button { min-height: 44px; }
+.quiz-activity-controls button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); border-color: var(--accent); }
+.quiz-activity-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-block: 16px; }
+.quiz-activity-stats > div { min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-m); }
+.quiz-activity-stats dt { color: var(--muted); font-size: 13px; }
+.quiz-activity-stats dd { margin: 6px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.quiz-activity-recent { list-style: none; padding: 0; display: grid; gap: 8px; }
+.quiz-activity-run { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; padding: 12px; text-align: start; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--surface); }
+.quiz-activity-run-content { display: grid; gap: 4px; min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.quiz-activity-run-content > span { color: var(--muted); font-size: 13px; }
+.quiz-activity-run > svg { flex-shrink: 0; }
+@media (max-width: 600px) {
+  .quiz-activity-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+}
+@media (hover: hover) {
+  .quiz-activity-controls button:not(:disabled):hover, button.quiz-activity-run:not(:disabled):hover { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); border-color: var(--accent); }
+}
+
+.quiz-activity-trend { margin: 22px 0; }
+.quiz-activity-trend figcaption { font-weight: 600; }
+.quiz-activity-trend p { margin: 4px 0 12px; }
+.quiz-activity-trend ol { display: flex; list-style: none; padding: 0; gap: 6px; }
+.quiz-activity-trend li { flex: 1; min-width: 0; text-align: center; font-variant-numeric: tabular-nums; }
+.quiz-activity-trend li b, .quiz-activity-trend li small { display: block; font-size: 12px; overflow-wrap: anywhere; }
+.trend-column { height: 52px; display: flex; align-items: flex-end; justify-content: center; margin: 4px 0; border-bottom: 1px solid var(--line); }
+.trend-column i { width: min(24px, 70%); display: flex; align-items: flex-end; background: var(--line); }
+.trend-column i > i { width: 100%; background: var(--accent); }
