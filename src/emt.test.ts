@@ -385,6 +385,19 @@ describe("coverage and builders", () => {
     expect(lines[0].q.key).toEqual(["b"]);
     expect(currentMissed(w, lines)[0].key).toEqual(["a"]);
   });
+  it("counts a choice ID containing equals without also counting the suffix as a selected choice", () => {
+    let w = ws();
+    const q = item({}, {options: [
+      { id: "a", text: "Alpha", rationale: "First" },
+      { id: "x=a", text: "Beta", rationale: "Second" },
+    ], key: ["x=a"]});
+    const c = {id: "c", title: "Fixture", items: [q], updated: 1};
+    w = startRun(w, c, "test", [q], 0, 1000);
+    const id = w.assessmentRuns![0].id;
+    w = submitRun(answerRun(w, id, q.id, ["x=a"], 1100), id, 1200);
+    expect(distractorUsage(w, q).rows.map(row => [row.key, row.chosen])).toEqual([[false, 0], [true, 1]]);
+    expect(distractorUsage(w, { ...q, key: ["a"] }).attempts).toBe(0);
+  });
   it("distractor usage stays unassessed under five attempts", () => {
     let w = bank(1);
     const c = w.questionCollections![0];

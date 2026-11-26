@@ -282,6 +282,12 @@ describe("shared case stems", () => {
     ];
     const w = withItems(items);
     const placed = placedItems(w);
+    const differentCases = [
+      { ...placed[1], collectionId: "a|b", q: { ...placed[1].q, case: { ...placed[1].q.case!, id: "c" } } },
+      placed[0],
+      { ...placed[3], collectionId: "a", q: { ...placed[3].q, case: { ...placed[3].q.case!, id: "b|c" } } },
+    ];
+    expect(keepCases(w, differentCases)).toEqual(differentCases);
     const scrambled = [
       placed[3],
       placed[0],

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { validateItem, validateMeta, NREMT_DOMAINS } from "../../../src/assessment.ts";
 import { runImport } from "./batches.mjs";
@@ -11,7 +12,7 @@ import { parseAnkiSuspended } from "./anki.mjs";
 import { main, parseArgs, REPO_ROOT } from "./emt-batches.mjs";
 import { assertOutAllowed } from "./safety.mjs";
 
-const HERE = path.dirname(new URL(import.meta.url).pathname);
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIX = path.join(HERE, "fixtures");
 const WORK = path.join(REPO_ROOT, "work", "_emt-test");
 const base = (extra = {}) => ({

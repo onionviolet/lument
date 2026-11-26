@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractObjectives, objectiveCandidates, objectiveLinkState, reviewedObjectiveLink } from './emt-objectives';
+import { chapterPracticeMaterials, extractObjectives, objectiveCandidates, objectiveLinkState, reviewedObjectiveLink } from './emt-objectives';
 import { newItem, saveCollection, setItemMeta } from './assessment';
 import { blank } from './model';
 import { exportBackup, readBackup } from './backup';
@@ -52,4 +52,19 @@ describe('course objective extraction and candidate search', () => {
     expect(objectiveCandidates({id:'x',kind:'knowledge',text:'Explain internal bleeding signs'}, [item])).toHaveLength(1);
     expect(objectiveCandidates({id:'x',kind:'skill',text:'Demonstrate internal bleeding control'}, [item])).toHaveLength(0);
   });
+});
+
+it("keeps distinct pages for a repeated excerpt and excludes a wrong page or a different chapter", () => {
+  const w = blank();
+  const text = "The same passage";
+  const citation = { id: "s", revision: "r", title: "Chapter 11 pages", excerpt: text };
+  w.sources = [{ id: "s", title: citation.title, location: "", author: "", kind: "text", current: "r", missing: false,
+    revisions: [{ id: "r", text, original: text, name: "pages", created: 1, modified: 1,
+      extraction: { adapter: "pdfjs", version: "synthetic", warnings: [], pages: [1, 2].map(number => ({ number, text })) } }] }];
+  const items = [2, 1, 2, 3].map((page, i) => ({ ...newItem({ ...citation, page }), id: "q" + i, meta: { aaosChapter: 1 } }));
+  w.questionCollections = [{ id: "c", title: "Chapter questions", items, updated: 1 }];
+  const material = chapterPracticeMaterials(w, 1);
+  expect(material.collectionCount).toBe(1);
+  expect(material.sources.map(source => source.page)).toEqual([2, 1]);
+  expect(chapterPracticeMaterials(w, 11).sources).toEqual([citation]);
 });

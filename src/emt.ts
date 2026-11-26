@@ -1,8 +1,8 @@
+import { indexedQuestionReview, matchingQuestionAttempts, practiceRecord, matchesPracticeHistory, type PracticeHistory } from "./quiz-history";
 import { FORMATS, formatsWhere } from "./formats";
 import type { Workspace } from "./model";
 import {
   NREMT_DOMAINS,
-  demand,
   isSequence,
   isTyped,
   mrShapeOk,
@@ -13,6 +13,7 @@ import {
   validateMeta,
   type AssessmentRun,
   type ChoiceItem,
+  type ChoiceAttempt,
   type ChoiceFormat,
   type DomainId,
   type ItemMeta,
@@ -20,7 +21,6 @@ import {
   type Jurisdiction,
   type QuestionCollection,
   type RunProfile,
-  questionReview,
 } from "./assessment";
 
 // Pure helpers for blueprint tags, coverage, builders, lint and honest evidence.
@@ -195,19 +195,14 @@ export interface Filter {
   nremtOnly?: boolean;
   collectionId?: string;
   starred?: boolean;
-  // "new": never attempted; "seen": attempted at least once (same wording as the learner's history).
-  history?: "any" | "new" | "seen";
+  history?: PracticeHistory;
 }
 export function pool(w: Workspace, f: Filter = {}): Placed[] {
   const statuses = f.statuses ?? ["reviewed", "verified"];
-  const seen =
-    f.history && f.history !== "any"
-      ? new Set((w.questionAttempts || []).map((a) => a.snapshot.id))
-      : undefined;
   return placedItems(w).filter(
     (p) =>
       runnable(p.q) &&
-      (!seen || (f.history === "seen") === seen.has(p.q.id)) &&
+      matchesPracticeHistory(w, p.q, f.history) &&
       statuses.includes(p.status) &&
       (!f.domains?.length || (p.domain && f.domains.includes(p.domain))) &&
       (!f.chapters?.length ||
@@ -226,14 +221,20 @@ export type Rng = () => number;
 // Questions that share a case stem stay together, in collection order, at the place
 // the first of them was drawn. It never pulls in siblings that were not chosen.
 export function keepCases(w: Workspace, items: Placed[]): Placed[] {
+  if (!items.some(p => p.q.case)) return [...items];
   const order = new Map<string, number>();
   for (const c of w.questionCollections || [])
     c.items.forEach((q, i) => order.set(q.id, i));
   const key = (p: Placed) =>
-    p.q.case ? p.collectionId + "|" + p.q.case.id : "";
+    p.q.case ? JSON.stringify([p.collectionId, p.q.case.id]) : "";
   const groups = new Map<string, Placed[]>();
-  for (const p of items)
-    if (key(p)) groups.set(key(p), [...(groups.get(key(p)) || []), p]);
+  for (const p of items) {
+    const id = key(p);
+    if (!id) continue;
+    const siblings = groups.get(id);
+    if (siblings) siblings.push(p);
+    else groups.set(id, [p]);
+  }
   const out: Placed[] = [];
   const done = new Set<string>();
   for (const p of items) {
@@ -325,7 +326,12 @@ export function buildPractice(
         ? { ...DOMAIN_WEIGHT, untagged: 0 }
         : {};
   const groups = new Map<string, Placed[]>();
-  for (const p of all) groups.set(key(p), [...(groups.get(key(p)) || []), p]);
+  for (const p of all) {
+    const id = key(p);
+    const group = groups.get(id);
+    if (group) group.push(p);
+    else groups.set(id, [p]);
+  }
   if (weighting === "even") for (const k of groups.keys()) weights[k] = 1;
   const { quotas: qs, short } = quotas(
     weights,
@@ -435,23 +441,17 @@ export interface History {
   misses: number;
 }
 export function historyOf(w: Workspace, q: ChoiceItem, now: number): History {
-  const same = (w.questionAttempts || []).filter(
-    (a) => a.snapshot.id === q.id && demand(a.snapshot) === demand(q),
-  );
-  const last = same.reduce<(typeof same)[number] | undefined>(
-    (m, a) => (!m || a.time >= m.time ? a : m),
-    undefined,
-  );
+  const record = practiceRecord(w, q);
   return {
-    attempts: same.length,
-    independentCorrect: same.filter((a) => a.correct && a.assistance === "none")
-      .length,
-    lastCorrect: last?.correct,
-    lastTime: last?.time ?? 0,
-    due: !!same.length && questionReview(w, q, now).isDue,
-    misses: same.filter((a) => !a.correct).length,
+    attempts: record.attempts,
+    independentCorrect: record.independentCorrect,
+    lastCorrect: record.lastCorrect,
+    lastTime: record.lastTime,
+    due: !!record.attempts && indexedQuestionReview(w, q, now).isDue,
+    misses: record.misses,
   };
 }
+
 export interface DomainEvidence {
   domain: DomainId;
   items: number;
@@ -527,17 +527,19 @@ export interface DistractorRow {
   key: boolean;
   chosen: number;
 }
+function includesOption(q: ChoiceItem, values: string[], id: string) {
+  const directChoice = q.format === "single-choice" || q.format === "multiple-response";
+  return values.some(value => value === id || (!directChoice && value.endsWith("=" + id)));
+}
 export function distractorUsage(w: Workspace, q: ChoiceItem) {
-  const same = (w.questionAttempts || []).filter(
-    (a) => a.snapshot.id === q.id && demand(a.snapshot) === demand(q),
-  );
+  const same = matchingQuestionAttempts(w, q);
   const rows: DistractorRow[] = (q.format === "numeric" ? [] : q.options).map(
     (o) => ({
       optionId: o.id,
       text: o.text,
-      key: q.key.includes(o.id) || q.key.some((k) => k.endsWith("=" + o.id)),
+      key: includesOption(q, q.key, o.id),
       chosen: same.filter((a) =>
-        a.response.some((r) => r === o.id || r.endsWith("=" + o.id)),
+        includesOption(q, a.response, o.id),
       ).length,
     }),
   );
@@ -558,25 +560,75 @@ export interface RunLine {
   attemptId?: string;
   pending?: boolean;
 }
+type RunAttemptIndex = {
+  length: number;
+  firstByRun: Map<string, Map<string, ChoiceAttempt>>;
+};
+type RunCollectionIndex = {
+  length: number;
+  titleByCollection: Map<string, string>;
+  firstTitleByItem: Map<string, string>;
+  firstItem: Map<string, ChoiceItem>;
+};
+const runAttemptIndexes = new WeakMap<NonNullable<Workspace["questionAttempts"]>, RunAttemptIndex>();
+const runCollectionIndexes = new WeakMap<NonNullable<Workspace["questionCollections"]>, RunCollectionIndex>();
+const emptyAttempts: NonNullable<Workspace["questionAttempts"]> = [];
+const emptyCollections: NonNullable<Workspace["questionCollections"]> = [];
+// Typing replaces the workspace but shares these immutable source arrays. Cache
+// them independently, with length checks for older append-in-place callers.
+function runAttemptIndex(attempts = emptyAttempts): RunAttemptIndex {
+  const cached = runAttemptIndexes.get(attempts);
+  if (cached?.length === attempts.length) return cached;
+  const firstByRun = new Map<string, Map<string, ChoiceAttempt>>();
+  for (const attempt of attempts) {
+    let items = firstByRun.get(attempt.runId);
+    if (!items) { items = new Map(); firstByRun.set(attempt.runId, items); }
+    const first = items.get(attempt.snapshot.id);
+    // Keep the first array entry on a time tie, as the original stable sort did.
+    if (!first || attempt.time < first.time) items.set(attempt.snapshot.id, attempt);
+  }
+  const index = { length: attempts.length, firstByRun };
+  runAttemptIndexes.set(attempts, index);
+  return index;
+}
+function runCollectionIndex(collections = emptyCollections): RunCollectionIndex {
+  const cached = runCollectionIndexes.get(collections);
+  if (cached?.length === collections.length) return cached;
+  const titleByCollection = new Map<string, string>();
+  const firstItem = new Map<string, ChoiceItem>();
+  const firstTitleByItem = new Map<string, string>();
+  for (const collection of collections) {
+    if (!titleByCollection.has(collection.id)) titleByCollection.set(collection.id, collection.title);
+    for (const item of collection.items)
+      if (!firstItem.has(item.id)) {
+        firstItem.set(item.id, item);
+        firstTitleByItem.set(item.id, collection.title);
+      }
+  }
+  const index = { length: collections.length, titleByCollection, firstTitleByItem, firstItem };
+  runCollectionIndexes.set(collections, index);
+  return index;
+}
+function runSummaryIndex(w: Workspace) {
+  return { ...runAttemptIndex(w.questionAttempts), ...runCollectionIndex(w.questionCollections) };
+}
+export function quizRunLookup(w: Workspace, runId: string) {
+  const index = runSummaryIndex(w);
+  return { attempts: index.firstByRun.get(runId), live: index.firstItem };
+}
 // Correctness is the first checked attempt in this run (practice) or the settled
 // attempt (test). Unanswered counts as missed. Nothing is re-graded here.
 export function runLines(w: Workspace, r: AssessmentRun): RunLine[] {
+  const index = runSummaryIndex(w);
+  const attempts = index.firstByRun.get(r.id);
   return r.items.map((q) => {
-    const first = (w.questionAttempts || [])
-      .filter((a) => a.runId === r.id && a.snapshot.id === q.id)
-      .sort((a, b) => a.time - b.time)[0];
+    const first = attempts?.get(q.id);
     const origin = r.origins?.[q.id];
-    const title = (w.questionCollections || []).find(
-      (c) => c.id === origin,
-    )?.title;
+    const title = origin === undefined ? undefined : index.titleByCollection.get(origin);
     const domain =
       q.meta?.nremtDomain ??
       (title ? domainOfTitle(title) : undefined) ??
-      domainOfTitle(
-        (w.questionCollections || []).find((c) =>
-          c.items.some((x) => x.id === q.id),
-        )?.title || "",
-      );
+      domainOfTitle(index.firstTitleByItem.get(q.id) || "");
     return {
       q,
       domain,
@@ -639,24 +691,26 @@ const words = (s: string) =>
     .normalize("NFC")
     .split(/[^a-z0-9]+/)
     .filter((x) => x.length > 2 && !STOP.has(x));
-const jaccard = (a: string[], b: string[]) => {
-  const A = new Set(a),
-    B = new Set(b);
-  if (!A.size || !B.size) return 0;
+const jaccard = (a: ReadonlySet<string>, b: ReadonlySet<string>) => {
+  if (!a.size || !b.size) return 0;
+  const [A, B] = a.size <= b.size ? [a, b] : [b, a];
   let both = 0;
   for (const x of A) if (B.has(x)) both++;
   return both / (A.size + B.size - both);
 };
-export function lintItems(items: ChoiceItem[]): Finding[] {
+export function lintItems(items: ChoiceItem[], limit = Infinity): Finding[] {
   const out: Finding[] = [];
+  if (limit <= 0) return out;
+  const stems: Set<string>[] = [];
   const label = (q: ChoiceItem, i: number) => `Question ${i + 1}`;
-  items.forEach((q, i) => {
+  for (const [i, q] of items.entries()) {
     const generatedText = [q.prompt, q.explanation, ...q.options.map((o) => o.rationale), ...(q.rows || []).map((r) => r.rationale)].join(" ");
     if (/\b(?:let['’]s (?:replace|change|revise|refine|look)|(?:revised|updated) (?:key|rationale|token|row)|actually,? (?:let|use|replace))\b/i.test(generatedText))
       out.push({ code: "self-revision", itemId: q.id, message: `${label(q, i)}: the draft appears to contain model self-revision. Check the final rows, key and explanation for contradictions.` });
     if (q.format === "build-list" && /\b(?:include|use|place|select|arrange|order)\s+(?:all|every)\b/i.test(q.prompt))
       out.push({ code: "build-list-instruction", itemId: q.id, message: `${label(q, i)}: the prompt says to use all options, but this build list requires at least one option to be left out.` });
     const prompt = new Set(words(q.prompt));
+    stems.push(prompt);
     // Answer leak: most content words of a keyed option already sit in the stem.
     if (q.format === "single-choice" || q.format === "multiple-response")
       for (const k of q.key) {
@@ -675,7 +729,7 @@ export function lintItems(items: ChoiceItem[]): Finding[] {
     const missing = (q.format === "numeric" ? [] : q.options).filter(
       (o) =>
         !o.rationale.trim() &&
-        !(q.key.includes(o.id) || q.key.some((k) => k.endsWith("=" + o.id))),
+        !includesOption(q, q.key, o.id),
     );
     if (missing.length)
       out.push({
@@ -707,7 +761,8 @@ export function lintItems(items: ChoiceItem[]): Finding[] {
         itemId: q.id,
         message: `${label(q, i)}: no ${unknown.join(", ")} set, so blueprint coverage cannot count it.`,
       });
-  });
+    if (out.length >= limit) return out.slice(0, limit);
+  }
   // Answer-position skew over single-choice items in the set.
   const singles = items.filter((q) => q.format === "single-choice");
   if (singles.length >= 6) {
@@ -723,15 +778,21 @@ export function lintItems(items: ChoiceItem[]): Finding[] {
           message: `${c} of ${singles.length} single-choice answers sit at position ${p + 1}. Shuffle the options.`,
         });
   }
-  const toks = items.map((q) => words(q.prompt));
+  if (out.length >= limit) return out.slice(0, limit);
   for (let i = 0; i < items.length; i++)
-    for (let j = i + 1; j < items.length; j++)
-      if (jaccard(toks[i], toks[j]) >= 0.8)
+    for (let j = i + 1; j < items.length; j++) {
+      // Even complete containment cannot reach the threshold for these sizes.
+      const smaller = Math.min(stems[i].size, stems[j].size);
+      const larger = Math.max(stems[i].size, stems[j].size);
+      if (!smaller || smaller / larger < 0.8) continue;
+      if (jaccard(stems[i], stems[j]) >= 0.8)
         out.push({
           code: "near-duplicate",
           itemId: items[j].id,
           message: `${label(items[j], j)} nearly repeats question ${i + 1}'s stem.`,
         });
+      if (out.length >= limit) return out;
+    }
   return out;
 }
 
@@ -750,10 +811,16 @@ export function sanitizeImported(q: any, batchId: string) {
   validateMeta(meta);
   return { ...q, meta };
 }
+export function importedDraftFingerprint(q: ChoiceItem, batchId: string) {
+  return JSON.stringify(sanitizeImported(q, batchId), (_key, value) =>
+    value && typeof value === "object" && !Array.isArray(value)
+      ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, value[key]])) : value);
+}
 export function importDraftBody(
   w: Workspace,
   body: string,
   now = Date.now(),
+  newDraftId?: string,
 ): { workspace: Workspace; added: number; skipped: number } {
   const parsed = JSON.parse(body);
   if (
@@ -763,33 +830,53 @@ export function importDraftBody(
     typeof parsed.title !== "string"
   )
     throw new Error("This is not a Lumen authoring draft.");
-  const have = new Set([
-    ...(w.questionCollections || []).flatMap((c) => c.items.map((q) => q.id)),
+  const priorItems: (readonly [string, ChoiceItem])[] = [
+    ...(w.questionCollections || []).flatMap((c) => c.items.map((q) => [q.id, q] as const)),
     ...(w.questionDrafts || []).flatMap((d) => {
       try {
-        return JSON.parse(d.body).items.map((q: ChoiceItem) => q.id);
+        return JSON.parse(d.body).items.map((q: ChoiceItem) => [q.id, q] as const);
       } catch {
         return [];
       }
     }),
-  ]);
-  const fresh = parsed.items.filter((q: any) => !have.has(q.id));
-  const skipped = parsed.items.length - fresh.length;
+  ];
+  const have = new Map<string, ChoiceItem[]>();
+  for (const [id, item] of priorItems) {
+    const list = have.get(id) || [];
+    list.push(item);
+    have.set(id, list);
+  }
+  const fresh: ChoiceItem[] = [];
+  let skipped = 0;
+  for (const q of parsed.items) {
+    const prior = have.get(q.id);
+    if (prior) {
+      if (prior.some((item) => importedDraftFingerprint(item, parsed.id) !== importedDraftFingerprint(q, parsed.id)))
+        throw new Error(`Question ID ${q.id} already belongs to different content. Use a new question ID.`);
+      skipped++;
+    } else {
+      fresh.push(q);
+      have.set(q.id, [q]);
+    }
+  }
   if (!fresh.length) return { workspace: w, added: 0, skipped };
   const items = fresh.map((q: any) => sanitizeImported(q, parsed.id));
-  const existing = (w.questionDrafts || []).find(
-    (d) => d.collectionId === parsed.id,
-  );
-  let collection = { id: parsed.id, title: parsed.title, items, updated: now };
-  let id: string = crypto.randomUUID();
+  const targetId = (w.questionCollections || []).some((c) => c.id === parsed.id) ? parsed.id + ":import" : parsed.id;
+  if (targetId !== parsed.id && w.questionCollections?.some((c) => c.id === targetId))
+    throw new Error("The imported draft collection ID is already in use. Choose a new collection ID.");
+  const matches = (w.questionDrafts || []).filter((d) => d.collectionId === targetId);
+  if (matches.length > 1) throw new Error("Multiple authoring drafts use this collection ID. Resolve them before importing.");
+  const existing = matches[0];
+  let collection = { id: targetId, title: parsed.title, items, updated: now };
+  let id: string = newDraftId ?? crypto.randomUUID();
   let drafts = w.questionDrafts || [];
+  if (!existing && drafts.some((draft) => draft.id === id)) throw new Error("The imported draft record ID is already in use.");
   if (existing) {
     const prior = JSON.parse(existing.body) as QuestionCollection;
     collection = { ...prior, items: [...prior.items, ...items], updated: now };
     id = existing.id;
     drafts = drafts.filter((d) => d.id !== existing.id);
-  } else if ((w.questionCollections || []).some((c) => c.id === parsed.id))
-    collection.id = parsed.id + ":import";
+  }
   const next: Workspace = {
     ...w,
     questionDrafts: [

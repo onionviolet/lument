@@ -40,21 +40,51 @@ export function objectiveCandidates(objective: ChapterObjective, items: Placed[]
     return { p, common };
   }).filter((x) => x.common >= 2).sort((a, b) => b.common - a.common).slice(0, 8).map((x) => x.p);
 }
-export function chapterObjectives(w: Workspace, chapter: number) {
+export function chapterObjectives(w: Workspace, chapter: number, items?: Placed[]) {
   const pattern = new RegExp(`\\b(?:ch(?:apter)?[ .-]*0*${chapter})(?!\\d)`, "i");
   const candidates = w.sources.filter((s) => pattern.test(s.title) && /(?:outline|objectives)/i.test(s.title));
   for (const source of candidates) {
     const revision = source.revisions.find((r) => r.id === source.current);
     if (!revision) continue;
     const objectives = extractObjectives(revision.text);
-    if (objectives.length) return { source, revision, objectives, items: pool(w, { chapters: [chapter] }) };
+    if (objectives.length) return { source, revision, objectives, items: items ?? pool(w, { chapters: [chapter] }) };
   }
   return undefined;
 }
 
+// The same sentence can appear on two different source pages. Both locators
+// belong in the chapter chooser, while repeated citations on one page collapse.
+export function chapterPracticeMaterials(w: Workspace, chapter: number) {
+  const matches = pool(w, { chapters: [chapter] });
+  const pattern = new RegExp(`\\b(?:ch(?:apter)?[ .-]*0*${chapter})(?!\\d)`, "i");
+  const bySource = new Map(w.sources.map(source => [source.id, source]));
+  const seen = new Map<string, Set<string>>();
+  const sources: ChoiceItem["source"][] = [];
+  function add(citation: ChoiceItem["source"]) {
+    const locator = JSON.stringify([citation.id, citation.revision, citation.page]);
+    const excerpts = seen.get(locator) ?? new Set<string>();
+    if (excerpts.has(citation.excerpt)) return;
+    excerpts.add(citation.excerpt);
+    seen.set(locator, excerpts);
+    const revision = bySource.get(citation.id)?.revisions.find(r => r.id === citation.revision);
+    if (!revision || !revision.text.includes(citation.excerpt)) return;
+    if (citation.page !== undefined && !revision.extraction?.pages?.some(page =>
+      page.number === citation.page && page.text.includes(citation.excerpt))) return;
+    sources.push(citation);
+  }
+  for (const { q } of matches) add(q.source);
+  for (const source of w.sources) {
+    if (!pattern.test(source.title)) continue;
+    const current = source.revisions.find(r => r.id === source.current);
+    if (current?.text) add({ id: source.id, title: source.title, revision: current.id, excerpt: current.text });
+  }
+  return { matches, sources, map: chapterObjectives(w, chapter, matches),
+    collectionCount: new Set(matches.map(p => p.collectionId)).size };
+}
+
 // Avoid embedding whole chapter excerpts in every link. Source revisions are immutable;
 // bind the question demand, source identity and explanations that a reviewer inspected.
-function objectiveFingerprint(q: ChoiceItem) {
+export function objectiveFingerprint(q: ChoiceItem) {
   return JSON.stringify([demand(q), q.source.id, q.source.revision, q.source.page, q.explanation, q.options.map((o) => [o.id, o.rationale]), q.rows?.map((r) => [r.id, r.rationale])]);
 }
 export function objectiveLinkState(p: Placed, objective: ChapterObjective, sourceId: string, revision: string): "current" | "stale" | "none" {
