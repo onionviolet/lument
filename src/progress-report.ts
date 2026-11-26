@@ -36,43 +36,57 @@ export function progressRows(
   group: ReportGroup,
   labelOf: (key: string, fallback: string) => string = (_k, f) => f,
 ): ProgressRow[] {
-  const placed = placedItems(w);
-  const groups = new Map<string, { label: string; ids: Set<string> }>();
-  for (const p of placed) {
-    const k = keyOf(p, group);
-    if (!k) continue;
-    const g = groups.get(k.key) ?? { label: labelOf(k.key, k.label), ids: new Set() };
-    g.ids.add(p.q.id);
-    groups.set(k.key, g);
+  interface Totals {
+    key: string;
+    label: string;
+    items: number;
+    seen: Set<string>;
+    sittings: Set<string>;
+    attempts: number;
+    correct: number;
+    lastSeen?: number;
   }
-  const attempts = w.questionAttempts || [];
-  const rows = [...groups.entries()].map(([key, g]) => {
-    const atts = attempts.filter((a) => g.ids.has(a.snapshot.id));
-    const correct = atts.filter((a) => a.correct).length;
-    return {
-      key,
-      label: g.label,
-      items: g.ids.size,
-      seenItems: new Set(atts.map((a) => a.snapshot.id)).size,
-      attempts: atts.length,
-      correct,
-      accuracy:
-        atts.length >= MIN_FOR_PERCENT
-          ? Math.round((correct / atts.length) * 100)
-          : undefined,
-      sittings: new Set(atts.map((a) => a.runId)).size,
-      lastSeen: atts.length ? Math.max(...atts.map((a) => a.time)) : undefined,
-      band: band(atts.length),
-    } satisfies ProgressRow;
-  });
+  const groups = new Map<string, Totals>();
+  const membership = new Map<string, Set<Totals>>();
+  for (const p of placedItems(w)) {
+    const topic = keyOf(p, group);
+    if (!topic) continue;
+    let totals = groups.get(topic.key);
+    if (!totals) {
+      totals = { key: topic.key, label: labelOf(topic.key, topic.label), items: 0,
+        seen: new Set(), sittings: new Set(), attempts: 0, correct: 0 };
+      groups.set(topic.key, totals);
+    }
+    const assigned = membership.get(p.q.id) ?? new Set<Totals>();
+    if (!assigned.has(totals)) totals.items++;
+    assigned.add(totals);
+    membership.set(p.q.id, assigned);
+  }
+  for (const attempt of w.questionAttempts ?? []) {
+    const assigned = membership.get(attempt.snapshot.id);
+    if (!assigned) continue;
+    for (const totals of assigned) {
+      totals.attempts++;
+      if (attempt.correct) totals.correct++;
+      totals.seen.add(attempt.snapshot.id);
+      totals.sittings.add(attempt.runId);
+      if (totals.lastSeen === undefined || attempt.time > totals.lastSeen) totals.lastSeen = attempt.time;
+    }
+  }
+  const rows = [...groups.values()].map(totals => ({
+    key: totals.key, label: totals.label, items: totals.items, seenItems: totals.seen.size,
+    attempts: totals.attempts, correct: totals.correct,
+    accuracy: totals.attempts >= MIN_FOR_PERCENT ? Math.round((totals.correct / totals.attempts) * 100) : undefined,
+    sittings: totals.sittings.size, lastSeen: totals.lastSeen, band: band(totals.attempts),
+  }));
   return group === "chapter"
     ? rows.sort((a, b) => Number(a.key) - Number(b.key))
     : rows.sort((a, b) => a.label.localeCompare(b.label));
 }
 
-const cell = (v: string | number | undefined) => {
+export const csvCell = (v: string | number | undefined) => {
   const s = v === undefined ? "" : String(v);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
 export function progressCsv(rows: ProgressRow[], group: ReportGroup): string {
@@ -99,7 +113,7 @@ export function progressCsv(rows: ProgressRow[], group: ReportGroup): string {
       r.lastSeen === undefined ? "" : new Date(r.lastSeen).toISOString(),
       r.band,
     ]
-      .map(cell)
+      .map(csvCell)
       .join(","),
   );
   return [head.join(","), ...lines].join("\n") + "\n";

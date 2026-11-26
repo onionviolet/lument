@@ -86,3 +86,14 @@ describe("progress report", () => {
     expect(csv).not.toMatch(/readiness|predict|proficien/i);
   });
 });
+it("summarizes a long imported history in one topic and finds its latest sitting even when stored out of order", () => {
+  const w = sit(course(), { g0: "b" }, DAY);
+  const original = w.questionAttempts![0];
+  const count = 160000;
+  w.questionAttempts = Array.from({ length: count }, (_, index) => ({
+    ...original, id: String(index), runId: String(index % 3), time: count - index, correct: index % 2 === 0,
+  }));
+  expect(progressRows(w, "collection")[0]).toMatchObject({
+    attempts: count, correct: count / 2, accuracy: 50, seenItems: 1, items: 4, sittings: 3, lastSeen: count,
+  });
+});
