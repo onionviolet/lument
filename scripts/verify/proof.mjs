@@ -10,15 +10,15 @@ if (port === 5173) throw new Error("Refusing to use the real-data origin port 51
 const origin = `http://127.0.0.1:${port}`;
 
 const fixture = spawnSync(
-  "npx",
-  ["vitest", "run", "src/emt-proof-fixture.test.ts"],
+  process.execPath,
+  ["node_modules/vitest/vitest.mjs", "run", "src/emt-proof-fixture.test.ts", "src/transfer-practice.test.ts"],
   { env: { ...process.env, EMT_PROOF_OUT: "work/emt-proof" }, stdio: "inherit" },
 );
 if (fixture.status !== 0) process.exit(fixture.status ?? 1);
 
 const server = spawn(
-  "npx",
-  ["vite", "preview", "--host", "127.0.0.1", "--port", String(port), "--strictPort"],
+  process.execPath,
+  ["node_modules/vite/bin/vite.js", "preview", "--host", "127.0.0.1", "--port", String(port), "--strictPort"],
   { stdio: "ignore" },
 );
 let code = 1;
@@ -43,5 +43,19 @@ try {
   code = code || (a11y.status ?? 1);
 } finally {
   server.kill();
+}
+if (code === 0 && process.argv.includes("--practice")) {
+  for (const suite of [
+    "question-formats", "quiz-annotations", "quiz-review-pages", "quiz-review-filters",
+    "structured-feedback", "quiz-shortcuts", "question-activity", "quiz-report-export", "answer-review-export",
+    "quiz-objective-diagnostics", "quiz-annotation-search", "earlier-choices", "author-option-explanations", "emt-evidence", "adaptive-practice", "learner-recovery", "course-setup", "reviewed-topics", "unmarked-history", "quiz-hub-setup", "term-help", "question-draft-lookup", "offline-update",
+  ]) {
+    const check = spawnSync(process.execPath, [`scripts/verify/${suite}-proof.mjs`], {
+      stdio: "inherit",
+      env: suite === "question-draft-lookup" ? { ...process.env, LUMEN_DRAFT_LOOKUP_DIST: "dist" } : process.env,
+    });
+    code = check.status ?? 1;
+    if (code) break;
+  }
 }
 process.exit(code);

@@ -206,7 +206,7 @@ async function journey(type, touch = false) {
     await page
       .getByRole("button", { name: "Check answer", exact: true })
       .click();
-    await expect(page.getByLabel("Row by row")).toContainText(
+    await expect(page.getByRole("list", {name: "Response parts"})).toContainText(
       "Round: no corners",
     );
     await expect(page.locator(".category-handle:enabled")).toHaveCount(0);

@@ -18,7 +18,8 @@ export async function openSidebarPage(page, label) {
   if (!route) throw new Error(`No sidebar route for "${label}"`);
   const [item, tab] = route;
   const toggle = page.getByRole("button", { name: "Toggle navigation" });
-  if (await toggle.isVisible()) await toggle.click();
+  await page.locator("#workspace-sidebar").waitFor({ state: "attached" });
+  if (await toggle.isVisible() && await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
   await page.locator(".sidebar").getByRole("button", { name: item, exact: true }).click();
   if (tab) await page.locator(".hub-tabs").getByRole("button", { name: tab, exact: true }).click();
 }

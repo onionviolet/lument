@@ -25,7 +25,7 @@ const PAGES = [
 await mkdir(OUT, { recursive: true });
 const browser = await chromium.launch({
   headless: true,
-  executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  channel: "chrome",
 });
 const report = [];
 
