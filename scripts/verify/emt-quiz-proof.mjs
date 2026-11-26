@@ -12,7 +12,7 @@ const record = (name, detail = "") => { results.push({ name, status: "passed", d
 // work/ is Git-ignored; copy files to outputs/ only to record dated evidence.
 const OUT = process.env.LUMEN_PROOF_OUT || "work/proof-output";
 await mkdir(OUT, { recursive: true });
-const browser = await chromium.launch({ headless: true, executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" });
+const browser = await chromium.launch({ headless: true, channel: "chrome" });
 async function fresh(viewport = { width: 1280, height: 900 }) {
   const ctx = await browser.newContext({ viewport, acceptDownloads: true, timezoneId: "America/New_York" });
   const page = await ctx.newPage();
@@ -68,6 +68,35 @@ async function restore(page, file) {
   await saved(page);
 }
 const shot = (page, name) => page.screenshot({ path: `${OUT}/${name}.png` });
+
+// Let a backgrounded tab skip warning thresholds, then wake after the deadline.
+{
+  const { ctx, page } = await fresh();
+  await restore(page, `${FIX}/emt-synthetic.lumen.zip`);
+  await nav(page, "Practice quizzes");
+  await page.getByLabel("Quiz length").fill("2");
+  await page.getByLabel("Exam: answers and rationales after submit").check();
+  await page.getByLabel("Time limit").fill("6");
+  await page.clock.install();
+  await page.getByRole("button", {name: "Start quiz", exact: true}).click();
+  await expect(page.getByRole("timer", {name: "Time remaining"})).toBeVisible();
+  await page.getByRole("button", {name: "Review", exact: true}).click();
+  await page.clock.fastForward(65_000);
+  await expect(page.getByText("Five minutes remain.", {exact:true})).toBeAttached();
+  await page.clock.fastForward(240_000);
+  await expect(page.getByText("One minute remains.", {exact:true})).toBeAttached();
+  await page.clock.fastForward(65_000);
+  await expect(page.getByRole("heading", {name: "0 of 2 correct"})).toBeVisible();
+  const disk = await store(page);
+  const recent = Object.entries(disk).filter(([key]) => key.startsWith("run:")).map(([, value]) => value)
+    .find(run => run.deadline && run.deadline <= run.submitted && run.items.length === 2);
+  expect(recent?.attemptIds).toHaveLength(2);
+  await page.reload();
+  await saved(page);
+  expect((await store(page))[`run:${recent.id}`]).toEqual(recent);
+  record("A timed exam announces crossed warning thresholds, submits from review on wake and preserves the single submitted result after reload");
+  await ctx.close();
+}
 
 // ---------- A. old backups restore, and old items run ----------
 {
@@ -153,6 +182,204 @@ const shot = (page, name) => page.screenshot({ path: `${OUT}/${name}.png` });
     if (n === 1) await page.keyboard.press("n");
   }
   record("Ordering and build-list keyboard edits keep focus and report each change");
+  await ctx.close();
+}
+
+// Follow one actual miss across citation return, restart and a later independent answer.
+{
+  const { ctx, page } = await fresh({ width: 390, height: 844 });
+  await restore(page, `${FIX}/emt-synthetic.lumen.zip`);
+  await openSidebarPage(page, "Practice quizzes");
+  const builder = page.getByRole("region", { name: "Build a practice session" });
+  const shuffle = builder.getByLabel("Shuffle questions before selecting the session");
+  await expect(shuffle).toBeChecked();
+  await shuffle.uncheck();
+  await builder.getByLabel("Question format").selectOption("fill-blank");
+  await builder.getByLabel("Questions in session").fill("1");
+  await builder.getByLabel("Session feedback").selectOption("test");
+  await builder.getByLabel(/Time limit/).fill("181");
+  await expect(builder.getByRole("button", { name: "Start test" })).toBeDisabled();
+  await expect(builder.getByRole("alert")).toHaveText("Choose a time limit from 0 to 180 minutes.");
+  await builder.getByLabel("Session feedback").selectOption("practice");
+  await expect(builder.getByRole("button", { name: "Start practice" })).toBeEnabled();
+  await builder.getByRole("button", { name: "Start practice", exact: true }).click();
+  const prompt = await page.locator(".quiz-card").getByText(/SYNTHETIC fill \d+/).first().innerText();
+  await page.getByLabel("Your answer", { exact: true }).fill("shape");
+  await page.getByRole("button", { name: "Check answer", exact: true }).click();
+  const feedback = page.locator(".quiz-result");
+  await expect(feedback).toContainText("Not correct");
+  await expect(feedback.getByRole("list", { name: "Your submitted answer" })).toHaveText("shape");
+  await feedback.getByRole("button", { name: /Read source/ }).click();
+  const cited = page.getByRole("region", { name: "Cited passage", exact: true });
+  await expect(cited.locator("blockquote")).toHaveText("Widgets are sorted by color.");
+  await expect(page.getByText(/SYNTHETIC SOURCE\. This is an engineering fixture/).first()).toBeVisible();
+  await page.getByRole("button", { name: "Return to quiz" }).click();
+  await expect(feedback).toContainText("shape");
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
+  await page.getByRole("button", { name: /Review missed answers for / }).click();
+  await expect(page.getByRole("heading", { name: "Answer review" })).toBeFocused();
+  await expect(page.getByLabel("Result review filter")).toHaveValue("missed");
+  await expect(page.locator(".quiz-review")).toHaveCount(1);
+  await expect(page.locator(".quiz-review")).toContainText("shape");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await shot(page, "missed-answer-review-phone");
+  const beforeRetry = await store(page);
+  await page.getByRole("button", { name: "Back to quizzes" }).click();
+  await expect(builder.getByLabel("Question format")).toHaveValue("fill-blank");
+  await expect(builder.getByLabel("Questions in session")).toHaveValue("1");
+  const progress = builder.getByRole("region", { name: "Selected topic progress" });
+  await expect(progress).toContainText("1 missed last time");
+  await builder.getByLabel("Practice history").selectOption("missed");
+  await expect(builder.getByLabel("Question format").locator('option[value="fill-blank"]')).toHaveText(/\(1\)$/);
+  await expect(builder.getByLabel("Question format").locator('option[value="numeric"]')).toHaveJSProperty("disabled", true);
+  await expect(builder.getByRole("status").filter({ hasText: "matching reviewed" })).toContainText("1 matching reviewed question");
+  await expect(page.getByRole("region", { name: "Scheduled question review" })).toContainText("Next question review");
+  await saved(page);
+  await page.clock.setFixedTime(new Date(Date.now() + 25 * 60 * 60 * 1000));
+  await page.reload();
+  await openSidebarPage(page, "Practice quizzes");
+  await expect(builder.getByLabel("Practice history")).toHaveValue("missed");
+  await expect(shuffle).not.toBeChecked();
+  await expect(builder.getByLabel("Question format")).toHaveValue("fill-blank");
+  record("The question builder restores its filters and count after citation return and reload, and a hidden test timer does not block practice");
+  await expect(page.getByRole("button", { name: "Review due questions (1)" })).toBeVisible();
+  await openSidebarPage(page, "Study");
+  await page.getByRole("button", { name: "Review due questions (1)" }).click();
+  await expect(page.locator(".quiz-card")).toContainText(prompt);
+  await expect(page.getByLabel("Your answer", { exact: true })).toHaveValue("");
+  await page.getByLabel("Your answer", { exact: true }).fill("color");
+  await page.getByRole("button", { name: "Check answer", exact: true }).click();
+  await expect(feedback.getByRole("heading")).toContainText("Correct · independent response");
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
+  const afterRetry = await store(page);
+  expect(countKeys(afterRetry, "qattempt:")).toBe(2);
+  for (const [key, value] of Object.entries(beforeRetry)) {
+    if (key.startsWith("qattempt:") || key.startsWith("run:")) expect(afterRetry[key]).toEqual(value);
+  }
+  record("Phone-width miss, exact answer, source return, reload and later independent scheduled retry preserve both attempts");
+  await page.getByRole("button", { name: "Back to quizzes" }).click();
+  await builder.getByLabel("Practice history").selectOption("correct");
+  await expect(builder.getByRole("status").filter({ hasText: "matching reviewed" })).toContainText("1 matching reviewed question");
+  await expect(progress).toContainText("100%");
+  await builder.getByLabel("Practice history").selectOption("missed");
+  await expect(builder.getByRole("status").filter({ hasText: "matching reviewed" })).toContainText("0 matching reviewed questions");
+  await page.getByLabel("Practice target").selectOption("emt");
+  await page.getByLabel("Which questions").selectOption("correct");
+  await expect(page.getByRole("status", {name: "Exam builder preview"})).toContainText("1 of 10");
+  await page.getByLabel("Which questions").selectOption("missed");
+  await expect(page.getByRole("button", {name: "Start quiz", exact:true})).toBeDisabled();
+  await page.getByLabel("Quiz length").fill("2.5");
+  await expect(page.getByRole("status", {name: "Exam builder preview"})).toContainText("whole number");
+  await expect(page.getByRole("button", {name: /Start targeted practice/})).toBeDisabled();
+  await expect(page.getByRole("button", {name: /Start chapter practice/})).toBeDisabled();
+  await page.getByLabel("Quiz length").fill("10");
+  await page.getByLabel("Mock exam length").fill("0");
+  await expect(page.getByRole("button", {name: /Start mock exam/})).toBeDisabled();
+  await expect(page.getByRole("alert").filter({hasText: "whole number"})).toBeVisible();
+  record("Fractional practice lengths and out-of-range mock lengths cannot launch another exam mode");
+  record("The exam builder previews the actual selection and respects the latest retry outcome before starting");
+  record("Topic accuracy and latest-correct practice follow the independent retry while keeping the earlier miss in history");
+  await ctx.close();
+}
+
+{
+  const { ctx, page } = await fresh();
+  await restore(page, `${FIX}/transfer-synthetic.lumen.zip`);
+  await openSidebarPage(page, "Practice quizzes");
+  await page.getByText("Past quizzes and results", { exact: true }).click();
+  await page.getByRole("button", { name: "Review results: Synthetic transfer questions" }).click();
+  await page.getByRole("button", { name: "Review answers", exact: true }).click();
+  await page.getByRole("button", { name: /Practice .*Identify scene hazards/ }).click();
+  await expect(page.locator(".quiz-card")).toContainText("A synthetic scene has an entry hazard.");
+  await page.getByRole("button", { name: "Cross out option 2" }).click();
+  await saved(page);
+  await page.reload();
+  if (!(await page.getByRole("button", { name: "Restore option 2" }).count())) {
+    await openSidebarPage(page, "Practice quizzes");
+    await page.getByRole("button", { name: /Resume .*Transfer practice/ }).click();
+  }
+  await expect(page.getByRole("button", { name: "Restore option 2" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Restore option 2" }).click();
+  await page.getByText("Check hazards", { exact: true }).click();
+  await page.getByRole("button", { name: "Check answer", exact: true }).click();
+  await expect(page.locator(".quiz-result h3")).toContainText("Correct · independent response");
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
+  record("A missed result opens a different reviewed question for the same objective; crossed choices survive restart without affecting grading");
+  await ctx.close();
+}
+
+// A due miss and one new reviewed question belong to the same course objective.
+{
+  const { ctx, page } = await fresh();
+  await restore(page, `${FIX}/transfer-synthetic.lumen.zip`);
+  async function openObjectivePractice() {
+    await openSidebarPage(page, "Courses");
+    await page.locator(".course-card").filter({ hasText: "Synthetic course" }).click();
+    await page.getByRole("button", { name: "Practice & questions", exact: true }).click();
+  }
+  await openObjectivePractice();
+  const plan = page.getByRole("region", { name: "Recommended objective practice" });
+  await expect(plan).toContainText("Identify scene hazards");
+  await expect(plan).toContainText(/1 scheduled review due/);
+  await expect(plan).toContainText(/1 current question not tried yet/);
+  await plan.getByRole("button", { name: /^Start recommended practice/ }).click();
+  await expect(page.getByRole("heading", { name: "Question 1 of 2" })).toBeVisible();
+  await page.getByText("Check hazards", { exact: true }).click();
+  await page.getByRole("button", { name: "Check answer", exact: true }).click();
+  await page.getByRole("button", { name: /Read source/ }).click();
+  await expect(page.getByRole("region", { name: "Cited passage" })).toBeVisible();
+  const copiedCitation = page.url();
+  await page.reload();
+  await page.getByRole("button", { name: "Return to quiz" }).click();
+  await expect(page).toHaveURL(/#page=courses&.*run=/);
+  await expect(page.getByRole("heading", { name: "Question 1 of 2" })).toBeVisible();
+  await expect(page.locator(".quiz-result")).toContainText("Correct");
+  const copiedPage = await ctx.newPage();
+  await copiedPage.goto(copiedCitation);
+  await copiedPage.getByRole("button", { name: "Return to quiz" }).click();
+  await expect(copiedPage).toHaveURL(/#page=courses&.*run=/);
+  await expect(copiedPage.locator(".quiz-result")).toContainText("Correct");
+  await copiedPage.close();
+  record("Course citation returns to the checked course question after a reload or opening the copied citation");
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await page.getByRole("button", { name: "Leave this quiz" }).click();
+  await saved(page);
+  await page.reload();
+  await openObjectivePractice();
+  await plan.getByRole("button", { name: "Resume course practice", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Question 2 of 2" })).toBeVisible();
+  await saved(page);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Question 2 of 2" })).toBeVisible();
+  await page.getByText("Check hazards", { exact: true }).click();
+  await page.getByRole("button", { name: "Check answer", exact: true }).click();
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "2 of 2 correct" })).toBeVisible();
+  await page.getByRole("button", { name: "Back to course practice" }).click();
+  await expect(plan.getByRole("button", { name: /^Start recommended practice/ })).toHaveCount(0);
+  const objectivePicker = page.getByLabel("Course practice objective");
+  const hazards = objectivePicker.getByRole("option", { name: /Identify scene hazards/ });
+  await objectivePicker.selectOption(await hazards.getAttribute("value"));
+  await expect(page.getByRole("status", { name: "Latest-answer accuracy" })).toContainText("2/2");
+  await page.getByLabel("Which linked questions").selectOption("correct");
+  await expect(page.getByRole("button", { name: "Practice reviewed questions (2)" })).toBeEnabled();
+  await page.getByLabel("Which linked questions").selectOption("missed");
+  await expect(page.getByRole("button", { name: "Practice reviewed questions (0)" })).toBeDisabled();
+  record("Course recommendation combines due and new reviewed questions, resumes after reload and clears after completion");
+  await openSidebarPage(page, "Question collections");
+  await page.getByRole("button", { name: /Synthetic transfer questions · test/ }).click();
+  await page.getByRole("button", { name: "Review answers", exact: true }).click();
+  await page.getByRole("button", { name: /Read source/ }).click();
+  const collectionCitation = page.url();
+  const collectionTab = await ctx.newPage();
+  await collectionTab.goto(collectionCitation);
+  await collectionTab.getByRole("button", { name: "Return to quiz" }).click();
+  await expect(collectionTab).toHaveURL(/#page=questions&.*run=/);
+  await expect(collectionTab.locator(".quiz-review")).toHaveCount(1);
+  await collectionTab.getByRole("button", { name: "Back to question collections" }).click();
+  await expect(collectionTab.getByRole("heading", { name: "Synthetic transfer questions", level: 2, exact: true })).toBeVisible();
+  await collectionTab.close();
+  record("A copied citation from collection results reopens the reviewed answer and returns to its collection");
   await ctx.close();
 }
 
@@ -256,6 +483,16 @@ await page.getByRole("button", { name: "Review", exact: true }).click();
 await expect(page.getByRole("heading", { name: "Review before you submit" })).toBeVisible();
 await expect(page.locator(".panel")).toContainText("1 flagged");
 await expect(page.locator(".panel")).toContainText("3 unanswered");
+const examQuestions = page.getByRole("list", { name: "Questions", exact: true });
+await page.getByLabel("Exam review questions").selectOption("unanswered");
+await expect(examQuestions.getByRole("button")).toHaveCount(3);
+await page.getByLabel("Exam review questions").selectOption("flagged");
+await expect(examQuestions.getByRole("button")).toHaveCount(1);
+await examQuestions.getByRole("button", { name: "Question 1: answered, flagged" }).click();
+await expect(page.getByRole("heading", { name: "Question 1 of 4" })).toBeFocused();
+await page.getByRole("button", { name: "Review", exact: true }).click();
+await page.getByLabel("Exam review questions").selectOption("all");
+record("Before submission, a learner can find unanswered questions and return to a flagged answer without revealing its grade");
 await shot(page, "emt-quiz-review-desktop");
 record("Exam mode: timer, no check button, flag key, review screen counts");
 await saved(page);
@@ -269,7 +506,12 @@ await page.getByRole("button", { name: "Submit exam" }).click();
 await expect(page.getByRole("alertdialog", { name: "Submit with incomplete answers?" })).toBeVisible();
 await page.getByRole("button", { name: "Submit incomplete exam", exact: true }).click();
 await expect(page.getByRole("heading", { name: /of 4 correct/ })).toBeVisible();
-await page.getByRole("button", { name: "Review answers" }).click();
+await page.getByRole("button", { name: "Review unfinished responses (3)" }).click();
+await expect(page.getByLabel("Result review filter")).toHaveValue("unfinished");
+await expect(page.locator(".quiz-review")).toHaveCount(3);
+await expect(page.getByRole("heading", { name: "Answer review" })).toBeFocused();
+record("Submitted exam opens the three unfinished responses directly and preserves the original score");
+await page.getByLabel("Result review filter").selectOption("all");
 await expect(page.locator(".quiz-review").first()).toContainText("Correct answer");
 record("Submit then review answers shows key and rationale per option");
 await page.getByRole("button", { name: "Back to quizzes" }).click();
@@ -321,11 +563,27 @@ globalThis.__page = page;
 await restore(page, `${FIX}/emt-synthetic.lumen.zip`);
 await nav(page, "Practice quizzes");
 await page.getByRole("tab", { name: "Coverage" }).click();
+await page.getByText("Full blueprint and format counts", { exact: true }).click();
 await expect(page.getByRole("region", { name: "Coverage" })).toContainText("Virginia (outside NREMT)");
 await expect(page.getByRole("region", { name: "Coverage" })).toContainText("30");
 await shot(page, "emt-coverage-desktop");
 record("Coverage grid lists domains with weights and keeps Virginia apart");
 await page.getByRole("tab", { name: "Items" }).click();
+const itemList = page.getByRole("region", { name: "Items", exact: true });
+const itemRange = itemList.getByRole("status");
+await expect(itemRange).toHaveText(/^Questions 1–40 of /);
+const firstPrompt = await itemList.locator("article").first().innerText();
+await itemList.getByRole("navigation", { name: "Question list pages", exact: true }).getByRole("button", { name: "Next questions" }).click();
+await expect(itemRange).toHaveText(/^Questions 41–80 of /);
+expect(await itemList.locator("article").first().innerText()).not.toBe(firstPrompt);
+await itemList.getByRole("navigation", { name: "Question list pages, bottom" }).getByRole("button", { name: "Next questions" }).click();
+await expect(itemList.getByRole("heading", { name: "Item status and audit" })).toBeFocused();
+await expect(itemRange).toHaveText(/^Questions 81–120 of /);
+await page.getByLabel("Search questions").fill("no-such-fixture-question");
+await expect(itemRange).toHaveText("No questions match these filters.");
+await page.getByLabel("Search questions").fill("");
+await expect(itemRange).toHaveText(/^Questions 1–40 of /);
+record("The question bank opens later pages and resets to the first page when a search clears");
 await page.getByLabel("Search questions").fill("question 2:");
 await page.getByRole("button", { name: "Review item" }).first().click();
 await page.getByText(/Status, blueprint and audit/).first().click();
@@ -346,14 +604,50 @@ await expect(page.getByRole("status").filter({ hasText: "added as drafts" })).to
 await page.getByLabel("Authoring draft file").setInputFiles(`${FIX}/synthetic-import.draft.json`);
 await expect(page.getByRole("status").filter({ hasText: "added as drafts" })).toContainText("0 question(s) added as drafts, 3 already present");
 record("Authoring-draft import is draft-only and idempotent");
-// Unfinished drafts sit in a collapsed group since the grouped-deck update.
+// Drafts are discoverable immediately, ahead of author/import tools.
 const drafts = page.locator("details", { hasText: "Manage unfinished drafts" });
-await drafts.locator("summary").click();
-await drafts.locator("button").first().click();
+await expect(drafts).toHaveAttribute("open", "");
+const importedDraft = drafts.getByRole("button", { name: "Review SYNTHETIC import batch", exact: true });
+await expect(importedDraft).toBeVisible();
+await expect(importedDraft.locator("..")).toContainText("3 questions");
+await expect(drafts).not.toContainText("Imported in background");
+await importedDraft.click();
 await expect(page.getByText("Advisory checks")).toBeVisible();
 await page.getByRole("button", { name: "Save reviewed collection" }).click();
 await expect(page.getByRole("alert")).toContainText(/draft/i);
 record("Saving draft questions as a reviewed collection is refused until the learner promotes them");
+await page.getByRole("button", {name: "Leave draft", exact: true}).click();
+const template = JSON.parse(await readFile(`${FIX}/synthetic-import.draft.json`, "utf8"));
+const batch = { ...template, id: "paged-authoring", title: "Synthetic paged draft", items:
+  Array.from({length: 16}, (_, i) => ({ ...template.items[0], id: `author-paged-${i}`, prompt: `Synthetic draft question ${i + 1}.` })) };
+const fileInput = page.getByLabel("Authoring draft file");
+if (!await fileInput.isVisible()) await page.getByText("Import questions and reviewed collections", { exact:true }).click();
+await fileInput.setInputFiles({ name: "synthetic-paged.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(batch)) });
+await expect(page.getByRole("status").filter({hasText:"added as drafts"})).toContainText("16 question(s) added");
+const pagedDraft = drafts.getByRole("button", {name: "Review Synthetic paged draft", exact:true});
+await expect(pagedDraft).toBeVisible();
+await expect(drafts.getByRole("button", { name: /^Review / }).first()).toHaveText("Review Synthetic paged draft");
+await expect(pagedDraft.locator("..")).toContainText("16 questions");
+record("Unfinished drafts are visible without expansion, newest first, with question counts and no false background provenance");
+await pagedDraft.click();
+await expect(page.getByLabel("Question prompt", {exact:true})).toHaveCount(8);
+await page.getByRole("navigation", {name:"Draft question pages, bottom"}).getByRole("button", {name:"Next questions"}).click();
+await expect(page.getByLabel("Question prompt", {exact:true}).first()).toHaveValue("Synthetic draft question 9.");
+await page.getByText("Advisory checks", {exact: true}).click();
+await expect(page.getByRole("list", {name:"Advisory checks"})).toContainText("Question 9");
+await page.getByLabel("Question prompt", {exact:true}).first().fill("Synthetic edited on the second page.");
+await page.getByRole("button", {name:"Recheck draft"}).click();
+await expect(page.getByRole("list", {name:"Advisory checks"})).toBeVisible();
+await page.getByRole("button", {name:"Add question", exact:true}).click();
+await expect(page.getByRole("heading", {name:/Item 17 · revision/})).toBeFocused();
+await expect(page.getByLabel("Question prompt", {exact:true})).toHaveCount(1);
+await page.getByRole("button", {name:"Remove item 17 from draft"}).click();
+await expect(page.getByLabel("Question prompt", {exact:true}).first()).toHaveValue("Synthetic edited on the second page.");
+const authorState = await store(page);
+const retained = Object.entries(authorState).find(([key, value]) => key.startsWith("draft:") && value.collectionId === batch.id);
+expect(JSON.parse(retained[1].body).items.map(q => q.id)).toEqual(batch.items.map(q => q.id));
+expect(JSON.parse(retained[1].body).items[8].prompt).toBe("Synthetic edited on the second page.");
+record("Editing a 16-question draft mounts eight editors, opens the newly added question and preserves saved changes when its last page disappears");
 // backup then restore into a fresh profile
 await nav(page, "Settings & backup");
 await expect(page.locator(".save-bar")).toContainText("No backup recorded from this device yet");
@@ -515,8 +809,8 @@ await ctx.close();
   await expect(page.getByRole("button", { name: "Star", exact: true })).toHaveAttribute("aria-pressed", "false");
   await page.getByRole("button", { name: "Leave this quiz" }).click();
   await page.getByLabel("Starred only").check();
-  await page.getByRole("button", { name: "Start quiz", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText("No reviewed or verified questions match");
+  await expect(page.getByRole("button", { name: "Start quiz", exact: true })).toBeDisabled();
+  await expect(page.getByRole("status", { name: "Exam builder preview" })).toContainText("No reviewed or verified questions match");
   record("Unstarring removes it from Starred only");
   // backup round trip keeps the image, notes and case
   await page.getByRole("button", { name: /Resume/ }).first().isVisible().catch(() => {});
@@ -572,10 +866,9 @@ await ctx.close();
   // authoring fields in the draft editor
   await nav(page, "Question collections");
   await page.getByLabel("Authoring draft file").setInputFiles(`${FIX}/synthetic-import.draft.json`);
-  // Unfinished drafts sit in a collapsed group since the grouped-deck update.
-const drafts = page.locator("details", { hasText: "Manage unfinished drafts" });
-await drafts.locator("summary").click();
-await drafts.locator("button").first().click();
+  const drafts = page.locator("details", { hasText: "Manage unfinished drafts" });
+  await expect(drafts).toHaveAttribute("open", "");
+  await drafts.getByRole("button", { name: "Review SYNTHETIC import batch", exact: true }).click();
   const caseName = page.getByLabel("Case name").first();
   await caseName.fill("K9");
   await expect(page.getByLabel("Case text").first()).toBeVisible();

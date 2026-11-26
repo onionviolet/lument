@@ -1,12 +1,20 @@
-import { useMemo, useState } from "react";
-import { buildMissed, missedQuestions } from "./weak-spots";
+import { completedQuizHistory } from "./quiz-unmarked-history";
+import { ANNOTATION_PAGE_SIZE, findQuizAnnotations } from "./quiz-annotation-search";
+import ResumeQuizzes from "./ResumeQuizzes";
+import QuestionOptionAudit from "./QuestionOptionAudit";
+import EMTReportLead from "./EMTReportLead";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { readQuizHubSetup, writeQuizHubSetup } from "./quiz-hub-setup";
+import type { PracticeHistory } from "./quiz-history";
+import { QuestionPager, questionPageStart } from "./QuestionPager";
+import { useClock } from "./useCountdown";
+import { buildDueQuestions, buildMissed, missedQuestions, scheduledQuestions } from "./weak-spots";
 import ProgressTable from "./ProgressTables";
 import { progressRows } from "./progress-report";
 import type { Workspace } from "./model";
 import {
   NREMT_DOMAINS,
   activeTest,
-  questionReview,
   setItemMeta,
   startRun,
   statusOf,
@@ -28,7 +36,6 @@ import {
   buildPractice,
   keepCases,
   coverage,
-  distractorUsage,
   domainEvidence,
   lintItems,
   originsOf,
@@ -39,13 +46,14 @@ import {
 } from "./emt";
 import ItemMetaEditor from "./ItemMetaEditor";
 import { practiceRunGlossary } from "./course-practice";
-import { chapterObjectives, objectiveCandidates, objectiveLinkState, reviewedObjectiveLink } from "./emt-objectives";
-import QuizRunner from "./QuizRunner";
+import { chapterPracticeMaterials, objectiveCandidates, objectiveLinkState, reviewedObjectiveLink } from "./emt-objectives";
+import QuizRunner, { clearUnmarkedQuizReview, prepareUnmarkedQuizReview } from "./QuizRunner";
 import LearnerPractice from "./LearnerPractice";
 import { runLines } from "./emt";
 import { Rich } from "./ui";
 
 type Tab = "start" | "coverage" | "items" | "evidence";
+const itemsPerPage = 40;
 export default function QuizHub({
   w,
   change,
@@ -53,6 +61,7 @@ export default function QuizHub({
   readCitation,
   runId: routedRunId,
   reviewItemId,
+  exitLabel,
   onRunChange,
   openQuestions,
   generateChapter,
@@ -66,44 +75,122 @@ export default function QuizHub({
   readCitation?: import("react").ComponentProps<typeof QuizRunner>["readCitation"];
   runId?: string;
   reviewItemId?: string;
-  onRunChange?: (id: string) => void;
+  exitLabel?: string;
+  onRunChange?: (id: string, itemId?: string) => void;
   openQuestions: () => void;
   openCourse: (id: string) => void;
   browseSets: () => void;
   notify: (message: string) => void;
   generateChapter: (chapter: number, source: import("./model").ContextItem, objective?: string) => void;
 }) {
+  const [initialSetup] = useState(() => readQuizHubSetup(w));
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [coverageDetails, setCoverageDetails] = useState(false);
+  const [evidenceDetails, setEvidenceDetails] = useState(false);
+  const [optionAudit, setOptionAudit] = useState(false);
+  const quickQuizHeading = useRef<HTMLHeadingElement>(null);
   const [resultSearch, setResultSearch] = useState("");
   const [resultLimit, setResultLimit] = useState(10);
-  const [target, setTarget] = useState<"course" | "emt">("course");
-  const missedCount = useMemo(() => missedQuestions(w).length, [w]);
-  const [tab, setTab] = useState<Tab>("start");
+  const [awaitingMarkOnly, setAwaitingMarkOnly] = useState(false);
+  const [annotationsOpen, setAnnotationsOpen] = useState(false);
+  const [annotationSearch, setAnnotationSearch] = useState("");
+  const [annotationPage, setAnnotationPage] = useState(0);
+  const [localReviewItemId, setLocalReviewItemId] = useState<string>();
+  const effectiveReviewItemId = reviewItemId ?? localReviewItemId;
+  const [target, setTarget] = useState<"course" | "emt">(initialSetup.target);
+  const [tab, setTab] = useState<Tab>(initialSetup.tab);
   const [localRunId, setLocalRunId] = useState(activeTest(w)?.id || "");
   const runId = routedRunId ?? localRunId;
-  const setRunId = onRunChange ?? setLocalRunId;
+  const currentRun = runId ? w.assessmentRuns?.find(run => run.id === runId) : undefined;
+  const inRunner = !!currentRun;
+  const collectionId = currentRun?.collectionId;
+  const glossary = useMemo(() => collectionId ? practiceRunGlossary(w, collectionId) : undefined,
+    [collectionId, w.courses, w.sources, w.sets, w.notes]);
+  const schedule = useMemo(() => inRunner ? [] : scheduledQuestions(w, target === "emt"), [w, target, inRunner]);
+  const now = useClock(30_000, schedule.length > 0);
+  const due = schedule.filter(row => row.due <= now);
+  const nextDue = schedule[due.length]?.due;
+  const missedCount = useMemo(() => inRunner ? 0 : missedQuestions(w).length, [w, inRunner]);
+  function setRunId(id: string, itemId?: string, unmarked = false) {
+    if (unmarked && itemId) prepareUnmarkedQuizReview(id, itemId); else clearUnmarkedQuizReview();
+    setLocalReviewItemId(itemId);
+    if (onRunChange) onRunChange(id, itemId); else setLocalRunId(id);
+  }
   const [error, setError] = useState("");
-  const [domain, setDomain] = useState<string>("all");
-  const [count, setCount] = useState(10);
-  const [mode, setMode] = useState<"practice" | "test">("practice");
+  const [domain, setDomain] = useState<string>(initialSetup.domain);
+  const [count, setCount] = useState(initialSetup.count);
+  const validLength = Number.isInteger(count) && count >= 1 && count <= 200;
+  const dueBatchSize = Math.min(due.length, target === "emt" ? (validLength ? Math.min(100, count) : 0) : 10);
+  const missedBatchSize = Math.min(10, missedCount);
+  const [mode, setMode] = useState<"practice" | "test">(initialSetup.mode);
   const [weighting, setWeighting] = useState<
     "blueprint" | "format-mix" | "even"
-  >("blueprint");
-  const [minutes, setMinutes] = useState(0);
-  const [forward, setForward] = useState(false);
-  const [starredOnly, setStarredOnly] = useState(false);
-  const [history, setHistory] = useState<"any" | "new" | "seen">("any");
-  const [mockCount, setMockCount] = useState(MOCK_MAX);
+  >(initialSetup.weighting);
+  const [minutes, setMinutes] = useState(initialSetup.minutes);
+  const [forward, setForward] = useState(initialSetup.forward);
+  const [starredOnly, setStarredOnly] = useState(initialSetup.starredOnly);
+  const [history, setHistory] = useState<PracticeHistory>(initialSetup.history);
+  const [mockCount, setMockCount] = useState(initialSetup.mockCount);
   const [query, setQuery] = useState("");
-  const [chapter, setChapter] = useState(1);
+  const [itemPage, setItemPage] = useState(0);
+  const itemsHeading = useRef<HTMLHeadingElement>(null);
+  const [chapter, setChapter] = useState(initialSetup.chapter);
+  const [mapOpen, setMapOpen] = useState(false);
   const [chapterSource, setChapterSource] = useState("");
   const [objectiveId, setObjectiveId] = useState("");
   const [statusFilter, setStatusFilter] = useState<ItemStatus | "any">("any");
   const [openItem, setOpenItem] = useState("");
+  useEffect(() => {
+    if (inRunner) return;
+    writeQuizHubSetup({ target, tab, chapter, domain, count, mode, minutes, weighting, history, starredOnly, forward, mockCount });
+  }, [inRunner, target, tab, chapter, domain, count, mode, minutes, weighting, history, starredOnly, forward, mockCount]);
+  const needsInventory = !inRunner && target === "emt" && (tab === "items" || tab === "evidence");
+  const placed = useMemo(() => needsInventory ? placedItems(w) : [], [w, needsInventory]);
+  const eligible = useMemo(() => inRunner ? 0 : pool(w).length, [w, inRunner]);
+  const audits = useMemo(() => tab === "items" ? lintItems(placed.map(p => p.q), 25) : [], [tab, placed]);
+  const filteredItems = useMemo(() => {
+    const search = query.trim().toLowerCase();
+    return tab === "items" ? placed.filter(p =>
+      (statusFilter === "any" || p.status === statusFilter) && (!search || p.q.prompt.toLowerCase().includes(search))
+    ) : [];
+  }, [tab, placed, query, statusFilter]);
+  const firstItem = questionPageStart(itemPage, filteredItems.length, itemsPerPage);
+  const shown = filteredItems.slice(firstItem, firstItem + itemsPerPage);
+  function itemNavigation(atEnd = false) {
+    return <QuestionPager label={atEnd ? "Question list pages, bottom" : "Question list pages"}
+      first={firstItem} total={filteredItems.length} size={itemsPerPage} onPage={page => {
+        setItemPage(page);
+        setOpenItem("");
+        if (atEnd) itemsHeading.current?.focus();
+      }} />;
+  }
   const test = activeTest(w);
-  const unfinished = (w.assessmentRuns || []).filter(
-    (r) => r.submitted === undefined,
-  );
-  const mockPreview = useMemo(() => buildMock(w, mockCount), [w, mockCount]);
+  const unfinished = useMemo(() => inRunner ? [] : (w.assessmentRuns ?? [])
+    .filter(run => run.submitted === undefined).sort((a, b) => b.started - a.started), [inRunner, w.assessmentRuns]);
+  const unfinishedDue = unfinished.find(run => run.mode === "practice" && run.collectionId === "quiz:due");
+  const needsMock = !inRunner && target === "emt" && tab === "start";
+  const material = useMemo(() => needsMock ? chapterPracticeMaterials(w, chapter) : undefined, [needsMock, w.questionCollections, w.sources, chapter]);
+  const nationalPoolSize = useMemo(() => needsMock ? pool(w, { nremtOnly: true, domains: NREMT_DOMAINS.map(d => d.id) }).length : 0, [w, needsMock]);
+  const targetedCount = validLength ? Math.min(nationalPoolSize, count) : 0;
+  const validMock = Number.isInteger(mockCount) && mockCount >= MOCK_MIN && mockCount <= MOCK_MAX;
+  const validTimer = mode !== "test" || (Number.isFinite(minutes) && minutes >= 0 && minutes <= 600);
+  const selectedCollection = domain.startsWith("collection:")
+    ? w.questionCollections?.find(c => c.id === domain.slice("collection:".length)) : undefined;
+  const customQuiz = useMemo((): Built | undefined => {
+    if (!needsMock || !validLength) return;
+    const filters = { starred: starredOnly, history };
+    if (domain === "virginia") {
+      const matches = pool(w, filters).filter(p => p.jurisdiction === "virginia" || p.target === "course-final");
+      const items = keepCases(w, matches.slice(0, count));
+      return { items, short: count - items.length, notes: [],
+        profile: { kind: "custom", scored: false, reviewedFallbacks: items.filter(p => p.status === "reviewed").length, note: "Virginia and course-final" } };
+    }
+    if (selectedCollection) return buildPractice(w, { ...filters, collectionId: selectedCollection.id }, count, "even");
+    if (domain.startsWith("collection:")) return;
+    return buildPractice(w, { ...filters, nremtOnly: true, domains: domain === "all" ? NREMT_DOMAINS.map(d => d.id) : [domain as DomainId] }, count, weighting);
+  }, [w, needsMock, validLength, domain, selectedCollection, starredOnly, history, count, weighting]);
+  const mockPreview = useMemo(() => needsMock ? buildMock(w, mockCount) : undefined, [w, mockCount, needsMock]);
   const act = (fn: () => void) => {
     try {
       setError("");
@@ -135,33 +222,39 @@ export default function QuizHub({
     change(next);
     setRunId(next.assessmentRuns!.at(-1)!.id);
   }
-  if (runId && w.assessmentRuns?.some((r) => r.id === runId))
+  const completed = useMemo(() => {
+    if (!historyOpen || inRunner) return [];
+    return completedQuizHistory(w, resultSearch, awaitingMarkOnly);
+  }, [w.assessmentRuns, w.questionAttempts, resultSearch, historyOpen, inRunner, awaitingMarkOnly]);
+  const annotationResults = useMemo(() => historyOpen && annotationsOpen && !inRunner
+    ? findQuizAnnotations(w, annotationSearch, annotationPage) : { total: 0, first: 0, matches: [] },
+    [w.assessmentRuns, historyOpen, annotationsOpen, inRunner, annotationSearch, annotationPage]);
+  const collectionReport = useMemo(() =>
+    !inRunner && ((target === "course" && reportOpen) || (target === "emt" && tab === "evidence" && evidenceDetails))
+      ? progressRows(w, "collection") : [], [w, inRunner, target, reportOpen, tab, evidenceDetails]);
+  if (currentRun)
     return (
       <QuizRunner
-        key={runId}
+        key={`${currentRun.id}/${effectiveReviewItemId ?? ""}`}
         w={w}
-        runId={runId}
-        glossary={practiceRunGlossary(w, w.assessmentRuns!.find((r) => r.id === runId)!.collectionId)}
+        runId={currentRun.id}
+        glossary={glossary}
         change={change}
         openSource={openSource}
         readCitation={readCitation}
-        reviewItemId={reviewItemId}
+        reviewItemId={effectiveReviewItemId}
+        exitLabel={exitLabel}
         openRun={setRunId}
         exit={() => setRunId("")}
       />
     );
-  const completed = (w.assessmentRuns || []).filter(r => r.submitted !== undefined && r.title.toLocaleLowerCase().includes(resultSearch.trim().toLocaleLowerCase())).sort((a,b) => b.submitted! - a.submitted!);
-  const cov = coverage(w);
-  const evidence = domainEvidence(w);
-  const placed = placedItems(w);
-  const eligible = pool(w).length;
-  const shown = placed
-    .filter(
-      (p) =>
-        (statusFilter === "any" || p.status === statusFilter) &&
-        (!query || p.q.prompt.toLowerCase().includes(query.toLowerCase())),
-    )
-    .slice(0, 40);
+  function chooseReviewedQuestions(nextDomain: "all" | DomainId, nextHistory: PracticeHistory) {
+    setDomain(nextDomain); setHistory(nextHistory); setStarredOnly(false);
+    setCount(10); setWeighting("even"); setMode("practice"); setMinutes(0); setForward(false);
+    setError(""); setTab("start");
+    requestAnimationFrame(() => quickQuizHeading.current?.focus());
+  }
+  const cov = tab === "coverage" ? coverage(w) : undefined;
   const tabs: [Tab, string][] = [
     ["start", "Start"],
     ["coverage", "Coverage"],
@@ -186,24 +279,49 @@ export default function QuizHub({
         </label>
       </section>
       {error && <p role="alert" className="error">{error}</p>}
-      {!!w.assessmentRuns?.some(r => r.submitted !== undefined) && <details className="panel quiz-past">
+      <ResumeQuizzes runs={unfinished} resume={setRunId} />
+      {!!w.assessmentRuns?.some(r => r.submitted !== undefined) && <details className="panel quiz-past" open={historyOpen} onToggle={e => setHistoryOpen(e.currentTarget.open)}>
         <summary>Past quizzes and results</summary>
+        {historyOpen && <>
         <label>Find past quizzes<input type="search" value={resultSearch} onChange={e => { setResultSearch(e.target.value); setResultLimit(10); }} /></label>
-        {!completed.length && <p>No completed quizzes match this search.</p>}
+        <label className="check"><input type="checkbox" checked={awaitingMarkOnly} onChange={event => { setAwaitingMarkOnly(event.target.checked); setResultLimit(10); }} />Awaiting my mark</label>
+        {!completed.length && <p role="status">{awaitingMarkOnly ? "No completed quizzes awaiting your mark match this search." : "No completed quizzes match this search."}</p>}
         <ul className="quiz-history-list">{completed.slice(0, resultLimit).map(r => {
           const lines = runLines(w,r);
           const pending = lines.filter((line) => line.pending).length;
           const graded = lines.length - pending;
-          return <li key={r.id}><button onClick={() => setRunId(r.id)}>Review results: {r.title}</button><span>{r.mode === "test" ? "Test" : "Practice"}{graded > 0 && ` · ${lines.filter(l => l.correct).length} of ${graded} correct`}{pending > 0 && ` · ${pending} awaiting marks`} · {new Date(r.submitted!).toLocaleString()}</span></li>;
+          return <li key={r.id}><button onClick={() => setRunId(r.id)}>Review results: {r.title}</button>{pending > 0 && <button onClick={() => setRunId(r.id, lines.find(line => line.pending)!.q.id, true)} aria-label={`Review unmarked answers: ${r.title}`}>Review unmarked answers ({pending})</button>}<span>{r.mode === "test" ? "Test" : "Practice"}{graded > 0 && ` · ${lines.filter(l => l.correct).length} of ${graded} correct`}{pending > 0 && ` · ${pending} awaiting marks`} · {new Date(r.submitted!).toLocaleString()}</span></li>;
         })}</ul>
         {completed.length > resultLimit && <button onClick={() => setResultLimit(n => n + 10)}>Show more results</button>}
+        <details open={annotationsOpen} onToggle={event => setAnnotationsOpen(event.currentTarget.open)}>
+          <summary>Find saved question notes and passages</summary>
+          {annotationsOpen && <section aria-label="Saved question annotations">
+            <p>Search your notes, highlights and underlines in completed quizzes. Question text and answer keys are not searched. Title search above stays separate.</p>
+            <label>Find saved annotations<input type="search" maxLength={200} value={annotationSearch} onChange={event => { setAnnotationSearch(event.target.value); setAnnotationPage(0); }} /></label>
+            <p role="status">{annotationResults.total ? `${annotationResults.first + 1} to ${annotationResults.first + annotationResults.matches.length} of ${annotationResults.total} annotated questions` : "No saved question annotations match this search."}</p>
+            <ul className="quiz-history-list">{annotationResults.matches.map(match => <li key={JSON.stringify([match.runId, match.itemId])}>
+              <button type="button" onClick={() => setRunId(match.runId, match.itemId)}>Open saved question {match.question}: {match.title}</button>
+              <p>{match.prompt}</p>
+              <ul>{match.annotations.map((annotation, index) => <li key={index}><strong>{annotation.kind}:</strong> {annotation.text}</li>)}</ul>
+              {match.annotationCount > 3 && <p className="muted small">More matching annotations are available in the saved question.</p>}
+            </li>)}</ul>
+            <QuestionPager label="Saved annotation pages" first={annotationResults.first} total={annotationResults.total} size={ANNOTATION_PAGE_SIZE} onPage={setAnnotationPage} />
+          </section>}
+        </details>
+        </>}
       </details>}
-      {!!unfinished.length && <section className="panel" aria-label="Resume">
-        <h2>Pick up where you left off</h2>
-        {unfinished.map((r) => <button key={r.id} onClick={() => setRunId(r.id)}>Resume {r.title} · question {(r.position ?? 0) + 1} of {r.items.length}</button>)}
+      {(schedule.length > 0 || unfinishedDue) && <section className="panel" aria-label="Scheduled question review">
+        <h2>Scheduled question review</h2>
+        {unfinishedDue ? <button onClick={() => setRunId(unfinishedDue.id)}>Continue scheduled review</button> : due.length ? <>
+          <p>{due.length} {due.length === 1 ? "question is" : "questions are"} due. Start with the oldest due question.</p>
+          <button disabled={!dueBatchSize || !!test} onClick={() => act(() => {
+            launch("Due review", "due", buildDueQuestions(w, dueBatchSize, now, target === "emt"), "practice", 0);
+          })}>Review due questions ({dueBatchSize})</button>
+        </> : <p>Next question review is due {new Date(nextDue!).toLocaleString()}.</p>}
       </section>}
       {target === "course" ? <>
-        <LearnerPractice w={w} blocked={!!test} launch={(title, built, kind, timer) => act(() => launch(title, "learner", built, kind, timer))} />
+        <LearnerPractice w={w} blocked={!!test} launch={(title, built, kind, timer, courseId) =>
+          act(() => launch(title, courseId ? `learner-course:${courseId}` : "learner", built, kind, timer))} />
         <section className="panel">
           <h2>Practice your material</h2>
           <p>Use study sets for card practice. Open a course for source-linked questions and practice by objective.</p>
@@ -220,28 +338,43 @@ export default function QuizHub({
               ? `${missedCount} question${missedCount === 1 ? "" : "s"} you missed last time, newest first. Chosen from your own attempts, not an ability estimate.`
               : "Nothing to review yet. Questions you miss in a practice run or test will appear here."}
           </p>
-          <button disabled={!missedCount || !!test} onClick={() => act(() => launch("Missed questions", "missed", buildMissed(w, count), "practice", 0))}>
-            Practice missed questions ({Math.min(count, missedCount)})
+          <button disabled={!missedCount || !!test} onClick={() => act(() => launch("Missed questions", "missed", buildMissed(w, missedBatchSize), "practice", 0))}>
+            Practice missed questions ({missedBatchSize})
           </button>
         </section>
-        <details className="panel">
+        <details className="panel" open={reportOpen} onToggle={e => setReportOpen(e.currentTarget.open)}>
           <summary>Your progress by collection</summary>
-          <ProgressTable rows={progressRows(w, "collection")} group="collection" caption="By question collection" notify={notify} />
+          <ProgressTable rows={collectionReport} group="collection" caption="By question collection" notify={notify} />
         </details>
         <div className="source-grid">{w.courses.map((c) => <button className="panel" key={c.id} onClick={() => openCourse(c.id)}>
           <span className="badge">{c.demo ? "Sample course" : c.subject}</span><h2>{c.title}</h2><p>Open course practice</p>
         </button>)}</div>
       </> : <>
-      {!eligible && <section className="panel">
+      {!eligible && tab !== "coverage" && tab !== "evidence" && <section className="panel">
         <h2>Add reviewed EMT questions to begin</h2>
         <p>Save your course sources, create questions and review their keys before starting a quiz. Chapter and exam tools below show what will be available.</p>
         <button className="primary" onClick={openQuestions}>Create or review questions</button>
       </section>}
       <div role="tablist" aria-label="Quiz sections" className="quiz-tabs">
-        {tabs.map(([id, label]) => (
+        {tabs.map(([id, label], index) => (
           <button
             key={id}
             role="tab"
+            id={`emt-tab-${id}`}
+            aria-controls="emt-section-panel"
+            tabIndex={tab === id ? 0 : -1}
+            onKeyDown={event => {
+              const nextIndex = {
+                ArrowLeft: (index + tabs.length - 1) % tabs.length,
+                ArrowRight: (index + 1) % tabs.length,
+                Home: 0, End: tabs.length - 1,
+              }[event.key];
+              if (nextIndex === undefined) return;
+              event.preventDefault();
+              const [nextId] = tabs[nextIndex];
+              setTab(nextId);
+              document.getElementById(`emt-tab-${nextId}`)?.focus();
+            }}
             aria-selected={tab === id}
             className={tab === id ? "nav-active" : ""}
             onClick={() => setTab(id)}
@@ -250,7 +383,8 @@ export default function QuizHub({
           </button>
         ))}
       </div>
-      {tab === "start" && (
+      <div role="tabpanel" id="emt-section-panel" aria-labelledby={`emt-tab-${tab}`}>
+      {mockPreview && (
         <>
           <section className="panel" aria-label="Chapter practice">
             <h2>Practice by chapter</h2>
@@ -261,26 +395,18 @@ export default function QuizHub({
               </select>
             </label>
             {(() => {
-              const matches = pool(w, { chapters: [chapter] });
-              const chapterPattern = new RegExp(`\\b(?:ch(?:apter)?[ .-]*0*${chapter})(?!\\d)`, "i");
-              const savedSources = w.sources.flatMap((s) => {
-                const revision = s.revisions.find((r) => r.id === s.current);
-                return chapterPattern.test(s.title) && revision?.text
-                  ? [{ id: s.id, revision: revision.id, title: s.title, excerpt: revision.text, page: undefined as number | undefined }]
-                  : [];
-              });
-              const sources = [...matches.map((p) => p.q.source), ...savedSources].filter((source, i, all) => all.findIndex((v) => v.id === source.id && v.revision === source.revision && v.excerpt === source.excerpt) === i && w.sources.some((s) => s.id === source.id && s.revisions.some((r) => r.id === source.revision && r.text.includes(source.excerpt))));
+              if (!material) return null;
+              const { matches, sources, collectionCount, map } = material;
               const source = sources[Number(chapterSource)] || sources[0];
               return <>
-                <p>{matches.length} chapter questions ready · {new Set(matches.map((p) => p.collectionId)).size} collections. Drafts and held items are excluded.</p>
-                <label>Questions per practice <input type="number" min="1" max="200" value={count} onChange={(e) => setCount(Math.max(1, Math.min(200, Number(e.target.value) || 1)))} /></label>
+                <p>{matches.length} chapter questions ready · {collectionCount} collections. Drafts and held items are excluded.</p>
+                <label>Questions per practice <input type="number" min="1" max="200" value={count} onChange={(e) => setCount(Number(e.target.value))} /></label>
                 {sources.length > 0 && <label>Chapter source <select value={chapterSource || "0"} onChange={(e) => setChapterSource(e.target.value)}>{sources.map((s, i) => <option key={i} value={String(i)}>{s.title}{s.page ? ` · page ${s.page}` : ""}</option>)}</select></label>}
                 {source && <button onClick={() => openSource(source.id, source.revision, source.page)}>Read selected source</button>}{" "}
-                <button disabled={!matches.length} onClick={() => act(() => launch(`Chapter ${chapter} practice`, `chapter-${chapter}`, buildPractice(w, { chapters: [chapter] }, count, "even"), "practice", 0))}>Start chapter practice (up to {count})</button>{" "}
+                <button disabled={!matches.length || !validLength} onClick={() => act(() => launch(`Chapter ${chapter} practice`, `chapter-${chapter}`, buildPractice(w, { chapters: [chapter] }, count, "even"), "practice", 0))}>Start chapter practice{validLength && ` (${Math.min(matches.length, count)})`}</button>{" "}
                 <button disabled={!source} onClick={() => source && generateChapter(chapter, { kind: "source", id: source.id, title: source.title, text: source.excerpt, revision: source.revision, ...(source.page ? { sourcePage: source.page } : {}) })}>Draft more from this chapter</button>
                 {!source && <p className="muted">No saved source with this chapter tag or title was found. Open Learning studio to select one.</p>}
                 {(() => {
-                  const map = chapterObjectives(w, chapter);
                   if (!map) return <p>No extractable knowledge objectives found in a saved chapter outline. Add the course outline to the library.</p>;
                   const objective = map.objectives.find((o) => o.id === objectiveId);
                   const candidates = objective ? objectiveCandidates(objective, map.items) : [];
@@ -291,12 +417,12 @@ export default function QuizHub({
                     <button onClick={() => openSource(map.source.id, map.revision.id)}>Read chapter outline</button>
                     <h3>Course objectives</h3>
                     <p>From {map.source.title}, current saved revision. Text matches below are suggestions to review, not proof of coverage. Skills require observed performance. Once you save links, use this Lumen version or newer; older versions may not open the updated workspace. Backups containing links use version 4.</p>
-                    <details><summary>Show chapter objective map ({map.objectives.length})</summary>
-                      <ul>{map.objectives.map((o) => {
+                    <details open={mapOpen} onToggle={e => setMapOpen(e.currentTarget.open)}><summary>Show chapter objective map ({map.objectives.length})</summary>
+                      {mapOpen && <ul>{map.objectives.map((o) => {
                         const countLinked = map.items.filter((p) => objectiveLinkState(p, o, map.source.id, map.revision.id) === "current").length;
                         const countStale = map.items.filter((p) => objectiveLinkState(p, o, map.source.id, map.revision.id) === "stale").length;
                         return <li key={o.id}><button onClick={() => setObjectiveId(o.id)}>{o.kind === "skill" ? "Skill" : "Knowledge"} {o.id.split("-")[1]}: {o.text}</button>{" "}<span>{o.kind === "skill" ? "Hands-on assessment" : `${countLinked} reviewed links${countStale ? `; ${countStale} need review again` : ""}`}</span></li>;
-                      })}</ul>
+                      })}</ul>}
                     </details>
                     <label>Choose an objective <select aria-label="Chapter objective" value={objectiveId} onChange={(e) => setObjectiveId(e.target.value)}>
                       <option value="">Choose an objective</option>
@@ -325,9 +451,9 @@ export default function QuizHub({
                             })}>{state === "current" ? "Remove link" : "I reviewed this match"}</button>
                           </li>;
                         })}</ul></details>}
-                        <button disabled={!currentLinks.length} onClick={() => act(() => {
-                          const base = buildPractice(w, { chapters: [chapter] }, count, "even");
-                          launch(`Chapter ${chapter} objective practice`, `chapter-${chapter}-objective`, { ...base, items: currentLinks.slice(0, count) }, "practice", 0);
+                        <button disabled={!currentLinks.length || !validLength} onClick={() => act(() => {
+                          const items = keepCases(w, currentLinks.slice(0, count));
+                          launch(`Chapter ${chapter} objective practice`, `chapter-${chapter}-objective`, { items, short: count - items.length, notes: [], profile: { kind: "custom", scored: false, reviewedFallbacks: items.filter(p => p.status === "reviewed").length } }, "practice", 0);
                         })}>Practice reviewed links</button>{" "}
                         <button onClick={() => {
                           const sourceText = map.revision.text;
@@ -343,7 +469,7 @@ export default function QuizHub({
             })()}
           </section>
           <section className="panel">
-            <h2>Quick quiz</h2>
+            <h2 tabIndex={-1} ref={quickQuizHeading}>Quick quiz</h2>
             <div className="quiz-form">
               <label>
                 Domain
@@ -353,7 +479,7 @@ export default function QuizHub({
                   onChange={(e) => setDomain(e.target.value as any)}
                 >
                   <option value="all">
-                    All NREMT domains (blueprint weighted)
+                    All NREMT domains
                   </option>
                   {NREMT_DOMAINS.map((d) => (
                     <option key={d.id} value={d.id}>
@@ -363,6 +489,7 @@ export default function QuizHub({
                   <option value="virginia">
                     Virginia and course-final items
                   </option>
+                  {domain.startsWith("collection:") && !selectedCollection && <option value={domain} disabled>Saved collection unavailable</option>}
                   {!!w.questionCollections?.length && (
                     <optgroup label="One collection">
                       {w.questionCollections.map((c) => (
@@ -383,7 +510,7 @@ export default function QuizHub({
                   aria-label="Quiz length"
                   value={count}
                   onChange={(e) =>
-                    setCount(Math.max(1, Number(e.target.value)))
+                    setCount(Number(e.target.value))
                   }
                 />
               </label>
@@ -403,10 +530,12 @@ export default function QuizHub({
               </label>
               <label>
                 Which questions
-                <select aria-label="Which questions" value={history} onChange={(e) => setHistory(e.target.value as "any" | "new" | "seen")}>
+                <select aria-label="Which questions" value={history} onChange={(e) => setHistory(e.target.value as PracticeHistory)}>
                   <option value="any">All questions</option>
                   <option value="new">Not tried yet</option>
                   <option value="seen">Tried before</option>
+                  <option value="missed">Missed last time</option>
+                  <option value="correct">Correct last time</option>
                 </select>
               </label>
               <label className="check">
@@ -466,69 +595,26 @@ export default function QuizHub({
                 </>
               )}
             </div>
-            <button disabled={!eligible || !!test}
+            <p role="status" aria-label="Exam builder preview">
+              {!validLength ? "Choose a whole number from 1 to 200 questions." :
+                !customQuiz?.items.length ? "No reviewed or verified questions match. Change the domain or question filters." :
+                  `${customQuiz.items.length} of ${count} requested questions ready.`}
+            </p>
+            {!validTimer && <p role="alert">Choose a time limit from 0 to 600 minutes.</p>}
+            <button disabled={!customQuiz?.items.length || !validTimer || !!test}
               className="primary"
               onClick={() =>
                 act(() => {
-                  const va = domain === "virginia";
-                  const col = domain.startsWith("collection:")
-                    ? domain.slice(11)
-                    : "";
-                  const built: Built = va
-                    ? {
-                        short: 0,
-                        notes: [],
-                        profile: {
-                          kind: "custom",
-                          scored: false,
-                          reviewedFallbacks: 0,
-                          note: "Virginia and course-final",
-                        },
-                        items: keepCases(
-                          w,
-                          placedItems(w)
-                            .filter(
-                              (p) =>
-                                (!starredOnly || !!p.q.meta?.starred) &&
-                                (p.jurisdiction === "virginia" ||
-                                  p.target === "course-final") &&
-                                (p.status === "reviewed" ||
-                                  p.status === "verified"),
-                            )
-                            .slice(0, count),
-                        ),
-                      }
-                    : col
-                      ? buildPractice(
-                          w,
-                          { collectionId: col, starred: starredOnly, history },
-                          count,
-                          "even",
-                        )
-                      : buildPractice(
-                          w,
-                          domain === "all"
-                            ? { nremtOnly: true, starred: starredOnly, history }
-                            : {
-                                domains: [domain as DomainId],
-                                nremtOnly: true,
-                                starred: starredOnly,
-                                history,
-                              },
-                          count,
-                          weighting,
-                        );
                   launch(
                     domain === "all"
                       ? "Mixed domains"
                       : domain === "virginia"
                         ? "Virginia and course final"
-                        : col
-                          ? w.questionCollections!.find((c) => c.id === col)!
-                              .title
+                        : selectedCollection
+                          ? selectedCollection.title
                           : DOMAIN_LABEL[domain as DomainId],
                     String(domain),
-                    built,
+                    customQuiz!,
                     mode,
                     mode === "test" ? minutes : 0,
                     mode === "test" && forward ? { nav: "forward" } : {},
@@ -546,51 +632,20 @@ export default function QuizHub({
               It is a targeting rule from your own history, not an ability
               estimate.
             </p>
-            <button disabled={!eligible || !!test}
+            <button disabled={!targetedCount || !!test}
               onClick={() =>
                 act(() =>
                   launch(
                     "Targeted practice",
                     "weak",
-                    buildAdaptive(w, { nremtOnly: true }, count),
+                    buildAdaptive(w, { nremtOnly: true, domains: NREMT_DOMAINS.map(d => d.id) }, count),
                     "practice",
                     0,
                   ),
                 )
               }
             >
-              Start targeted practice ({count})
-            </button>
-            <button disabled={!eligible || !!test}
-              onClick={() =>
-                act(() => {
-                  const due = pool(w).filter(
-                    (p) =>
-                      questionReview(w, p.q).isDue &&
-                      (w.questionAttempts || []).some(
-                        (a) => a.snapshot.id === p.q.id,
-                      ),
-                  );
-                  launch(
-                    "Due review",
-                    "due",
-                    {
-                      items: keepCases(w, due.slice(0, count)),
-                      short: 0,
-                      notes: [],
-                      profile: {
-                        kind: "due",
-                        scored: false,
-                        reviewedFallbacks: 0,
-                      },
-                    },
-                    "practice",
-                    0,
-                  );
-                })
-              }
-            >
-              Review what is due
+              Start targeted practice{validLength && ` (${targetedCount})`}
             </button>
           </section>
           <section className="panel">
@@ -612,7 +667,7 @@ export default function QuizHub({
                 onChange={(e) => setMockCount(Number(e.target.value))}
               />
             </label>
-            <ul
+            {!validMock ? <p role="alert">Choose a whole number from {MOCK_MIN} to {MOCK_MAX} items.</p> : <ul
               className="quiz-facts"
               aria-label="Mock exam readiness of the bank"
             >
@@ -636,10 +691,10 @@ export default function QuizHub({
               {mockPreview.notes.map((n) => (
                 <li key={n}>{n}</li>
               ))}
-            </ul>
+            </ul>}
             <button
               className="primary"
-              disabled={!!test || mockPreview.items.length < MOCK_MIN}
+              disabled={!validMock || !!test || mockPreview.items.length < MOCK_MIN}
               onClick={() =>
                 act(() =>
                   launch(
@@ -653,7 +708,7 @@ export default function QuizHub({
                 )
               }
             >
-              Start mock exam ({mockPreview.items.length})
+              Start mock exam{validMock && ` (${mockPreview.items.length})`}
             </button>
             {test && (
               <p className="muted">
@@ -668,14 +723,15 @@ export default function QuizHub({
           </p>
         </>
       )}
-      {tab === "coverage" && (
+      {cov && (
         <section className="panel" aria-label="Coverage">
-          <h2>Blueprint coverage</h2>
-          <p className="muted">
-            Counts of questions, not a readiness score. Virginia and
-            course-final-only items are listed apart and never count toward
-            NREMT coverage.
-          </p>
+          <EMTReportLead w={w} kind="coverage" choose={chooseReviewedQuestions} manage={openQuestions} />
+          <details open={coverageDetails} onToggle={e => setCoverageDetails(e.currentTarget.open)}>
+            <summary>Full blueprint and format counts</summary>
+            {coverageDetails && <div className="quiz-table-wrap" role="region" aria-label="Full NREMT blueprint counts" tabIndex={0}>
+          <h3>Blueprint coverage</h3>
+          <p className="muted">Counts of questions, not a readiness score. Virginia and course-final-only items remain separate from NREMT coverage.</p>
+          <p className="muted small">On narrow screens, scroll this report horizontally to see every column.</p>
           <table className="quiz-table">
             <caption>NREMT domains</caption>
             <thead>
@@ -782,11 +838,13 @@ export default function QuizHub({
             {NREMT_DOMAINS.map((d) => `${DOMAIN_WEIGHT[d.id]}`).join(" / ")}{" "}
             (sum 99, normalized when drawing).
           </p>
+            </div>}
+          </details>
         </section>
       )}
       {tab === "items" && (
         <section className="panel" aria-label="Items">
-          <h2>Item status and audit</h2>
+          <h2 tabIndex={-1} ref={itemsHeading}>Item status and audit</h2>
           <p className="muted">
             Promote, dispute or retire here. History and review schedules do not
             change when status changes.
@@ -797,7 +855,7 @@ export default function QuizHub({
               <input
                 aria-label="Search questions"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => { setQuery(e.target.value); setItemPage(0); setOpenItem(""); }}
               />
             </label>
             <label>
@@ -805,7 +863,7 @@ export default function QuizHub({
               <select
                 aria-label="Status filter"
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as any)}
+                onChange={(e) => { setStatusFilter(e.target.value as typeof statusFilter); setItemPage(0); setOpenItem(""); }}
               >
                 <option value="any">Any status</option>
                 {(["reviewed", "verified", "disputed", "retired"] as const).map(
@@ -816,20 +874,21 @@ export default function QuizHub({
               </select>
             </label>
           </div>
+          <div className="row wrap">
+            <p role="status">{shown.length
+              ? `Questions ${firstItem + 1}–${firstItem + shown.length} of ${filteredItems.length}`
+              : placed.length ? "No questions match these filters." : "No accepted questions yet."}</p>
+            {itemNavigation()}
+          </div>
           {shown.map((p) =>
             itemRow(p, openItem === p.q.id, () =>
               setOpenItem(openItem === p.q.id ? "" : p.q.id),
             ),
           )}
-          {!placed.length && <p>No accepted questions yet.</p>}
-          {placed.length > shown.length && (
-            <p className="muted">Showing {shown.length}. Search to narrow.</p>
-          )}
+          {itemNavigation(true)}
           <h3>Advisory checks across accepted questions</h3>
           <ul>
-            {lintItems(placed.map((p) => p.q))
-              .slice(0, 25)
-              .map((f, i) => (
+            {audits.map((f, i) => (
                 <li key={i}>{f.message}</li>
               ))}
           </ul>
@@ -837,11 +896,13 @@ export default function QuizHub({
       )}
       {tab === "evidence" && (
         <section className="panel" aria-label="Evidence">
-          <h2>What your history shows</h2>
-          <p className="muted">
-            Separate claims, each with its own denominator. No readiness number
-            or pass prediction: one learner cannot calibrate item difficulty.
-          </p>
+          <EMTReportLead w={w} kind="evidence" choose={chooseReviewedQuestions} manage={openQuestions} />
+          <details open={evidenceDetails} onToggle={e => setEvidenceDetails(e.currentTarget.open)}>
+            <summary>Detailed evidence and CSV reports</summary>
+            {evidenceDetails && <div className="quiz-table-wrap" role="region" aria-label="Detailed EMT evidence reports" tabIndex={0}>
+          <h3>What your history shows</h3>
+          <p className="muted">Separate claims, each with its own denominator. No readiness number or pass prediction: one learner cannot calibrate item difficulty.</p>
+          <p className="muted small">On narrow screens, scroll these reports horizontally to see every column.</p>
           <table className="quiz-table">
             <caption>By NREMT domain</caption>
             <thead>
@@ -854,7 +915,7 @@ export default function QuizHub({
               </tr>
             </thead>
             <tbody>
-              {evidence.map((e) => (
+              {domainEvidence(w).map((e) => (
                 <tr key={e.domain}>
                   <th scope="row">{DOMAIN_LABEL[e.domain]}</th>
                   <td>
@@ -870,28 +931,16 @@ export default function QuizHub({
             </tbody>
           </table>
           <ProgressTable rows={progressRows(w, "chapter")} group="chapter" caption="By AAOS chapter" notify={notify} />
-          <ProgressTable rows={progressRows(w, "collection")} group="collection" caption="By question collection" notify={notify} />
-          <h3>Options nobody has chosen (single learner)</h3>
-          {(() => {
-            const rows = placed
-              .map((p) => ({ p, u: distractorUsage(w, p.q) }))
-              .filter((x) => x.u.attempts > 0);
-            if (!rows.length) return <p>No attempts yet.</p>;
-            return rows.slice(0, 30).map(({ p, u }) => (
-              <p key={p.q.id}>
-                <strong>{p.q.prompt.slice(0, 80)}</strong> · {u.attempts}{" "}
-                attempts ·{" "}
-                {u.assessed
-                  ? u.rows
-                      .filter((r) => !r.key && r.chosen === 0)
-                      .map((r) => r.text)
-                      .join(", ") || "every distractor was chosen at least once"
-                  : "unassessed under 5 attempts"}
-              </p>
-            ));
-          })()}
+          <ProgressTable rows={collectionReport} group="collection" caption="By question collection" notify={notify} />
+            </div>}
+          </details>
+          <details open={optionAudit} onToggle={e => setOptionAudit(e.currentTarget.open)}>
+            <summary>Question option audit</summary>
+            {optionAudit && <QuestionOptionAudit w={w} placed={placed} />}
+          </details>
         </section>
       )}
+      </div>
       </>}
     </>
   );

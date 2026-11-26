@@ -1,0 +1,57 @@
+.quiz-calculator {
+  margin-block: 12px;
+  max-width: 320px;
+  width: 100%;
+}
+.quiz-calculator-panel {
+  margin-top: 10px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-l);
+  background: var(--surface);
+}
+.quiz-calculator-graphing {
+  max-width: 640px;
+}
+.quiz-calculator-panel > label {
+  margin-bottom: 12px;
+}
+.quiz-calculator-panel [hidden] {
+  display: none;
+}
+.quiz-calculator-panel h3 {
+  font-family: var(--display);
+}
+.quiz-calculator-panel input {
+  width: 100%;
+}
+.quiz-calculator-panel output {
+  display: block;
+  margin-block: 12px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.quiz-calculator-keys {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.quiz-calculator-keys button {
+  min-height: 44px;
+  padding: 8px 4px;
+}
+.quiz-calculator-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.quiz-calculator-functions {
+  margin-bottom: 10px;
+}
+@media (hover: hover) {
+  .quiz-calculator button:not(:disabled):hover {
+    background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+    border-color: var(--accent);
+  }
+}

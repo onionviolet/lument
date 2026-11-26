@@ -1,0 +1,24 @@
+.quiz-graph { width: 100%; min-width: 0; }
+.quiz-graph h3 { font-family: var(--display); }
+.quiz-graph-functions { display: grid; gap: 12px; }
+.quiz-graph label { display: grid; gap: 4px; min-width: 0; }
+.quiz-graph input { width: 100%; min-width: 0; }
+.quiz-graph-viewport { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-block: 12px; border: 1px solid var(--line); border-radius: var(--r-m); }
+.quiz-graph-viewport button { grid-column: 1 / -1; min-height: 44px; }
+.quiz-graph-legend { list-style: none; padding: 0; overflow-wrap: anywhere; }
+.quiz-graph-swatch { display: inline-block; width: 24px; border-top: 3px solid var(--accent); margin-inline-end: 8px; vertical-align: middle; }
+.quiz-graph-swatch.quiz-graph-line-1 { border-top-color: var(--text); border-top-style: dashed; }
+.quiz-graph-plot { display: block; width: 100%; height: auto; background: var(--surface); }
+.quiz-graph-plot text { fill: var(--text); font-size: 24px; }
+.quiz-graph-grid { stroke: var(--line); stroke-width: 1; }
+.quiz-graph-frame { fill: none; stroke: var(--line); }
+.quiz-graph-axis { stroke: var(--text); stroke-opacity: 0.7; stroke-width: 1.5; }
+.quiz-graph-curve { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.quiz-graph-curve.quiz-graph-line-1 { stroke: var(--text); stroke-dasharray: 7 5; }
+.quiz-graph-table { max-width: 100%; overflow-x: auto; }
+.quiz-graph-table table { width: 100%; font-variant-numeric: tabular-nums; }
+.quiz-graph-table th, .quiz-graph-table td { text-align: right; padding: 6px; }
+.quiz-graph summary { min-height: 44px; padding-block: 10px; }
+@media (hover: hover) {
+  .quiz-graph button:not(:disabled):hover, .quiz-graph summary:hover { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); border-color: var(--accent); }
+}

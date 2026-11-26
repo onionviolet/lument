@@ -1,13 +1,29 @@
+import { answerReviewCsv } from "./answer-review-csv";
+import { download } from "./storage";
+import { QuestionPager, questionPageStart } from "./QuestionPager";
 import { FORMATS, MARKED, UNIT_CONVERSION, blankLabel, compatibleUnits, displayOptions, hotspotRegion, matrixSize } from "./formats";
 import { responseComplete } from "./quiz-practice";
+import { practiceRecord } from "./quiz-history";
 import CategorySort from "./CategorySort";
 import MedicalTerms, { type TermEntry } from "./MedicalTerms";
 import { HotspotAnswer, HotspotImage } from "./Hotspot";
 import MatrixFields from "./MatrixFields";
 import PlotPoints from "./PlotPoints";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import SubmittedAnswer from "./SubmittedAnswer";
+import StructuredFeedback from "./StructuredFeedback";
+import EarlierChoices from "./EarlierChoices";
+import QuizShortcuts from "./QuizShortcuts";
+import { readQuizShortcuts, writeQuizShortcuts } from "./quiz-shortcuts";
+import PracticeNext from "./PracticeNext";
+import QuizCalculator from "./QuizCalculator";
+import { startTransferPractice, transferPractice } from "./transfer-practice";
+import { reviewPracticeItems, startReviewPractice } from "./quiz-review-practice";
+import { questionObjectiveChoices } from "./question-objective-choices";
+import QuizDiagnostics, { assignmentNames, type DiagnosticGrouping, quizDiagnostics, matchesQuizDiagnostic } from "./QuizDiagnostics";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { Flag, Star, ChevronLeft, ChevronRight, X } from "lucide-react";
-import { useCountdown, useClock } from "./useCountdown";
+import QuizClock from "./QuizClock";
+import QuizNavigator from "./QuizNavigator";
 import type { Workspace } from "./model";
 import {
   answerRun,
@@ -21,29 +37,93 @@ import {
   setItemMeta,
   setRunNote,
   setRunProgress,
+  setRunEliminated,
   startRun,
   submitRun,
   type AssessmentRun,
   type ChoiceItem,
   type ChoiceFormat,
+  type ChoiceAttempt,
 } from "./assessment";
 import { MediaImage, Rich, RichInline } from "./ui";
-import { NoteBox, selectedIn, useMarks } from "./QuizNotes";
+import { NoteBox, QuizMarkControls, SavedMarks, useMarks } from "./QuizNotes";
 import {
   DOMAIN_LABEL,
   FORMAT_LABEL,
-  byDomain,
   currentMissed,
+  quizRunLookup,
   runLines,
 } from "./emt";
 
-const mmss = (s: number) =>
-  `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const wanted = (q: ChoiceItem) => FORMATS[q.format].wanted(q);
+type ReviewView = { topic: string; filter: string; grouping: DiagnosticGrouping; page: number };
+// A single in-memory handoff belongs to this tab and contains no passage or
+// response text. Direct opens in another tab retain their ordinary defaults.
+let citationReview: { runId: string; itemId: string; view: ReviewView; pendingLaunch?: boolean } | undefined;
+const citationViewKey = "lumen.quiz-citation-view.v1";
+function scopeToken(value: string) {
+  let a = 2166136261, b = 5381;
+  for (let i = 0; i < value.length; i++) { a = Math.imul(a ^ value.charCodeAt(i), 16777619); b = Math.imul(b, 33) ^ value.charCodeAt(i); }
+  return `${value.length}:${a >>> 0}:${b >>> 0}`;
+}
+function rememberCitationView(runId: string, itemId: string, view: ReviewView, pendingLaunch = false) {
+  citationReview = { runId, itemId, view, pendingLaunch };
+  try {
+    const body = JSON.stringify({ runId, itemId, topicToken: scopeToken(view.topic), filter: view.filter, grouping: view.grouping, ...(pendingLaunch ? { pendingLaunch: true } : {}) });
+    if (body.length <= 8192) sessionStorage.setItem(citationViewKey, body);
+    else sessionStorage.removeItem(citationViewKey);
+  } catch { /* Memory still supports citation return when storage is unavailable. */ }
+}
+export function prepareUnmarkedQuizReview(runId: string, itemId: string) {
+  rememberCitationView(runId, itemId, { topic: "all", filter: "pending", grouping: "topic", page: 0 }, true);
+}
+export function clearUnmarkedQuizReview() {
+  if (citationReview?.pendingLaunch) citationReview = undefined;
+  try {
+    const raw = sessionStorage.getItem(citationViewKey);
+    if (raw && raw.length <= 8192 && JSON.parse(raw)?.pendingLaunch === true) sessionStorage.removeItem(citationViewKey);
+  } catch { /* An optional launch handoff never blocks ordinary results. */ }
+}
+function rememberedCitationView(w: Workspace, run: AssessmentRun, itemId?: string): ReviewView | undefined {
+  if (citationReview?.runId === run.id && citationReview.itemId === itemId) return citationReview.view;
+  try {
+    const raw = sessionStorage.getItem(citationViewKey);
+    if (!raw || raw.length > 8192) return;
+    const saved = JSON.parse(raw);
+    if (saved.runId !== run.id || saved.itemId !== itemId || typeof saved.filter !== "string" || saved.filter.length > 32 || !["topic", "objective", "assignment"].includes(saved.grouping)) return;
+    const lines = runLines(w, run);
+    const scopes = ["all", ...quizDiagnostics(lines).map(group => group.id), ...quizDiagnostics(lines, "objective").map(group => group.id), ...quizDiagnostics(lines, "assignment").map(group => group.id)];
+    const topic = scopes.find(id => scopeToken(id) === saved.topicToken);
+    return { topic: topic ?? "missing-scope", filter: saved.filter, grouping: saved.grouping, page: 0 };
+  } catch { return; }
+}
+function matchesReviewFilter(w: Workspace, run: AssessmentRun, line: ReturnType<typeof runLines>[number], response: string[], filter: string) {
+  const q = line.q;
+  return filter === "all" || (filter === "correct" && line.correct && !line.pending) || (filter === "helped" && !line.pending && responseHadHelp(line.assistance)) || (filter === "unknown" && !line.pending && line.assistance === "unknown") || (filter === "unfinished" && !!unfinishedResponse(q, response, run.mode, !!line.attemptId)) || (filter === "missed" && !line.correct && !line.pending) || (filter === "pending" && line.pending) || (filter === "flagged" && !!run.flags?.includes(q.id)) || (filter === "starred" && !!quizRunLookup(w, run.id).live.get(q.id)?.meta?.starred) || (filter === "notes" && !!run.notes?.[q.id]?.trim()) || (filter === "marked" && (!!run.highlights?.[q.id]?.length || !!run.underlines?.[q.id]?.length));
+}
+export function quizReviewSelection(w: Workspace, run: AssessmentRun, itemId?: string, remembered?: ReviewView): ReviewView {
+  if (!itemId) return { topic: "all", filter: "all", grouping: "topic", page: 0 };
+  const lines = runLines(w, run), lookup = quizRunLookup(w, run.id);
+  const response = (q: ChoiceItem) => lookup.attempts?.get(q.id)?.response ?? run.responses[q.id] ?? [];
+  const target = lines.find(line => line.q.id === itemId);
+  const valid = target && remembered && matchesQuizDiagnostic(target.q, remembered.topic) && matchesReviewFilter(w, run, target, response(target.q), remembered.filter);
+  const topic = valid ? remembered.topic : "all", filter = valid ? remembered.filter : "all";
+  const filtered = lines.filter(line => matchesQuizDiagnostic(line.q, topic) && matchesReviewFilter(w, run, line, response(line.q), filter));
+  const index = filtered.findIndex(line => line.q.id === itemId);
+  return { topic, filter, grouping: remembered?.grouping === "assignment" && run.items.some(item => item.objectiveId) ? "assignment" : remembered?.grouping === "objective" && lines.some(line => quizDiagnostics([line], "objective").some(group => group.id.startsWith("objective:"))) ? "objective" : "topic", page: Math.floor(Math.max(0, index) / 10) };
+}
 // What the learner picked, as readable lines.
 export const responseLines = (q: ChoiceItem, response: string[]) =>
   FORMATS[q.format].lines(q, response);
 export { displayOptions };
+export const responseHadHelp = (assistance: ChoiceAttempt["assistance"] | undefined) =>
+  assistance === "assisted" || assistance === "revealed";
+export function responseAssistanceLabel(assistance: ChoiceAttempt["assistance"] | undefined) {
+  return assistance === "none" ? "independent response"
+    : assistance === "assisted" ? "after help or earlier feedback"
+      : assistance === "revealed" ? "after an answer reveal"
+        : assistance === "unknown" ? "independence unknown" : "not checked";
+}
 function RubricPoints({ item, met, disabled, change }: {
   item: ChoiceItem;
   met: string[];
@@ -65,14 +145,18 @@ function RubricPoints({ item, met, disabled, change }: {
   );
 }
 
+function ModelAnswer({ text }: { text: string }) {
+  return <div className="teach-callout">
+    <span className="teach-label">Model answer</span>
+    <Rich text={text} />
+  </div>;
+}
+
 function PendingRubric({ item, save }: { item: ChoiceItem; save: (points: string[]) => void }) {
   const [points, setPoints] = useState<string[]>([]);
   return (
     <div>
-      <div className="teach-callout">
-        <strong>Model answer</strong>
-        <Rich text={item.explanation} />
-      </div>
+      <ModelAnswer text={item.explanation} />
       <RubricPoints item={item} met={points} change={setPoints} />
       <button className="primary" onClick={() => save(points)}>Save rubric mark</button>
     </div>
@@ -103,6 +187,29 @@ export function keyLines(q: ChoiceItem) {
   return responseLines(q, q.key);
 }
 
+export type UnfinishedResponse = "unanswered" | "incomplete" | "unchecked";
+export function unfinishedResponse(item: ChoiceItem, response: string[], mode: AssessmentRun["mode"], checked: boolean): UnfinishedResponse | undefined {
+  const hasAnswer = item.format === "short-answer" ? !!response[0]?.trim() : response.some((value) => value.trim());
+  if (!hasAnswer) return "unanswered";
+  // Tests collect written text before the separate, post-submit rubric mark.
+  if (mode === "test" && item.format === "short-answer")
+    return response[0]?.trim() ? undefined : "unanswered";
+  if (!responseComplete(item, response)) return "incomplete";
+  if (mode === "practice" && !checked) return "unchecked";
+}
+export function examReviewQuestions(run: AssessmentRun, filter: string, page: number) {
+  const questions = run.items.map((item, index) => ({ item, index,
+    status: unfinishedResponse(item, run.responses[item.id] || [], "test", false) ?? "answered",
+    flagged: !!run.flags?.includes(item.id),
+  }));
+  const filtered = questions.filter(q => filter === "all" || (filter === "flagged" ? q.flagged : q.status === filter));
+  const size = 20, first = questionPageStart(page, filtered.length, size);
+  return { questions, filtered, first, size, visible: filtered.slice(first, first + size) };
+}
+const unfinishedLabels: Record<UnfinishedResponse, string> = {
+  unanswered: "Unanswered", incomplete: "Incomplete response", unchecked: "Not checked",
+};
+
 export default function QuizRunner({
   w,
   runId,
@@ -112,6 +219,7 @@ export default function QuizRunner({
   reviewItemId,
   openRun,
   exit,
+  exitLabel = "Back to quizzes",
   glossary,
 }: {
   w: Workspace;
@@ -122,6 +230,7 @@ export default function QuizRunner({
   reviewItemId?: string;
   openRun: (id: string) => void;
   exit: () => void;
+  exitLabel?: string;
   glossary?: TermEntry[];
 }) {
   const run = w.assessmentRuns?.find((r) => r.id === runId);
@@ -129,6 +238,7 @@ export default function QuizRunner({
   latest.current = { w, change };
   const [error, setError] = useState("");
   const [screen, setScreen] = useState<"question" | "review">("question");
+  const [shortcutsEnabled, setShortcutsEnabled] = useState(readQuizShortcuts);
   const [announce, setAnnounce] = useState("");
   const [orderText, setOrderText] = useState("");
   const [drag, setDrag] = useState(-1);
@@ -139,15 +249,31 @@ export default function QuizRunner({
     direction?: "up" | "down";
   } | null>(null);
   const sequence = useRef<HTMLDivElement>(null);
-  const [reviewFilter, setReviewFilter] = useState("all");
+  const reviewSize = 10;
+  const [initialReview] = useState(() => run ? quizReviewSelection(w, run, reviewItemId,
+    rememberedCitationView(w, run, reviewItemId)) : { topic: "all", filter: "all", grouping: "topic" as const, page: 0 });
+  useEffect(() => {
+    if (citationReview?.runId === runId && citationReview.itemId === reviewItemId) citationReview = undefined;
+    // Keep the bounded tab record for a reload of this exact return URL. Other
+    // runs or ordinary result opens do not match its run/item identity.
+  }, [runId, reviewItemId]);
+  const [reviewPage, setReviewPage] = useState(initialReview.page);
+  const [reviewFilter, updateReviewFilter] = useState(initialReview.filter);
+  const [reviewTopic, updateReviewTopic] = useState(initialReview.topic);
+  const [diagnosticGrouping, setDiagnosticGrouping] = useState(initialReview.grouping);
+  function setReviewFilter(value: string) { updateReviewFilter(value); setReviewPage(0); }
+  function setReviewTopic(value: string) { updateReviewTopic(value); setReviewPage(0); }
+  const answersHeading = useRef<HTMLHeadingElement>(null);
+  const [examReviewFilter, setExamReviewFilter] = useState("all");
+  const [examReviewPage, setExamReviewPage] = useState(0);
   const [confirmIncomplete, setConfirmIncomplete] = useState(false);
   const confirmationHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { if (confirmIncomplete) confirmationHeading.current?.focus(); }, [confirmIncomplete]);
   const [reviewOpen, setReviewOpen] = useState(!!reviewItemId);
   const reviewHeading = useRef<HTMLHeadingElement>(null);
-  const [crossed, setCrossed] = useState<Record<string, string[]>>({});
   const definitionSeen = useRef(new Set<string>());
   const heading = useRef<HTMLHeadingElement>(null);
+  const firstChoice = useRef<HTMLInputElement>(null);
   const promptBox = useRef<HTMLDivElement>(null);
   const result = useRef<HTMLDivElement>(null);
   const summary = useRef<HTMLHeadingElement>(null);
@@ -161,17 +287,11 @@ export default function QuizRunner({
       delete document.body.dataset.quizFocus;
     };
   }, [focus]);
-  const remaining = useCountdown(
-    run && !done ? run.deadline : undefined,
-    () => {
-      const { w, change } = latest.current;
-      const open = w.assessmentRuns?.find(
-        (r) => r.id === runId && r.submitted === undefined,
-      );
-      if (open) change(submitRun(w, open.id));
-    },
-  );
-  const now = useClock(1000, !!run && !done && run.deadline === undefined);
+  function finishTimedRun() {
+    const { w, change } = latest.current;
+    const open = w.assessmentRuns?.find(r => r.id === runId && r.submitted === undefined);
+    if (open) change(submitRun(w, open.id));
+  }
   const position = Math.min(run?.position ?? 0, (run?.items.length ?? 1) - 1);
   const q = run?.items[position];
   // Sequence editing state belongs to one question.
@@ -188,11 +308,10 @@ export default function QuizRunner({
     const preferred = direction && row?.querySelector<HTMLButtonElement>(`button[data-direction="${direction}"]:not(:disabled)`);
     (preferred || row?.querySelector<HTMLButtonElement>("button:not(:disabled)"))?.focus();
   }, [sequenceEdit]);
-  useMarks(promptBox, (q && run?.highlights?.[q.id]) || []);
-  const checked = (item: ChoiceItem) =>
-    (w.questionAttempts || []).some(
-      (a) => a.runId === runId && a.snapshot.id === item.id,
-    );
+  useMarks(promptBox, (q && run?.highlights?.[q.id]) || [], (q && run?.underlines?.[q.id]) || [],
+    `${runId}:${q?.id}:${done ? "review" : "question"}`, q ? run?.markOffsets?.[q.id] : undefined);
+  const lookup = quizRunLookup(w, runId);
+  const checked = (item: ChoiceItem) => !!lookup.attempts?.has(item.id);
   // Quiet the page chrome while a quiz is open (banners return when it closes).
   useEffect(() => {
     document.body.classList.add("quiz-focus");
@@ -204,10 +323,6 @@ export default function QuizRunner({
   useEffect(() => {
     if (done) (reviewHeading.current ?? summary.current)?.focus();
   }, [done]);
-  useEffect(() => {
-    if (remaining === 300) setAnnounce("Five minutes remain.");
-    if (remaining === 60) setAnnounce("One minute remains.");
-  }, [remaining]);
   const act = (fn: () => void) => {
     try {
       setError("");
@@ -226,9 +341,9 @@ export default function QuizRunner({
 
   // Keyboard: 1-9 choose, Enter checks or continues, N/P or arrows move, F flags.
   useEffect(() => {
-    if (!run || done || !q) return;
+    if (!run || done || !q || !shortcutsEnabled) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
       const el = e.target as HTMLElement;
       const tag = el?.tagName;
       if (
@@ -240,7 +355,6 @@ export default function QuizRunner({
       const onButton = tag === "BUTTON" || tag === "A" || tag === "SUMMARY";
       const k = e.key;
       const exam = run.mode === "test";
-      const isChecked = checked(q);
       if (screen === "review") return;
       if (/^[1-9]$/.test(k)) {
         e.preventDefault();
@@ -254,7 +368,7 @@ export default function QuizRunner({
       ) {
         e.preventDefault();
         if (position < run.items.length - 1) go(position + 1);
-        else if (exam) setScreen("review");
+        else setScreen("review");
       } else if (
         (k === "p" || k === "P" || (k === "ArrowLeft" && tag !== "INPUT")) &&
         run.nav !== "forward" &&
@@ -266,7 +380,6 @@ export default function QuizRunner({
         e.preventDefault();
         toggleFlag();
       }
-      void isChecked;
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -276,11 +389,13 @@ export default function QuizRunner({
     return (
       <section className="panel">
         <p>That quiz is no longer available.</p>
-        <button onClick={exit}>Back to quizzes</button>
+        <button onClick={exit}>{exitLabel}</button>
       </section>
     );
   const exam = run.mode === "test";
   const response = run.responses[q.id] || [];
+  const attempt = lookup.attempts?.get(q.id);
+  const submittedResponse = attempt?.response ?? response;
   const isChecked = checked(q);
   const locked = !exam && isChecked;
   const answered = (item: ChoiceItem) => exam && item.format === "short-answer"
@@ -304,10 +419,7 @@ export default function QuizRunner({
     if (next) put(next);
   }
   // The star belongs to the question, not to this run: it writes the live item.
-  const live = (itemId: string) =>
-    (w.questionCollections || [])
-      .flatMap((c) => c.items)
-      .find((x) => x.id === itemId);
+  const live = (itemId: string) => lookup.live.get(itemId);
   function toggleStar() {
     const now = live(q!.id);
     if (now)
@@ -321,12 +433,6 @@ export default function QuizRunner({
   }
   function saveNote(itemId: string, patch: Parameters<typeof setRunNote>[3]) {
     act(() => change(setRunNote(latest.current.w, run!.id, itemId, patch)));
-  }
-  function highlight() {
-    const text = selectedIn(promptBox.current);
-    if (!text) return setError("Select some of the question text first.");
-    const have = run!.highlights?.[q!.id] || [];
-    saveNote(q!.id, { highlights: [...have, text] });
   }
   function toggleFlag() {
     const flags = run!.flags || [];
@@ -356,7 +462,13 @@ export default function QuizRunner({
     } else if (!isChecked) {
       if (answered(q!)) check();
     } else if (position < run!.items.length - 1) go(position + 1);
-    else act(() => change(submitRun(w, run!.id)));
+    else if (progressCount < run!.items.length) setScreen("review");
+    else submit();
+  }
+  function handleTypedEnter(event: ReactKeyboardEvent<HTMLInputElement>) {
+    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    primary();
   }
   function submit() {
     act(() => change(submitRun(w, run!.id)));
@@ -369,37 +481,60 @@ export default function QuizRunner({
     const graded = lines.filter((line) => !line.pending);
     const pending = lines.length - graded.length;
     const missed = currentMissed(w, lines);
-    const hasDomains = lines.some(l => !!l.domain);
-    const collectionGroups = new Map<string, {correct:number;total:number}>();
-    if (!hasDomains) for (const line of graded) {
-      const collectionId = run!.origins?.[line.q.id] || run!.collectionId;
-      const name = w.questionCollections?.find(c => c.id === collectionId)?.title || line.q.source.title;
-      const group = collectionGroups.get(name) || {correct:0,total:0};
-      group.total++; if (line.correct) group.correct++; collectionGroups.set(name,group);
-    }
-    const domains = hasDomains ? [...byDomain(graded)] : [...collectionGroups];
+    const topics = quizDiagnostics(lines);
+    const objectives = quizDiagnostics(lines, "objective");
+    const hasObjectives = objectives.some(group => group.id.startsWith("objective:"));
+    const names = lines.some(line => line.q.objectiveId) ? assignmentNames(questionObjectiveChoices(w)) : undefined;
+    const assignments = names ? quizDiagnostics(lines, "assignment", names) : [];
     const correct = graded.filter((l) => l.correct).length;
     const open = reviewOpen,
       setOpen = setReviewOpen;
     const profile = run!.profile;
-    const reviewLines = lines.map((line, index) => ({ line, index })).filter(({line}) => reviewFilter === "all" || (reviewFilter === "missed" && !line.correct && !line.pending) || (reviewFilter === "pending" && line.pending) || (reviewFilter === "flagged" && flagged(line.q)) || (reviewFilter === "starred" && live(line.q.id)?.meta?.starred) || (reviewFilter === "notes" && !!run!.notes?.[line.q.id]?.trim()));
+    const entries = lines.map((line, index) => {
+      const response = lookup.attempts?.get(line.q.id)?.response ?? run!.responses[line.q.id] ?? [];
+      return { line, index, response, unfinished: unfinishedResponse(line.q, response, run!.mode, !!line.attemptId) };
+    });
+    const unfinished = entries.filter((entry) => entry.unfinished);
+    const topicEntries = entries.filter(({line}) => matchesQuizDiagnostic(line.q, reviewTopic));
+    const correctCount = topicEntries.filter(({line}) => !line.pending && line.correct).length;
+    const helpedCount = topicEntries.filter(({line}) => !line.pending && responseHadHelp(line.assistance)).length;
+    const unknownCount = topicEntries.filter(({line}) => !line.pending && line.assistance === "unknown").length;
+    const reviewLines = topicEntries
+      .filter(({line, response}) => matchesReviewFilter(w, run!, line, response, reviewFilter));
+    const focusedPractice = open && (reviewTopic !== "all" || reviewFilter !== "all");
+    const practiceLines = reviewLines.map(({ line }) => line);
+    const practiceCount = focusedPractice ? reviewPracticeItems(w, run!, practiceLines, reviewTopic).length : 0;
+    const first = questionPageStart(reviewPage, reviewLines.length, reviewSize);
+    const visible = reviewLines.slice(first, first + reviewSize);
+    function turnPage(page: number) {
+      setReviewPage(page);
+      requestAnimationFrame(() => answersHeading.current?.focus());
+    }
     return (
       <section className="quiz-summary" aria-labelledby="quiz-summary-title">
         <div className="panel">
           <span className="eyebrow">
             {exam ? "Exam submitted" : "Practice finished"}
           </span>
+          <p>{run!.title}</p>
           <h2 id="quiz-summary-title" tabIndex={-1} ref={summary}>
             {graded.length ? `${correct} of ${graded.length} correct` : "Awaiting rubric marks"}
           </h2>
           {pending > 0 && <p role="status">{pending} awaiting rubric marks</p>}
+          {unfinished.length > 0 && <p className="muted">
+            {unfinished.filter((entry) => entry.unfinished === "unanswered").length} unanswered ·{" "}
+            {unfinished.filter((entry) => entry.unfinished === "incomplete").length} incomplete ·{" "}
+            {unfinished.filter((entry) => entry.unfinished === "unchecked").length} not checked.
+            {" "}The recorded score stays as submitted.
+          </p>}
           {!exam && (
             <p>
               {lines.filter((l) => l.correct && l.assistance === "none").length}{" "}
-              independent ·{" "}
-              {lines.filter((l) => l.correct && l.assistance !== "none").length}{" "}
-              after earlier feedback or a hint. Only independent answers grow a
-              review streak.
+              correct independently ·{" "}
+              {lines.filter((l) => l.correct && responseHadHelp(l.assistance)).length}{" "}
+              correct after help or reveal ·{" "}
+              {lines.filter((l) => l.correct && l.assistance === "unknown").length}{" "}
+              correct with independence unknown. Only independent correct answers grow a review streak.
             </p>
           )}
           <p className="muted">
@@ -415,31 +550,8 @@ export default function QuizRunner({
               items were reviewed rather than verified.
             </p>
           )}
-          {graded.length > 0 && <table className="quiz-table">
-            <caption>{hasDomains ? "By domain" : "By collection or source"}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{hasDomains ? "Domain" : "Topic"}</th>
-                <th scope="col">Correct</th>
-                <th scope="col">Of</th>
-              </tr>
-            </thead>
-            <tbody>
-              {domains.map(([d, v]) => (
-                <tr key={d}>
-                  <th scope="row">
-                    {!hasDomains ? d : d === "untagged"
-                      ? "No domain set"
-                      : DOMAIN_LABEL[d as keyof typeof DOMAIN_LABEL]}
-                  </th>
-                  <td>{v.correct}</td>
-                  <td>{v.total}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>}
           <div className="row wrap quiz-actions">
-            <button
+            {!focusedPractice && <button
               className="primary"
               disabled={!missed.length}
               onClick={() =>
@@ -477,41 +589,77 @@ export default function QuizRunner({
               }
             >
               Practice missed ({missed.length})
-            </button>
+            </button>}
             <button onClick={() => setOpen(!open)} aria-expanded={open}>
               {open ? "Hide answers" : "Review answers"}
             </button>
-            {pending > 0 && <button onClick={() => { setReviewFilter("pending"); setOpen(true); }}>
+            {unfinished.length > 0 && <button onClick={() => {
+              setReviewTopic("all"); setReviewFilter("unfinished"); setOpen(true);
+              requestAnimationFrame(() => answersHeading.current?.focus());
+            }}>Review unfinished responses ({unfinished.length})</button>}
+            {pending > 0 && <button onClick={() => { setReviewTopic("all"); setReviewFilter("pending"); setOpen(true); }}>
               Mark written answers ({pending})
             </button>}
-            <button onClick={exit}>Back to quizzes</button>
+            <button onClick={exit}>{exitLabel}</button>
           </div>
+          <QuizDiagnostics lines={lines} names={names} grouping={diagnosticGrouping} onGroupingChange={setDiagnosticGrouping} review={(topic, missedOnly) => {
+            setReviewTopic(topic);
+            setReviewFilter(missedOnly ? "missed" : "all");
+            setOpen(true);
+            requestAnimationFrame(() => answersHeading.current?.focus());
+          }} />
         </div>
         {error && <p role="alert" className="error">{error}</p>}
         {open && <>
+          <h3 tabIndex={-1} ref={answersHeading}>Answer review</h3>
+          <label>Topic, source or objective<select aria-label="Result review topic" value={reviewTopic} onChange={e => setReviewTopic(e.target.value)}>
+            <option value="all">All topics and sources</option>
+            <optgroup label="Saved topics and sources">{topics.map((topic) => <option key={topic.id} value={topic.id}>{topic.label}</option>)}</optgroup>
+            {assignments.length > 0 && <optgroup label="Assigned course objectives">{assignments.map(group => <option key={group.id} value={group.id}>{group.label}</option>)}</optgroup>}
+            {hasObjectives && <optgroup label="Saved learning objectives">{objectives.map((topic) => <option key={topic.id} value={topic.id}>{topic.label}</option>)}</optgroup>}
+          </select></label>
           <label>Show answers<select aria-label="Result review filter" value={reviewFilter} onChange={e => setReviewFilter(e.target.value)}>
             <option value="all">All questions</option><option value="missed">Missed or unchecked</option><option value="flagged">Flagged</option><option value="starred">Starred</option><option value="notes">With my notes</option>
+            <option value="correct">Correct answers ({correctCount})</option>
+            <option value="helped">After help or reveal ({helpedCount})</option>
+            <option value="unknown">Independence unknown ({unknownCount})</option>
+            <option value="unfinished">Unanswered or unfinished</option>
+            <option value="marked">With marked passages</option>
             {(pending > 0 || reviewFilter === "pending") && <option value="pending">Awaiting marks</option>}
           </select></label>
-          <p role="status">{reviewLines.length} of {lines.length} questions shown.</p>
-          {reviewLines.map(({line,index}) => ReviewCard(index,line))}
+          <button type="button" disabled={!reviewLines.length} onClick={() => act(() => {
+            download("quiz-answer-review.csv", answerReviewCsv(run!, reviewLines), "text/csv;charset=utf-8");
+          })}>Export these answers as CSV ({reviewLines.length})</button>
+          {focusedPractice && <div className="row wrap quiz-actions">
+            <button className="primary" disabled={!practiceCount} onClick={() => act(() => {
+              const next = startReviewPractice(w, run!, practiceLines, reviewTopic);
+              change(next);
+              openRun(next.assessmentRuns!.at(-1)!.id);
+            })}>Practice these questions ({practiceCount})</button>
+            <span className="muted">Uses current reviewed versions from these filters. Awaiting marks and unavailable questions are skipped.</span>
+          </div>}
+          <p role="status">{reviewLines.length > reviewSize
+            ? `Answers ${first + 1}–${first + visible.length} of ${reviewLines.length}`
+            : `${reviewLines.length} of ${lines.length} questions shown.`}</p>
+          <QuestionPager label="Answer review pages" first={first} total={reviewLines.length} size={reviewSize} onPage={turnPage} />
+          {!reviewLines.length && reviewFilter === "unfinished" && <p className="muted">No unfinished responses match these filters. Choose another topic or show all questions.</p>}
+          {visible.map(({line,index,response,unfinished}) => ReviewCard(index,line,response,unfinished))}
+          <QuestionPager label="Answer review pages, bottom" first={first} total={reviewLines.length} size={reviewSize} onPage={turnPage} />
         </>}
       </section>
     );
   }
-  function ReviewCard(index: number, l: ReturnType<typeof runLines>[number]) {
+  function ReviewCard(index: number, l: ReturnType<typeof runLines>[number], given: string[], unfinished?: UnfinishedResponse) {
     const item = l.q;
-    const rubricAttempt = exam && item.format === "short-answer"
-      ? w.questionAttempts?.find((a) => a.id === l.attemptId)
-      : undefined;
-    const given = rubricAttempt?.response ?? run!.responses[item.id] ?? [];
     return (
       <article className="panel quiz-review" key={l.q.id}>
         <h3 tabIndex={-1} ref={item.id === reviewItemId ? reviewHeading : undefined}>
           Question {index + 1} · {l.pending ? "Awaiting mark" : l.correct ? "Correct" : "Missed"}
+          {unfinished ? ` · ${unfinishedLabels[unfinished]}` : ""}
           {flagged(item) ? " · Flagged" : ""}
           {live(item.id)?.meta?.starred ? " · Starred" : ""}
         </h3>
+        {!l.pending && <p className="muted small" aria-label="Response assistance">{responseAssistanceLabel(l.assistance)}</p>}
         {item.case && (
           <aside className="quiz-case" aria-label="Case">
             <strong>Case: {item.case.id}</strong>
@@ -529,10 +677,7 @@ export default function QuizRunner({
             alt={item.image.alt}
           />
         )}
-        <p>
-          <strong>Your answer:</strong>{" "}
-          {given.length ? responseLines(item, given).join(" · ") : "Unanswered"}
-        </p>
+        <SubmittedAnswer item={item} response={given} />
         {l.pending ? (
           <PendingRubric item={item} save={(points) => act(() => {
             change(markTestRubric(latest.current.w, run!.id, item.id, points));
@@ -540,14 +685,8 @@ export default function QuizRunner({
             requestAnimationFrame(() => summary.current?.focus());
           })} />
         ) : Rationale(item, given)}
-        {!!run!.highlights?.[item.id]?.length && (
-          <p>
-            <strong>Highlighted:</strong>{" "}
-            {run!.highlights![item.id].map((t) => (
-              <mark key={t}>{t} </mark>
-            ))}
-          </p>
-        )}
+        <SavedMarks highlights={run!.highlights?.[item.id] || []} underlines={run!.underlines?.[item.id] || []} offsets={run!.markOffsets?.[item.id]}
+          save={(patch) => saveNote(item.id, patch)} />
         <NoteBox
           key={item.id}
           itemId={item.id}
@@ -556,15 +695,22 @@ export default function QuizRunner({
           save={(note) => saveNote(item.id, { note })}
         />
         {SourceButton(item)}
+        {!l.correct && !l.pending && transferPractice(w, item).map(group => (
+          <button key={JSON.stringify([group.courseId, group.objectiveId])} onClick={() => act(() => {
+            const next = startTransferPractice(latest.current.w, item, group.courseId, group.objectiveId);
+            change(next);
+            openRun(next.assessmentRuns!.at(-1)!.id);
+          })}>
+            Practice a new question on {group.objectiveTitle}
+          </button>
+        ))}
       </article>
     );
   }
   // Tags the way Albert shows standards, plus your own record on this question.
   function Chips(item: ChoiceItem) {
     const m = item.meta;
-    const mine = (w.questionAttempts || []).filter(
-      (a) => a.snapshot.id === item.id,
-    );
+    const mine = practiceRecord(w, item);
     const chips = [
       m?.nremtDomain && DOMAIN_LABEL[m.nremtDomain],
       m?.aaosChapter !== undefined && `AAOS ch ${m.aaosChapter}`,
@@ -581,8 +727,7 @@ export default function QuizRunner({
           </span>
         ))}
         <span className="muted small">
-          Your record here: {mine.filter((a) => a.correct).length} of{" "}
-          {mine.length} correct
+          This question as written · {mine.correct} of {mine.attempts} checks correct
         </span>
       </div>
     );
@@ -591,7 +736,10 @@ export default function QuizRunner({
     return (
       <button
         onClick={() => {
-          if (readCitation) readCitation(runId, item.id, item.source);
+          if (readCitation) {
+            if (done) rememberCitationView(runId, item.id, { topic: reviewTopic, filter: reviewFilter, grouping: diagnosticGrouping, page: reviewPage });
+            readCitation(runId, item.id, item.source);
+          }
           else openSource(item.source.id, item.source.revision, item.source.page);
         }}
       >
@@ -603,8 +751,10 @@ export default function QuizRunner({
   function Rationale(item: ChoiceItem, given: string[]) {
     const isKey = (oid: string) =>
       item.key.includes(oid) || item.key.some((k) => k.endsWith("=" + oid));
+    const written = item.format === "short-answer";
     return (
       <div className="quiz-rationale">
+        {done && written && <ModelAnswer text={item.explanation} />}
         <div className="answer-line">
           {isSequence(item.format) ? <>
             <strong>Correct answer:</strong>
@@ -616,7 +766,7 @@ export default function QuizRunner({
               ))}
             </ol>
           </> : <p>
-            <strong>Correct answer:</strong>{" "}
+            <strong>{written ? "Rubric points:" : "Correct answer:"}</strong>{" "}
             {keyLines(item).map((t, i) => (
               <span key={i}>
                 {i > 0 && " · "}
@@ -628,48 +778,8 @@ export default function QuizRunner({
         {item.format === "plot-points" && (
           <PlotPoints count={item.key.length / 2} values={item.key} label="Correct points" />
         )}
-        {isClassification(item.format) && (
-          <ul className="quiz-compare" aria-label="Row by row">
-            {item.rows!.map((r) => {
-              const col = (k: string[]) =>
-                k.find((x) => x.startsWith(r.id + "="))?.split("=")[1];
-              const mine = col(given),
-                right = col(item.key);
-              const name = (c?: string) =>
-                item.options.find((o) => o.id === c)?.text;
-              return (
-                <li key={r.id}>
-                  <strong>{mine === right ? "✓" : "✗"}</strong> {blankLabel(r.text)}:{" "}
-                  {mine ? name(mine) : "no answer"}
-                  {mine === right ? "" : ` (correct: ${name(right)})`}
-                  {r.rationale ? ` — ${r.rationale}` : ""}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        {FORMATS[item.format].review && given.length > 0 && (
-          <ul className="quiz-compare" aria-label="Part by part">
-            {FORMATS[item.format].review!(item, given).map((p, i) => (
-              <li key={i}>
-                <strong>{p.ok ? "✓" : "✗"}</strong> <RichInline text={p.text} />
-              </li>
-            ))}
-          </ul>
-        )}
-        {isSequence(item.format) && !FORMATS[item.format].review && given.length > 0 && (
-          <div>
-            <strong>Your order:</strong>
-            <ol className="quiz-compare" aria-label="Your order">
-              {given.map((g, i) => (
-                <li key={g}>
-                  <strong>{item.key[i] === g ? "✓" : "✗"}</strong>{" "}
-                  {item.options.find((o) => o.id === g)?.text}
-                </li>
-              ))}
-            </ol>
-          </div>
-        )}
+        <StructuredFeedback key={item.id} item={item} response={given} />
+        <EarlierChoices w={w} item={item} attemptId={done || run?.mode !== "test" ? lookup.attempts?.get(item.id)?.id : undefined} />
         {item.explanation && item.format !== "short-answer" && (
           <div className="teach-callout">
             <span className="teach-label">Teach</span>
@@ -687,8 +797,11 @@ export default function QuizRunner({
                   <strong>
                     <RichInline text={o.text} />
                   </strong>
-                  {isKey(o.id) ? " (correct)" : ""}
-                  {picked ? " (you chose this)" : ""}
+                  {item.format === "single-choice" || item.format === "multiple-response"
+                    ? isKey(o.id)
+                      ? picked ? " (correct, you selected this)" : " (correct, you did not select this)"
+                      : picked ? " (incorrect, you selected this)" : " (not selected)"
+                    : <>{isKey(o.id) ? " (correct)" : ""}{picked ? " (you chose this)" : ""}</>}
                   {": "}
                   <RichInline text={o.rationale || "No rationale written."} />
                 </li>
@@ -838,12 +951,7 @@ export default function QuizRunner({
                     const rest = response.filter((x) => !x.startsWith(r.id + "="));
                     put(e.target.value ? [...rest, r.id + "=" + e.target.value] : rest);
                   }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      primary();
-                    }
-                  }}
+                  onKeyDown={handleTypedEnter}
                 />)}
               </li>
             );
@@ -921,10 +1029,7 @@ export default function QuizRunner({
             </button>
           ) : (
             <>
-              <div className="teach-callout">
-                <span className="teach-label">Model answer</span>
-                <Rich text={item.explanation} />
-              </div>
+              <ModelAnswer text={item.explanation} />
               <RubricPoints item={item} met={met} disabled={dis}
                 change={(points) => put([response[0], MARKED, ...points])} />
             </>
@@ -943,7 +1048,9 @@ export default function QuizRunner({
           </p>
           <input
             type="range"
+            ref={firstChoice}
             aria-label={`Your answer in ${unit}`}
+            aria-valuetext={placed ? `${response[0]} ${unit}` : `No answer selected. Marker at ${lo} ${unit}.`}
             min={lo}
             max={hi}
             step={step}
@@ -953,11 +1060,18 @@ export default function QuizRunner({
             onPointerDown={(e) => {
               if (!placed) put([(e.target as HTMLInputElement).value]);
             }}
+            onKeyDown={(e) => {
+              if (!placed && (e.key === " " || e.key === "Home")) {
+                e.preventDefault();
+                put([e.currentTarget.value]);
+              }
+            }}
           />
           <div className="quiz-line-ends" aria-hidden="true">
             <span>{lo} {unit}</span>
             <span>{hi} {unit}</span>
           </div>
+          {!dis && <p className="muted small">Use the arrow keys to move the marker, or Space to select its starting value.</p>}
         </div>
       );
     };
@@ -968,19 +1082,15 @@ export default function QuizRunner({
             <span className="row">
               <input
                 type="text"
-                inputMode="decimal"
+                inputMode={item.key[2] === UNIT_CONVERSION ? "text" : "decimal"}
                 aria-label="Your answer"
                 autoComplete="off"
+                autoCapitalize="off"
                 spellCheck={false}
                 disabled={dis}
                 value={response[0] ?? ""}
                 onChange={(e) => put(e.target.value ? [e.target.value] : [])}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    primary();
-                  }
-                }}
+                onKeyDown={handleTypedEnter}
               />
               {item.key[2] !== UNIT_CONVERSION && <span className="quiz-unit">{item.options[0].text}</span>}
             </span>
@@ -1007,21 +1117,17 @@ export default function QuizRunner({
               disabled={dis}
               value={response[0] ?? ""}
               onChange={(e) => put(e.target.value ? [e.target.value] : [])}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  primary();
-                }
-              }}
+              onKeyDown={handleTypedEnter}
             />
           </label>
         </div>
       );
     const options = () => {
-    const cross = crossed[item.id] || [];
+    const cross = run!.eliminated?.[item.id] || [];
     return (
       <fieldset disabled={dis} className="quiz-options">
         <legend className="sr-only">Answer choices</legend>
+        {!locked && <p className="muted small">Crossing out a choice does not change your answer; crossed-out choices remain selectable.</p>}
         {item.options.map((o, i) => {
           const on = response.includes(o.id);
           const isKey = item.key.includes(o.id);
@@ -1042,6 +1148,7 @@ export default function QuizRunner({
                 </span>
                 <input
                   type={item.format === "single-choice" ? "radio" : "checkbox"}
+                  ref={i === 0 ? firstChoice : undefined}
                   name={run!.id + item.id}
                   checked={on}
                   onChange={() => choose(i)}
@@ -1059,14 +1166,8 @@ export default function QuizRunner({
                   className="quiz-cross"
                   aria-pressed={out}
                   aria-label={`${out ? "Restore" : "Cross out"} option ${i + 1}`}
-                  onClick={() =>
-                    setCrossed({
-                      ...crossed,
-                      [item.id]: out
-                        ? cross.filter((x) => x !== o.id)
-                        : [...cross, o.id],
-                    })
-                  }
+                  onClick={() => act(() => change(setRunEliminated(latest.current.w, run!.id, item.id,
+                    out ? cross.filter((x) => x !== o.id) : [...cross, o.id]))) }
                 >
                   <s aria-hidden="true">abc</s>
                 </button>
@@ -1235,10 +1336,36 @@ export default function QuizRunner({
     );
   }
 
+  if (screen === "review" && !exam) {
+    const firstUnchecked = run.items.findIndex(item => !checked(item));
+    const remaining = run.items.length - progressCount;
+    return <section className="quiz-shell" aria-label="Practice review">
+      {Header()}
+      <div className="panel">
+        <h2 ref={heading} tabIndex={-1}>Finish this practice session?</h2>
+        <p>You checked {progressCount} of {run.items.length} questions.
+          {remaining > 0 && ` Finishing now leaves ${remaining} ${remaining === 1 ? "question" : "questions"} unchecked. Unchecked questions count as missed in this result. Only checked answers enter your practice history.`}</p>
+        <div className="row wrap">
+          {firstUnchecked >= 0 && <button className="primary" onClick={() => go(firstUnchecked)}>Return to first unchecked question</button>}
+          <button onClick={submit}>Finish practice now</button>
+        </div>
+        {error && <p role="alert" className="error">{error}</p>}
+      </div>
+    </section>;
+  }
+
   // ---- review screen (exam mode) ----
   if (screen === "review") {
-    const unanswered = run.items.filter((i) => !answered(i)).length;
-    const flaggedCount = run.items.filter(flagged).length;
+    const { questions, filtered, first, size, visible } = examReviewQuestions(run, examReviewFilter, examReviewPage);
+    const blank = questions.filter(q => q.status === "unanswered").length;
+    const partial = questions.filter(q => q.status === "incomplete").length;
+    const unanswered = blank + partial;
+    const flaggedCount = questions.filter(q => q.flagged).length;
+    const pageControl = (bottom = false) => <QuestionPager label={bottom ? "Exam review question pages, bottom" : "Exam review question pages"}
+      first={first} total={filtered.length} size={size} onPage={page => {
+        setExamReviewPage(page);
+        requestAnimationFrame(() => heading.current?.focus());
+      }} />;
     return (
       <section className="quiz-shell" aria-labelledby="quiz-review-title">
         {Header()}
@@ -1255,15 +1382,27 @@ export default function QuizRunner({
               This exam does not go back: earlier answers are final.
             </p>
           ) : (
+            <>
+            <label>Show questions
+              <select aria-label="Exam review questions" value={examReviewFilter} onChange={e => { setExamReviewFilter(e.target.value); setExamReviewPage(0); }}>
+                <option value="all">All questions ({questions.length})</option>
+                <option value="flagged">Flagged ({flaggedCount})</option>
+                <option value="unanswered">Unanswered ({blank})</option>
+                <option value="incomplete">Partly answered ({partial})</option>
+              </select>
+            </label>
+            {!filtered.length ? <p className="muted" role="status">No questions match. Choose another group to continue reviewing.</p> :
+              <p className="muted" role="status">Showing matches {first + 1}–{Math.min(first + size, filtered.length)} of {filtered.length}. Question numbers keep their original order.</p>}
+            {pageControl()}
             <ol className="quiz-grid" aria-label="Questions">
-              {run.items.map((item, i) => (
+              {visible.map(({item, index: i, status, flagged: isFlagged}) => (
                 <li key={item.id}>
                   <button
                     className={
-                      (answered(item) ? "answered " : "") +
-                      (flagged(item) ? "flagged" : "")
+                      (status === "answered" ? "answered " : "") +
+                      (isFlagged ? "flagged" : "")
                     }
-                    aria-label={`Question ${i + 1}: ${answered(item) ? "answered" : "unanswered"}${flagged(item) ? ", flagged" : ""}`}
+                    aria-label={`Question ${i + 1}: ${status}${isFlagged ? ", flagged" : ""}`}
                     onClick={() => go(i)}
                   >
                     {i + 1}
@@ -1272,6 +1411,8 @@ export default function QuizRunner({
                 </li>
               ))}
             </ol>
+            {pageControl(true)}
+            </>
           )}
           <div className="row wrap quiz-actions">
             {run.nav !== "forward" && (
@@ -1300,8 +1441,6 @@ export default function QuizRunner({
   }
 
   function Header() {
-    const limit = run!.deadline !== undefined;
-    const elapsed = Math.floor(((limit ? 0 : now) - run!.started) / 1000);
     return (
       <header className="quiz-header">
         <div className="row between wrap">
@@ -1312,24 +1451,7 @@ export default function QuizRunner({
             <strong>{run!.title}</strong>
           </div>
           <div className="row">
-            {limit ? (
-              <span
-                role="timer"
-                aria-label="Time remaining"
-                className={
-                  "quiz-timer" + ((remaining ?? 0) <= 300 ? " low" : "")
-                }
-              >
-                {mmss(remaining ?? 0)}
-              </span>
-            ) : (
-              <span
-                className="quiz-timer muted"
-                aria-label="Time since you started"
-              >
-                {mmss(Math.max(0, elapsed))}
-              </span>
-            )}
+            <QuizClock started={run!.started} deadline={run!.deadline} expire={finishTimedRun} announce={setAnnounce} />
             <button onClick={exit} aria-label="Leave this quiz">
               <X size={16} aria-hidden="true" /> Leave
             </button>
@@ -1366,13 +1488,8 @@ export default function QuizRunner({
           {error}
         </p>
       )}
-      {run.nav !== "forward" && <details className="quiz-question-nav"><summary>Questions in this run · {progressCount} of {run.items.length} {exam ? "complete" : "checked"}</summary>
-        <ol className="quiz-grid" aria-label="Question navigator">{run.items.map((item,i) => <li key={item.id}><button
-          aria-current={i === position ? "step" : undefined}
-          className={(answered(item) ? "answered " : "") + (flagged(item) ? "flagged" : "")}
-          aria-label={`Go to question ${i+1}: ${checked(item) ? "checked" : answered(item) ? "complete" : (run.responses[item.id]?.length ? "incomplete" : "not answered")}${flagged(item) ? ", flagged" : ""}`}
-          onClick={() => go(i)}>{i+1}{flagged(item) && <Flag size={12} aria-hidden="true" />}</button></li>)}</ol>
-      </details>}
+      {run.nav !== "forward" && <QuizNavigator key={run.id} run={run} position={position} progressCount={progressCount}
+        answered={answered} checked={checked} go={go} />}
       <article className="panel quiz-card">
         <div className="row between wrap">
           <span className="badge">
@@ -1425,33 +1542,24 @@ export default function QuizRunner({
             />
           )}
         </div>
-        {!exam && !isChecked && <MedicalTerms entries={glossary} openSource={openSource} text={[q.case?.text || "", q.prompt].join(" ")} onOpen={(term) => {
+        {!exam && !isChecked && <MedicalTerms key={q.id} entries={glossary} openSource={openSource} text={[q.case?.text || "", q.prompt].join(" ")} onOpen={(term) => {
           const key = q.id + ":" + term;
           if (definitionSeen.current.has(key)) return;
           definitionSeen.current.add(key);
           act(() => change(discloseDefinition(w, run.id, q.id, term)));
         }} />}
-        <div className="row wrap quiz-marks">
-          <button onClick={highlight}>Highlight selected text</button>
-          {(run.highlights?.[q.id] || []).map((t) => (
-            <span className="quiz-mark-chip" key={t}>
-              <mark>{t}</mark>
-              <button
-                aria-label={`Remove highlight: ${t}`}
-                onClick={() =>
-                  saveNote(q.id, {
-                    highlights: (run.highlights?.[q.id] || []).filter(
-                      (x) => x !== t,
-                    ),
-                  })
-                }
-              >
-                ×
-              </button>
-            </span>
-          ))}
-        </div>
+        {q.calculator && <QuizCalculator key={`calculator:${q.id}`} permission={q.calculator} />}
+        <QuizMarkControls key={`marks:${q.id}`} owner={`${run.id}:${q.id}`} container={promptBox}
+          highlights={run.highlights?.[q.id] || []} underlines={run.underlines?.[q.id] || []}
+          offsets={run.markOffsets?.[q.id]}
+          save={(patch) => saveNote(q.id, patch)} error={setError} />
         {Answer()}
+        {!locked && (q.format === "single-choice" || q.format === "number-line") && (
+          <button type="button" className="quiet" disabled={!response.length} onClick={() => put([], () => {
+            firstChoice.current?.focus();
+            setAnnounce("Answer cleared.");
+          })}>Clear answer</button>
+        )}
         <details className="quiz-notes" open={!!run.notes?.[q.id]}>
           <summary>Note on this question</summary>
           <NoteBox
@@ -1486,19 +1594,17 @@ export default function QuizRunner({
           <div className="quiz-result" tabIndex={-1} ref={result} role="status">
             <h3>
               {(() => {
-                const a = (w.questionAttempts || []).find(
-                  (a) => a.runId === run.id && a.snapshot.id === q.id,
-                );
+                const a = attempt;
                 return `${a?.correct ? "✓ Correct" : "✗ Not correct"} · ${
-                  a?.assistance === "none"
-                    ? "independent response"
-                    : "assisted response (earlier feedback, a hint or recent exposure)"
+                  responseAssistanceLabel(a?.assistance)
                 }`;
               })()}
             </h3>
-            {Rationale(q, response)}
+            <SubmittedAnswer item={q} response={submittedResponse} />
+            {Rationale(q, submittedResponse)}
             {Chips(q)}
             {SourceButton(q)}
+            <PracticeNext w={w} run={run} position={position} go={go} />
           </div>
         )}
       </article>
@@ -1513,6 +1619,9 @@ export default function QuizRunner({
         {exam && run.nav !== "forward" && (
           <button onClick={() => setScreen("review")}>Review</button>
         )}
+        {!exam && !isChecked && run.nav !== "forward" && <button onClick={() => last ? setScreen("review") : go(position + 1)}>
+          {last ? "Review practice" : "Skip for now"}
+        </button>}
         {!exam && !isChecked ? (
           <button
             className="primary"
@@ -1534,11 +1643,9 @@ export default function QuizRunner({
           </button>
         )}
       </nav>
-      <p className="muted quiz-keys">
-        {q ? FORMATS[q.format].keys : "Keys: 1–9 choose"} · Enter {exam ? "next" : "check, then next"} · N next
-        {run.nav === "forward" ? "" : " · P back"}
-        {exam ? " · F flag" : ""}
-      </p>
+      <QuizShortcuts enabled={shortcutsEnabled} change={enabled => {
+        setShortcutsEnabled(enabled); writeQuizShortcuts(enabled);
+      }} keys={q ? FORMATS[q.format].keys : "Keys: 1–9 choose"} exam={exam} forward={run.nav === "forward"} />
     </section>
   );
 }
