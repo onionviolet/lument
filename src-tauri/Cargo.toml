@@ -20,5 +20,9 @@ url = "2"
 percent-encoding = "2"
 tiny_http = { version = "0.12", optional = true }
 
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows = "0.62"
+
 [features]
 proof = ["dep:tiny_http"]

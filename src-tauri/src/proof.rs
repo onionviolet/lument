@@ -2,7 +2,7 @@
 // A separate WebKit data-store identifier and data directory isolate synthetic fixtures.
 use std::{fs, thread, time::Duration};
 use tauri::Manager;
-fn directory() -> Result<std::path::PathBuf, Box<dyn std::error::Error>> {
+pub(crate) fn directory() -> Result<std::path::PathBuf, Box<dyn std::error::Error>> {
     let dir = std::path::PathBuf::from(std::env::var("LUMEN_PROOF_DIR")?);
     if !dir.is_absolute() || !dir.starts_with(std::env::current_dir()?.join("work")) {
         return Err("Proof directory must be inside this checkout's work directory".into());

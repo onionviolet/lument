@@ -1,4 +1,5 @@
-import { execFile } from "node:child_process";
+import { launchLumen } from "./lumen-launch.mjs";
+import { backgroundJobs } from "./mcp-jobs.mjs";
 import { randomUUID } from "node:crypto";
 import {
   mkdtemp,
@@ -13,8 +14,6 @@ import {
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 import { McpServer } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { z } from "zod";
@@ -31,8 +30,6 @@ if (flag !== "--root" || !folder || extra.length ||
 const root = await realpath(folder);
 if (!(await stat(root)).isDirectory())
   throw new Error("The configured root must be a directory.");
-const launcher = fileURLToPath(new URL("./lumen", import.meta.url));
-const run = promisify(execFile);
 const textLimit = 1024 * 1024;
 const markdown = /\.(md|markdown)$/i;
 const supportedLesson = (name) =>
@@ -61,6 +58,7 @@ async function insideRoot(path) {
 // Writes a request file, asks the launcher to forward it, and waits for the receipt
 // the desktop app writes beside it. A timeout is reported as unconfirmed, never as success.
 const receiptWaitMs = Number(process.env.LUMEN_RECEIPT_WAIT_MS) || 45000;
+const jobs = backgroundJobs(JSON.stringify([root, courseId || null]), launchLumen, undefined, receiptWaitMs);
 async function desktopRequest(kind, fields) {
   const dir = await mkdtemp(join(tmpdir(), "lumen-request-"));
   const id = randomUUID();
@@ -70,7 +68,7 @@ async function desktopRequest(kind, fields) {
     await writeFile(file, JSON.stringify({ version: 1, id, kind, ...fields }), {
       mode: 0o600,
     });
-    await run(launcher, ["request", file], { timeout: 15000 });
+    await launchLumen(kind === "open-reading" ? "request" : "request-background", file);
     const deadline = Date.now() + receiptWaitMs;
     while (Date.now() < deadline) {
       try {
@@ -203,7 +201,7 @@ void serveStdio(() => {
         const file = await insideRoot(path);
         if (!supportedLesson(file) || !(await stat(file)).isFile())
           return response("Choose a Markdown lesson or pinyin book.", true);
-        await run(launcher, ["open", file], { timeout: 5000 });
+        await launchLumen("open", file);
         return response("Sent the open request to Lumen.");
       } catch {
         return response(
@@ -220,6 +218,61 @@ void serveStdio(() => {
       alternatives: z.array(z.string().max(20000)).max(50).optional(),
     })
     .strict();
+  const jobId = z.string().regex(/^[A-Za-z0-9_-]{1,80}$/);
+  server.registerTool("queue_set_change", {
+    description: "Create a study set, edit its title or description, or append cards in the background. Supply a unique requestId and reuse it only for identical retries. Poll get_background_job for the saved result. For updates, pass the updated timestamp from list_sets to detect intervening edits.",
+    inputSchema: z.object({
+      requestId: jobId, operation: z.enum(["create", "update"]),
+      setId: z.string().min(1).max(8192).optional(),
+      title: z.string().trim().min(1).max(200).optional(),
+      description: z.string().max(5000).optional(),
+      cards: z.array(card).min(1).max(20000).optional(),
+      expectedUpdated: z.iso.datetime({ offset: true }).optional(),
+    }).strict(),
+    annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  }, async ({ requestId, operation, setId, title, description, cards, expectedUpdated }) => {
+    try {
+      if (operation === "create") {
+        if (!title || !cards || setId !== undefined || expectedUpdated !== undefined)
+          return response("To create a set, supply a title and cards. Set IDs and revision guards apply to updates.", true);
+        return response(JSON.stringify(await jobs.enqueue(requestId, "create-set", { set: { title, description: description ?? "", cards } })));
+      }
+      if (!setId || (title === undefined && description === undefined && !cards))
+        return response("To update a set, supply its setId and a title, description, or cards to append.", true);
+      return response(JSON.stringify(await jobs.enqueue(requestId, "update-set", { setId, title, description, cards, expectedUpdated })));
+    } catch (error) { return response(error.message, true); }
+  });
+  server.registerTool("list_background_jobs", {
+    description: "Discover up to 100 recently recorded jobs for this exact folder and course after reconnecting. Returns only job IDs, operations, recorded times and current statuses, without payloads or receipts. Follow nextCursor for a stable snapshot; use get_background_job for a receipt. Older or pre-index jobs require their known ID or an identical resubmission to become discoverable.",
+    inputSchema: z.object({ limit: z.number().int().min(1).max(50).optional(), cursor: z.string().max(65536).optional() }).strict(), annotations: readOnly,
+  }, async (input) => {
+    try { return response(JSON.stringify(await jobs.list(input))); }
+    catch (error) { return response(error.message, true); }
+  });
+  server.registerTool("get_background_job", {
+    description: "Look up a queued set change, question draft import or correction by its request ID, including after reconnecting to this lesson folder and course.",
+    inputSchema: z.object({ jobId }).strict(), annotations: readOnly,
+  }, async ({ jobId }) => {
+    try { return response(JSON.stringify(await jobs.status(jobId))); }
+    catch (error) { return response(error.message, true); }
+  });
+  server.registerTool("retry_background_job", {
+    description: "Explicitly retry an unconfirmed job by ID using its durable original request in this exact folder/course configuration. No payload reconstruction. Completed/failed receipts stay unchanged and fresh in-flight jobs stay queued without dispatch. This may launch a hidden background desktop request only when an expired/unconfirmed attempt wins an atomic retry claim; poll get_background_job afterward.",
+    inputSchema: z.object({ jobId }).strict(),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  }, async ({ jobId }) => {
+    try { return response(JSON.stringify(await jobs.retry(jobId))); }
+    catch (error) { return response(error.message, true); }
+  });
+  server.registerTool("queue_question_draft", {
+    description: "Import source-bound questions as unreviewed authoring drafts in the background. Supply a stable caller-generated requestId and reuse it only for identical retries; poll get_background_job. Source IDs, exact revisions and verbatim excerpts must already exist in Lumen. Every key remains agent-written and draft-only regardless of imported status or authority claims; nothing is promoted into runnable collections.",
+    inputSchema: z.object({ requestId: jobId, draft: z.object({ id: z.string().min(1).max(8192), title: z.string().trim().min(1).max(2000),
+      items: z.array(z.unknown()).min(1).max(2000), updated: z.number().finite().optional() }).strict() }).strict(),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  }, async ({ requestId, draft }) => {
+    try { return response(JSON.stringify(await jobs.enqueue(requestId, "import-question-draft", { draft, ...(courseId ? { courseId } : {}) }))); }
+    catch (error) { return response(error.message, true); }
+  });
   server.registerTool(
     "create_study_set",
     {
@@ -318,6 +371,39 @@ void serveStdio(() => {
         return response(error.message, true);
       }
     };
+    server.registerTool("list_course_objectives", {
+      description: "List only the configured course's stored legacy and graph learning objective IDs and titles, bound source/revision locators, availability state and stored unit memberships. Bounded metadata pages; no question keys, learner history, source passages or claim of review. Unit metadata is capped at ten memberships per objective with unitCount and unitsTruncated.",
+      inputSchema: z.object({ offset: z.number().int().nonnegative().optional(), limit: z.number().int().min(1).max(50).optional() }).strict(),
+      annotations: readOnly,
+    }, async (fields) => request("list-course-objectives", fields));
+    server.registerTool("list_course_question_drafts", {
+      description: "List only unreviewed imported question locators in the configured course, newest drafts first. No published collection questions. Follow nextOffset, then read_course_question_draft for an exact correction guard.",
+      inputSchema: z.object({ offset: z.number().int().nonnegative().optional(), limit: z.number().int().min(1).max(50).optional() }).strict(), annotations: readOnly,
+    }, async (fields) => request("list-course-question-drafts", fields));
+    server.registerTool("read_course_question_draft", {
+      description: "Read one unreviewed imported question in the configured course, bounded to 32000 serialized characters. Pass the returned question unchanged as expectedQuestion when queueing a correction; it is an exact per-item guard and allows concurrent draft title or other item edits.",
+      inputSchema: z.object({ draftId: z.string().min(1).max(8192), itemId: z.string().min(1).max(8192) }).strict(), annotations: readOnly,
+    }, async (fields) => request("read-course-question-draft", fields));
+    server.registerTool("queue_question_draft_correction", {
+      description: "Queue one guarded replacement of an unreviewed imported question in the configured course. Supply the exact question from read_course_question_draft as expectedQuestion and a full corrected question with the same ID. No removal or published edits. Revision increments deterministically, keys remain agent-written and draft-only. Reuse requestId only for identical retries and poll get_background_job.",
+      inputSchema: z.object({ requestId: jobId, draftId: z.string().min(1).max(8192), itemId: z.string().min(1).max(8192),
+        expectedQuestion: z.record(z.string(), z.unknown()), question: z.record(z.string(), z.unknown()) }).strict(), annotations: mutate,
+    }, async ({ requestId, ...fields }) => {
+      try { return response(JSON.stringify(await jobs.enqueue(requestId, "correct-question-draft", { ...fields, courseId }))); }
+      catch (error) { return response(error.message, true); }
+    });
+    server.registerTool("list_course_sources", {
+      description: "List saved text sources belonging to the configured course, including shared sources. Returns source IDs, current revision IDs and revision counts in bounded pages; does not expose original files or local paths.",
+      inputSchema: z.object({ offset: z.number().int().nonnegative().optional(), limit: z.number().int().min(1).max(50).optional() }).strict(),
+      annotations: readOnly,
+    }, async (fields) => request("list-course-sources", fields));
+    server.registerTool("read_source_revision", {
+      description: "Read an exact UTF-16 text slice from a saved source in the configured course. Defaults to its current revision; page optionally selects one extracted PDF page and makes offsets relative to that page. Text is bounded to 16000 UTF-16 units, with nextOffset for continuation. Revision metadata is separately paginated newest-first. Never exposes originals, media or local paths.",
+      inputSchema: z.object({ sourceId: z.string().min(1).max(8192), revisionId: z.string().min(1).max(8192).optional(), page: z.number().int().positive().optional(),
+        offset: z.number().int().nonnegative().optional(), limit: z.number().int().min(1).max(16000).optional(),
+        revisionOffset: z.number().int().nonnegative().optional(), revisionLimit: z.number().int().min(1).max(20).optional() }).strict(),
+      annotations: readOnly,
+    }, async (fields) => request("read-source-revision", fields));
     server.registerTool("list_readings", {
       description: "List saved reading assignments in the configured Lumen course, optionally for one class date. Returns assignment, source, revision and PDF page locators.",
       inputSchema: z.object({ date: date.optional() }).strict(),

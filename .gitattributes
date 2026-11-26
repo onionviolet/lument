@@ -1,0 +1,3 @@
+scripts/import/itembank-to-lumen.mjs text eol=lf
+scripts/import/emt/emt-batches.mjs text eol=lf
+src/__snapshots__/formats.characterization.test.ts.snap text eol=lf

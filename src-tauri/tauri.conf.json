@@ -35,6 +35,7 @@
     ],
     "icon": [
       "../desktop/assets/lumen.icns",
+      "../desktop/assets/lumen.ico",
       "../desktop/assets/lumen.png"
     ],
     "macOS": {

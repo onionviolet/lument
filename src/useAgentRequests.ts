@@ -2,15 +2,18 @@ import { handleReadingRequest, readingRequestKinds, type ReadingLocation } from 
 import type { ReadingImport } from "./reading-intake";
 import { useEffect, useRef } from "react";
 import { handleRequest, readDone, writeDone, type Receipt } from "./agent-requests";
-import { readSet } from "./db";
+import { readQuestionRecords, readSet } from "./db";
+import { prepareQuestionDraftImport, questionDraftImportSaved, type PreparedQuestionImport, type QuestionDraftReceipt } from "./agent-question-drafts";
+import { handleQuestionDraftRead, questionDraftReadKinds, prepareQuestionCorrection, type QuestionCorrectionReceipt } from "./agent-question-corrections";
 import type { SetData, Workspace } from "./model";
+import { handleSourceRequest, sourceRequestKinds } from "./agent-sources";
 
 // Drain desktop agent requests once the workspace has loaded, one at a time, and
 // answer each with a receipt the shell writes beside the request file.
 export function useAgentRequests(
   w: Workspace | null,
   // Must not leave an undo snapshot that predates the new set.
-  addSet: (set: SetData) => void,
+  changeWorkspace: (change: (current: Workspace) => Workspace) => void,
   notify: (message: string) => void,
   queueReading: (draft: ReadingImport) => void,
   openReading: (location: ReadingLocation) => boolean,
@@ -18,8 +21,8 @@ export function useAgentRequests(
   const latest = useRef(w);
   latest.current = w;
   const chain = useRef(Promise.resolve());
-  const callbacks = useRef({ queueReading, openReading });
-  callbacks.current = { queueReading, openReading };
+  const callbacks = useRef({ queueReading, openReading, changeWorkspace, notify });
+  callbacks.current = { queueReading, openReading, changeWorkspace, notify };
   const loaded = !!w;
   useEffect(() => {
     const requests = window.lumenDesktop?.requests;
@@ -36,6 +39,16 @@ export function useAgentRequests(
           const id = (raw as { id?: unknown })?.id;
           if (typeof id !== "string") continue;
           const request = raw as Record<string, unknown>;
+          if (questionDraftReadKinds.some((kind) => kind === request.kind)) {
+            try { await deliver(id, handleQuestionDraftRead(request, latest.current)); }
+            catch (error) { await deliver(id, { ok: false, error: (error as Error).message }); }
+            continue;
+          }
+          if (sourceRequestKinds.some((kind) => kind === request.kind)) {
+            try { await deliver(id, handleSourceRequest(request, latest.current)); }
+            catch (error) { await deliver(id, { ok: false, error: (error as Error).message }); }
+            continue;
+          }
           if (readingRequestKinds.some((kind) => kind === request.kind)) {
             try {
               const receipt = await handleReadingRequest(request, {
@@ -51,14 +64,50 @@ export function useAgentRequests(
           }
           const receipt: Receipt = await handleRequest(raw, {
             sets: () => latest.current?.sets ?? [],
-            add: addSet,
+            mutate: (change) => new Promise<SetData>((resolve, reject) => {
+              callbacks.current.changeWorkspace((current) => {
+                try {
+                  const next = change(current.sets);
+                  resolve(next.set);
+                  return next.sets === current.sets ? current : { ...current, sets: next.sets };
+                } catch (error) {
+                  reject(error);
+                  return current;
+                }
+              });
+            }),
             saved: savedSet,
+            importQuestions: (draft, courseId) => new Promise<PreparedQuestionImport>((resolve, reject) => {
+              callbacks.current.changeWorkspace((current) => {
+                try {
+                  const prepared = prepareQuestionDraftImport(current, draft, Date.now(), courseId);
+                  resolve(prepared);
+                  return prepared.workspace;
+                } catch (error) { reject(error); return current; }
+              });
+            }),
+            savedQuestions: savedQuestionImport,
+            correctQuestion: (input) => new Promise<PreparedQuestionImport<QuestionCorrectionReceipt>>((resolve, reject) => {
+              callbacks.current.changeWorkspace((current) => {
+                try {
+                  const prepared = prepareQuestionCorrection(current, input);
+                  resolve(prepared);
+                  return prepared.workspace;
+                } catch (error) { reject(error); return current; }
+              });
+            }),
             done,
           });
           writeDone(done);
           if (receipt.ok && receipt.kind === "set-created" && !receipt.repeated)
-            notify(`Added “${receipt.title}” with ${receipt.cardCount} cards from an agent request.`);
-          if (!receipt.ok) notify(`Agent request refused: ${receipt.error}`);
+            callbacks.current.notify(`Added “${receipt.title}” with ${receipt.cardCount} cards from an agent request.`);
+          if (receipt.ok && receipt.kind === "set-updated" && !receipt.repeated)
+            callbacks.current.notify(`Updated “${receipt.title}” with ${receipt.addedCardCount} new cards from an agent request.`);
+          if (receipt.ok && receipt.kind === "question-draft-imported" && !receipt.repeated)
+            callbacks.current.notify(`Added ${receipt.added} questions to “${receipt.title}” as unreviewed drafts from an agent request.`);
+          if (receipt.ok && receipt.kind === "question-draft-corrected" && !receipt.repeated)
+            callbacks.current.notify(`Corrected one unreviewed question in “${receipt.title}” from an agent request.`);
+          if (!receipt.ok) callbacks.current.notify(`Agent request refused: ${receipt.error}`);
           await deliver(id, receipt);
         }
       }).catch((error) => notify(`Agent request failed: ${String(error)}`));
@@ -69,11 +118,19 @@ export function useAgentRequests(
   }, [loaded]);
 }
 
-async function savedSet(id: string): Promise<SetData | undefined> {
+async function savedSet(id: string, matches: (set: SetData) => boolean): Promise<SetData | undefined> {
   const deadline = Date.now() + 15000;
   while (Date.now() < deadline) {
     const set = await readSet(id);
-    if (set) return set;
+    if (set && matches(set)) return set;
     await new Promise((resolve) => setTimeout(resolve, 300));
   }
+}
+async function savedQuestionImport(prepared: PreparedQuestionImport<QuestionDraftReceipt | QuestionCorrectionReceipt>): Promise<boolean> {
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    if (questionDraftImportSaved(prepared, await readQuestionRecords(prepared.expected))) return true;
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  }
+  return false;
 }

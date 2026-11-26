@@ -13,7 +13,8 @@
     "desktop:electron": "npm run build && node node_modules/electron/install.js && electron desktop/main.cjs",
     "desktop:package:electron": "npm run build && node scripts/package-desktop.mjs",
     "tauri": "tauri",
-    "proof": "npm run build && node scripts/verify/proof.mjs"
+    "proof": "npm run build && node scripts/verify/proof.mjs",
+    "proof:practice": "npm run build && node scripts/verify/proof.mjs --practice"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.4.0",

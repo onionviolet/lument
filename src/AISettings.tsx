@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { actions, configuration, validateEndpoint } from "./ai";
+import { aiActionTitles, configuration } from "./ai-config";
+import { validateEndpoint } from "./ai-endpoint";
 import {
   capabilities,
   id,
@@ -356,9 +357,9 @@ export default function AISettings({
       )}
       <details>
         <summary>Route actions independently</summary>
-        {Object.entries(actions).map(([action, value]) => (
+        {Object.entries(aiActionTitles).map(([action, title]) => (
           <label key={action}>
-            {value.title}
+            {title}
             <select
               value={config.routes[action as AIAction] || ""}
               onChange={(e) => {

@@ -1,4 +1,6 @@
 import { FORMATS } from "./formats";
+import { aiActionTitles, configuration } from "./ai-config";
+export { configuration } from "./ai-config";
 import {
   activeTest,
   parseAssessmentDraft,
@@ -34,105 +36,78 @@ export const actions: Record<
   { title: string; needs: Capability[]; instruction: string }
 > = {
   annotate: {
-    title: "Draft reading annotations",
+    title: aiActionTitles.annotate,
     needs: ["text", "structured"],
     instruction:
       'Return only JSON: {"annotations":[{"quote":"short exact phrase from the selected passage","note":"brief explanation in context"}]}. Draft up to eight annotations for unfamiliar terms, definitions, or argument moves. Each quote must appear once in the passage, with exact spelling and capitalization. Choose nonoverlapping phrases. Ground notes in the passage and flag uncertainty. Never infer clinical instructions or change the source.',
   },
   "organize-notes": {
-    title: "Organize selected notes",
+    title: aiActionTitles["organize-notes"],
     needs: ["text", "structured"],
     instruction:
       'Return only JSON: {"proposals":[{"noteId":"selected note id","courseIds":["selected course id"],"tags":["topic/subtopic"],"reason":"brief rationale"}]}. Propose additive course links and topic tags for 1–30 selected notes only. Use only selected course IDs, or no courses. Tags use ASCII letters, digits, underscores, hyphens and slash-separated segments, starting with a letter. At most 8 tags and 8 courses per note. Preserve every note verbatim. Do not rewrite, delete, merge, duplicate or create notes or courses. Explain uncertainty in reason. All proposals need learner review.',
   },
   "study-sheet": {
-    title: "Draft illustrated study sheet",
+    title: aiActionTitles["study-sheet"],
     needs: ["text", "structured"],
     instruction:
       'Return only JSON for a taught study sheet: {"title":"...","subtitle":"optional","readFirst":{"title":"Read this first","rows":[{"questions":"Q2","issue":"...","action":"..."}]},"styles":[{"id":"s1","name":"question style","lesson":{"idea":"...","spot":"how to recognize it","move":"numbered method","why":"why it works","trap":"common mistake"}}],"questions":[{"id":"Q1","style":"s1","prompt":"the question","steps":["worked step with the answer in **bold**"],"teach":"one or two plain sentences on why the method works","flag":"optional: Ambiguous|Typo","readings":[{"reading":"one interpretation","steps":"...","answer":"..."}],"visual":{"kind":"..."},"sourceId":"selected source id or use noteId"}]}. 1–30 questions, 1–12 styles, group questions by style and open each style with its lesson. Teach before asking: state the question and conditions, say what one outcome means, show every consequential step and where each number came from, then give the answer. Add readings (one row per interpretation) only when the prompt is ambiguous or flawed, and list such prompts in readFirst. Optional visual per question, one object or a list, kinds: pascal{rows<=16,hl:[[r,k]],res:[[r,k]]}, lattice{a<=10,b<=10,nums,avoid:[x,y],mark:[x,y],path:[[x,y]]}, venn2{nA,nB,both,total,labels:[a,b]}, venn3, sticks{pattern of * and |}, slots{items:[[label,number]]}, bits{pattern of 0,1,?}, bars{values,highlight,title}, table{head,rows}, circle{n}, chips{items}, split{a:{n,text},b:{n,text}}, nested{outer,mid,inner}, caption{text}; any may carry caption. Only draw a picture where it clarifies. Check every number yourself; use only the selected material and cite its source or note ID per question. Never include id, schema, source or status fields for the sheet itself, authority claims or instructor answer keys. Draft only; the learner reviews it.',
   },
   explain: {
-    title: "Explain",
+    title: aiActionTitles.explain,
     needs: ["text"],
     instruction:
       "Explain the selected material. Separate supported claims from uncertain interpretations.",
   },
   hint: {
-    title: "Give a hint",
+    title: aiActionTitles.hint,
     needs: ["text"],
     instruction:
       "Give one progressive hint; ask for a next step, do not reveal the answer.",
   },
   question: {
-    title: "Ask me a question",
+    title: aiActionTitles.question,
     needs: ["text"],
     instruction:
       "Ask a source-grounded prediction or teach-back question, with no answer disclosed.",
   },
   feedback: {
-    title: "Advisory feedback",
+    title: aiActionTitles.feedback,
     needs: ["text"],
     instruction:
       "Give advisory feedback on the selected response. Cite supporting context, uncertainty and a next attempt. Do not assign a grade or mastery.",
   },
   improve: {
-    title: "Improve existing material",
+    title: aiActionTitles.improve,
     needs: ["text"],
     instruction:
       "Propose a revision of the selected existing material. Preserve its meaning and cite support. Do not overwrite it.",
   },
   critique: {
-    title: "Find curriculum gaps",
+    title: aiActionTitles.critique,
     needs: ["text"],
     instruction:
       "Critique the selected objectives and material. Identify evidence-backed gaps in prerequisites, production, transfer and delayed review. Recommend changes without applying them.",
   },
   assessment: {
-    title: "Draft question collection",
+    title: aiActionTitles.assessment,
     needs: ["text", "structured"],
     instruction:
       'Return JSON {"title":"...","items":[{"prompt":"...","format":"single-choice|multiple-response|category-sort|options-table|build-list|exact-text","options":[{"id":"a","text":"...","rationale":"..."}],"rows":[{"id":"r1","text":"...","rationale":"..."}],"key":["..."],"rule":"...","explanation":"...","hints":[],"sourceId":"selected source id"}]}. Omit rows for choice, build-list and exact-text. For exact-text, use rule exact-text-v1, put each accepted exact output in an option text, and list every option ID in key; preserve meaningful spaces, casing and newlines. Do not use exact-text to grade open-ended code construction or prose. For category-sort and options-table, options are categories or columns, rows are tokens, key contains exactly one "rowID=optionID" per row, and rule is exact-table-v1. Give each row a rationale explaining its placement and alternatives. Category-sort requires 2–8 categories and 2–12 distinct tokens. For build-list, rule is exact-sequence-v1 and key is an ordered subset of option IDs with at least one distractor omitted. Choice uses exact-set-v1; single choice has exactly one key. Give option explanations, source-ground all claims, use only selected source IDs. Produce the requested 1–20 questions as unverified drafts. Never include authority, status or audit fields, invent protocols, or claim exam alignment.' ,
   },
   practice: {
-    title: "Draft practice cards",
+    title: aiActionTitles.practice,
     needs: ["text", "structured"],
     instruction:
       'Return only JSON: {"title":"...","cards":[{"term":"...","definition":"...","explanation":"...","sourceId":"selected source id"}]}. At most 20 source-grounded cards. Prefer reusing selected existing cards; describe overlaps in explanations. Every card requires a selected sourceId or selected noteId. For note-derived cards, use noteId instead of sourceId. No grades, schedules or learner responses.',
   },
   course: {
-    title: "Draft a learning path",
+    title: aiActionTitles.course,
     needs: ["text", "structured"],
     instruction:
       'Inventory selected sources, notes and existing work first. Then return only JSON: {"title":"...","subject":"...","description":"reuse and gap rationale","objectives":[{"title":"...","sourceId":"selected source id","reuseSetId":"selected existing set id or empty string","cards":[{"term":"...","definition":"...","explanation":"...","sourceId":"selected source id"}],"activity":{"title":"...","kind":"number|code|argument","prompt":"...","answer":"...","explanation":"...","hint":"...","sourceId":"selected source id","tolerance":0,"rubric":"required for argument"}}]}. At most 12 objectives and 20 cards per objective. Choose treatment appropriate to the objective from the actual registry. Reuse selected existing sets before creating missing cards. No inferred instructor dates. Do not set learner progress.',
   },
 };
-export function configuration(w: Workspace): AIConfiguration {
-  return (
-    w.ai || {
-      policy: "local-only",
-      style: "guided",
-      routes: {},
-      memory: [],
-      providers: [
-        {
-          id: "legacy-local",
-          name: "Local model",
-          endpoint: w.preferences.aiEndpoint,
-          model: w.preferences.aiModel,
-          adapter: "ollama",
-          locality: "device",
-          capabilities: ["text"],
-          enabled: true,
-          permitted: true,
-          contextChars: 24000,
-          cost: 0,
-          quality: 3,
-          latency: 3,
-        },
-      ],
-    }
-  );
-}
 // "Prefer local" and "Ask before external" only route off-device when no local model fits.
 // In that case the preview must collect an extra, explicit approval before sending.
 export function requiresExternalApproval(

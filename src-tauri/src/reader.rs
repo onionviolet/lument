@@ -288,10 +288,14 @@ pub async fn reader_read(app: AppHandle, path: PathBuf) -> Result<String, String
         .map_err(error)?
 }
 
+pub fn background_arguments(args: &[String]) -> bool {
+    matches!(args, [command, _path] if command == "request-background")
+}
+
 pub fn arguments(app: &AppHandle, args: &[String], cwd: &Path) {
     let [command, path] = args else { return };
     let path = cwd.join(path);
-    if command == "request" {
+    if command == "request" || command == "request-background" {
         super::requests::enqueue(app, &path);
         return;
     }
@@ -307,6 +311,22 @@ pub fn arguments(app: &AppHandle, args: &[String], cwd: &Path) {
         Err(message) => {
             let _ = app.emit("lumen:reader-error", &message);
             eprintln!("{message}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod argument_tests {
+    use super::background_arguments;
+
+    #[test]
+    fn only_an_explicit_background_request_suppresses_activation() {
+        let args = |values: &[&str]| values.iter().map(|value| value.to_string()).collect::<Vec<_>>();
+        assert!(background_arguments(&args(&["request-background", "job.lumen-request.json"])));
+        for foreground in [vec![], vec!["open", "lesson.md"], vec!["link", "lessons"],
+            vec!["request", "job.lumen-request.json"], vec!["request-background"],
+            vec!["request-background", "job.lumen-request.json", "extra"]] {
+            assert!(!background_arguments(&args(&foreground)));
         }
     }
 }

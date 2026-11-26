@@ -6,6 +6,8 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_plugin_opener::OpenerExt;
 mod reader;
 mod requests;
+#[cfg(windows)]
+mod shutdown;
 
 const SHORTCUT: &str = "CommandOrControl+Shift+Space";
 #[derive(Clone, serde::Serialize, serde::Deserialize, Default)]
@@ -178,17 +180,30 @@ fn preferences(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir.join("desktop-preferences.json"))
 }
-fn capture(app: &tauri::AppHandle) {
+fn show_main_window(app: &tauri::AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
     }
+}
+fn capture(app: &tauri::AppHandle) {
+    show_main_window(app);
     let _ = app.emit("lumen:capture", ());
 }
 #[tauri::command]
-fn desktop_quit(app: tauri::AppHandle) {
+async fn desktop_quit(app: tauri::AppHandle) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        // Dispatch from the asynchronous command executor. A synchronous IPC
+        // handler can otherwise close its own controller inside WebMessageReceived.
+        let shutdown_app = app.clone();
+        app.run_on_main_thread(move || shutdown::begin(&shutdown_app))
+            .map_err(|error| error.to_string())?;
+    }
+    #[cfg(not(windows))]
     app.exit(0);
+    Ok(())
 }
 #[tauri::command]
 fn desktop_info(state: tauri::State<Desktop>) -> Info {
@@ -313,15 +328,43 @@ fn main() {
         eprintln!("{message}");
         std::process::exit(2);
     }
+    #[cfg(all(windows, feature = "proof"))]
+    let context = {
+        let mut context = context;
+        if std::env::var_os("LUMEN_PROOF_SINGLE_INSTANCE").is_some() {
+            // The Windows plugin forwards by bundle identifier, regardless of
+            // the executable path or WebView data directory. Two proof runs
+            // must never deliver synthetic requests into each other's workers.
+            use std::hash::{DefaultHasher, Hash, Hasher};
+            let mut profile = DefaultHasher::new();
+            proof::directory()
+                .expect("validated proof directory")
+                .hash(&mut profile);
+            context
+                .config_mut()
+                .identifier
+                .push_str(&format!(".p{:016x}", profile.finish()));
+        }
+        context
+    };
     let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = builder.manage(shutdown::Shutdown::default());
     let single_instance = tauri_plugin_single_instance::init(|app, args, cwd| {
         let app = app.clone();
         let handle = app.clone();
         let _ = handle.run_on_main_thread(move || {
-            if let Some(w) = app.get_webview_window("main") {
-                let _ = w.unminimize();
-                let _ = w.show();
-                let _ = w.set_focus();
+            #[cfg(windows)]
+            if shutdown::active(&app) {
+                if let [command, path] = args.get(1..).unwrap_or_default() {
+                    if command == "request" || command == "request-background" {
+                        requests::defer_during_shutdown(&std::path::Path::new(&cwd).join(path));
+                    }
+                }
+                return;
+            }
+            if !reader::background_arguments(args.get(1..).unwrap_or_default()) {
+                show_main_window(&app);
             }
             reader::arguments(
                 &app,
@@ -388,6 +431,7 @@ fn main() {
         .setup(|app| {
             let handle = app.handle();
             let args: Vec<_> = std::env::args().skip(1).collect();
+            let background = reader::background_arguments(&args);
             if let Ok(cwd) = std::env::current_dir() {
                 reader::arguments(handle, &args, &cwd);
             }
@@ -407,6 +451,7 @@ fn main() {
                 });
             #[cfg(all(feature = "proof", target_os = "macos"))]
             let window = window.data_store_identifier(proof::store_identifier());
+            let window = if background { window.visible(false).focused(false) } else { window };
             window.build()?;
             let prefs = preferences(handle)
                 .ok()
@@ -456,10 +501,19 @@ fn main() {
             } = &event
             {
                 api.prevent_exit();
-                let _ = app.emit("lumen:quit-request", ());
+                #[cfg(windows)]
+                let shutting_down = shutdown::active(app);
+                #[cfg(not(windows))]
+                let shutting_down = false;
+                if !shutting_down { let _ = app.emit("lumen:quit-request", ()); }
+            }
+            #[cfg(windows)]
+            if let tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Destroyed, .. } = &event {
+                shutdown::window_destroyed(app, label);
             }
             #[cfg(any(target_os = "macos", target_os = "ios"))]
-            if let tauri::RunEvent::Opened { urls } = event {
+            if let tauri::RunEvent::Opened { urls } = &event {
+                show_main_window(app);
                 for url in urls {
                     if let Ok(path) = url.to_file_path() {
                         if let Err(e) = accept_document(app, &path) {
@@ -467,6 +521,10 @@ fn main() {
                         }
                     }
                 }
+            }
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = &event {
+                show_main_window(app);
             }
         });
 }

@@ -1,4 +1,4 @@
-import { actions } from "./ai";
+import { aiActionTitles } from "./ai-config";
 import { validateEndpoint } from "./ai-endpoint";
 import {
   capabilities,
@@ -89,7 +89,7 @@ export function validConfiguration(x: unknown): x is AIConfiguration {
     obj(x.routes) &&
     Object.entries(x.routes).every(
       ([k, v]) =>
-        Object.hasOwn(actions, k) &&
+        Object.hasOwn(aiActionTitles, k) &&
         str(v) &&
         (x.providers as AIProvider[]).some((p) => p.id === v),
     ) &&
@@ -150,7 +150,7 @@ export function validArtifact(a: unknown): a is AIArtifact {
     ]) &&
     ["id", "title", "body", "request", "original"].every((k) => str(a[k])) &&
     str(a.action) &&
-    Object.hasOwn(actions, a.action as string) &&
+    Object.hasOwn(aiActionTitles, a.action as string) &&
     [
       "generated",
       "reviewed",
