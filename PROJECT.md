@@ -46,7 +46,7 @@ Work in this repo authorizes no push, publication, paid-provider enablement, glo
 
 ## Checks
 
-`npm test`, then `npm run build`, then `npm run proof` for the browser flows. A test count proves only its own slice. Desktop packaging (`npm run desktop:package`) needs Rust and the native build tools; do not package the `proof` feature for learner use.
+Run `npm test` first. For browser flows, run `npm run proof`, which includes the production build. For build verification without browser flows, run `npm run build`. A test count proves only its own slice. Desktop packaging (`npm run desktop:package`) needs Rust and the native build tools. Keep the `proof` feature out of learner packages.
 
 ## Product contract
 

@@ -10,7 +10,7 @@ For lesson, tutoring or worked-explanation work, read `docs/TEACHING-GUIDANCE.md
 
 ## Verify
 
-From the repo root, run `npm test` (vitest), then `npm run build` (tsc -b and vite build).
+From the repo root, run `npm test` (vitest), then `npm run build` for build verification or `npm run proof` for browser flows. The browser proof includes the production build.
 
 ## Commands for this repo
 
@@ -19,7 +19,7 @@ Project scripts (repo root):
 | Command | Does |
 |---|---|
 | `npm run dev` / `npm run preview` | Serve at `http://127.0.0.1:5173/` (strict port). One server at a time; check the existing process first. |
-| `npm test` then `npm run build` | The standard check. A test count proves only its own slice. |
+| `npm run build` | Type-checks, bundles the production app and generates the service worker. Use as a standalone build check. |
 | `npm run proof` | Builds, generates the synthetic EMT fixture, serves `dist/` on port 5192 (never 5173) and runs `scripts/verify/emt-quiz-proof.mjs` (42 checks) and `a11y-proof.mjs` (axe scan, keyboard quiz) in isolated Chrome contexts. Output goes to Git-ignored `work/proof-output/`. `browser-proof.mjs`, `edge-proof.mjs` and `assessment-proof.mjs` read the v1 IndexedDB and are not evidence. |
 | `node scripts/verify/tauri-backup-proof.mjs` | Native WKWebView proof of folder backups. Needs `npm run build && npx tauri build --features proof --no-bundle --config src-tauri/tauri.proof.conf.json` first (does not touch the packaged app). Synthetic data under `work/backup-native/`. |
 | `node scripts/verify/a2-xl-proof.mjs` | Storage and backup proof for the large tiers. Slow. |
