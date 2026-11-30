@@ -1,58 +1,85 @@
 # Lumen
 
-My private study workspace: flashcards, practice quizzes, a lesson reader and a pile of agent plumbing, all stored on my own machine. **It's a one-person project with real data in it, so treat anything that touches a learner profile carefully.**
+My study workspace: flashcards, practice quizzes, a lesson reader and an MCP bridge so an AI agent can help, all stored on your own machine. **It's been a one-person project until now, so expect rough edges.**
+
+![Lumen's Learn mode on the sample Derivatives set, with the course sidebar on the left](docs/assets/learn.png)
 
 ## Huh?
 
-I wanted Quizlet, Albert and a reading app in one place that I own, works offline and doesn't need an account or an AI to be useful. I use it for EMT-Basic practice and my Mandarin course (CHIN 3101). Everything lives in the browser or the Tauri desktop app. The optional AI studio is off until I turn it on, and nothing it writes counts as reviewed until I review it.
+I wanted Quizlet, Albert and a reading app in one place that I own. It should work offline and be useful without an account or an AI. I use it for EMT-Basic practice and my Mandarin course. Everything lives in the browser or the Tauri desktop app. The optional AI studio is off until you turn it on, and nothing an AI writes counts as reviewed until you review it.
+
+It pairs with [itembank](https://github.com/onionviolet/itembank): itembank is where question banks get written and linted, and Lumen is where you study them.
 
 ## The fun parts
 
-- **Nineteen question formats**, plus True or false as a preset: image hotspots, matrix, point plotting, polynomial answers, build-list, ordering and written answers I mark against a rubric after submitting. The quiz runner has an exam mode, a calculator and graph tool, keyboard answers and a resume that survives a restart.
+- **Nineteen question formats**, plus True or false as a preset: image hotspots, matrix, point plotting, polynomial answers, build-list, ordering, and written answers you mark against a rubric after submitting. The quiz runner has an exam mode, a calculator and graph tool, keyboard answers, and a resume that survives a restart.
 - **Learn with a mastery meter.** Rounds of seven, and a card only counts as mastered after a correct typed answer.
 - **Diagram labels.** Click an image to drop a marker. Each marker becomes a card, so backups and trash just work.
-- **Lesson reader with Chinese word cards.** I link a folder of Markdown lessons and Lumen reopens the last one. Hover a word for a gloss, click to pin it. Pinyin and meanings come from the lesson's own annotations.
-- **An MCP server so an agent can edit my sets.** It can queue set changes and question drafts in the background. They arrive as drafts with an unconfirmed key, and I confirm the key against the cited passage.
-- **Today launchpad.** It picks up unfinished study and quizzes, and review dates carry across reloads and backups.
-- **Backups I can trust.** One `.lumen.zip` for everything, a nudge after a week without one, and automatic daily folder backups on the desktop that never overwrite anything.
+- **A lesson reader with Chinese word cards.** Link a folder of Markdown lessons and Lumen reopens the last one. Hover a word for a gloss, click to pin it. Meanings come from the bundled CC-CEDICT dictionary and the lesson's own notes.
+- **An MCP server so an agent can edit your sets.** It queues set changes and question drafts in the background. They arrive as drafts with an unconfirmed key, and you confirm the key against the cited passage.
+- **A lesson studio** that turns a JSON file into an illustrated, printable worked-review sheet (see `studio/examples/counting-demo.sheet.json`).
+- **Backups you can trust.** One `.lumen.zip` for everything, a nudge after a week without one, and automatic daily folder backups in the desktop app that never overwrite anything.
 - **Anki export** for any set, with card IDs as GUIDs and the math converted.
+
+## Skills included
+
+Lumen ships agent skills in `.agents/skills/` (Codex and others) and `.claude/skills/` (Claude Code). Open the repo in either tool and ask:
+
+- `lumen-setup`: install it, run it, and connect the MCP server.
+- `lumen-import-itembank`: bring itembank banks, lessons and sources in as a restorable backup.
+- `lumen-study-sheet`: draft, check and render a worked study sheet.
+- `lumen-problem-sets`: write source-grounded problem sets and retrieval cards with honest review status.
+
+## How it grew
+
+- **October 12, 2026.** First commit: study sets, learner-owned data, and the AI-native plan.
+- **October 14 to 17.** Source-grounded assessments, PDF and DOCX intake, then schema v2: one record per object, blob media and zip backups, measured up to a 1 GB library.
+- **Late October.** The course workspace, category sorting and the EMT quiz runner.
+- **November 7.** Course graph, note-first library, the Tauri desktop shell, automatic folder backups and Anki export.
+- **November 9 to 18.** The folder reader, the question-format registry, Chinese word cards and one reader zoom across PDFs and lessons.
+- **November 22 to 26.** MCP reading intake, background MCP jobs, a cross-platform launcher and an offline cache.
 
 ## How?
 
-React 19, TypeScript and Vite. Data is in IndexedDB (`lumen-learning-v2`), one record per object, with images and original files as content-addressed blobs. The desktop app is Tauri 2 around the same build, with its own separate profile. Browser, Tauri and the old Electron fallback never share data, so moves go through a backup and restore. `ARCHITECTURE.md` has the details.
+React 19, TypeScript and Vite. Data lives in IndexedDB, one record per object, with images and original files stored as content-addressed blobs. The desktop app is Tauri 2 around the same build, with its own profile. Browser and desktop don't share data, so moving between them goes through a backup and restore. `ARCHITECTURE.md` has the details.
 
 ## Run it
 
-1. Install and build:
+You need Node 22.18 or newer. The desktop app also needs Rust.
+
+1. Install and check:
 
    ```sh
+   git clone https://github.com/onionviolet/lument.git lumen
+   cd lumen
    npm ci
-   npm run build
+   npm test
    ```
 
-2. Serve it:
+2. Run it in the browser:
 
    ```sh
-   npm run preview
+   npm run dev
    ```
 
-   Open http://127.0.0.1:5173/ exactly. The port is strict on purpose. `localhost` or another port is a different origin with an empty IndexedDB.
+   Open http://127.0.0.1:5173/ exactly. The port is strict on purpose, because `localhost` or another port is a different origin with an empty database. The sample courses load on first run.
 
-3. For source work, stop preview and run `npm run dev`. Same origin.
-4. Desktop: `npm run desktop` for dev, `npm run desktop:package` for a local ad-hoc-signed app. Needs Rust and the platform build tools.
-5. Check it: `npm test`, then `npm run build`. `npm run proof` adds the browser flows and an axe scan on a different port, with synthetic data.
-6. Agent bridge: `node scripts/lumen-mcp.mjs --root <lesson-folder>`. Setup is in `docs/BACKGROUND-MCP.md`. On macOS, `./scripts/lumen link <folder>` and `./scripts/lumen open <file.md>` drive the desktop app.
+3. Desktop: `npm run desktop` for a dev window, `npm run desktop:package` for a local ad-hoc-signed app.
+4. Agent bridge: `node scripts/lumen-mcp.mjs --root /absolute/path/to/lesson-folder`. The tool contract is in `docs/BACKGROUND-MCP.md`. On macOS, `./scripts/lumen link <folder>` and `./scripts/lumen open <file.md>` drive the desktop app.
+5. Lesson studio: `node studio/cli.mjs studio/examples/counting-demo.sheet.json out` writes the demo sheet as HTML, plus a PDF if Chrome is installed.
+
+Or open the repo in Claude Code or Codex and ask it to run `lumen-setup`.
 
 ## Jank
 
-- Several old proofs (`browser-proof.mjs`, `edge-proof.mjs`) read the v1 database and hang. Use `npm run proof`.
-- Nobody but me has used it. Accessibility is automated scans only, with no screen reader pass.
+- Few people have used it besides me. Accessibility is checked with automated scans only, with no screen reader pass yet.
 - EMT content is not clinically reviewed. Imported and generated questions are drafts, not facts.
-- The desktop app is not Developer ID signed or notarized, and the newest work may not be installed yet. `PROJECT.md` says what is.
-- Not built: the full course graph, the artifact workbench, most of the Anki bridge (export only), and voice or teach-back.
+- The desktop app isn't Developer ID signed or notarized, so macOS will warn the first time.
+- Some older browser proofs (`browser-proof.mjs`, `edge-proof.mjs`) read the v1 database and hang. Use `npm run proof`.
+- Not built yet: the full course graph, the artifact workbench, Anki import, and voice or teach-back.
 
-Project state is in `PROJECT.md`. Agents should start with `AGENTS.md`, which `CLAUDE.md` imports.
+Agents start with `AGENTS.md`. Project state is in `PROJECT.md`.
 
 ## License
 
-None, all rights reserved. Third-party dependency licenses are in `THIRD-PARTY-NOTICES.md`.
+MIT, see `LICENSE`. The bundled CC-CEDICT dictionary is CC BY-SA 4.0 (`src/data/CC-CEDICT.md`), and dependency licenses are in `THIRD-PARTY-NOTICES.md`.

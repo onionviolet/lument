@@ -1,0 +1,121 @@
+{
+  "schema": "lumen-study-sheet-1",
+  "id": "counting-demo",
+  "title": "Counting, taught and illustrated",
+  "subtitle": "A synthetic demo sheet: eight original counting questions grouped by question style. Each style opens with a lesson, and each question shows the steps and a Teach line.",
+  "source": {
+    "label": "Synthetic demo sheet",
+    "note": "Written for the Lumen studio example. Every answer was checked by computation."
+  },
+  "readFirst": {
+    "title": "Read this first",
+    "rows": [
+      { "questions": "B3, C2", "issue": "The wording allows two readings.", "action": "Work both, then decide which one the question means." }
+    ]
+  },
+  "styles": [
+    {
+      "id": "stages",
+      "name": "Multiply the stages",
+      "lesson": {
+        "idea": "When a choice happens in independent stages, the counts multiply.",
+        "spot": "One of each, a code of fixed length, a menu with sections.",
+        "move": "Write one slot per stage, fill in how many options each slot has, multiply.",
+        "why": "Every option in one stage pairs with every option in the next.",
+        "trap": "Without repeats, each later slot has one fewer option."
+      }
+    },
+    {
+      "id": "choose",
+      "name": "Choose when order does not matter",
+      "lesson": {
+        "idea": "Picking a group where order does not matter is a combination, C(n, k).",
+        "spot": "Committees, toppings, a hand of cards.",
+        "move": "Count ordered picks, then divide by the k! orders of the same group.",
+        "why": "Each group was counted once per ordering.",
+        "trap": "If the picks get different roles, order matters and you should not divide."
+      }
+    },
+    {
+      "id": "grid",
+      "name": "Walk the grid",
+      "lesson": {
+        "idea": "A shortest path on an a by b grid is a string of a rights and b ups.",
+        "spot": "Shortest routes, city blocks, staircase paths.",
+        "move": "Choose which of the a + b steps are ups: C(a + b, b).",
+        "why": "Each arrangement of the steps is exactly one path.",
+        "trap": "To avoid a point, subtract the paths that pass through it."
+      }
+    }
+  ],
+  "questions": [
+    {
+      "id": "A1",
+      "style": "stages",
+      "prompt": "A cafe has 3 breads, 4 fillings and 2 sauces. How many sandwiches use one of each?",
+      "steps": ["3 × 4 × 2 = **24**"],
+      "teach": "Independent stages multiply.",
+      "visual": { "kind": "slots", "items": [["bread", 3], ["filling", 4], ["sauce", 2]], "join": "times" }
+    },
+    {
+      "id": "A2",
+      "style": "stages",
+      "prompt": "How many 4-digit codes can you make from the digits 0 to 9 if digits may repeat?",
+      "steps": ["Each of the 4 slots has 10 options.", "10 × 10 × 10 × 10 = **10,000**"],
+      "teach": "With repeats, every slot keeps all its options."
+    },
+    {
+      "id": "A3",
+      "style": "stages",
+      "prompt": "Same codes, but no digit may repeat. How many now?",
+      "steps": ["10 × 9 × 8 × 7 = **5,040**"],
+      "teach": "Without repeats, each slot has one fewer option than the last."
+    },
+    {
+      "id": "B1",
+      "style": "choose",
+      "prompt": "A pizza takes any 3 of 7 toppings. How many different pizzas?",
+      "steps": ["Ordered picks: 7 × 6 × 5 = 210.", "Each group of 3 appears 3! = 6 times.", "210 ÷ 6 = **35**"],
+      "teach": "C(7, 3) = 35, the entry in row 7 of Pascal's triangle.",
+      "visual": { "kind": "pascal", "rows": 8, "res": [[7, 3]] }
+    },
+    {
+      "id": "B2",
+      "style": "choose",
+      "prompt": "A club of 10 picks a committee of 4. How many committees?",
+      "steps": ["10 × 9 × 8 × 7 = 5,040 ordered picks.", "5,040 ÷ 4! = 5,040 ÷ 24 = **210**"],
+      "teach": "Divide ordered picks by the orders of one group."
+    },
+    {
+      "id": "B3",
+      "style": "choose",
+      "prompt": "Pick 2 of 6 friends to run trivia night. How many ways?",
+      "steps": ["Unordered pair: C(6, 2) = **15**.", "Host and scorekeeper: 6 × 5 = **30**."],
+      "teach": "Decide whether the two picks get different roles before you divide.",
+      "readings": [
+        { "reading": "Two co-hosts, same job", "steps": "C(6, 2) = 6 × 5 ÷ 2", "answer": "15" },
+        { "reading": "A host and a scorekeeper", "steps": "6 × 5", "answer": "30" }
+      ]
+    },
+    {
+      "id": "C1",
+      "style": "grid",
+      "prompt": "How many shortest paths go from the bottom-left to the top-right corner of a 4 by 3 grid?",
+      "steps": ["Each path is 4 rights and 3 ups, 7 steps in all.", "C(7, 3) = **35**"],
+      "teach": "Choose which steps are ups.",
+      "visual": { "kind": "lattice", "a": 4, "b": 3, "nums": true }
+    },
+    {
+      "id": "C2",
+      "style": "grid",
+      "prompt": "On a 3 by 2 grid, the corner at (1, 1) is roped off. How many shortest paths are there?",
+      "steps": ["All paths: C(5, 2) = 10.", "Through (1, 1): C(2, 1) × C(3, 1) = 2 × 3 = 6.", "Avoiding it: 10 − 6 = **4**."],
+      "teach": "Count all paths, then subtract the ones through the blocked point.",
+      "readings": [
+        { "reading": "Paths must avoid (1, 1)", "steps": "10 − 6", "answer": "4" },
+        { "reading": "Paths must pass through (1, 1)", "steps": "2 × 3", "answer": "6" }
+      ],
+      "visual": { "kind": "lattice", "a": 3, "b": 2, "nums": true, "avoid": [1, 1] }
+    }
+  ]
+}

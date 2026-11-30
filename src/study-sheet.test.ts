@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { inline, renderQuestion, renderStudySheetHtml, renderVisual, validateStudySheet, type StudySheet } from "./study-sheet";
 
-const er2 = (): StudySheet => JSON.parse(readFileSync("studio/examples/math1400-er2.sheet.json", "utf8"));
+const demo = (): StudySheet => JSON.parse(readFileSync("studio/examples/counting-demo.sheet.json", "utf8"));
 
 const mini = (): StudySheet => ({
   schema: "lumen-study-sheet-1",
@@ -14,18 +14,18 @@ const mini = (): StudySheet => ({
 });
 
 describe("study sheet", () => {
-  it("validates the MATH 1400 ER2 example", () => {
-    const s = er2();
+  it("validates the counting demo example", () => {
+    const s = demo();
     expect(validateStudySheet(s)).toEqual([]);
-    expect(s.questions).toHaveLength(100);
-    expect(s.questions.filter((q) => q.readings?.length).length).toBe(20);
-    expect(s.source.label).toMatch(/study note/);
+    expect(s.questions).toHaveLength(8);
+    expect(s.questions.filter((q) => q.readings?.length).length).toBe(2);
+    expect(s.source.label).toMatch(/Synthetic/);
   });
 
   it("renders every style lesson, question card and the read-first table", () => {
-    const html = renderStudySheetHtml(er2());
-    expect((html.match(/class="lesson"/g) ?? []).length).toBe(er2().styles.length);
-    expect((html.match(/<div class="q[ "]/g) ?? []).length).toBe(100);
+    const html = renderStudySheetHtml(demo());
+    expect((html.match(/class="lesson"/g) ?? []).length).toBe(demo().styles.length);
+    expect((html.match(/<div class="q[ "]/g) ?? []).length).toBe(8);
     expect(html).toContain("Read this first");
     expect(html).toContain("Possible readings");
     expect(html).toContain("<b>Teach:</b>");

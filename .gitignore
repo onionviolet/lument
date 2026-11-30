@@ -16,3 +16,20 @@ learner-data/
 
 src-tauri/target/
 src-tauri/gen/
+
+# Public repo guards: private delivery notes, verification receipts and course material stay local.
+docs/*
+!docs/TEACHING-GUIDANCE.md
+!docs/UI-FEEL-RULES.md
+!docs/SCHEMA-V2-DESIGN.md
+!docs/BACKGROUND-MCP.md
+!docs/GUIDELINE-QUESTION-RULES.md
+!docs/ASSESSMENT-INTAKE-STANDARDS.md
+!docs/DOCUMENT-INTAKE.md
+!docs/AI-NATIVE.md
+!docs/AGENT_VERIFICATION.md
+outputs/*
+!outputs/.gitkeep
+studio/examples/math1400*
+scripts/study-sheet/
+!docs/assets/

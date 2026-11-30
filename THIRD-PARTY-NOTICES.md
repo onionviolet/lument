@@ -1,6 +1,6 @@
 # Third-party license notices
 
-Collected from installed project dependencies, including build/test tools. Lumen itself is an original private application.
+Collected from installed project dependencies, including build/test tools. Lumen itself is an original application under the MIT license (see LICENSE). The CC-CEDICT dictionary data in src/data is CC BY-SA 4.0; see src/data/CC-CEDICT.md.
 
 ## @babel/code-frame
 
