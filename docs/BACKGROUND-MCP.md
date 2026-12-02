@@ -1,6 +1,12 @@
 # Background changes in Lumen
 
-Start the MCP server with `node scripts/lumen-mcp.mjs --root <linked-lesson-folder>`. Its desktop target must be a build with background request support. Set `LUMEN_LAUNCH_BINARY` to its absolute executable path to select a specific build. Windows and Linux otherwise use the repository’s release executable. macOS uses the configured Lumen app bundle.
+Start the MCP server with `node scripts/lumen-mcp.mjs --root <linked-lesson-folder>`. Its desktop target must be a build with background request support. Set `LUMEN_LAUNCH_BINARY` to its absolute executable path to select a specific build. Windows and Linux otherwise use the repository’s release executable. On macOS, set `LUMEN_APP` to an absolute app bundle path if the build is outside the server checkout's usual package location.
+
+## Check the connection
+
+The background-capable server advertises its instructions and version `0.3.0` in the MCP handshake. A server that connects successfully can still target an older desktop build. Confirm that the client lists `queue_question_draft` and `get_background_job`, then verify a saved receipt in a matching desktop build with synthetic data before routing writes there. A legacy connection can serve lessons, quick sets and scheduled PDFs using its matching desktop build.
+
+For Claude Code, register the server from the project that will use it with `claude mcp add --scope local --transport stdio <name> -- <node> <server-path> --root <folder> --course-id <course-id>`. For Codex, use the same stdio command and arguments in its project MCP configuration. Choose the server for the intended course and inspect the available tools after a reconnect. The [Claude Code MCP guide](https://code.claude.com/docs/en/mcp#local-scope) describes project-private registration. Keep private paths and course IDs in local configuration.
 
 Call `queue_set_change` with a distinct request ID per intended change. A create request can look like this:
 
@@ -25,6 +31,12 @@ Start the server with `--course-id <course-id>` to work with a specific course. 
 Send `queue_question_draft` a unique `requestId` and a Lumen authoring `draft` containing `id`, `title` and `items`. Each question needs a stable ID, a valid format and key, and a source binding with the exact excerpt. When supplying a course objective, use one linked to the configured course. The general server also accepts drafts when the caller already has the source binding.
 
 Poll `get_background_job` with the returned ID. A successful `question-draft-imported` receipt gives the stored collection ID and added, skipped and total counts. A newly created draft also returns its draft ID. Reuse the same request ID only for an identical retry. To append another question to the same batch, keep the original draft ID and use a new request ID and question ID. A conflicting existing question ID is refused.
+
+Use a distinct batch ID per course. New course-scoped drafts keep their creating course through learner edits, corrections and restore. A collision returns an error asking for a new collection ID before returning any draft details. An older unowned batch can be appended through a course connection only if its whole contents identify that one course. Shared or mixed legacy batches can still be edited in Lumen. Backups containing a course-owned draft use version 8 and need a reader that supports that version.
+
+Use the original job ID to recover a completed receipt after the learner publishes a draft. A new job that replays published questions against a source shared by multiple courses can be refused as ambiguous. Learners can still append a file from the authoring screen.
+
+On macOS, run `node scripts/verify/tauri-mcp-question-scope-proof.mjs` after building the isolated proof bundle. The December 2 run used separate synthetic courses, one shared source and the real MCP transport. It checked a refused collision and receipt replay, the owning course's append and retry, and identical reviewed history and draft records after a hidden cold relaunch. The browser draft-lookup proof separately checks learner title editing and exact receipt navigation.
 
 Learners can open imported material in **Question collections → Manage unfinished drafts**. Newly added questions have draft status and an agent-supplied key. The learner can inspect the cited passage and the options before promoting a question for practice.
 
@@ -58,7 +70,7 @@ Send `correction` as the arguments to `queue_question_draft_correction`. Keep th
 
 The guard compares the entire stored question structurally, including its revision and metadata, while preserving concurrent title edits and unrelated draft items in their original order. A stale question, promoted item, wrong scope, mismatched ID or empty correction is refused. Exact retries use the same request ID and payload; queue receipts survive reconnect, and an already-saved deterministic replacement is recognized after a lost receipt without changing timestamps again. A changed correction needs a fresh read and request ID.
 
-Course membership follows the existing saved source and objective links, not an inferred creating-course field. Drafts do not store their creating course. A question bound to a shared source and no exclusive objective may be read and corrected through either course that owns that source. Questions with unrelated source or objective bindings are excluded. Draft reads expose the unreviewed question and proposed key solely for correction; they do not expose published questions, scored history, originals or other courses' material.
+Course-owned drafts are listed, read and corrected only through their creating course, with each question also checked against current course membership. Older unowned drafts use their item bindings. A legacy question bound to a shared source and no exclusive objective may be read and corrected through either course that owns that source. Draft reads expose unreviewed questions and proposed keys for correction. Published questions, scored history and originals stay private to the workspace.
 
 The Windows integration check uses an isolated proof executable and synthetic WebView2 profile. Run `node scripts/verify/background-mcp-proof.mjs --binary <absolute-path-to-proof-executable>` after the proof build. It exercises delivery, saved state after restart, retry, conflict handling and foreground editing.
 

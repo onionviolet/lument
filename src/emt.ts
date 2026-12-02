@@ -821,6 +821,7 @@ export function importDraftBody(
   body: string,
   now = Date.now(),
   newDraftId?: string,
+  agentCourseId?: string,
 ): { workspace: Workspace; added: number; skipped: number } {
   const parsed = JSON.parse(body);
   if (
@@ -870,6 +871,7 @@ export function importDraftBody(
   let collection = { id: targetId, title: parsed.title, items, updated: now };
   let id: string = newDraftId ?? crypto.randomUUID();
   let drafts = w.questionDrafts || [];
+  const owner = existing?.agentCourseId ?? agentCourseId;
   if (!existing && drafts.some((draft) => draft.id === id)) throw new Error("The imported draft record ID is already in use.");
   if (existing) {
     const prior = JSON.parse(existing.body) as QuestionCollection;
@@ -884,6 +886,7 @@ export function importDraftBody(
       {
         id,
         collectionId: collection.id,
+        ...(owner !== undefined ? { agentCourseId: owner } : {}),
         body: JSON.stringify(collection),
         updated: now,
       },

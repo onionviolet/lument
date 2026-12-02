@@ -48,6 +48,8 @@ export const needsUnderlineModel = (w: Workspace) =>
   (w.assessmentRuns || []).some((run) => run.underlines !== undefined);
 export const needsMarkOffsetModel = (w: Workspace) =>
   (w.assessmentRuns || []).some((run) => run.markOffsets !== undefined);
+const needsDraftScopeModel = (w: Workspace) =>
+  w.questionDrafts?.some((draft) => draft.agentCourseId !== undefined);
 // Include stringified author drafts and frozen historical snapshots. Older
 // readers must reject a permission they cannot represent, rather than lose it.
 export const needsCalculatorModel = (w: Workspace) =>
@@ -77,7 +79,7 @@ export async function exportBackup(w: Workspace, getMedia = getBlob) {
   }
   const json = JSON.stringify({
     format: "lumen-backup",
-    version: needsUnderlineModel(w) || needsMarkOffsetModel(w) ? 7 : needsCalculatorModel(w) ? 6 : needsEliminationModel(w) ? 5 : needsObjectiveModel(w) ? 4 : needsModel2(w) ? 3 : 2,
+    version: needsDraftScopeModel(w) ? 8 : needsUnderlineModel(w) || needsMarkOffsetModel(w) ? 7 : needsCalculatorModel(w) ? 6 : needsEliminationModel(w) ? 5 : needsObjectiveModel(w) ? 4 : needsModel2(w) ? 3 : 2,
     exported: new Date().toISOString(),
     media,
     missing,
@@ -102,7 +104,7 @@ export interface ReadBackup {
   workspace: Workspace;
   blobs: Map<string, StoredBlob>;
   missing: string[];
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 }
 // Validates everything before returning; the caller writes nothing on failure.
 export async function readBackup(file: Blob): Promise<ReadBackup> {
@@ -142,7 +144,7 @@ export async function readBackup(file: Blob): Promise<ReadBackup> {
     throw new Error(
       "The backup's media list is not valid. Nothing was changed.",
     );
-  const envelope = manifest?.version === 7 ? 7 : manifest?.version === 6 ? 6 : manifest?.version === 5 ? 5 : manifest?.version === 4 ? 4 : manifest?.version === 3 ? 3 : 2;
+  const envelope = manifest?.version === 8 ? 8 : manifest?.version === 7 ? 7 : manifest?.version === 6 ? 6 : manifest?.version === 5 ? 5 : manifest?.version === 4 ? 4 : manifest?.version === 3 ? 3 : 2;
   const workspace = validate(manifest, {
     version: envelope,
     media: [...media.map((e) => e.hash), ...missing],

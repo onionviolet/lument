@@ -1,7 +1,7 @@
 import type { Workspace } from "./model";
-import { validateBindings, validateCollection, type ChoiceItem, type QuestionCollection, type QuestionDraft } from "./assessment";
+import { validateBindings, validateCollection, type QuestionCollection, type QuestionDraft } from "./assessment";
 import { importDraftBody, importedDraftFingerprint, sanitizeImported } from "./emt";
-import { courseSourceScope } from "./agent-sources";
+import { courseIncludesQuestion, courseSourceScope } from "./agent-sources";
 import type { QuestionCorrectionReceipt } from "./agent-question-corrections";
 
 export type QuestionDraftReceipt = { ok: true; kind: "question-draft-imported"; collectionId: string; draftId?: string; courseId?: string; title: string; added: number; skipped: number; itemCount: number; repeated?: boolean };
@@ -10,7 +10,26 @@ export interface PreparedQuestionImport<R = QuestionDraftReceipt> {
   workspace: Workspace;
   receipt: R;
   batchId: string;
-  expected: { kind: QuestionImportRecord["kind"]; id: string; items: { id: string; fingerprint: string }[] }[];
+  expected: { kind: QuestionImportRecord["kind"]; id: string; agentCourseId?: string; items: { id: string; fingerprint: string }[] }[];
+}
+
+function requireDraftScope(
+  w: Workspace,
+  scope: ReturnType<typeof courseSourceScope> | undefined,
+  collection: QuestionCollection,
+  owner?: string,
+) {
+  if (!scope && owner === undefined) return;
+  if (scope && collection.items.every((item) => courseIncludesQuestion(scope, item))) {
+    if (owner === scope.course.id) return;
+    // A shared-only legacy batch has no reliable creating course.
+    if (owner === undefined && !w.courses.some((course) => {
+      if (course.id === scope.course.id) return false;
+      const otherScope = courseSourceScope(w, course.id);
+      return collection.items.every((item) => courseIncludesQuestion(otherScope, item));
+    })) return;
+  }
+  throw new Error("The existing batch cannot be assigned to this course. Choose a new collection ID.");
 }
 
 // The same draft-only importer as the browser, with complete source/key shape
@@ -24,31 +43,40 @@ export function prepareQuestionDraftImport(w: Workspace, draft: unknown, now = D
   const scope = courseId === undefined ? undefined : courseSourceScope(w, courseId);
   if (scope) for (const item of clean.items) {
     if (!scope.sourceIds.has(item.source.id)) throw new Error("A draft source does not belong to the configured course.");
-    if ((item.objectiveId && !scope.objectiveIds.has(item.objectiveId)) || item.meta?.objectiveLinks?.some((link) => !scope.objectiveIds.has(link.objectiveId) || !scope.sourceIds.has(link.sourceId)))
+    if (!courseIncludesQuestion(scope, item))
       throw new Error("A draft objective does not belong to the configured course.");
   }
   // Course graph objectives are validated by the configured scope. The shared
   // legacy binding validator still checks exact source/revision/page passages.
   validateBindings(w, scope ? { ...clean, items: clean.items.map((item) => ({ ...item, objectiveId: undefined })) } : clean);
   const targetId = w.questionCollections?.some((c) => c.id === parsed.id) ? parsed.id + ":import" : parsed.id;
-  const result = importDraftBody(w, JSON.stringify(parsed), now, "agent-draft:" + encodeURIComponent(targetId));
+  for (const draft of w.questionDrafts || []) {
+    if (draft.collectionId === targetId)
+      requireDraftScope(w, scope, JSON.parse(draft.body) as QuestionCollection, draft.agentCourseId);
+  }
+  const result = importDraftBody(w, JSON.stringify(parsed), now, "agent-draft:" + encodeURIComponent(targetId), scope?.course.id);
   const records: QuestionImportRecord[] = [
     ...(result.workspace.questionDrafts || []).map((value) => ({ kind: "draft" as const, id: value.id, value })),
     ...(result.workspace.questionCollections || []).map((value) => ({ kind: "collection" as const, id: value.id, value })),
   ];
-  const byItem = new Map<string, { record: QuestionImportRecord; item: ChoiceItem }>();
+  const byItem = new Map<string, { record: QuestionImportRecord; collection: QuestionCollection }>();
   for (const record of records) {
     const collection: QuestionCollection = record.kind === "draft" ? JSON.parse((record.value as QuestionDraft).body) : record.value as QuestionCollection;
-    for (const item of collection.items) byItem.set(item.id, { record, item });
+    for (const item of collection.items) byItem.set(item.id, { record, collection });
   }
   const expected = new Map<string, PreparedQuestionImport["expected"][number]>();
   for (const item of clean.items) {
     const saved = byItem.get(item.id);
     if (!saved) throw new Error("An imported question is missing from its draft.");
     const key = saved.record.kind + ":" + saved.record.id;
-    const group = expected.get(key) || { kind: saved.record.kind, id: saved.record.id, items: [] };
+    let group = expected.get(key);
+    if (!group) {
+      const owner = "agentCourseId" in saved.record.value ? saved.record.value.agentCourseId : undefined;
+      requireDraftScope(w, scope, saved.collection, owner);
+      group = { kind: saved.record.kind, id: saved.record.id, agentCourseId: owner, items: [] };
+      expected.set(key, group);
+    }
     group.items.push({ id: item.id, fingerprint: importedDraftFingerprint(item, parsed.id) });
-    expected.set(key, group);
   }
   const changed = result.workspace.questionDrafts?.find((record) => !w.questionDrafts?.includes(record));
   const selected = changed ? { kind: "draft" as const, id: changed.id, value: changed } : byItem.get(clean.items[0].id)!.record;
@@ -64,6 +92,8 @@ export function questionDraftImportSaved(prepared: PreparedQuestionImport<Questi
   return prepared.expected.every((expected) => {
     const record = byRecord.get(expected.kind + ":" + expected.id);
     if (!record) return false;
+    const owner = "agentCourseId" in record.value ? record.value.agentCourseId : undefined;
+    if (owner !== expected.agentCourseId) return false;
     try {
       const collection: QuestionCollection = record.kind === "draft" ? JSON.parse((record.value as QuestionDraft).body) : record.value as QuestionCollection;
       const byId = new Map(collection.items.map((item) => [item.id, item]));

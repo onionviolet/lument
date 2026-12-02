@@ -75,7 +75,7 @@ let refs: Set<string> = new Set();
 const mediaAllowed = (x: string) => isRef(x) && refs.has(refHash(x));
 export function validate(
   value: unknown,
-  { version = 1, media = [] }: { version?: 1 | 2 | 3 | 4 | 5 | 6 | 7; media?: string[] } = {},
+  { version = 1, media = [] }: { version?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8; media?: string[] } = {},
 ): Workspace {
   refs = new Set(media);
   const fail = () => {
@@ -420,6 +420,8 @@ export function validate(
   } catch {
     return fail();
   }
+  if (version < 8 && (w as Workspace).questionDrafts?.some((draft) => draft.agentCourseId !== undefined))
+    return fail();
   return w as Workspace;
 }
 export const backup = (w: Workspace) => ({

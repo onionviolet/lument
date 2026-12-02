@@ -71,6 +71,8 @@ describe("zip", () => {
       const file = join(dir, "b.zip");
       writeFileSync(file, await bytes(zip));
       if (platform() === "win32") execFileSync("tar.exe", ["-xf", file, "-C", dir]);
+      // macOS's bundled unzip misdecodes UTF-8 entry names. bsdtar honors the ZIP flag.
+      else if (platform() === "darwin") execFileSync("bsdtar", ["-xf", file, "-C", dir]);
       else execFileSync("unzip", [file, "-d", dir]);
       expect(readFileSync(join(dir, "manifest.json"), "utf8")).toBe('{"ok":true}');
       expect([...readFileSync(join(dir, "media", "ä.bin"))]).toEqual([0, 1, 2, 255]);

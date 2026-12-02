@@ -104,7 +104,17 @@ const pathInput = z.object({ path: z.string().min(1).max(2048) }).strict();
 const readOnly = { readOnlyHint: true, openWorldHint: false };
 
 void serveStdio(() => {
-  const server = new McpServer({ name: "lumen-reader", version: "0.2.0" });
+  const server = new McpServer({ name: "lumen-reader", version: "0.3.0" }, {
+    instructions: [
+      "This server connects to a local Lumen desktop workspace. Desktop requests need a build that supports background requests.",
+      courseId
+        ? "Readings and question authoring are scoped to the configured course. Read the exact saved source revision before drafting questions."
+        : "Configure a course ID to discover saved course sources and objectives, queue readings, or correct a question draft.",
+      "Question imports arrive as unreviewed drafts. A completed job confirms storage. Learner review is required for practice.",
+      "For background jobs, poll get_background_job and use the same request ID only for an identical retry.",
+      "Study set tools operate across the desktop workspace, including on a course-configured connection.",
+    ].join(" "),
+  });
   server.registerTool(
     "list_lessons",
     {
@@ -265,7 +275,7 @@ void serveStdio(() => {
     catch (error) { return response(error.message, true); }
   });
   server.registerTool("queue_question_draft", {
-    description: "Import source-bound questions as unreviewed authoring drafts in the background. Supply a stable caller-generated requestId and reuse it only for identical retries; poll get_background_job. Source IDs, exact revisions and verbatim excerpts must already exist in Lumen. Every key remains agent-written and draft-only regardless of imported status or authority claims; nothing is promoted into runnable collections.",
+    description: "Import source-bound questions as unreviewed authoring drafts in the background. Supply a stable caller-generated requestId and reuse it only for identical retries; poll get_background_job. Source IDs, exact revisions and verbatim excerpts must already exist in Lumen. Use a distinct batch ID for each course. Every key remains agent-written and draft-only regardless of imported authority claims.",
     inputSchema: z.object({ requestId: jobId, draft: z.object({ id: z.string().min(1).max(8192), title: z.string().trim().min(1).max(2000),
       items: z.array(z.unknown()).min(1).max(2000), updated: z.number().finite().optional() }).strict() }).strict(),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
