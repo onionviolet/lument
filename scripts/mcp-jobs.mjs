@@ -43,7 +43,7 @@ export function backgroundJobs(scope, launch, directory = stateDirectory(), wait
     return { id, request: prefix + ".lumen-request.json", receipt: prefix + ".lumen-receipt.json", attempt: (index) => prefix + `.attempt-${index}.json` };
   }
   const recent = join(root, "recent-v1");
-  const operations = new Set(["create-set", "update-set", "import-question-draft", "correct-question-draft"]);
+  const operations = new Set(["create-set", "update-set", "import-question-draft", "correct-question-draft", "import-backup"]);
   let configuration;
   try {
     const parsed = JSON.parse(scope);

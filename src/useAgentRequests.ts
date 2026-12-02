@@ -2,7 +2,9 @@ import { handleReadingRequest, readingRequestKinds, type ReadingLocation } from 
 import type { ReadingImport } from "./reading-intake";
 import { useEffect, useRef } from "react";
 import { handleRequest, readDone, writeDone, type Receipt } from "./agent-requests";
-import { readQuestionRecords, readSet } from "./db";
+import { putBlobs, readQuestionRecords, readSet, storageMode } from "./db";
+import { inlineMedia, readBackup } from "./backup";
+import { decodeBase64, prepareBackupImport, summarizeCollections, type BackupImportReceipt } from "./agent-backup-import";
 import { prepareQuestionDraftImport, questionDraftImportSaved, type PreparedQuestionImport, type QuestionDraftReceipt } from "./agent-question-drafts";
 import { handleQuestionDraftRead, questionDraftReadKinds, prepareQuestionCorrection, type QuestionCorrectionReceipt } from "./agent-question-corrections";
 import type { SetData, Workspace } from "./model";
@@ -42,6 +44,39 @@ export function useAgentRequests(
           if (questionDraftReadKinds.some((kind) => kind === request.kind)) {
             try { await deliver(id, handleQuestionDraftRead(request, latest.current)); }
             catch (error) { await deliver(id, { ok: false, error: (error as Error).message }); }
+            continue;
+          }
+          if (request.kind === "list-collections") {
+            await deliver(id, { ok: true, kind: "collections", collections: summarizeCollections(latest.current) });
+            continue;
+          }
+          if (request.kind === "import-backup") {
+            const repeat = done.get(id);
+            if (repeat) { await deliver(id, repeat.ok ? { ...repeat, repeated: true } as Receipt : repeat); continue; }
+            try {
+              if (Object.keys(request).some((key) => !["version", "id", "kind", "backup", "name"].includes(key)))
+                throw new Error("Unknown backup import fields.");
+              const read = await readBackup(new Blob([decodeBase64(request.backup)]));
+              const incoming = storageMode() === "v1" ? await inlineMedia(read.workspace, read.blobs) : read.workspace;
+              // Media first: content-addressed, so an interrupted import leaves only unused files.
+              if (storageMode() === "v2") await putBlobs(read.blobs);
+              const prepared = await new Promise<PreparedQuestionImport<BackupImportReceipt>>((resolve, reject) => {
+                callbacks.current.changeWorkspace((current) => {
+                  try { const next = prepareBackupImport(current, incoming); resolve(next); return next.workspace; }
+                  catch (error) { reject(error); return current; }
+                });
+              });
+              if (!await savedQuestionImport(prepared))
+                throw new Error("The imported collections could not be confirmed in storage. Retry the same request ID after checking Lumen.");
+              done.set(id, prepared.receipt as unknown as Receipt);
+              writeDone(done);
+              if (!prepared.receipt.repeated)
+                callbacks.current.notify(`Added ${prepared.receipt.collections.length} question collections (${prepared.receipt.collections.reduce((n, c) => n + c.itemCount, 0)} questions) from an agent request.`);
+              await deliver(id, prepared.receipt);
+            } catch (error) {
+              callbacks.current.notify(`Agent backup import refused: ${(error as Error).message}`);
+              await deliver(id, { ok: false, error: (error as Error).message });
+            }
             continue;
           }
           if (sourceRequestKinds.some((kind) => kind === request.kind)) {
@@ -126,7 +161,7 @@ async function savedSet(id: string, matches: (set: SetData) => boolean): Promise
     await new Promise((resolve) => setTimeout(resolve, 300));
   }
 }
-async function savedQuestionImport(prepared: PreparedQuestionImport<QuestionDraftReceipt | QuestionCorrectionReceipt>): Promise<boolean> {
+async function savedQuestionImport(prepared: PreparedQuestionImport<QuestionDraftReceipt | QuestionCorrectionReceipt | BackupImportReceipt>): Promise<boolean> {
   const deadline = Date.now() + 15000;
   while (Date.now() < deadline) {
     if (questionDraftImportSaved(prepared, await readQuestionRecords(prepared.expected))) return true;

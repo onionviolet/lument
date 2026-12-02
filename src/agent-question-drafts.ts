@@ -87,7 +87,7 @@ export function prepareQuestionDraftImport(w: Workspace, draft: unknown, now = D
     itemCount: selectedCollection.items.length, ...(result.added === 0 ? { repeated: true } : {}) } };
 }
 
-export function questionDraftImportSaved(prepared: PreparedQuestionImport<QuestionDraftReceipt | QuestionCorrectionReceipt>, records: readonly QuestionImportRecord[]) {
+export function questionDraftImportSaved(prepared: PreparedQuestionImport<unknown>, records: readonly QuestionImportRecord[]) {
   const byRecord = new Map(records.map((record) => [record.kind + ":" + record.id, record]));
   return prepared.expected.every((expected) => {
     const record = byRecord.get(expected.kind + ":" + expected.id);

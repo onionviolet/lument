@@ -13,7 +13,9 @@ use tauri::{AppHandle, Emitter, Manager};
 const MAX_REQUEST_BYTES: u64 = 16 * 1024 * 1024;
 const REQUEST_SUFFIX: &str = ".lumen-request.json";
 const RECEIPT_SUFFIX: &str = ".lumen-receipt.json";
-const KINDS: [&str; 15] = [
+const KINDS: [&str; 17] = [
+    "import-backup",
+    "list-collections",
     "create-set",
     "update-set",
     "import-question-draft",

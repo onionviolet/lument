@@ -79,6 +79,14 @@ On November 25 the Windows proof passed ten checks in a local proof build. It cr
 An earlier restart timed out when WebView2 held the profile after the app quit. Windows now closes the main WebView2 controller on its UI thread before exiting. The proof recorded full profile release after 4.85 seconds from a foreground quit. A hidden relaunch read back both saved sets and the durable receipt, then released the profile in 4.11 seconds. Neither shutdown required forced cleanup. The synthetic run report is `work/background-mcp-proof-SkgijY/report.json`. macOS and Linux background visibility still need platform-specific verification.
 
 
+## Importing reviewed question collections
+
+Added December 2, 2026 at Weibao's request. `import_question_backup` takes a `requestId` and an absolute path to a `.lumen.zip` (at most 11 MiB) made by `exportBackup`, and queues it like any background job; poll `get_background_job`. Lumen runs the same additive merge as Settings > Restore validated backup, so any overlapping collection, question, source or note ID refuses the whole import and nothing changes. Re-sending identical collections returns a `repeated` receipt instead of an overlap error.
+
+This is the one route by which an agent adds runnable questions, and it is narrower than a learner's restore. The backup may hold only question collections, their sources and notes. Every item must be `status: "reviewed"`, `keyOrigin: "agent"` and carry a `sourceReview` whose fingerprint matches the item. Learner-attested keys (`keyOrigin: "learner"`, `status: "verified"`) and learner history (attempts, runs, sessions, reviews, evidence) are refused. Agent review is not instructor or clinical confirmation; the receipt and the app treat these items exactly like other agent-reviewed collections. `queue_question_draft` is unchanged and remains draft-only.
+
+`list_question_collections` returns each collection's ID, title, question count, counts by review status and last update, without question text or keys.
+
 ## Course objective discovery
 
 For objective-linked question drafts, start the server with `--root <linked-folder> --course-id <course-id>`. Call `list_course_objectives` with optional `offset` and `limit` (default 20, maximum 50), then follow `nextOffset` until it is `null`. The reply contains only that course's stored legacy and graph objective IDs, titles, optional `sourceId` and `sourceRevision`, and stored unit memberships. Unit metadata is bounded to ten entries with `unitCount` and `unitsTruncated`. A synthesized legacy unit is not reported as a stored membership.
