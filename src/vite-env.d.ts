@@ -23,7 +23,7 @@ interface Window {
     };
     requests?: {
       take: () => Promise<unknown[]>;
-      receipt: (id: string, receipt: import("./agent-requests").Receipt | import("./agent-reading").ReadingReceipt | import("./agent-sources").SourceReceipt | import("./agent-question-corrections").QuestionDraftReadReceipt) => Promise<void>;
+      receipt: (id: string, receipt: import("./agent-requests").Receipt | import("./agent-reading").ReadingReceipt | import("./agent-sources").SourceReceipt | import("./agent-question-corrections").QuestionDraftReadReceipt | import("./agent-backup-import").BackupImportReceipt | { ok: true; kind: "collections"; collections: import("./agent-backup-import").CollectionSummary[] }) => Promise<void>;
       onRequest: (callback: () => void) => () => void;
     };
     ready: () => Promise<void>;

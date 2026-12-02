@@ -273,6 +273,30 @@ void serveStdio(() => {
     try { return response(JSON.stringify(await jobs.enqueue(requestId, "import-question-draft", { draft, ...(courseId ? { courseId } : {}) }))); }
     catch (error) { return response(error.message, true); }
   });
+  server.registerTool("import_question_backup", {
+    description: "Import a Lumen question-collection backup (.lumen.zip from exportBackup) into the desktop app as runnable practice, in the background. Same additive merge as Settings > Restore validated backup: overlapping IDs refuse the whole import and nothing changes. Accepts only collections whose items are agent source-reviewed (status reviewed, keyOrigin agent, sourceReview fingerprint), plus their sources and notes; learner-attested keys and learner history are refused. Supply a stable requestId, reuse it only for identical retries, and poll get_background_job. Use queue_question_draft for unreviewed questions.",
+    inputSchema: z.object({ requestId: jobId, path: z.string().min(1).max(4096) }).strict(),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  }, async ({ requestId, path }) => {
+    try {
+      if (!isAbsolute(path) || !path.endsWith(".lumen.zip"))
+        return response("Give an absolute path to a .lumen.zip backup.", true);
+      const file = await realpath(path);
+      const info = await stat(file);
+      if (!info.isFile() || info.size > 11 * 1024 * 1024)
+        return response("The backup must be a file of at most 11 MiB.", true);
+      const backup = (await readFile(file)).toString("base64");
+      return response(JSON.stringify(await jobs.enqueue(requestId, "import-backup", { backup, name: file.split(sep).pop() })));
+    } catch (error) { return response(error.message, true); }
+  });
+  server.registerTool("list_question_collections", {
+    description: "List the question collections in the local Lumen desktop app: ID, title, question count, counts by review status (draft, reviewed, verified) and last update. No question text or keys.",
+    inputSchema: z.object({}).strict(),
+    annotations: readOnly,
+  }, async () => {
+    try { return receiptResponse(await desktopRequest("list-collections", {})); }
+    catch (error) { return response(error.message, true); }
+  });
   server.registerTool(
     "create_study_set",
     {
