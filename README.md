@@ -16,7 +16,7 @@ It pairs with [itembank](https://github.com/onionviolet/itembank): itembank is w
 - **Learn with a mastery meter.** Rounds of seven, and a card only counts as mastered after a correct typed answer.
 - **Diagram labels.** Click an image to drop a marker. Each marker becomes a card, so backups and trash just work.
 - **A lesson reader with Chinese word cards.** Link a folder of Markdown lessons and Lumen reopens the last one. Hover a word for a gloss, click to pin it. Meanings come from the bundled CC-CEDICT dictionary and the lesson's own notes.
-- **An MCP server so an agent can edit your sets.** It queues set changes and question drafts in the background. They arrive as drafts with an unconfirmed key, and you confirm the key against the cited passage.
+- **An MCP server so an agent can edit your sets.** It queues set changes and question drafts in the background. They arrive as drafts with an unconfirmed key, and you confirm the key against the cited passage. A packaged set of agent-reviewed quiz collections can also be imported straight into practice with `import_question_backup`.
 - **A lesson studio** that turns a JSON file into an illustrated, printable worked-review sheet (see `studio/examples/counting-demo.sheet.json`).
 - **Backups you can trust.** One `.lumen.zip` for everything, a nudge after a week without one, and automatic daily folder backups in the desktop app that never overwrite anything.
 - **Anki export** for any set, with card IDs as GUIDs and the math converted.
