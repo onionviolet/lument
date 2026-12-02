@@ -20,7 +20,7 @@ const original = join(folder, "count.sheet.json");
 const moved = join(folder, "renamed.sheet.json");
 await writeFile(original, JSON.stringify(sheet));
 const markdown = join(folder, "symbols.md");
-await writeFile(markdown, "<!-- lumen-id: symbols-proof -->\n# Symbol retrieval\n\n## Terms\n- α | alpha | first letter\n");
+await writeFile(markdown, "<!-- lumen-id: symbols-proof -->\n# Symbol retrieval\n\n## Terms\n- α | alpha | first letter\n- β | beta | second letter\n");
 const server = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "preview", "--host", "127.0.0.1", "--port", "5269", "--strictPort"], { stdio: "ignore" });
 let browser;
 const checks = [];
@@ -102,6 +102,54 @@ try {
   assert.equal(set.cards[0].term, "α");
   pass("folder selection routes a Markdown lesson through the same preview and into a revision-linked retrieval set");
 
+  await page.getByRole("button", { name: /^Write/ }).click();
+  await page.getByRole("button", { name: "Start write" }).click();
+  await page.getByLabel("Your answer").fill("alpha");
+  await page.getByRole("button", { name: "Check answer" }).click();
+  await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.getByLabel("Your answer")).toBeEnabled();
+  await expect.poll(async () => (await snapshot(page)).sessions.find((item) => item.setIds.includes(set.id))?.index).toBe(1);
+  const session = (await snapshot(page)).sessions.find((item) => item.setIds.includes(set.id));
+  assert.equal(session.attempts[0].cardId, set.cards[0].id);
+  assert.equal(session.attempts[0].correct, true);
+  const lessonUrl = origin + "/#page=sources&file=" + lesson.id;
+  const courseUrl = origin + "/#page=courses&course=" + course.id;
+
+  await page.goto(lessonUrl);
+  await page.getByLabel("File in course").selectOption(course.id);
+  await page.getByRole("button", { name: "Attach study file", exact: true }).click();
+  await expect.poll(async () => (await snapshot(page)).studyFiles.find((file) => file.id === lesson.id).courseId).toBe(course.id);
+  await page.goto(courseUrl);
+  await page.getByRole("button", { name: "Practice & questions", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Symbol retrieval/ })).toBeVisible({ timeout: 3000 });
+  await page.reload();
+  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByRole("button", { name: "Resume Write", exact: true }).click();
+  await expect(page.getByLabel("Your answer")).toBeEnabled();
+  assert.match(page.url(), new RegExp("session=" + session.id));
+  assert.deepEqual((await snapshot(page)).sessions.find((item) => item.id === session.id), session);
+  pass("filing after an answer exposes the original set in Course Practice and preserves the attempt and position after restart");
+
+  await page.goto(courseUrl);
+  await page.getByRole("button", { name: "Practice & questions", exact: true }).click();
+  await page.getByText("Link existing study sets", { exact: true }).click();
+  await page.getByRole("button", { name: "Unlink Symbol retrieval" }).click();
+  await expect.poll(async () => (await snapshot(page)).courses.find((item) => item.id === course.id).studySetIds.includes(set.id)).toBe(false);
+  await page.goto(lessonUrl);
+  await page.getByRole("button", { name: "Open retrieval set" }).click();
+  await expect(page.getByRole("heading", { name: "Symbol retrieval", exact: true })).toBeVisible();
+  assert.ok(!(await snapshot(page)).courses.find((item) => item.id === course.id).studySetIds.includes(set.id));
+  pass("reopening the lesson uses the original set without undoing a deliberate course unlink");
+
+  await page.goto(origin + "/#page=sources");
+  await input.setInputFiles(markdown);
+  await expect(page.getByLabel("Save to")).toHaveValue(course.id);
+  await page.getByRole("button", { name: "Save study file", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Open retrieval set" })).toBeVisible();
+  assert.ok(!(await snapshot(page)).courses.find((item) => item.id === course.id).studySetIds.includes(set.id));
+  pass("reimport of an already filed lesson also respects the deliberate unlink");
+
   await openSidebarPage(page, "Settings & backup");
   const downloaded = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download complete backup" }).click();
@@ -122,8 +170,12 @@ try {
   await reopened.goto(origin + oldHash);
   await expect(reopened.getByLabel("Saved revision")).toHaveValue(film.revisions[0].id);
   await expect(reopened.getByRole("region", { name: "Saved citation" })).toContainText(passage);
+  assert.deepEqual((await snapshot(reopened)).sessions.find((item) => item.id === session.id), JSON.parse(JSON.stringify(session)));
   pass("real version 9 backup restores the old sheet and citation in another profile with no authoring folder");
-  await writeFile(join(output, "report.json"), JSON.stringify({ result: "passed", checks }, null, 2));
+  await writeFile(join(output, "report.json"), JSON.stringify({
+    result: "passed", checks, lessonId: lesson.id, lessonRevisionId: lesson.revisions[0].id,
+    setId: set.id, cardId: set.cards[0].id, attemptId: session.attempts[0].id, sessionId: session.id,
+  }, null, 2));
 } catch (error) {
   await writeFile(join(output, "report.json"), JSON.stringify({ result: "failed", checks, error: String(error) }, null, 2));
   throw error;

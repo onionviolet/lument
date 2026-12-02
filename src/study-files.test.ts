@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import sheet from "../studio/examples/counting-demo.sheet.json";
 import { blank, type Course } from "./model";
 import {
-  createLessonStudySet, decideStudyFile, parseStudyFile, saveStudyFile,
+  createLessonStudySet, decideStudyFile, fileStandaloneStudyFile, parseStudyFile, saveStudyFile,
   stageStudyFile, studyFileCitation, studyFilePlan, studyFileProposalId,
 } from "./study-files";
 import { exportBackup, readBackup } from "./backup";
@@ -46,6 +46,25 @@ it("preserves exact sheet revisions, citations and identity across a move and of
   expect(backup.version).toBe(9);
   expect(merge(blank(), backup.workspace).studyFiles).toEqual([updated.file]);
   expect(() => merge(updated.workspace, backup.workspace)).toThrow(/overlaps|overlap/);
+});
+
+it("carries existing retrieval set identity on first filing, without overriding an explicit unlink", async () => {
+  const initial = { ...blank(), courses: [course("one")] };
+  const lesson = await parseStudyFile("symbols.md", "# Symbols\n\n## Terms\n- α | alpha");
+  const standalone = saveStudyFile(initial, lesson, studyFilePlan(initial, lesson), {});
+  const revision = standalone.file.revisions[0];
+  const { workspace, set } = createLessonStudySet(standalone.workspace, standalone.file.id, revision.id);
+  const filed = fileStandaloneStudyFile(workspace, standalone.file.id, "one");
+  const reimported = saveStudyFile(workspace, lesson, studyFilePlan(workspace, lesson, "one"), { courseId: "one" }).workspace;
+  expect(reimported).toEqual(filed);
+  expect(filed.courses[0].studySetIds).toEqual([set.id]);
+  expect(filed.sets).toBe(workspace.sets);
+  const freshFile = saveStudyFile(initial, lesson, studyFilePlan(initial, lesson, "one"), { courseId: "one" });
+  const fresh = createLessonStudySet(freshFile.workspace, freshFile.file.id, freshFile.file.revisions[0].id);
+  expect(fresh.workspace.courses[0].studySetIds).toEqual([fresh.set.id]);
+  const unlinked = { ...filed, courses: [{ ...filed.courses[0], studySetIds: [] }] };
+  expect(createLessonStudySet(unlinked, standalone.file.id, revision.id).workspace).toBe(unlinked);
+  expect(saveStudyFile(unlinked, lesson, studyFilePlan(unlinked, lesson, "one"), { courseId: "one" }).workspace).toBe(unlinked);
 });
 
 it("holds scoped proposals for approval and returns the durable, revision-pinned receipt only to the intended course", async () => {

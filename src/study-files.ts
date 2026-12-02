@@ -238,17 +238,45 @@ export function saveStudyFile(
   if (existing && existing.name === file.name && existing.locator === file.locator &&
       existing.courseId === file.courseId && revisions === file.revisions)
     return { workspace: w, file: existing };
-  return { workspace: { ...w, studyFiles: existing
+  const workspace = { ...w, studyFiles: existing
     ? (w.studyFiles || []).map((entry) => entry.id === existing.id ? file : entry)
     : [...(w.studyFiles || []), file],
-  }, file };
+  };
+  return {
+    workspace: existing && !existing.courseId && courseId
+      ? carryLessonPractice(workspace, file, courseId)
+      : workspace,
+    file,
+  };
+}
+
+const retrievalSetId = (revisionId: string) => "lesson-retrieval:" + revisionId;
+
+function linkPracticeSets(w: Workspace, courseId: string, setIds: string[]): Workspace {
+  const course = w.courses.find((entry) => entry.id === courseId);
+  if (!course) return w;
+  const links = course.studySetIds || [];
+  const active = new Set(w.sets.filter((set) => !set.archived).map((set) => set.id));
+  const additions = setIds.filter((id) => active.has(id) && !links.includes(id));
+  if (!additions.length) return w;
+  return {
+    ...w,
+    courses: w.courses.map((entry) =>
+      entry === course ? { ...course, studySetIds: [...links, ...additions] } : entry),
+  };
+}
+
+function carryLessonPractice(w: Workspace, file: SavedStudyFile, courseId: string) {
+  const setIds = file.revisions.filter((revision) => revision.kind === "lesson")
+    .map((revision) => retrievalSetId(revision.id));
+  return setIds.length ? linkPracticeSets(w, courseId, setIds) : w;
 }
 
 export function createLessonStudySet(w: Workspace, fileId: string, revisionId: string) {
   const file = w.studyFiles?.find((item) => item.id === fileId);
   const revision = file?.revisions.find((item) => item.id === revisionId);
   if (!file || !revision || revision.kind !== "lesson") throw new Error("This saved lesson is unavailable.");
-  const setId = "lesson-retrieval:" + revision.id;
+  const setId = retrievalSetId(revision.id);
   const existing = w.sets.find((set) => set.id === setId);
   if (existing) return { workspace: w, set: existing };
   if (w.trash?.some((item) => item.kind === "set" && item.item.id === setId))
@@ -269,17 +297,12 @@ export function createLessonStudySet(w: Workspace, fileId: string, revisionId: s
   };
   const built = setFromLesson(revision.body, revision.name);
   const set = { ...built, id: setId, cards: built.cards.map((card) => ({ ...card, sourceId, sourceRevision: revision.id })) };
-  return {
-    set,
-    workspace: {
-      ...w,
-      sources: source ? w.sources.map((item) => item.id === sourceId ? savedSource : item) : [...w.sources, savedSource],
-      sets: [...w.sets, set],
-      courses: w.courses.map((course) => course.id === file.courseId
-        ? { ...course, studySetIds: [...new Set([...(course.studySetIds || []), setId])] }
-        : course),
-    },
+  const workspace = {
+    ...w,
+    sources: source ? w.sources.map((item) => item.id === sourceId ? savedSource : item) : [...w.sources, savedSource],
+    sets: [...w.sets, set],
   };
+  return { set, workspace: file.courseId ? linkPracticeSets(workspace, file.courseId, [setId]) : workspace };
 }
 
 export function fileStandaloneStudyFile(w: Workspace, fileId: string, courseId: string): Workspace {
@@ -290,5 +313,6 @@ export function fileStandaloneStudyFile(w: Workspace, fileId: string, courseId: 
   const match = studyFilePlan(w, revision, courseId).file;
   if (match && match.id !== file.id)
     throw new Error("This course already has a study file with the same authoring ID.");
-  return { ...w, studyFiles: w.studyFiles!.map((item) => item.id === fileId ? { ...item, courseId } : item) };
+  const workspace = { ...w, studyFiles: w.studyFiles!.map((item) => item.id === fileId ? { ...item, courseId } : item) };
+  return carryLessonPractice(workspace, file, courseId);
 }

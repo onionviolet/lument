@@ -1,6 +1,6 @@
 // Run with the isolated Lumen Proof.app, never the normal learner package.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
@@ -25,6 +25,9 @@ const sheet = JSON.parse(await readFile("studio/examples/counting-demo.sheet.jso
 const name = "count.sheet.json";
 const path = join(lessons, name);
 await writeFile(path, JSON.stringify(sheet));
+const rendered = join(output, "studio-render");
+execFileSync(process.execPath, ["studio/cli.mjs", path, rendered], { stdio: "pipe" });
+assert.ok((await readFile(join(rendered, "count.html"), "utf8")).includes(sheet.title));
 Object.assign(process.env, {
   LUMEN_PROOF_DIR: output,
   LUMEN_PROOF_STORE: randomUUID().replaceAll("-", ""),
@@ -137,11 +140,37 @@ const read = () => run(snapshotScript).then((data) => data.workspace);
 const input = { path: name, requestId: "native-study-sheet" };
 const key = { requestId: input.requestId };
 
+async function cite(sourceId, revisionId, excerpt) {
+  await until("preview citation picker", () => run(`
+    const find = (name, tag) => [...document.querySelectorAll("label")].find(
+      (label) => label.textContent.trim().startsWith(name) && label.querySelector(tag)
+    )?.querySelector(tag);
+    const choose = (select, value) => {
+      if (!select || ![...select.options].some((option) => option.value === value)) return false;
+      if (select.value !== value) {
+        select.value = value;
+        select.dispatchEvent(new Event("change", {bubbles:true}));
+        return false;
+      }
+      return true;
+    };
+    if (!choose(find("Cited source", "select"), ${JSON.stringify(sourceId)}) ||
+        !choose(find("Source revision", "select"), ${JSON.stringify(revisionId)})) return false;
+    const input = find("Exact passage", "textarea");
+    if (!input) return false;
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(input, ${JSON.stringify(excerpt)});
+    input.dispatchEvent(new Event("input", {bubbles:true}));
+    return true;`, 2000).catch(() => false));
+}
+
 try {
   await launch();
   const baseline = await read();
   const [course, otherCourse] = baseline.courses;
   assert.ok(course && otherCourse);
+  const source = baseline.sources.find((item) => item.id === course.objectives[0].sourceId);
+  const sourceRevision = source.revisions.find((revision) => revision.id === source.current);
+  const exactPassage = sourceRevision.text.trim().split("\n").find((line) => line.trim()).trim();
   const call = await connect(course.id);
   const other = await connect(otherCourse.id);
   await call("queue_study_file", { ...input, path: "../outside.sheet.json" }, /visible path|outside/);
@@ -154,6 +183,7 @@ try {
 
   await run('location.hash = "#page=sources"; return true;');
   await click("Review " + sheet.title);
+  await cite(source.id, sourceRevision.id, exactPassage);
   await click("Save study file");
   const saved = await until("accepted receipt", async () => {
     const receipt = await call("get_study_file_receipt", key);
@@ -161,13 +191,46 @@ try {
   });
   assert.equal((await other("get_study_file_receipt", key)).status, "unknown");
   assert.match(saved.openHash, /fileRevision=/);
+  assert.equal((await read()).studyFiles[0].revisions[0].citation.excerpt, exactPassage);
+  assert.deepEqual(await call("queue_study_file", input), saved);
   assert.deepEqual((await read()).assessmentRuns, baseline.assessmentRuns);
-  await writeFile(path, JSON.stringify({ ...sheet, title: sheet.title + " revised" }));
+  await click("Open cited source revision");
+  await until("original cited source", () => run(`return location.hash.includes(${JSON.stringify("rev=" + sourceRevision.id)});`));
+  const correctedLine = "Synthetic correction. An unordered selection is counted once.";
+  await until("source revision input", () => run(`
+    const panel = [...document.querySelectorAll("details")].find((node) =>
+      node.querySelector("summary")?.textContent.trim() === "Source details and revisions");
+    const input = [...(panel?.querySelectorAll("label") || [])].find((label) =>
+      label.textContent.trim().startsWith("Add file revision"))?.querySelector("input");
+    if (!input) return false;
+    panel.open = true;
+    const data = new DataTransfer();
+    data.items.add(new File([${JSON.stringify("# Corrected source\n\n" + correctedLine)}], "corrected.md", {type:"text/markdown"}));
+    input.files = data.files;
+    input.dispatchEvent(new Event("change", {bubbles:true}));
+    return true;`, 2500).catch(() => false));
+  const correctedSource = await until("corrected source revision", async () => {
+    const entry = (await read()).sources.find((item) => item.id === source.id);
+    return entry.current !== sourceRevision.id && entry;
+  });
+  await writeFile(path, JSON.stringify({
+    ...sheet, title: sheet.title + " revised", source: { ...sheet.source, note: correctedLine },
+  }));
   await call("queue_study_file", input, /new request ID/);
+  const decline = { ...input, requestId: "native-study-sheet-declined" };
+  assert.equal((await call("queue_study_file", decline)).status, "pending");
+  await run('location.hash = "#page=sources"; return true;');
+  await click("Review " + sheet.title + " revised");
+  await click("Decline proposal");
+  await until("declined receipt", async () => (await call("get_study_file_receipt", { requestId: decline.requestId })).status === "declined");
+  assert.equal((await read()).studyFiles[0].revisions.length, 1);
+  pass("Studio renders the editable proposal and declining its correction preserves the accepted revision");
+
   const revise = { ...input, requestId: "native-study-sheet-revised" };
   assert.equal((await call("queue_study_file", revise)).status, "pending");
   await run('location.hash = "#page=sources"; return true;');
   await click("Review " + sheet.title + " revised");
+  await cite(source.id, correctedSource.current, correctedLine);
   await click("Save study file");
   const revised = await until("accepted revision receipt", async () => {
     const receipt = await call("get_study_file_receipt", { requestId: revise.requestId });
@@ -175,17 +238,10 @@ try {
   });
   assert.equal(revised.fileId, saved.fileId);
   assert.notEqual(revised.revisionId, saved.revisionId);
-  pass("the learner accepts the real app preview and a new request can add a revision without rewriting the old receipt");
-
-  await writeFile(path, JSON.stringify(sheet));
-  const decline = { ...input, requestId: "native-study-sheet-declined" };
-  assert.equal((await call("queue_study_file", decline)).status, "pending");
-  await run('location.hash = "#page=sources"; return true;');
-  await click("Review " + sheet.title);
-  await click("Decline proposal");
-  await until("declined receipt", async () => (await call("get_study_file_receipt", { requestId: decline.requestId })).status === "declined");
-  assert.equal((await read()).studyFiles[0].revisions.length, 2);
-  pass("declining a proposal leaves the accepted revisions intact");
+  const revisions = (await read()).studyFiles[0].revisions;
+  assert.equal(revisions[0].citation.revisionId, sourceRevision.id);
+  assert.equal(revisions[1].citation.revisionId, correctedSource.current);
+  pass("a correction under the same authoring ID pins its new citation and leaves the original receipt intact");
 
   const before = await read();
   await stop();
@@ -234,11 +290,22 @@ try {
   });
   assert.deepEqual(restored.studyFiles, before.studyFiles);
   assert.deepEqual(restored.studyFileProposals, before.studyFileProposals);
+  assert.deepEqual(restored.sources.find((item) => item.id === source.id), correctedSource);
   await run(`location.hash = ${JSON.stringify(saved.openHash)}; return true;`);
   await until("restored pinned revision", () => run(`return [...document.querySelectorAll("select")].some(
     (element) => element.value === ${JSON.stringify(saved.revisionId)}
   );`, 2000).catch(() => false));
+  assert.equal(await run('return document.querySelector(\'[aria-label="Saved citation"] blockquote\').textContent;'), exactPassage);
+  await run(`location.hash = ${JSON.stringify(revised.openHash)}; return true;`);
+  await until("restored corrected sheet and citation", () => run(`
+    return document.querySelector('[aria-label="Saved citation"] blockquote')?.textContent === ${JSON.stringify(correctedLine)} &&
+      [...document.querySelectorAll("iframe")].some((node) => node.title === ${JSON.stringify(sheet.title + " revised")});`,
+  2000).catch(() => false));
   pass("native backup and a clean-profile restore retain the exact receipt and revision with the authoring folder gone");
+  evidence.authorId = sheet.id;
+  evidence.sourceRevisionIds = [sourceRevision.id, correctedSource.current];
+  evidence.studyFileId = saved.fileId;
+  evidence.acceptedRevisionIds = [saved.revisionId, revised.revisionId];
   evidence.result = "passed";
 } catch (error) {
   evidence.result = "failed";

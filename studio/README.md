@@ -23,6 +23,8 @@ Add that as a stdio command in an MCP host. Optional `--guidance <path>` overrid
 
 CLI without MCP: `node studio/cli.mjs studio/examples/counting-demo.sheet.json [out-dir]`.
 
-## Not done
+## Deliver a sheet to a course
 
-Importing a sheet back into Lumen (add to a course's study aids) is not wired. Today the app reads sheets via its AI workspace. A later `add_sheet` tool should go through Lumen's review flow. The separate desktop MCP server (`scripts/lumen-mcp.mjs`, see `docs/BACKGROUND-MCP.md`) handles sets and reading intake.
+Keep the editable `.sheet.json` alongside the rendered HTML or PDF. In Lumen, use **Library → Sources & notes → Study files** to preview the JSON, select a citation, and save it standalone or in a course. Course sheets appear under **Lessons & artifacts → Saved artifacts**.
+
+With the matching desktop build, the course-scoped Lumen MCP can propose the JSON through `queue_study_file`. Place it beneath the configured course root. The learner reviews it in the same preview. Once accepted, `get_study_file_receipt` returns a link pinned to the saved revision. Use a fresh request ID for corrected content and keep the sheet's authoring ID. [Desktop proposal contract](../docs/BACKGROUND-MCP.md#proposing-a-study-file)
