@@ -69,7 +69,7 @@ const pass = (value) => {
   report.checks.push(value);
   console.log("PASS", value);
 };
-let server, browser, chrome, page;
+let server, browser, page;
 async function snapshot() {
   await expect(page.locator(".save-bar")).toContainText("Saved on this device");
   return page.evaluate("(async()=>{" + snapshotScript + "})()");
@@ -113,8 +113,7 @@ try {
     await delay(100);
   }
   assert.ok(ready);
-  chrome = await chromium.launchServer({ channel: "chrome", headless: true });
-  browser = await chromium.connect(chrome.wsEndpoint());
+  browser = await chromium.launch({ channel: "chrome", headless: true });
   const context = await browser.newContext({
     viewport: { width: 1280, height: 900 },
     serviceWorkers: "block",
@@ -284,21 +283,7 @@ try {
   throw error;
 } finally {
   await writeFile(join(output, "report.json"), JSON.stringify(report, null, 2));
-  if (browser)
-    await Promise.race([
-      browser.close(),
-      delay(5000, undefined, { ref: false }).then(() => {
-        report.browserDisconnectTimedOut = true;
-      }),
-    ]);
-  if (chrome)
-    await Promise.race([
-      chrome.close(),
-      delay(10000, undefined, { ref: false }).then(async () => {
-        report.browserForcedCleanup = true;
-        await chrome.kill();
-      }),
-    ]);
+  if (browser) await browser.close();
   if (server && server.exitCode === null && server.signalCode === null) {
     const exited = once(server, "exit");
     server.kill();
