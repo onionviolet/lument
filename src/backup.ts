@@ -1,4 +1,5 @@
 import type { Workspace } from "./model";
+import type { StudyFileContent } from "./study-files";
 import { validate } from "./storage";
 import { getBlob } from "./db";
 import { buildZip, readZip, crcOf } from "./zip";
@@ -79,7 +80,7 @@ export async function exportBackup(w: Workspace, getMedia = getBlob) {
   }
   const json = JSON.stringify({
     format: "lumen-backup",
-    version: needsDraftScopeModel(w) ? 8 : needsUnderlineModel(w) || needsMarkOffsetModel(w) ? 7 : needsCalculatorModel(w) ? 6 : needsEliminationModel(w) ? 5 : needsObjectiveModel(w) ? 4 : needsModel2(w) ? 3 : 2,
+    version: w.studyFiles !== undefined || w.studyFileProposals !== undefined ? 9 : needsDraftScopeModel(w) ? 8 : needsUnderlineModel(w) || needsMarkOffsetModel(w) ? 7 : needsCalculatorModel(w) ? 6 : needsEliminationModel(w) ? 5 : needsObjectiveModel(w) ? 4 : needsModel2(w) ? 3 : 2,
     exported: new Date().toISOString(),
     media,
     missing,
@@ -104,7 +105,7 @@ export interface ReadBackup {
   workspace: Workspace;
   blobs: Map<string, StoredBlob>;
   missing: string[];
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 }
 // Validates everything before returning; the caller writes nothing on failure.
 export async function readBackup(file: Blob): Promise<ReadBackup> {
@@ -144,11 +145,18 @@ export async function readBackup(file: Blob): Promise<ReadBackup> {
     throw new Error(
       "The backup's media list is not valid. Nothing was changed.",
     );
-  const envelope = manifest?.version === 8 ? 8 : manifest?.version === 7 ? 7 : manifest?.version === 6 ? 6 : manifest?.version === 5 ? 5 : manifest?.version === 4 ? 4 : manifest?.version === 3 ? 3 : 2;
+  const envelope = manifest?.version === 9 ? 9 : manifest?.version === 8 ? 8 : manifest?.version === 7 ? 7 : manifest?.version === 6 ? 6 : manifest?.version === 5 ? 5 : manifest?.version === 4 ? 4 : manifest?.version === 3 ? 3 : 2;
   const workspace = validate(manifest, {
     version: envelope,
     media: [...media.map((e) => e.hash), ...missing],
   });
+  const studyFileContents: StudyFileContent[] = (workspace.studyFiles || []).flatMap((file) => file.revisions);
+  for (const proposal of workspace.studyFileProposals || []) {
+    if (proposal.status === "pending") studyFileContents.push(proposal.content);
+  }
+  for (const content of studyFileContents)
+    if (await sha256(new TextEncoder().encode(content.body)) !== content.digest)
+      throw new Error("A study file in this backup is damaged. Nothing was changed.");
   const blobs = new Map<string, StoredBlob>();
   for (const e of media) {
     const entry = entries.get("media/" + e.hash);

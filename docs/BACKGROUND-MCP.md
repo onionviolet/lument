@@ -4,9 +4,17 @@ Start the MCP server with `node scripts/lumen-mcp.mjs --root <linked-lesson-fold
 
 ## Check the connection
 
-The background-capable server advertises its instructions and version `0.3.0` in the MCP handshake. A server that connects successfully can still target an older desktop build. Confirm that the client lists `queue_question_draft` and `get_background_job`, then verify a saved receipt in a matching desktop build with synthetic data before routing writes there. A legacy connection can serve lessons, quick sets and scheduled PDFs using its matching desktop build.
+The background-capable server advertises its instructions and version `0.4.0` in the MCP handshake. A server that connects successfully can still target an older desktop build. Confirm that the client lists the tools you need, then verify a saved receipt in a matching desktop build with synthetic data before routing writes there. A legacy connection can serve lessons, quick sets and scheduled PDFs using its matching desktop build.
 
 For Claude Code, register the server from the project that will use it with `claude mcp add --scope local --transport stdio <name> -- <node> <server-path> --root <folder> --course-id <course-id>`. For Codex, use the same stdio command and arguments in its project MCP configuration. Choose the server for the intended course and inspect the available tools after a reconnect. The [Claude Code MCP guide](https://code.claude.com/docs/en/mcp#local-scope) describes project-private registration. Keep private paths and course IDs in local configuration.
+
+## Proposing a study file
+
+On a course-scoped connection, call `queue_study_file` with a relative `path` under its configured root and a stable `requestId`. Choose a study sheet JSON file or a UTF-8 Markdown lesson up to 5 MB. Reuse the request ID with the same file bytes and path. For changed content or a moved file, use a fresh request ID. The request produces a pending proposal in **Sources & notes**, where the learner can preview it, review a saved citation, and save or decline the proposal.
+
+Call `get_study_file_receipt` with the request ID. Pending and declined receipts identify the request and its course. An accepted receipt supplies a stable `fileId`, `revisionId`, and `openHash` that opens that saved revision even after a newer revision is accepted. A different course receives an unknown receipt for that request. If the desktop cannot confirm a save, query the receipt again. Learners can use the same preview with a local file picker or selected folder while MCP is disconnected.
+
+Markdown lessons with a `## Terms` section can supply a retrieval set after acceptance. Add an optional first-line comment such as `<!-- lumen-id: symbols-lesson -->` when an ordinary Markdown lesson needs a stable authoring ID across edits. Saved revisions, exact accepted citations, and proposal receipts are included in version 9 backups. The surrounding folder stays editable in the user's file tools.
 
 Call `queue_set_change` with a distinct request ID per intended change. A create request can look like this:
 

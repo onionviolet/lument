@@ -13,7 +13,7 @@ use tauri::{AppHandle, Emitter, Manager};
 const MAX_REQUEST_BYTES: u64 = 16 * 1024 * 1024;
 const REQUEST_SUFFIX: &str = ".lumen-request.json";
 const RECEIPT_SUFFIX: &str = ".lumen-receipt.json";
-const KINDS: [&str; 17] = [
+const KINDS: [&str; 19] = [
     "import-backup",
     "list-collections",
     "create-set",
@@ -31,6 +31,8 @@ const KINDS: [&str; 17] = [
     "open-reading",
     "queue-reading-pdf",
     "reading-receipt",
+    "queue-study-file",
+    "study-file-receipt",
 ];
 
 #[derive(Default)]

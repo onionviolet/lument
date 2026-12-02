@@ -104,13 +104,14 @@ const pathInput = z.object({ path: z.string().min(1).max(2048) }).strict();
 const readOnly = { readOnlyHint: true, openWorldHint: false };
 
 void serveStdio(() => {
-  const server = new McpServer({ name: "lumen-reader", version: "0.3.0" }, {
+  const server = new McpServer({ name: "lumen-reader", version: "0.4.0" }, {
     instructions: [
       "This server connects to a local Lumen desktop workspace. Desktop requests need a build that supports background requests.",
       courseId
         ? "Readings and question authoring are scoped to the configured course. Read the exact saved source revision before drafting questions."
         : "Configure a course ID to discover saved course sources and objectives, queue readings, or correct a question draft.",
       "Question imports arrive as unreviewed drafts. A completed job confirms storage. Learner review is required for practice.",
+      "A study file proposal stays pending until the learner accepts it in Sources & notes. Poll get_study_file_receipt to obtain its saved locator.",
       "For background jobs, poll get_background_job and use the same request ID only for an identical retry.",
       "Study set tools operate across the desktop workspace, including on a course-configured connection.",
     ].join(" "),
@@ -405,6 +406,38 @@ void serveStdio(() => {
         return response(error.message, true);
       }
     };
+    server.registerTool("queue_study_file", {
+      description: "Propose a study sheet JSON or Markdown lesson under the configured course folder for learner review. Max 5 MB, UTF-8. Reuse requestId only for the same file content.",
+      inputSchema: z.object({ path: z.string().min(1).max(2048), requestId }).strict(),
+      annotations: mutate,
+    }, async ({ path, requestId }) => {
+      try {
+        const file = await insideRoot(path);
+        if (!/\.(json|md|markdown)$/i.test(file)) throw new Error("Choose a study sheet JSON file or Markdown lesson.");
+        const handle = await open(file, "r");
+        try {
+          const max = 5_000_000;
+          const info = await handle.stat();
+          if (!info.isFile() || info.size < 1 || info.size > max) throw new Error("Choose a study file under 5 MB.");
+          const bytes = Buffer.alloc(info.size);
+          let offset = 0;
+          while (offset < bytes.length) {
+            const { bytesRead } = await handle.read(bytes, offset, bytes.length - offset, offset);
+            if (!bytesRead) throw new Error("The study file changed while it was being read.");
+            offset += bytesRead;
+          }
+          const after = await handle.stat();
+          if (after.size !== info.size || after.mtimeMs !== info.mtimeMs) throw new Error("The study file changed while it was being read.");
+          const locator = path.split(/[\\/]/).join("/");
+          return await request("queue-study-file", { requestId, name: locator.split("/").at(-1), locator, bytes: bytes.toString("base64") });
+        } finally { await handle.close(); }
+      } catch (error) { return response(error.message, true); }
+    });
+    server.registerTool("get_study_file_receipt", {
+      description: "Check a course-scoped study file proposal. An accepted receipt includes the app link to the exact saved revision.",
+      inputSchema: z.object({ requestId }).strict(),
+      annotations: readOnly,
+    }, async (fields) => request("study-file-receipt", fields));
     server.registerTool("list_course_objectives", {
       description: "List only the configured course's stored legacy and graph learning objective IDs and titles, bound source/revision locators, availability state and stored unit memberships. Bounded metadata pages; no question keys, learner history, source passages or claim of review. Unit metadata is capped at ten memberships per objective with unitCount and unitsTruncated.",
       inputSchema: z.object({ offset: z.number().int().nonnegative().optional(), limit: z.number().int().min(1).max(50).optional() }).strict(),

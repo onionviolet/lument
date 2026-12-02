@@ -184,6 +184,8 @@ export type Navigation = {
   mode?: Mode;
   selected?: string;
   sourceId?: string;
+  studyFileId?: string;
+  studyFileRevisionId?: string;
   sourceRevision?: string;
   sourcePage?: number;
   assignmentId?: string;

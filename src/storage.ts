@@ -5,6 +5,7 @@ import { validArtifact, validConfiguration } from "./ai-validation";
 import { blank, palettes, type Workspace, type SetData } from "./model";
 import { validExtraction, validSourcePage } from "./document-contract";
 import { validateActivity } from "./primitives";
+import { validSavedStudyFile, validStudyFileProposal } from "./study-files";
 export { open, load, save, loadOrSeed } from "./db";
 import { REF, isRef, refHash } from "./media";
 const isObject = (v: unknown): v is Record<string, any> =>
@@ -75,7 +76,7 @@ let refs: Set<string> = new Set();
 const mediaAllowed = (x: string) => isRef(x) && refs.has(refHash(x));
 export function validate(
   value: unknown,
-  { version = 1, media = [] }: { version?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8; media?: string[] } = {},
+  { version = 1, media = [] }: { version?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9; media?: string[] } = {},
 ): Workspace {
   refs = new Set(media);
   const fail = () => {
@@ -91,6 +92,21 @@ export function validate(
   )
     return fail();
   const w = value.workspace;
+  if (w.studyFiles !== undefined &&
+      (version < 9 || !list(w.studyFiles, validSavedStudyFile) ||
+        new Set(w.studyFiles.map((file: { id: string }) => file.id)).size !== w.studyFiles.length))
+    return fail();
+  if (w.studyFileProposals !== undefined &&
+      (version < 9 || !list(w.studyFileProposals, validStudyFileProposal) ||
+        new Set(w.studyFileProposals.map((file: { id: string }) => file.id)).size !== w.studyFileProposals.length))
+    return fail();
+  const studyWorkspace = w as Workspace;
+  for (const proposal of studyWorkspace.studyFileProposals || []) {
+    if (proposal.status !== "accepted") continue;
+    const file = studyWorkspace.studyFiles?.find((entry) => entry.id === proposal.fileId);
+    if (file?.courseId !== proposal.courseId || !file.revisions.some((revision) =>
+      revision.id === proposal.revisionId && revision.digest === proposal.digest)) return fail();
+  }
   const validSet = (s: any) =>
     isObject(s) &&
     string(s.id) &&
@@ -539,6 +555,14 @@ export function merge(
   if (source.ai || current.ai) w.ai = source.ai || current.ai;
   if (incoming.artifacts || current.artifacts)
     w.artifacts = [...(current.artifacts || []), ...(incoming.artifacts || [])];
+  if ((incoming.studyFiles || []).some((file) => (current.studyFiles || []).some((entry) => entry.id === file.id)))
+    throw new Error("Study file IDs overlap existing work. Nothing was replaced.");
+  if (incoming.studyFiles || current.studyFiles)
+    w.studyFiles = [...(current.studyFiles || []), ...(incoming.studyFiles || [])];
+  if ((incoming.studyFileProposals || []).some((file) => (current.studyFileProposals || []).some((entry) => entry.id === file.id)))
+    throw new Error("Study file proposal IDs overlap existing work. Nothing was replaced.");
+  if (incoming.studyFileProposals || current.studyFileProposals)
+    w.studyFileProposals = [...(current.studyFileProposals || []), ...(incoming.studyFileProposals || [])];
   if ((incoming.readingImports || []).some((draft) =>
     (current.readingImports || []).some((other) => other.id === draft.id)))
     throw new Error("Reading request IDs overlap existing work. Nothing was replaced.");

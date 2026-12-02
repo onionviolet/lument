@@ -1,5 +1,6 @@
 import { decideReadingImport, setReadingDone, type OpenSource } from "./reading-intake";
 import { ReadingReview } from "./ReadingReview";
+import type { SavedStudyFile } from "./study-files";
 import { PanelResize, usePanelWidth } from "./PanelResize";
 import { addStarredSet } from "./starred-set";
 import type { StarredEntry } from "./starred-cards";
@@ -19,7 +20,7 @@ import { originsOf } from "./emt";
 import { version as appVersion } from "../package.json";
 import { defaultPalette, type Page } from "./model";
 import { routes, verbs, verbOf, parseHash, toHash, isNewPlace, isPage, type Verb } from "./routes";
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   Settings,
   Search,
@@ -74,6 +75,10 @@ import { SetsPage } from "./SetsPage";
 import { SearchResults } from "./SearchResults";
 import { copySet, filterSets, searchWorkspace } from "./set-library-data";
 import { readSetMode, writeSetMode, dueCountIn, dueReviewSession } from "./study-mode";
+
+const StudyFiles = lazy(() => import("./StudyFiles").then((module) => ({ default: module.StudyFiles })));
+const SavedStudyFileView = lazy(() => import("./StudyFiles").then((module) => ({ default: module.SavedStudyFileView })));
+
 export default function App() {
   const [page, sp] = useState<Page>("home"),
     [selected, ss] = useState(""),
@@ -121,6 +126,8 @@ export default function App() {
   const [captureFile, setCaptureFile] = useState<File | undefined>();
   const [captureReading, setCaptureReading] = useState(false);
   const [noteId, setNoteId] = useState<string | undefined>();
+  const [studyFileId, setStudyFileId] = useState<string | undefined>();
+  const [studyFileRevisionId, setStudyFileRevisionId] = useState<string | undefined>();
   const [collectionId, setCollectionId] = useState("");
   const [courseRename, setCourseRename] = useState<{ id: string; title: string } | null>(null);
   const sSort = (value: string) => {
@@ -143,6 +150,8 @@ export default function App() {
       page,
       selected: ["set", "editor", "setup", "study"].includes(page) ? selected : undefined,
       sourceId,
+      studyFileId: page === "sources" ? studyFileId : undefined,
+      studyFileRevisionId: page === "sources" && studyFileId ? studyFileRevisionId : undefined,
       sourceRevision,
       assignmentId,
       sourcePage,
@@ -160,6 +169,8 @@ export default function App() {
     sp(n.page as Page);
     ss(n.selected || "");
     sSource(n.sourceId);
+    setStudyFileId(n.studyFileId);
+    setStudyFileRevisionId(n.studyFileRevisionId);
     sCourse(n.courseId);
     setSourceRevision(n.sourceRevision);
     setAssignmentId(n.assignmentId);
@@ -310,6 +321,8 @@ export default function App() {
     page,
     selected,
     sourceId,
+    studyFileId,
+    studyFileRevisionId,
     sourceRevision,
     sourcePage,
     courseId,
@@ -361,6 +374,7 @@ export default function App() {
         n.sourcePage = undefined;
       }
       if (n.noteId && !w.notes.some((x) => x.id === n.noteId)) n.noteId = undefined;
+      if (n.studyFileId && !w.studyFiles?.some((file) => file.id === n.studyFileId)) n.studyFileId = undefined;
       const quiz = w.assessmentRuns?.find((run) => run.id === n.quizRunId);
       if (!quiz) n.quizRunId = n.quizItemId = undefined;
       else if (!quiz.items.some((item) => item.id === n.quizItemId)) n.quizItemId = undefined;
@@ -400,7 +414,7 @@ export default function App() {
     }
     lastHash.current = hash;
     lastPlace.current = current;
-  }, [w, hashReady, page, selected, sourceId, sourceRevision, sourcePage, assignmentId, courseId, sessionId, quizRunId, quizItemId, quizOrigin, noteId, mode]);
+  }, [w, hashReady, page, selected, sourceId, studyFileId, studyFileRevisionId, sourceRevision, sourcePage, assignmentId, courseId, sessionId, quizRunId, quizItemId, quizOrigin, noteId, mode]);
   useEffect(() => window.lumenDesktop?.reader?.onOpen(() => setReaderRequest((request) => request + 1)), []);
   useEffect(() => window.lumenDesktop?.reader?.onError(sNotice), []);
   const folderMenu = useContextMenu();
@@ -533,6 +547,8 @@ export default function App() {
     setQuizRunId(p === "quiz" ? quizTest?.id : undefined);
     setQuizOrigin(undefined);
     setQuizItemId(undefined);
+    setStudyFileId(undefined);
+    setStudyFileRevisionId(undefined);
     sp(p);
     if (p !== "ai") setAIAction(undefined);
     sMenu(false);
@@ -567,6 +583,8 @@ export default function App() {
   }
   const openSource: OpenSource = (source, revision, page, reading) => {
     if (!allowed()) return;
+    setStudyFileId(undefined);
+    setStudyFileRevisionId(undefined);
     setNoteId(undefined);
     setAssignmentId(reading?.assignmentId);
     if (reading) sCourse(reading.courseId);
@@ -575,6 +593,18 @@ export default function App() {
     setSourcePage(page);
     go("sources");
   };
+  function openStudyFile(file: SavedStudyFile) {
+    if (!allowed()) return;
+    go("sources");
+    setStudyFileId(file.id);
+    setStudyFileRevisionId(undefined);
+    sCourse(file.courseId);
+    sSource(undefined);
+    setSourceRevision(undefined);
+    setSourcePage(undefined);
+    setNoteId(undefined);
+    setAssignmentId(undefined);
+  }
   function openQuizRun(runId?: string, itemId?: string, origin?: "stats") {
     if (!w || w.sessions.some(lockedSetTest)) return;
     sCourse(undefined);
@@ -934,7 +964,7 @@ export default function App() {
     sCourse(undefined);
     setNoteId(undefined);
     if (p === "sets") sScope("all");
-    if (p === "sources") sSource(undefined);
+    if (p === "sources") { sSource(undefined); setStudyFileId(undefined); setStudyFileRevisionId(undefined); }
     if (p === "ai") {
       assist();
       return;
@@ -1388,6 +1418,19 @@ export default function App() {
             />
           ) : page === "sources" ? (
             <>
+            {studyFileId && w.studyFiles?.find((file) => file.id === studyFileId) ? (
+              <SavedStudyFileView
+                key={[studyFileId, studyFileRevisionId].join("/")}
+                file={w.studyFiles.find((file) => file.id === studyFileId)!}
+                w={w}
+                initialRevision={studyFileRevisionId}
+                read={openSource}
+                close={() => setStudyFileId(undefined)}
+                change={mutateLatest}
+                openSet={openSet}
+              />
+            ) : <>
+            {!sourceId && !noteId && <StudyFiles key={courseId ?? ""} w={w} initialCourseId={courseId} change={external} open={openStudyFile} read={openSource} />}
             <ReadingReview drafts={w.readingImports ?? []} courses={w.courses} decide={(id, accept) => {
               if (!allowed()) return;
               external((current) => decideReadingImport(current, id, accept));
@@ -1458,6 +1501,7 @@ export default function App() {
                 go("editor");
               }}
             />
+            </>}
             </>
           ) : page === "courses" ? (
             courseId && w.courses.find((c) => c.id === courseId) ? (
@@ -1534,6 +1578,7 @@ export default function App() {
                   setAIChapter(""); setAIObjective(""); setAIBatch(""); setAIFormat("both"); setAITarget("course");
                   go("ai");
                 }}
+                studyFile={openStudyFile}
               >
                 <Courses
                   embedded
