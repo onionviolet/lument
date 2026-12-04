@@ -19,6 +19,7 @@ export const routes: Record<Page, Route> = {
   courses: { label: "Courses", nav: true, courseScoped: true },
   quiz: { label: "Practice quizzes", nav: true, courseScoped: true, duringTest: true },
   questions: { label: "Question collections", nav: true, courseScoped: true, duringTest: true },
+  guides: { label: "Study guides", nav: true },
   sources: { label: "Sources & notes", nav: true, courseScoped: true },
   reader: { label: "Lesson reader", nav: true, desktopOnly: true },
   stats: { label: "Progress", nav: true },
@@ -45,8 +46,8 @@ export const verbs: Verb[] = [
   {
     id: "practice",
     label: "Practice",
-    pages: ["sets", "quiz", "questions", "decks", "set", "editor", "setup", "study"],
-    tabs: ["sets", "quiz", "decks", "questions"],
+    pages: ["sets", "quiz", "questions", "guides", "decks", "set", "editor", "setup", "study"],
+    tabs: ["sets", "quiz", "decks", "questions", "guides"],
   },
   {
     id: "library",
@@ -60,7 +61,7 @@ export const verbOf = (p: Page) => verbs.find((v) => v.pages.includes(p));
 
 // Every page reachable from the sidebar: a verb, a hub tab or the course list.
 export const navOrder: Page[] = [
-  "home", "sets", "quiz", "decks", "questions", "sources", "reader", "ai", "stats", "courses",
+  "home", "sets", "quiz", "decks", "questions", "guides", "sources", "reader", "ai", "stats", "courses",
 ];
 
 export const isPage = (p: unknown): p is Page =>

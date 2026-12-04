@@ -1,0 +1,613 @@
+import { useMemo, useRef, useState } from "react";
+import type { Workspace } from "./model";
+import {
+  askedCells,
+  checkHint,
+  currentRevision,
+  diffSheets,
+  examLock,
+  gradeCheck,
+  gradeTable,
+  importGuide,
+  itemView,
+  keyMark,
+  policyFor,
+  progressFor,
+  recordAttempt,
+  saveProgress,
+  savePolicy,
+  type CoursePolicy,
+  type GuideAttempt,
+  type GuideProgress,
+  type ItemView,
+  type StudyGuide,
+} from "./guide";
+import { checkKeyText, inline, refText, visualDocument, type FillTable, type StudySheet, type Visual } from "./study-sheet";
+import { StudySheetView } from "./StudySheetView";
+
+// Interactive study guides (SG1-SG3, SG5 for math). Explanation first: every
+// worked step can be read without attempting anything. "Try it first" only hides
+// the steps until you attempt or ask for them.
+type Props = {
+  w: Workspace;
+  /** Undoable changes: imports, reader state and course policy. */
+  change: (next: Workspace) => void;
+  /** Attempts are learning evidence and are not undone. */
+  record: (next: Workspace) => void;
+};
+
+const Html = ({ text, as: Tag = "span", className }: { text: string; as?: "span" | "p" | "div" | "li"; className?: string }) => (
+  <Tag className={className} dangerouslySetInnerHTML={{ __html: inline(text) }} />
+);
+
+async function readText(file: File, max: number) {
+  if (file.size > max) throw new Error(`${file.name} is larger than ${Math.round(max / 1_000_000)} MB.`);
+  return file.text();
+}
+
+export function StudyGuides({ w, change, record }: Props) {
+  const guides = w.guides || [];
+  const [openId, setOpenId] = useState("");
+  const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
+  const [sheetFile, setSheetFile] = useState<File | null>(null);
+  const [reviewFile, setReviewFile] = useState<File | null>(null);
+  const [courseId, setCourseId] = useState("");
+  const open = guides.find((g) => g.id === openId);
+
+  async function runImport() {
+    if (!sheetFile) return;
+    try {
+      let sheet: StudySheet;
+      try {
+        sheet = JSON.parse(await readText(sheetFile, 5_000_000));
+      } catch (e) {
+        throw new Error((e as Error).message.includes("larger") ? (e as Error).message : "That guide file is not valid JSON.");
+      }
+      const review = reviewFile ? { name: reviewFile.name, text: await readText(reviewFile, 2_000_000) } : undefined;
+      const result = importGuide(w, sheet, { courseId: courseId || undefined, review });
+      if (result.workspace !== w) change(result.workspace);
+      const d = result.diff;
+      setMessage({
+        text:
+          result.status === "added"
+            ? `Imported "${sheet.title}".`
+            : result.status === "unchanged"
+              ? `"${sheet.title}" is already here with this exact content. Nothing was added.`
+              : `New revision of "${sheet.title}": ${d!.added.length} added, ${d!.changed.length} changed, ${d!.removed.length} removed. Earlier attempts stay with their revision.`,
+      });
+      setOpenId(result.guideId);
+    } catch (e) {
+      setMessage({ text: (e as Error).message, error: true });
+    }
+  }
+
+  if (open) return <GuideView key={open.id} w={w} guide={open} change={change} record={record} close={() => setOpenId("")} message={message} />;
+
+  return (
+    <section className="study-guides" aria-labelledby="guides-title">
+      <h1 id="guides-title">Study guides</h1>
+      <p className="muted">Import a study sheet to read worked steps one at a time, check your answers and keep your attempts.</p>
+      {message && (
+        <p role={message.error ? "alert" : "status"} className={message.error ? "error" : "notice"}>
+          {message.text}
+        </p>
+      )}
+      <div className="panel guide-import">
+        <h2>Import a study guide</h2>
+        <div className="guide-import-fields">
+          <label>
+            Guide file (.sheet.json)
+            <input type="file" accept=".json,application/json" aria-label="Guide file" onChange={(e) => setSheetFile(e.target.files?.[0] ?? null)} />
+          </label>
+          <label>
+            Original review, optional (.md or .txt)
+            <input type="file" accept=".md,.markdown,.txt,text/plain,text/markdown" aria-label="Original review file" onChange={(e) => setReviewFile(e.target.files?.[0] ?? null)} />
+          </label>
+          {w.courses.length > 0 && (
+            <label>
+              Course
+              <select value={courseId} onChange={(e) => setCourseId(e.target.value)}>
+                <option value="">No course</option>
+                {w.courses.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+        <p className="muted small">The original review stays on this device as a source. Importing the same guide again adds nothing; a changed guide becomes a new revision.</p>
+        <button className="primary" disabled={!sheetFile} onClick={runImport}>
+          Import study guide
+        </button>
+      </div>
+      {guides.length ? (
+        <ul className="guide-list" aria-label="Your study guides">
+          {guides.map((g) => {
+            const rev = currentRevision(g);
+            const course = w.courses.find((c) => c.id === g.courseId);
+            return (
+              <li key={g.id}>
+                <button className="guide-row" onClick={() => { setMessage(null); setOpenId(g.id); }}>
+                  <strong>{g.title}</strong>
+                  <span className="muted small">
+                    {rev.sheet.questions.length} items · revision {g.revisions.length}
+                    {course ? ` · ${course.title}` : ""}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="muted">No study guides yet. Import a .sheet.json file above; the studio's examples folder has one to try.</p>
+      )}
+    </section>
+  );
+}
+
+function fmtTime(t: number) {
+  return new Date(t).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
+function GuideView({
+  w,
+  guide,
+  change,
+  record,
+  close,
+  message,
+}: Props & { guide: StudyGuide; close: () => void; message: { text: string; error?: boolean } | null }) {
+  const rev = currentRevision(guide);
+  const sheet = rev.sheet;
+  const policy = policyFor(w, guide);
+  const progress = progressFor(w, guide);
+  const lock = examLock(policy, Date.now());
+  const attempts = (w.guideAttempts || []).filter((a) => a.guideId === guide.id);
+  const earlier = attempts.filter((a) => a.revisionId !== rev.id).length;
+  const previous = guide.revisions.length > 1 ? guide.revisions[guide.revisions.length - 2] : undefined;
+  const diff = useMemo(() => (previous ? diffSheets(previous.sheet, sheet) : undefined), [previous, sheet]);
+  const course = w.courses.find((c) => c.id === guide.courseId);
+  const src = sheet.source;
+
+  return (
+    <section className="study-guides" aria-labelledby="guide-title">
+      <button className="quiet" onClick={close}>
+        ← All study guides
+      </button>
+      <h1 id="guide-title">{sheet.title}</h1>
+      {sheet.subtitle && <p className="muted">{sheet.subtitle}</p>}
+      {message && (
+        <p role={message.error ? "alert" : "status"} className={message.error ? "error" : "notice"}>
+          {message.text}
+        </p>
+      )}
+      <p className="muted small guide-prov">
+        Source: {src.label}
+        {[src.author, src.file, src.posted && `posted ${src.posted}`, src.retrieved && `retrieved ${src.retrieved}`].filter(Boolean).map((t) => ` · ${t}`)}
+        {course ? ` · ${course.title}` : ""} · revision {guide.revisions.length} imported {fmtTime(rev.imported)}
+      </p>
+      {diff && (
+        <p className="notice" aria-label="Changes from the previous revision">
+          Changes from the previous revision: {diff.added.length} added{diff.added.length ? ` (${diff.added.join(", ")})` : ""}, {diff.changed.length} changed
+          {diff.changed.length ? ` (${diff.changed.join(", ")})` : ""}, {diff.removed.length} removed{diff.removed.length ? ` (${diff.removed.join(", ")})` : ""}.
+          {earlier > 0 && ` ${earlier} attempt${earlier === 1 ? "" : "s"} on earlier revisions kept.`}
+        </p>
+      )}
+      <PolicyPanel guide={guide} policy={policy} change={(p) => change(savePolicy(w, p))} />
+      {lock ? (
+        <p className="error" role="alert">
+          This course is locked for {lock.label || "an exam window"} until {fmtTime(lock.end)}. Its guides open again after that.
+        </p>
+      ) : (
+        <>
+          <div className="row wrap guide-toolbar">
+            <label className="guide-toggle">
+              <input
+                type="checkbox"
+                checked={progress.tryFirst}
+                onChange={(e) => change(saveProgress(w, guide, () => ({ tryFirst: e.target.checked })))}
+              />
+              Try it first: hide worked steps until I attempt or ask
+            </label>
+          </div>
+          {sheet.readFirst?.rows.length ? (
+            <div className="panel guide-readfirst">
+              <h2>{sheet.readFirst.title}</h2>
+              <ul>
+                {sheet.readFirst.rows.map((r, i) => (
+                  <li key={i}>
+                    <strong>{r.questions}:</strong> <Html text={r.issue} /> <Html text={r.action} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {sheet.styles.map((st, i) => {
+            const qs = sheet.questions.filter((q) => q.style === st.id);
+            if (!qs.length) return null;
+            return (
+              <section key={st.id} className="guide-style" aria-label={st.name}>
+                <h2>
+                  Style {st.number ?? i + 1}: {st.name}
+                </h2>
+                <details className="guide-lesson" open>
+                  <summary>Lesson</summary>
+                  {(["idea", "spot", "move", "why", "trap"] as const).map((k) => (
+                    <p key={k}>
+                      <strong>{{ idea: "The idea.", spot: "Spot it.", move: "The move.", why: "Why it works.", trap: "Trap." }[k]}</strong> <Html text={st.lesson[k]} />
+                    </p>
+                  ))}
+                </details>
+                {qs.map((q) => (
+                  <GuideItem
+                    key={q.id}
+                    w={w}
+                    guide={guide}
+                    revisionId={rev.id}
+                    view={itemView(guide, rev.id, q, policy, progress)}
+                    progress={progress}
+                    policy={policy}
+                    attempts={attempts.filter((a) => a.revisionId === rev.id && a.itemId === q.id)}
+                    change={change}
+                    record={record}
+                  />
+                ))}
+              </section>
+            );
+          })}
+          <details className="guide-print">
+            <summary>Print this guide (answers in their own section)</summary>
+            <StudySheetView sheet={sheet} />
+          </details>
+        </>
+      )}
+    </section>
+  );
+}
+
+function PolicyPanel({ guide, policy, change }: { guide: StudyGuide; policy: CoursePolicy; change: (p: CoursePolicy) => void }) {
+  const [label, setLabel] = useState("");
+  const [start, setStart] = useState("");
+  const [end, setEnd] = useState("");
+  const s = Date.parse(start), e = Date.parse(end);
+  return (
+    <details className="panel guide-policy">
+      <summary>Course policy{guide.courseId ? "" : " for this guide"}</summary>
+      <label>
+        AI help for this course
+        <select value={policy.aiHelp} onChange={(ev) => change({ ...policy, aiHelp: ev.target.value as CoursePolicy["aiHelp"] })}>
+          <option value="unset">Not set</option>
+          <option value="allowed">Allowed</option>
+          <option value="not-allowed">Not allowed</option>
+        </select>
+      </label>
+      <p className="muted small">
+        Collected work is never solved, keyed or checked. {policy.collected.length} item{policy.collected.length === 1 ? "" : "s"} marked collected by you; items the guide tags as collected are always blocked.
+      </p>
+      <h3>Exam windows</h3>
+      {policy.examWindows.length ? (
+        <ul>
+          {policy.examWindows.map((x) => (
+            <li key={x.id} className="row wrap">
+              <span>
+                {x.label || "Exam window"}: {fmtTime(x.start)} to {fmtTime(x.end)}
+              </span>
+              <button className="quiet" onClick={() => change({ ...policy, examWindows: policy.examWindows.filter((y) => y.id !== x.id) })}>
+                Remove {x.label || "exam window"}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted small">No exam windows. During a window, this course's guides stay closed.</p>
+      )}
+      <div className="row wrap">
+        <label>
+          Label
+          <input value={label} onChange={(ev) => setLabel(ev.target.value)} placeholder="Take-home final" />
+        </label>
+        <label>
+          Starts
+          <input type="datetime-local" value={start} onChange={(ev) => setStart(ev.target.value)} />
+        </label>
+        <label>
+          Ends
+          <input type="datetime-local" value={end} onChange={(ev) => setEnd(ev.target.value)} />
+        </label>
+        <button
+          disabled={!(s < e)}
+          onClick={() => {
+            change({ ...policy, examWindows: [...policy.examWindows, { id: crypto.randomUUID(), label: label.trim(), start: s, end: e }] });
+            setLabel("");
+            setStart("");
+            setEnd("");
+          }}
+        >
+          Add exam window
+        </button>
+      </div>
+    </details>
+  );
+}
+
+function VisualFrame({ visual, label }: { visual: Visual | Visual[]; label: string }) {
+  const ref = useRef<HTMLIFrameElement>(null);
+  const doc = useMemo(() => visualDocument(visual), [visual]);
+  return (
+    <iframe
+      ref={ref}
+      className="guide-visual"
+      title={label}
+      sandbox="allow-same-origin"
+      srcDoc={doc}
+      onLoad={() => {
+        const d = ref.current?.contentDocument;
+        if (d?.body && ref.current) ref.current.style.height = Math.ceil(d.body.getBoundingClientRect().height) + 8 + "px";
+      }}
+    />
+  );
+}
+
+const markLabel = (a: GuideAttempt) =>
+  a.mark === "self" ? "self-marked" : a.mark === "printed-key" ? "printed key" : a.mark === "computed-key" ? "computed key" : "AI proposal, not a mark";
+
+function GuideItem({
+  w,
+  guide,
+  revisionId,
+  view,
+  progress,
+  policy,
+  attempts,
+  change,
+  record,
+}: {
+  w: Workspace;
+  guide: StudyGuide;
+  revisionId: string;
+  view: ItemView;
+  progress: GuideProgress;
+  policy: CoursePolicy;
+  attempts: GuideAttempt[];
+  change: (next: Workspace) => void;
+  record: (next: Workspace) => void;
+}) {
+  const q = view.item;
+  const [answer, setAnswer] = useState("");
+  const [result, setResult] = useState<{ correct: boolean; text: string } | null>(null);
+  const revealed = Math.min(progress.revealed[view.key] ?? 0, view.steps.length);
+  const hidden = progress.tryFirst && revealed === 0 && attempts.length === 0;
+  const learnerCollected = policy.collected.includes(`${guide.id}/${q.id}`);
+  const reveal = (n: number) => change(saveProgress(w, guide, (p) => ({ revealed: { ...p.revealed, [view.key]: n } })));
+  const setCollected = (on: boolean) =>
+    change(savePolicy(w, { ...policy, collected: on ? [...policy.collected, `${guide.id}/${q.id}`] : policy.collected.filter((k) => k !== `${guide.id}/${q.id}`) }));
+  const last = attempts.at(-1);
+
+  return (
+    <article className={`guide-item${view.collected ? " collected" : ""}`} id={`guide-item-${q.id}`} aria-labelledby={`guide-q-${q.id}`}>
+      <header className="guide-item-head" id={`guide-q-${q.id}`}>
+        <span className="badge">{q.id}</span>
+        {q.ref ? <span className="guide-ref">Source {refText(q.ref)}</span> : <span className="guide-ref draft">Draft: no source location</span>}
+        {view.status === "collected" && <span className="guide-chip">Collected work</span>}
+        {view.status === "disputed" && <span className="guide-chip">Disputed</span>}
+        {q.flag && view.status !== "disputed" && <span className="guide-chip">{q.flag}</span>}
+      </header>
+      <Html as="p" className="guide-prompt" text={q.prompt} />
+      {q.visual && !view.collected && <VisualFrame visual={q.visual} label={`Picture for ${q.id}`} />}
+      {view.collected ? (
+        <div className="guide-collected">
+          <p>Collected or graded work. Lumen does not solve, key or check it.</p>
+          {learnerCollected && !q.collected && (
+            <button className="quiet" onClick={() => setCollected(false)}>
+              Unmark {q.id} as collected work
+            </button>
+          )}
+        </div>
+      ) : (
+        <>
+          {view.readings.length >= 2 && (
+            <div className="guide-readings">
+              <p className="small">
+                {view.disputed
+                  ? "This question can be read more than one way. Choose the reading your instructor means; until then it stays out of scoring."
+                  : `Reading chosen: ${view.readings[view.reading!].reading}.`}
+              </p>
+              <div className="row wrap">
+                {view.readings.map((r, i) => (
+                  <button
+                    key={i}
+                    aria-pressed={view.reading === i}
+                    onClick={() => {
+                      setResult(null);
+                      change(saveProgress(w, guide, (p) => ({ resolved: { ...p.resolved, [view.key]: i } })));
+                    }}
+                  >
+                    Use reading: {r.reading}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {view.table && <FillTableWidget w={w} guide={guide} revisionId={revisionId} view={view} table={view.table} progress={progress} record={record} change={change} />}
+          {view.check && (
+            <form
+              className="guide-check"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!answer.trim()) return;
+                const g = gradeCheck(view.check!, answer);
+                record(recordAttempt(w, guide, revisionId, view, { part: "check", response: [answer], correct: g.correct, rule: g.rule, mark: keyMark(view.check!.key) }));
+                setResult({ correct: g.correct, text: answer });
+              }}
+            >
+              <label>
+                Your answer to {q.id}
+                <input value={answer} onChange={(e) => { setAnswer(e.target.value); setResult(null); }} autoComplete="off" spellCheck={false} />
+              </label>
+              <button type="submit" disabled={!answer.trim()}>
+                Check answer
+              </button>
+              <p className="muted small">{checkHint(view.check)}</p>
+              {result && (
+                <p role="status" className={`feedback ${result.correct ? "good" : "wrong"}`}>
+                  {result.correct ? `Correct, by the ${view.check.key} key.` : `Not yet: "${result.text}" does not match the ${view.check.key} key. The worked steps show where it comes from.`}
+                </p>
+              )}
+            </form>
+          )}
+          <div className="guide-steps" aria-label={`Worked steps for ${q.id}`}>
+            {hidden ? (
+              <button onClick={() => reveal(1)}>Show worked steps for {q.id}</button>
+            ) : (
+              <>
+                <ol>
+                  {view.steps.slice(0, revealed).map((s, i) => (
+                    <Html key={i} as="li" className="guide-step" text={s} />
+                  ))}
+                </ol>
+                {revealed < view.steps.length ? (
+                  <div className="row wrap">
+                    <button onClick={() => reveal(revealed + 1)}>
+                      Show step {revealed + 1} of {view.steps.length}
+                    </button>
+                    {view.steps.length - revealed > 1 && (
+                      <button className="quiet" onClick={() => reveal(view.steps.length)}>
+                        Show all steps
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <>
+                    {view.readings.length >= 2 && (
+                      <ul className="guide-reading-keys">
+                        {view.readings.map((r, i) => (
+                          <li key={i}>
+                            <Html text={r.reading} />: <Html text={r.steps} /> = <strong>{r.answer}</strong>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {view.check && <p className="small">Key: {checkKeyText(view.check)}</p>}
+                    <Html as="p" className="guide-teach" text={"**Teach:** " + view.teach} />
+                    {!view.check && !view.table && (
+                      <div className="row wrap">
+                        <span className="small">Mark yourself:</span>
+                        {[true, false].map((ok) => (
+                          <button
+                            key={String(ok)}
+                            onClick={() => record(recordAttempt(w, guide, revisionId, view, { part: "self", response: [], correct: ok, mark: "self" }))}
+                          >
+                            {ok ? "I had it" : "I missed it"}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+              </>
+            )}
+          </div>
+          <div className="row wrap guide-item-foot">
+            <span className="muted small">
+              {attempts.length
+                ? `${attempts.length} attempt${attempts.length === 1 ? "" : "s"} on this revision · last ${last!.correct === null ? "unmarked" : last!.correct ? "correct" : "missed"} (${markLabel(last!)}${last!.scored ? "" : ", not scored"})`
+                : "No attempts yet"}
+            </span>
+            {q.ref && (
+              <button className="quiet" onClick={() => setCollected(true)}>
+                Mark {q.id} as collected work
+              </button>
+            )}
+          </div>
+        </>
+      )}
+    </article>
+  );
+}
+
+function FillTableWidget({
+  w,
+  guide,
+  revisionId,
+  view,
+  table,
+  progress,
+  change,
+  record,
+}: {
+  w: Workspace;
+  guide: StudyGuide;
+  revisionId: string;
+  view: ItemView;
+  table: FillTable;
+  progress: GuideProgress;
+  change: (next: Workspace) => void;
+  record: (next: Workspace) => void;
+}) {
+  const saved = progress.widgets[view.key] ?? [];
+  const asks = askedCells(table).length;
+  const [entries, setEntries] = useState<string[]>(() => Array.from({ length: asks }, (_, i) => saved[i] ?? ""));
+  const [cells, setCells] = useState<boolean[] | null>(null);
+  const persist = (next: string[]) => {
+    if (next.join("\u0000") !== saved.join("\u0000")) change(saveProgress(w, guide, (p) => ({ widgets: { ...p.widgets, [view.key]: next } })));
+  };
+  let n = 0;
+  return (
+    <div className="guide-table">
+      <table className="quiz-table">
+        <thead>
+          <tr>
+            {table.head.map((h, i) => (
+              <th key={i}>{h}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {table.rows.map((r, ri) => (
+            <tr key={ri}>
+              {r.map((c, ci) => {
+                if (!c || typeof c !== "object") return <td key={ci}>{String(c)}</td>;
+                const i = n++;
+                return (
+                  <td key={ci} className={cells ? (cells[i] ? "guide-cell-ok" : "guide-cell-miss") : undefined}>
+                    <input
+                      aria-label={`${view.item.id} row ${ri + 1}, ${table.head[ci]}`}
+                      value={entries[i]}
+                      inputMode="decimal"
+                      onChange={(e) => {
+                        const next = entries.slice();
+                        next[i] = e.target.value;
+                        setEntries(next);
+                        setCells(null);
+                      }}
+                      onBlur={() => persist(entries)}
+                    />
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {table.caption && <p className="muted small">{table.caption}</p>}
+      <button
+        disabled={entries.every((e) => !e.trim())}
+        onClick={() => {
+          const g = gradeTable(table, entries);
+          const withState = saveProgress(w, guide, (p) => ({ widgets: { ...p.widgets, [view.key]: entries } }));
+          record(recordAttempt(withState, guide, revisionId, view, { part: "table", response: entries, correct: g.correct, rule: "fill-table-v1", mark: keyMark(table.key) }));
+          setCells(g.cells);
+        }}
+      >
+        Check table for {view.item.id}
+      </button>
+      {cells && (
+        <p role="status" className={`feedback ${cells.every(Boolean) ? "good" : "wrong"}`}>
+          {cells.every(Boolean) ? "Every cell matches the key." : `${cells.filter((x) => !x).length} of ${cells.length} cells do not match yet; they are marked.`}
+        </p>
+      )}
+    </div>
+  );
+}

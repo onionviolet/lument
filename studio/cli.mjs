@@ -1,4 +1,4 @@
-// Render a Lumen study sheet (JSON, schema lumen-study-sheet-1) to HTML and PDF.
+// Render a Lumen study sheet (JSON, schema lumen-study-sheet-1 or -2) to HTML and PDF.
 //   node studio/cli.mjs <sheet.json> [out-dir]
 // Needs Node 22.18+ (runs the TypeScript core directly) and Google Chrome for PDF.
 import { readFileSync } from "node:fs";

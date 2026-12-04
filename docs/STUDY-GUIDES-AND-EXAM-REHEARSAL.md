@@ -1,6 +1,6 @@
 # Interactive study guides and Exam Rehearsal
 
-*Planned feature. Not built. Audience: anyone implementing it, and learners deciding whether it fits how they study. Status and order live in [ROADMAP](../ROADMAP.md#interactive-study-guides-and-exam-rehearsal).*
+*Planned feature. Slice 1 (GL1-GL5, a minimal GL6 diff, SG1-SG3 without code checks, SG5 for math, SG8) is built; [PROJECT.md](../PROJECT.md) records its state. The rest is not built. Audience: anyone implementing it, and learners deciding whether it fits how they study. Status and order live in [ROADMAP](../ROADMAP.md#interactive-study-guides-and-exam-rehearsal).*
 
 ## The problem
 

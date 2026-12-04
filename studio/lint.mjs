@@ -5,6 +5,12 @@ export function lintStudySheet(sheet) {
   const qs = Array.isArray(sheet?.questions) ? sheet.questions : [];
   for (const q of qs) {
     const id = q?.id ?? "?";
+    // v2 guide: collected work carries no steps by design; items need a source location.
+    if (sheet?.schema === "lumen-study-sheet-2") {
+      if (q?.collected === true) continue;
+      if (!q?.ref) w.push({ question: id, gate: "G9", message: "No ref (the source's own number and page). The item stays a draft in Lumen." });
+      if (!q?.check && !q?.table && !(q?.readings || []).some((r) => r?.check)) w.push({ question: id, gate: "G10", message: "No check. The learner can only self-mark it." });
+    }
     const steps = Array.isArray(q?.steps) ? q.steps : [];
     if (steps.length < 2) w.push({ question: id, gate: "G5", message: "Only one step. Show each consequential calculation and where each number came from." });
     if (typeof q?.teach === "string" && q.teach.trim().length < 20) w.push({ question: id, gate: "G6", message: "Teach line is very short. Say why the method applies." });

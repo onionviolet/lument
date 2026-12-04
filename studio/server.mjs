@@ -21,7 +21,7 @@ const outDir = await realpath(outArg);
 const guidancePath = resolve(opt("--guidance") ?? join(import.meta.dirname, "../docs/TEACHING-GUIDANCE.md"));
 
 const reply = (value, isError = false) => ({ content: [{ type: "text", text: typeof value === "string" ? value : JSON.stringify(value, null, 2) }], isError });
-const sheetInput = z.object({ sheet: z.record(z.string(), z.unknown()).describe("A lumen-study-sheet-1 document.") }).strict();
+const sheetInput = z.object({ sheet: z.record(z.string(), z.unknown()).describe("A lumen-study-sheet-1 or lumen-study-sheet-2 document.") }).strict();
 const readOnly = { readOnlyHint: true, openWorldHint: false };
 
 const SCHEMA_HELP = {
@@ -31,6 +31,15 @@ const SCHEMA_HELP = {
   question: "{ id, style, prompt, steps:[text], teach, flag?, readings?:[{reading,steps,answer}], visual?: Visual|Visual[], sourceId?, noteId? }",
   text: "Plain text with **bold** and *italic* only. HTML is escaped.",
   visualKinds: ["pascal", "lattice", "venn2", "venn3", "sticks", "slots", "bits", "bars", "table", "circle", "chips", "split", "nested", "caption"],
+  v2: {
+    schema: "lumen-study-sheet-2 (an interactive study guide; same fields as v1 plus the ones below)",
+    source: "{ label, note?, file?, author?, posted?: YYYY-MM-DD, retrieved?: YYYY-MM-DD }",
+    question: "adds ref?:{label (the source's own number), page?, locator?}, check?: Check, table?: FillTable, collected?: true. Items without ref stay drafts.",
+    check: "{kind:'numeric', answer:number, tolerance?, unit?, key} | {kind:'expression', answer:'polynomial in x, integer coefficients', key} | {kind:'text', accepted:[...], key}; key is 'computed' (you worked and checked it) or 'printed' (the source prints it)",
+    table: "{ head:[...], rows:[[cell...]], caption?, key } where a cell is text, a number or {ask: answer} for a blank the learner fills",
+    readings: "two or more readings make the item disputed; give each reading its own check and no question-level check",
+    collected: "collected or graded work: ref only, no steps, teach, check, table or readings",
+  },
   note: "Call validate_study_sheet for exact limits per visual. Read teaching_guidance before drafting.",
 };
 
