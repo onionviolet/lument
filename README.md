@@ -20,7 +20,7 @@ It pairs with [itembank](https://github.com/onionviolet/itembank): itembank is w
 
 Flashcards, Learn, Test, Write, Spell and Match over the same cards. Learn has a mastery meter: rounds of seven, and a card only counts as mastered after a correct typed answer.
 
-![Learn mode on the sample Derivatives set, showing the first card, a mastery bar and the course sidebar](docs/assets/learn.png)
+![Learn mode on the sample Derivatives set: a prompt card asking for the derivative of x squared, under a progress bar reading 4 not seen of 4 cards](docs/assets/learn.png)
 
 - **Diagram labels.** Click an image to drop a marker. Each marker becomes a card, so backups and trash just work.
 - **Anki export** for your own sets, with card IDs as GUIDs and the math converted.
@@ -124,10 +124,10 @@ Browser and desktop don't share data. A backup is how you move between them.
 
 ### 6. Bring an agent (optional)
 
-The app works fine without this. The MCP server talks over stdio, so register this command in your MCP host:
+The app works fine without this. The MCP server talks over stdio, so register this command in your MCP host with absolute paths. `--root` is the folder you linked in the Lesson reader:
 
 ```sh
-node scripts/lumen-mcp.mjs --root /absolute/path/to/lesson-folder
+node /absolute/path/to/lumen/scripts/lumen-mcp.mjs --root /absolute/path/to/lesson-folder
 ```
 
 Add `--course-id COURSE_ID` to work inside one course. Changes go to the desktop app, not a browser tab. The background queue and its tools are described in [docs/BACKGROUND-MCP.md](docs/BACKGROUND-MCP.md). On macOS, `./scripts/lumen link <folder>` and `./scripts/lumen open <file.md>` drive the desktop app from a terminal.
