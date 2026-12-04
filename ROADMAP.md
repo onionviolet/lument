@@ -162,6 +162,18 @@ The user's subsequent implementation request authorized this extension. [Impleme
 
 The existing source/objective/set relationships power the course home; a course link in ordinary Markdown associates captured notes without a new schema. Files/photos preserve originals for later transcription/review. Browser and desktop profiles remain separate, with explicit backup transfer rather than silent shared storage. Desktop is now an Electron trial, superseding the earlier undecided framework status for this delivered slice; adoption beyond the local trial still depends on usability/resource evaluation. Full course-graph editing, general interactive-artifact authoring, persistent root synchronization/write-back, embedded course websites, calendar/grade planning and the EMT OCR workflow remain outside this extension.
 
+## Interactive study guides and Exam Rehearsal
+
+User direction, 2026-12-04: make study guides built from an instructor's review interactive, and keep exam practice as a **separate** feature. Both share one guide layer and must work for any course, self-study, certification or language learner. Full requirements, owners and gates: [study guides and Exam Rehearsal](docs/STUDY-GUIDES-AND-EXAM-REHEARSAL.md). "Exam Rehearsal" builds on the quiz runner's existing exam mode rather than replacing it.
+
+| ID group | Feature | Planned role and boundary |
+| --- | --- | --- |
+| GL1-GL8 | **Shared guide layer** | Review source records, stable items in the source's numbering, one attempt history, per-course policy (AI use, collected work, exam windows), disputed readings, revisions with diff, S2 exercise families and a later detection-only notice. No new mastery score. |
+| SG1-SG8 | **Interactive study guide** | The lesson studio's study sheet, extended to v2: explanation-first reveals, answer and code checks, fresh variants, subject widgets, a guide that collapses what you know, revision marks and an authoring skill. v1 sheets keep working. |
+| XR1-XR6 | **Exam Rehearsal** | Exam profiles from the stated format or blueprint, rehearsals from reviewed items, the existing timed exam mode with deferred feedback, a miss map back to guide blocks, a session planner that explains its picks and a lock during exam windows. |
+
+Order: GL1-GL5, then the guide for one automatically checkable subject with its authoring skill, then one exercise family, then Exam Rehearsal. This entry plans the feature; it does not authorize implementation.
+
 ## Sequence and acceptance gates
 
 These milestones supersede the old A1-A7 ordering in the October 16 gap map. They do not remove original required workflows. At the start of any later implementation, check the live tree and dated evidence; do not repeat completed storage or audit work merely because an old prompt lists it first.
