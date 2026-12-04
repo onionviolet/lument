@@ -28,6 +28,7 @@ docs/*
 !docs/DOCUMENT-INTAKE.md
 !docs/AI-NATIVE.md
 !docs/AGENT_VERIFICATION.md
+!docs/STUDY-GUIDES-AND-EXAM-REHEARSAL.md
 outputs/*
 !outputs/.gitkeep
 studio/examples/math1400*
