@@ -1,6 +1,6 @@
 # Reimagine pass: the areas that don't serve the goal
 
-*Type: proposal. Audience: the owner (decisions) and whoever implements the study guide and Exam Rehearsal. December 4, 2026, on `main` at `6ddffcf`. Nothing here is an accepted decision or a change to the shipped app.*
+*Type: proposal. Audience: the owner (decisions) and whoever implements the study guide and Exam Rehearsal. December 4, 2026, on `main` at `6ddffcf`. The decisions section was accepted December 4, 2026; the rest remains a proposal until built.*
 
 **Short version.** Lumen's foundation fits its goal: one-question runner, source citations, local saves, backups and resume. Five areas fight the goal, and four get redesign options below. The biggest structural call: **make the interactive guide the home of a course that has one, not the home of the app.** Today stays the app's entry and points into guide sections. Quick sets keep working with no course or guide.
 
@@ -126,12 +126,19 @@ The `now-today-next-day.png` capture was taken in the same tab as the backup res
 
 ## Decisions for the owner
 
-| ID | Decision | Recommendation |
+Accepted December 4, 2026. The owner delegated the calls ("do what fits my goals the best"), so each one takes the recommendation that keeps quick sets working without a course while making course-led study, the owner's main use, the shortest path.
+
+| ID | Decision | Accepted |
 |---|---|---|
-| D1 | Guide as the app's home (A-O3) or the course's home (A-O2) | A-O2 |
-| D2 | Two practice doors, Cards and Questions, with authoring moved to Library (B-O1) | Yes, after the December 1 O1/O2 choice, since both touch `routes.ts` |
-| D3 | Retire the EMT "Practice target" into an exam profile (C-O2) | Yes, as the first Exam Rehearsal slice |
-| D4 | Learning studio becomes actions on material, not a destination (D-O2) | Yes, once the guide has its own route |
+| D0 | Course-first shell (December 1 navigation audit, O1) vs activity grouping (O2) | **O1, staged.** The first stage counts linked and unlinked sets in a read-only copy of the real profile. If most sets are unlinked, ship the location bar and Today list first and hold the sidebar change. |
+| D1 | Guide as the app's home (A-O3) or the course's home (A-O2) | **A-O2.** Today stays the app's entry. A course with a guide opens on its Guide tab. |
+| D2 | Two practice doors, Cards and Questions, with authoring moved to Library (B-O1) | **Yes**, built with D0's course tabs. B-O3 only through "Practice this section" in guides. |
+| D3 | Retire the EMT "Practice target" into an exam profile (C-O2) | **Yes**, as the first Exam Rehearsal slice. Scores and history must not change. |
+| D4 | Learning studio becomes actions on material, not a destination (D-O2) | **Yes.** The Practice "Study guides" tab goes once the course Guide tab and Library list exist. |
+
+**Why not the alternatives.** A-O3 breaks "quick sets must stay useful without a course". B-O2 mixes evidence types on one screen. C-O3 loses the cross-course quiz view. D-O3 merges three proven readers; its split view stays a later step.
+
+**Build order.** (1) D0 stage one plus C-O1 and the F5 fix. (2) D0 shell with D1, D2 and D4. (3) D3 with XR1-XR4. Each stage is its own PR.
 
 C-O1 (starts first) and the F5 fix (open the passage section) need no decision. They are ordinary UI fixes under the feel rules.
 
