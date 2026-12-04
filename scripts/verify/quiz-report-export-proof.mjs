@@ -114,6 +114,7 @@ try {
   assert.ok(initial.text.includes('"SYNTHETIC course, ""CSV""\nUnit A"'), "CSV must quote the comma/newline and double embedded quotes.");
   pass("actual collection CSV download preserves 2/4 attempt denominator, withholds low-evidence percentage and escapes comma, quotes and newline in the name");
 
+  { const customize = page.locator("details.quiz-customize"); await customize.waitFor({ state: "attached" }); if (!await customize.evaluate(e => e.open)) await customize.locator(":scope > summary").click(); }
   await page.getByRole("combobox", { name: "Practice collection", exact: true }).selectOption("oldcol");
   await page.getByRole("searchbox", { name: "Find questions", exact: true }).fill("SYNTHETIC o2");
   await page.getByLabel("Questions in session", { exact: true }).fill("1");

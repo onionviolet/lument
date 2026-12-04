@@ -193,6 +193,7 @@ const shot = (page, name) => page.screenshot({ path: `${OUT}/${name}.png` });
   const { ctx, page } = await fresh({ width: 390, height: 844 });
   await restore(page, `${FIX}/emt-synthetic.lumen.zip`);
   await openSidebarPage(page, "Practice quizzes");
+  { const customize = page.locator("details.quiz-customize"); await customize.waitFor({ state: "attached" }); if (!await customize.evaluate(e => e.open)) await customize.locator(":scope > summary").click(); }
   const builder = page.getByRole("region", { name: "Build a practice session" });
   const shuffle = builder.getByLabel("Shuffle questions before selecting the session");
   await expect(shuffle).toBeChecked();
@@ -236,11 +237,13 @@ const shot = (page, name) => page.screenshot({ path: `${OUT}/${name}.png` });
   await expect(builder.getByLabel("Question format").locator('option[value="fill-blank"]')).toHaveText(/\(1\)$/);
   await expect(builder.getByLabel("Question format").locator('option[value="numeric"]')).toHaveJSProperty("disabled", true);
   await expect(builder.getByRole("status").filter({ hasText: "matching reviewed" })).toContainText("1 matching reviewed question");
-  await expect(page.getByRole("region", { name: "Scheduled question review" })).toContainText("Next question review");
+  await expect(page.getByRole("region", { name: "Due today" })).toContainText("Next question review");
   await saved(page);
   await page.clock.setFixedTime(new Date(Date.now() + 25 * 60 * 60 * 1000));
   await page.reload();
   await openSidebarPage(page, "Practice quizzes");
+  // Customize stays open in this tab after a reload.
+  await expect(page.locator("details.quiz-customize")).toHaveAttribute("open", "");
   await expect(builder.getByLabel("Practice history")).toHaveValue("missed");
   await expect(shuffle).not.toBeChecked();
   await expect(builder.getByLabel("Question format")).toHaveValue("fill-blank");

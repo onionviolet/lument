@@ -138,6 +138,7 @@ try {
   await saved();
   const initial = await snapshot();
   await openSidebarPage(page, "Practice quizzes");
+  { const customize = page.locator("details.quiz-customize"); await customize.waitFor({ state: "attached" }); if (!await customize.evaluate(e => e.open)) await customize.locator(":scope > summary").click(); }
   const builder = page.getByRole("region", { name: "Build a practice session", exact: true });
   const course = builder.getByRole("combobox", { name: "Practice course", exact: true }),
     collection = builder.getByRole("combobox", { name: "Practice collection", exact: true });

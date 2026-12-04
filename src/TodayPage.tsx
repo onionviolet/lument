@@ -3,7 +3,8 @@ import type { Course, Note, Session, Workspace } from "./model";
 import { readPdfResume } from "./pdf-resume";
 import { ReadingProgress } from "./ReadingProgress";
 import { classDayLabel, todayOf, type TodayReading } from "./today";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { courseCode, courseIndex } from "./course-index";
 import { scheduledQuestions } from "./weak-spots";
 
 export default function Today({
@@ -48,13 +49,52 @@ export default function Today({
       open: () => resumeQuiz(run.id),
     })),
   ].sort((a, b) => b.started - a.started);
-  const resumeButton = (entry: typeof resumable[number]) => (
-    <li key={entry.id}>
-      <button className="quiet" onClick={entry.open} aria-describedby={`resume-${entry.id}`}>{entry.title}</button>
-      <small id={`resume-${entry.id}`}>{entry.detail}</small>
-    </li>
-  );
-  function reading(r: TodayReading) {
+  const hasDueCards = today.due.length > 0;
+  const index = useMemo(() => hasDueCards ? courseIndex(w) : undefined, [hasDueCards, w.courses, w.sets, w.sources, w.notes]);
+  const [expanded, setExpanded] = useState(false);
+  // One ranked list: unfinished work first, then today's readings, then due
+  // review. Each row says why it is here; the first is the suggested start.
+  const rows: Row[] = [
+    ...resumable.map((entry) => ({
+      key: entry.id, kind: "continue" as const, label: entry.title, detail: entry.detail, run: entry.open,
+    })),
+    ...today.readings.filter((r) => !r.item.done).map((r) => ({ key: "read:" + readingKey(r), kind: "read" as const, reading: r })),
+  ];
+  if (today.due.length) {
+    const sets = today.due;
+    const codes = [...new Set(sets.map(({ set }) => index?.ofSet.get(set.id)).filter(Boolean).map((c) => courseCode(c!)))];
+    rows.push(sets.length > 1 ? {
+      key: "due-cards", kind: "review" as const, label: "Review across sets",
+      detail: `${today.dueCount} due ${today.dueCount === 1 ? "card" : "cards"} in ${sets.length} sets${codes.length ? " · " + codes.join(", ") : ""}`,
+      run: () => review(),
+    } : {
+      key: "due-cards", kind: "review" as const, label: "Review due cards",
+      detail: `${sets[0].count} due ${sets[0].count === 1 ? "card" : "cards"} · ${sets[0].set.title}${codes.length ? " · " + codes[0] : ""}`,
+      run: () => review(sets[0].set.id),
+    });
+  }
+  if (dueQuestions.length && !unfinishedDue) rows.push({
+    key: "due-questions", kind: "review" as const, label: `Review due questions (${Math.min(10, dueQuestions.length)})`,
+    detail: `${dueQuestions.length} ${dueQuestions.length === 1 ? "question" : "questions"} due · oldest first`,
+    run: reviewQuestions, question: true,
+  });
+  const doneReadings = today.readings.filter((r) => r.item.done);
+  const LIMIT = 5;
+  const shown = expanded ? rows : rows.slice(0, LIMIT);
+  function row(entry: Row, i: number) {
+    if (entry.kind === "read") return reading(entry.reading, i === 0);
+    return (
+      <li key={entry.key} aria-label={entry.question ? "Question review" : undefined}>
+        <span className="today-mark" aria-hidden="true" />
+        <div>
+          <button className={i === 0 ? "primary" : "quiet"} disabled={!enabled || !entry.run} onClick={entry.run}
+            aria-describedby={`next-${entry.key}`}>{entry.label}</button>
+          <small id={`next-${entry.key}`}>{entry.detail}</small>
+        </div>
+      </li>
+    );
+  }
+  function reading(r: TodayReading, first = false) {
     const { item, course, day } = r;
     const selection = { courseId: course.id, assignmentId: assignmentKey(day, item) };
     const source =
@@ -66,15 +106,15 @@ export default function Today({
     const resume =
       source && revision && pages ? readPdfResume(course.id, source.id, revision.id, pages, selection.assignmentId) : undefined;
     const detail = [
-      course.title,
-      r.overdue ? "from " + classDayLabel(r.day.date) : "",
+      courseCode(course),
+      r.overdue ? "from " + classDayLabel(r.day.date) : item.done ? "read" : "due today",
       item.scope,
       resume && !item.done ? "resume at p. " + resume.page : "",
     ]
       .filter(Boolean)
       .join(" · ");
     return (
-      <li key={course.id + selection.assignmentId} data-done={item.done || undefined}>
+      <li key={course.id + selection.assignmentId} data-done={item.done || undefined} className="today-reading">
         <input
           type="checkbox"
           checked={!!item.done}
@@ -85,18 +125,18 @@ export default function Today({
         <div>
           {item.kind === "link" ? (
             <a href={item.target} target="_blank" rel="noreferrer">
-              {item.title} ↗
+              Read {item.title} ↗
             </a>
           ) : (
             <button
-              className="quiet"
+              className={first ? "primary" : "quiet"}
               disabled={!enabled || (!revision && !note)}
               onClick={() => {
                 if (source && revision) read(source.id, revision.id, resume?.page ?? item.page, selection);
                 if (note) openNote(note);
               }}
             >
-              {item.title}
+              Read {item.title}
             </button>
           )}
           <small>{detail}</small>
@@ -108,86 +148,46 @@ export default function Today({
     );
   }
   const scheduled = w.courses.some((c) => c.readingSchedule?.length);
+  const nextCard = today.nextDue ? "Next card review " + whenDue(today.nextDue, now) + "." : "";
+  const nextQuestion = schedule.length && !dueQuestions.length ? "Next question review " + whenDue(schedule[0].due, now) + "." : "";
   return (
     <div className="today">
-      <div className="page-top row between wrap">
-        <div>
-          <span className="eyebrow">
-            {now.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}
-          </span>
-          <h1>Today</h1>
-          <p className="today-headline">{dueQuestions.length && !today.dueCount && !today.readings.some((r) => !r.item.done)
-            ? questionHeadline : today.headline + (dueQuestions.length ? " " + questionHeadline : "")}</p>
-        </div>
-        <div className="row wrap">
-          <button onClick={browse} disabled={!enabled}>Browse study sets</button>
-          <button onClick={add} disabled={!enabled}>Quick capture</button>
-        </div>
+      <div className="page-top">
+        <span className="eyebrow">
+          {now.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}
+        </span>
+        <h1>Today</h1>
+        <p className="today-headline">{dueQuestions.length && !today.dueCount && !today.readings.some((r) => !r.item.done)
+          ? questionHeadline : today.headline + (dueQuestions.length ? " " + questionHeadline : "")}</p>
       </div>
-      {enabled && resumable.length > 0 && (
-        <section className="panel today-continue" aria-labelledby="today-continue">
-          <h2 id="today-continue">Continue studying</h2>
-          <ul role="list">{resumable.slice(0, 4).map(resumeButton)}</ul>
-          {resumable.length > 4 && (
-            <details>
-              <summary>More unfinished sessions ({resumable.length - 4})</summary>
-              <ul role="list">{resumable.slice(4).map(resumeButton)}</ul>
-            </details>
-          )}
-        </section>
-      )}
-      <div className="today-grid">
-        {scheduled && (
-        <section className="panel" aria-labelledby="today-readings">
-          <h2 id="today-readings">Today's readings</h2>
-          {today.readings.length ? (
-            <ul className="today-readings">{today.readings.map(reading)}</ul>
-          ) : (
-            <p className="muted">No readings are assigned for today.</p>
-          )}
-        </section>
-        )}
-        <section className="panel" aria-labelledby="today-due">
-          <h2 id="today-due">Due to review</h2>
-          <p className="today-count">
-            <strong>{today.dueCount}</strong> {today.dueCount === 1 ? "card" : "cards"}
+      <section className="panel today-next" aria-labelledby="today-next">
+        <h2 id="today-next">{rows.length ? "Next up" : "Nothing to do right now"}</h2>
+        {rows.length > 0 ? (
+          <ol className="today-next-list" role="list">{shown.map(row)}</ol>
+        ) : (
+          <p className="muted">
+            {[nextCard, nextQuestion].filter(Boolean).join(" ") ||
+              "Cards and questions come back here when their review is due, and readings on their class day."}
           </p>
-          {today.due.length ? (
-            <>
-              <ul className="today-due">
-                {today.due.slice(0, 4).map(({ set, count }) => (
-                  <li key={set.id}>
-                    <button
-                      className="quiet"
-                      disabled={!enabled}
-                      onClick={() => review(set.id)}
-                    >
-                      {set.title}
-                    </button>
-                    <span className="muted">{count}</span>
-                  </li>
-                ))}
-              </ul>
-              <button disabled={!enabled} onClick={() => review()}>
-                {today.due.length > 1 ? "Review across sets" : "Review due cards"}
-              </button>
-            </>
-          ) : (
-            <p className="muted">
-              {today.nextDue
-                ? "Next review " + whenDue(today.nextDue, now) + "."
-                : "Cards come back here after you study them, when their next review is due."}
-            </p>
-          )}
-          {schedule.length > 0 && <section aria-label="Question review">
-            <p className="today-count"><strong>{dueQuestions.length}</strong> {dueQuestions.length === 1 ? "question" : "questions"}</p>
-            {unfinishedDue ? <p className="muted">{enabled ? "Continue your unfinished due review in Continue studying." : "Finish your open test before continuing question review."}</p>
-              : dueQuestions.length ? <button disabled={!enabled || !reviewQuestions} onClick={reviewQuestions}>Review due questions ({Math.min(10, dueQuestions.length)})</button>
-                : <p className="muted">Next question review {whenDue(schedule[0].due, now)}.</p>}
-          </section>}
-        </section>
-        {today.upcoming.length > 0 && (
-        <section className="panel" aria-labelledby="today-upcoming">
+        )}
+        {rows.length > LIMIT && (
+          <button className="quiet small" aria-expanded={expanded} onClick={() => setExpanded((x) => !x)}>
+            {expanded ? "Show fewer" : `Show ${rows.length - LIMIT} more`}
+          </button>
+        )}
+        {doneReadings.length > 0 && (
+          <details className="today-done">
+            <summary>Read today ({doneReadings.length})</summary>
+            <ul className="today-next-list" role="list">{doneReadings.map((r) => reading(r))}</ul>
+          </details>
+        )}
+        <p className="today-more muted small">
+          <button className="quiet small" onClick={browse} disabled={!enabled}>Browse study sets</button>
+          <button className="quiet small" onClick={add} disabled={!enabled}>Quick capture</button>
+        </p>
+      </section>
+      {today.upcoming.length > 0 && (
+        <section className="panel today-upcoming-panel" aria-labelledby="today-upcoming">
           <h2 id="today-upcoming">Coming up</h2>
             <ul className="today-upcoming">
               {today.upcoming.map(({ course, day }) => (
@@ -202,9 +202,8 @@ export default function Today({
               ))}
             </ul>
         </section>
-        )}
-      </div>
-      {!scheduled && !today.readings.length && (
+      )}
+      {!scheduled && (
         <p className="muted small today-hint">
           Readings and class days appear here once a course has a reading schedule.
         </p>
@@ -212,6 +211,11 @@ export default function Today({
     </div>
   );
 }
+
+type Row =
+  | { key: string; kind: "continue" | "review"; label: string; detail: string; run?: () => void; question?: boolean }
+  | { key: string; kind: "read"; reading: TodayReading };
+const readingKey = (r: TodayReading) => r.course.id + assignmentKey(r.day, r.item);
 
 // "later today at 4:05 PM", "tomorrow", "Tue, Nov 24".
 function whenDue(due: number, now: Date) {

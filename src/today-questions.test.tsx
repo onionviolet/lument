@@ -33,7 +33,7 @@ it("surfaces due quiz questions on Today while retaining card review", () => {
   expect(html).toContain("1 question to review today.");
   expect(html).toContain('aria-label="Question review"');
   expect(html).toContain("Review due questions (1)");
-  expect(html).toContain("cards");
+  expect(html.indexOf("Review due questions (1)")).toBeGreaterThan(html.indexOf("Next up"));
   expect(html).not.toContain("Nothing scheduled for today.");
 });
 
@@ -50,5 +50,14 @@ it("does not enable a new question review while an active test blocks studying",
   let w = fixture();
   const collection = w.questionCollections![0];
   w = startRun(w, collection, "test", collection.items, 0, now);
-  expect(render(w, false)).toContain('<button disabled="">Review due questions (1)</button>');
+  expect(render(w, false)).toMatch(/<button class="(primary|quiet)" disabled=""[^>]*>Review due questions \(1\)<\/button>/);
+});
+
+it("ranks unfinished work first and says why each row is there", () => {
+  let w = fixture();
+  w = startRun(w, w.questionCollections![0], "practice", w.questionCollections![0].items, 0, now);
+  const html = render(w);
+  expect(html.indexOf("Resume Synthetic collection")).toBeLessThan(html.indexOf("Review due questions (1)"));
+  expect(html).toMatch(/<button class="primary"[^>]*>Resume Synthetic collection<\/button>/);
+  expect(html).toContain("Quiz · question 1 of 1");
 });

@@ -62,6 +62,7 @@ try {
   await page.locator('input[type=file]').setInputFiles(backup);
   await page.getByRole('button',{name:'Restore validated backup',exact:true}).click();await saved();
   await openSidebarPage(page,'Practice quizzes');
+  {const customize=page.locator('details.quiz-customize');await customize.waitFor({state:'attached'});if(!await customize.evaluate(e=>e.open))await customize.locator(":scope > summary").click();}
   const builder=page.getByRole('region',{name:'Build a practice session',exact:true});
   const course=builder.getByRole('combobox',{name:'Practice course',exact:true});
   const count=builder.getByRole('spinbutton',{name:'Questions in session',exact:true});

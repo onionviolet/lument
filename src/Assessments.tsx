@@ -1,5 +1,5 @@
 import { responseLines } from "./QuizRunner";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { QuestionPager, questionPageStart } from "./QuestionPager";
 import { useClock } from "./useCountdown";
 import { id, type Workspace, type ContextItem } from "./model";
@@ -81,6 +81,14 @@ export default function Assessments({
     [objectiveFilter, setObjectiveFilter] = useState("");
   const [draftPage, setDraftPage] = useState(0);
   const draftHeading = useRef<HTMLHeadingElement>(null);
+  const passageSummary = useRef<HTMLElement>(null);
+  // A passage carried over from a source lands on its maker, open and in view.
+  useEffect(() => {
+    if (!seed) return;
+    const summary = passageSummary.current;
+    summary?.scrollIntoView?.({ block: "start" });
+    summary?.focus?.();
+  }, [seed]);
   const [showAdvisories, setShowAdvisories] = useState(false);
   const [checkedDraft, setCheckedDraft] = useState<QuestionCollection>();
   const runId = onRunChange ? routedRunId : localRunId;
@@ -492,8 +500,9 @@ export default function Assessments({
               else draftHeading.current?.focus();
             });
           })} />
-          <details open={!w.questionCollections?.length}>
-            <summary>Create from a source passage</summary>
+          <details open={!!seed || !w.questionCollections?.length} aria-label="Create from a source passage">
+            <summary ref={passageSummary}>Create from a source passage</summary>
+            {seed && <p className="muted small" role="status">Passage loaded from {seed.title}{seed.page ? `, page ${seed.page}` : ""}. Check the excerpt, then author questions from it.</p>}
             {SourceControls({})}
             <div className="row wrap">
               <button

@@ -121,6 +121,7 @@ try {
   pass('course preferences are isolated, invalid size cannot launch, correct-history selection remains case-safe and phone layout stays usable');
   await page.getByRole('button',{name:'Leave this quiz'}).click();
   await openSidebarPage(page,'Practice quizzes');
+  {const customize=page.locator('details.quiz-customize');await customize.waitFor({state:'attached'});if(!await customize.evaluate(e=>e.open))await customize.locator(":scope > summary").click();}
   const builder=page.getByRole('region',{name:'Build a practice session'});
   await builder.getByLabel('Practice course').selectOption('course-one');
   await builder.getByLabel('Practice collection').selectOption('adaptive');

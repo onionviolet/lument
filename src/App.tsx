@@ -73,6 +73,8 @@ import { Sidebar } from "./Sidebar";
 import { StudyGuides } from "./StudyGuides";
 import { SetsPage } from "./SetsPage";
 import { SearchResults } from "./SearchResults";
+import { LocationBar } from "./LocationBar";
+import { courseIndex } from "./course-index";
 import { copySet, filterSets, searchWorkspace } from "./set-library-data";
 import { readSetMode, writeSetMode, dueCountIn, dueReviewSession } from "./study-mode";
 export default function App() {
@@ -890,6 +892,12 @@ export default function App() {
     () => (w && showsStats ? workspaceStats(w, statsNow) : null),
     [page, showsStats, statsNow, w?.sessions, w?.sets, w?.reviews],
   );
+  // A set opened from outside its course still names the course it belongs to.
+  const setPage = ["set", "editor", "setup", "study"].includes(page);
+  const derivedCourse = useMemo(
+    () => (w && !courseId && setPage && selected ? courseIndex(w).ofSet.get(selected) : undefined),
+    [courseId, setPage, selected, w?.courses, w?.sets, w?.sources, w?.notes],
+  );
   if (!w)
     return (
       <div className="loading">
@@ -924,6 +932,9 @@ export default function App() {
   // One highlight at a time: an open course owns it (in the course list);
   // otherwise the verb whose group holds the current page.
   const inCourse = !!courseId && !!w?.courses.some((c) => c.id === courseId);
+  const locationCourse = (inCourse ? w.courses.find((c) => c.id === courseId) : undefined) ?? derivedCourse;
+  const locationItem = setPage ? w.sets.find((s) => s.id === selected)?.title
+    : page === "sources" && sourceId ? w.sources.find((s) => s.id === sourceId)?.title : undefined;
   const activeVerb = inCourse ? undefined : verbOf(page);
   const hubOf = activeVerb?.tabs?.includes(page) ? activeVerb : undefined;
   const reachable = (p: Page) => !routes[p].desktopOnly || !!window.lumenDesktop?.reader;
@@ -1131,40 +1142,15 @@ export default function App() {
             </button>
           </div>
         )}
-        {courseId && w.courses.some((c) => c.id === courseId) && (
-          <div className="course-breadcrumb">
-            <button
-              className="quiet"
-              disabled={!allowed()}
-              onClick={() => {
-                sp("courses");
-                sq("");
-              }}
-            >
-              ← {w.courses.find((c) => c.id === courseId)!.title}
-            </button>
-            <span>
-              {page === "courses"
-                ? "Course home"
-                : page === "sources"
-                  ? "Sources & notes"
-                  : page === "reader"
-                    ? "Lesson reader"
-                    : page === "questions" || page === "quiz"
-                    ? "Practice & questions"
-                    : "Study workspace"}
-            </span>
-            <button
-              className="quiet"
-              disabled={!allowed()}
-              onClick={() => {
-                sCourse(undefined);
-                go("home");
-              }}
-            >
-              All workspace
-            </button>
-          </div>
+        {locationCourse && (
+          <LocationBar
+            course={locationCourse}
+            page={page}
+            tab={courseId ? navigation.tabs[courseId] : undefined}
+            item={locationItem}
+            enabled={allowed()}
+            openTab={openCourseTab}
+          />
         )}
         {window.lumenDesktop && (
           <div className="desktop-profile-note">
@@ -1427,6 +1413,7 @@ export default function App() {
               assist={assist}
               createQuestions={(source) => {
                 setQuestionSeed(source);
+                setCollectionId("");
                 go("questions");
               }}
               selected={sourceId}
@@ -1523,6 +1510,7 @@ export default function App() {
                   setAIArtifact(""); go("ai");
                 }}
                 study={(s) => setup("Learn", s.id)}
+                openSet={(s) => { ss(s.id); go("set"); }}
                 resume={resumeStudy}
                 questions={(id) => {
                   setCollectionId(id);
@@ -1596,7 +1584,7 @@ export default function App() {
             <StudyGuides w={w} change={mutate} record={record} />
           ) : page === "questions" ? (
             <Assessments
-              key={collectionId}
+              key={collectionId + (questionSeed ? `|${questionSeed.id}|${questionSeed.revision}|${questionSeed.excerpt}` : "")}
               initialCollectionId={collectionId}
               runId={quizRunId}
               reviewItemId={quizItemId}
