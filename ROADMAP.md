@@ -174,6 +174,8 @@ User direction, 2026-12-04: make study guides built from an instructor's review 
 
 Order: GL1-GL5, then the guide for one automatically checkable subject with its authoring skill, then one exercise family, then Exam Rehearsal. This entry plans the feature; it does not authorize implementation.
 
+**Reimagine pass, 2026-12-04 (proposal, not accepted).** [The reimagine pass](docs/REIMAGINE-2026-12-04.md) ranks the areas that fight the product goal and proposes redesigns for four of them. It recommends that a course with a guide opens on the guide while Today stays the app's entry (D1). It also recommends two practice doors, Cards and Questions (D2); turning the EMT practice target into the first exam profile (D3); and moving Learning studio's actions onto the material (D4). A standalone prototype is linked from the doc. The decisions are the owner's. D2 waits on the pending course-first navigation choice.
+
 ## Sequence and acceptance gates
 
 These milestones supersede the old A1-A7 ordering in the October 16 gap map. They do not remove original required workflows. At the start of any later implementation, check the live tree and dated evidence; do not repeat completed storage or audit work merely because an old prompt lists it first.
