@@ -91,6 +91,12 @@ What A-O2 changes:
 
 **Recommendation: D-O2 for where the guide mounts, and D-O3's split view as a later step.** The split view means a guide block can open its source page beside it, the way quiz citations already do. A note with this recommendation is with the slice-one session.
 
+**How this fits study guide slice one (PR onionviolet/lument#4).** Slice one gives the guide its own route, `#page=guides`, and a separate interactive component (`src/StudyGuides.tsx`). The print view stays available, so this pass agrees with that part. Slice one shows guides as a fifth "Study guides" tab in Practice, which adds a door to F1. The recommendation for the next slice:
+- Keep the route.
+- Reach a guide from its course's Guide tab (A-O2), with a Library list for guides in no course.
+- Remove the Practice tab once those two entries exist.
+- Add `guide=` and `block=` to the hash so Today rows and quiz misses can open one block (XR4).
+
 ## Prototype
 
 [`assets/reimagine-2026-12-04/prototype.html`](assets/reimagine-2026-12-04/prototype.html) is a standalone page. GitHub shows it as source, so open the file from a local checkout in a browser. It uses the parchment tokens copied from `src/style.css` and only the synthetic counting-demo sheet content. All behavior is simulated, and the page says so. It covers A-O2, B-O3 through sections, and C-O1 with C-O2:
