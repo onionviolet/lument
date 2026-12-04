@@ -162,6 +162,18 @@ The user's subsequent implementation request authorized this extension. [Impleme
 
 The existing source/objective/set relationships power the course home; a course link in ordinary Markdown associates captured notes without a new schema. Files/photos preserve originals for later transcription/review. Browser and desktop profiles remain separate, with explicit backup transfer rather than silent shared storage. Desktop is now an Electron trial, superseding the earlier undecided framework status for this delivered slice; adoption beyond the local trial still depends on usability/resource evaluation. Full course-graph editing, general interactive-artifact authoring, persistent root synchronization/write-back, embedded course websites, calendar/grade planning and the EMT OCR workflow remain outside this extension.
 
+## Interactive study guides and Exam Mode
+
+User direction, 2026-12-04: make agent-written study guides interactive, and keep Exam Mode as a **separate** feature. Both share one guide layer. Full requirements, owners and gates: [study guide and Exam Mode spec](docs/STUDY-GUIDE-AND-EXAM-MODE-SPEC-2026-12-04.md).
+
+| ID group | Feature | Planned role and boundary |
+| --- | --- | --- |
+| GL1-GL8 | **Shared guide layer** | Instructor-guide source records, stable items in the instructor's numbering, one attempt history for both features, collected-work and exam-window policy tags, disputed keys, revisions with diff, S2 generator families and a later detection-only watcher. Extends E2/E6 and the M1 revision contracts; no new mastery score. |
+| SG1-SG7 | **Interactive study guide** | The Markdown guide stays the owner and stays printable. Versioned fenced blocks render in the folder reader as teach-first reveals, answer and code checks, fresh variants, subject widgets and an adaptive document whose collapse state derives from attempts. Lands under M2's resumable checkpoint and M5's tested exercise families. |
+| XM1-XM6 | **Exam Mode** | Exam profiles in the instructor's stated format, mocks from reviewed items, a timed deferred-feedback run on the existing quiz runner, a miss map that links back to guide blocks, an exam-date session scheduler with stated reasons and a lock during take-home or closed-note windows. |
+
+Order: GL1-GL5, then SG for one deterministic subject, then one generator family, then XM. Not authorized for implementation by this entry.
+
 ## Sequence and acceptance gates
 
 These milestones supersede the old A1-A7 ordering in the October 16 gap map. They do not remove original required workflows. At the start of any later implementation, check the live tree and dated evidence; do not repeat completed storage or audit work merely because an old prompt lists it first.
