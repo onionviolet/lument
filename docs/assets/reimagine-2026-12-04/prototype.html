@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en" data-palette="parchment">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lumen reimagine prototype: guide-led course and practice start</title>
+<style>
+/* Tokens copied from src/style.css (parchment palette, radius and motion). */
+:root {
+  --bg: #f5ecdc; --surface: #fff9ef; --text: #382c22; --muted: #6d5643; --line: #ded0bb;
+  --accent: #814729; --soft: #f0e0cb; --palette-button: #814729; --palette-hover: #693921;
+  --ease: cubic-bezier(0.23, 1, 0.32, 1); --fast: 120ms; --base: 200ms;
+  --r-s: 6px; --r-m: 10px; --r-l: 14px;
+  --display: ui-serif, "New York", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --good: #2f6b45; --miss: #9a3324;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: var(--text); background: var(--bg);
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+button { font: inherit; color: inherit; cursor: pointer; background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--r-m); padding: 8px 14px; transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease), scale var(--fast) var(--ease); }
+@media (hover: hover) { button:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); } }
+button:active { scale: 0.97; }
+button.primary { background: var(--palette-button); border-color: var(--palette-button); color: #fff; font-weight: 600; }
+@media (hover: hover) { button.primary:hover { background: var(--palette-hover); } }
+button.quiet { border-color: transparent; background: transparent; color: var(--accent); padding: 4px 6px; }
+input { font: inherit; border: 1px solid var(--line); border-radius: var(--r-m); padding: 8px 10px; background: #fff; color: var(--text); width: 9em; }
+h1, h2, h3 { font-family: var(--display); font-weight: 600; margin: 0; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.sim { display: inline-block; font-size: 12px; color: var(--muted); border: 1px dashed var(--line); border-radius: var(--r-s); padding: 2px 8px; }
+.shell { display: grid; grid-template-columns: 232px 1fr; min-height: 100vh; }
+.side { background: var(--surface); border-right: 1px solid var(--line); padding: 20px 14px; display: flex; flex-direction: column; gap: 4px; }
+.brand { font-family: var(--display); font-size: 26px; font-weight: 700; margin: 0 8px 16px; }
+.side button { text-align: left; border: 0; background: transparent; padding: 9px 10px; width: 100%; }
+.side button[aria-current="page"] { background: var(--soft); font-weight: 600; }
+.side .label { font-size: 12px; color: var(--muted); margin: 16px 10px 4px; }
+.course-row small { display: block; color: var(--muted); font-size: 12px; }
+main { padding: 26px 44px 60px; max-width: 1040px; }
+.banner { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-l); padding: 18px 20px; margin-top: 14px; }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 18px 0 6px; }
+.tabs button { border: 0; border-radius: var(--r-m) var(--r-m) 0 0; background: transparent; }
+.tabs button[aria-selected="true"] { background: var(--soft); font-weight: 600; }
+/* Today */
+.next { list-style: none; padding: 0; margin: 10px 0 0; }
+.next li { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+.next li:first-child { border-top: 0; }
+.why { font-size: 13px; color: var(--muted); }
+/* Guide */
+.guide { display: grid; grid-template-columns: 250px 1fr; gap: 22px; margin-top: 16px; }
+.outline { position: sticky; top: 16px; align-self: start; }
+.outline button { display: flex; justify-content: space-between; width: 100%; text-align: left; border: 0; background: transparent; padding: 7px 8px; }
+.outline button[aria-current="true"] { background: var(--soft); }
+.dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 8px; background: var(--line); }
+.dot.known { background: var(--good); } .dot.shaky { background: #c98a2e; } .dot.missed { background: var(--miss); }
+.lesson { background: color-mix(in srgb, var(--accent) 6%, var(--surface)); border-radius: var(--r-m); padding: 12px 14px; margin: 10px 0; }
+.lesson dt { font-weight: 600; font-size: 13px; color: var(--muted); }
+.lesson dd { margin: 0 0 6px; }
+.block { border: 1px solid var(--line); border-radius: var(--r-l); background: var(--surface); padding: 14px 16px; margin: 12px 0; }
+.block.collapsed { padding: 10px 16px; }
+.block header { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.steps { margin: 10px 0 0; padding-left: 20px; }
+.steps li { margin: 4px 0; animation: arrive var(--base) var(--ease); }
+@keyframes arrive { from { opacity: 0; translate: 0 4px; } to { opacity: 1; translate: 0 0; } }
+.result.ok { color: var(--good); font-weight: 600; } .result.no { color: var(--miss); font-weight: 600; }
+.teach { font-style: italic; color: var(--muted); margin-top: 6px; }
+/* Practice */
+.presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 12px; }
+.preset { text-align: left; padding: 14px; border-radius: var(--r-l); }
+.preset strong { display: block; font-family: var(--display); font-size: 18px; }
+details summary { cursor: pointer; color: var(--accent); }
+.unknown { color: var(--muted); font-style: italic; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+td, th { text-align: left; padding: 6px 8px; border-top: 1px solid var(--line); }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="shell">
+  <nav class="side" aria-label="Workspace">
+    <div class="brand">Lumen.</div>
+    <button data-go="today">Today</button>
+    <div class="label">Courses</div>
+    <button class="course-row" data-go="course">Counting<small>Guide · exam Dec 11</small></button>
+    <button class="course-row" data-go="loose">Spanish phrases<small>Cards only, no guide</small></button>
+    <div class="label">Everywhere</div>
+    <button data-go="practice">Practice</button>
+    <button data-go="library">Library</button>
+    <button data-go="progress">Progress</button>
+  </nav>
+  <main id="app"></main>
+</div>
+<script>
+// Synthetic content: studio/examples/counting-demo.sheet.json. Everything below is simulated in this page.
+const styles = [
+  { id: "stages", name: "Multiply the stages", lesson: { idea: "When a choice happens in independent stages, the counts multiply.", spot: "One of each, a code of fixed length, a menu with sections.", move: "Write one slot per stage, fill in how many options each slot has, multiply.", trap: "Without repeats, each later slot has one fewer option." } },
+  { id: "choose", name: "Choose when order does not matter", lesson: { idea: "Picking a group where order does not matter is a combination, C(n, k).", spot: "Committees, toppings, a hand of cards.", move: "Count ordered picks, then divide by the k! orders of the same group.", trap: "If the picks get different roles, order matters and you should not divide." } },
+  { id: "grid", name: "Walk the grid", lesson: { idea: "A shortest path on an a by b grid is a string of a rights and b ups.", spot: "Shortest routes, city blocks, staircase paths.", move: "Choose which of the a + b steps are ups: C(a + b, b).", trap: "To avoid a point, subtract the paths that pass through it." } },
+];
+const items = [
+  { id: "A1", style: "stages", prompt: "A cafe has 3 breads, 4 fillings and 2 sauces. How many sandwiches use one of each?", steps: ["3 × 4 × 2 = 24"], answer: 24, teach: "Independent stages multiply.", state: "known",
+    variant: () => { const a = 2 + rnd(4), b = 2 + rnd(5), c = 2 + rnd(3); return { prompt: `A cafe has ${a} breads, ${b} fillings and ${c} sauces. How many sandwiches use one of each?`, steps: [`${a} × ${b} × ${c} = ${a*b*c}`], answer: a*b*c }; } },
+  { id: "A2", style: "stages", prompt: "How many 4-digit codes can you make from the digits 0 to 9 if digits may repeat?", steps: ["Each of the 4 slots has 10 options.", "10 × 10 × 10 × 10 = 10,000"], answer: 10000, teach: "With repeats, every slot keeps all its options.", state: "known" },
+  { id: "A3", style: "stages", prompt: "Same codes, but no digit may repeat. How many now?", steps: ["10 × 9 × 8 × 7 = 5,040"], answer: 5040, teach: "Without repeats, each slot has one fewer option than the last.", state: "known" },
+  { id: "B1", style: "choose", prompt: "A pizza takes any 3 of 7 toppings. How many different pizzas?", steps: ["Ordered picks: 7 × 6 × 5 = 210.", "Each group of 3 appears 3! = 6 times.", "210 ÷ 6 = 35"], answer: 35, teach: "C(7, 3) = 35.", state: "missed",
+    variant: () => { const n = 6 + rnd(4), k = 3; const ord = n*(n-1)*(n-2); return { prompt: `A pizza takes any 3 of ${n} toppings. How many different pizzas?`, steps: [`Ordered picks: ${n} × ${n-1} × ${n-2} = ${ord}.`, "Each group of 3 appears 3! = 6 times.", `${ord} ÷ 6 = ${ord/6}`], answer: ord/6 }; } },
+  { id: "B2", style: "choose", prompt: "A club of 10 picks a committee of 4. How many committees?", steps: ["10 × 9 × 8 × 7 = 5,040 ordered picks.", "5,040 ÷ 4! = 5,040 ÷ 24 = 210"], answer: 210, teach: "Divide ordered picks by the orders of one group.", state: "new" },
+  { id: "B3", style: "choose", prompt: "Pick 2 of 6 friends to run trivia night. How many ways?", disputed: ["Two co-hosts, same job: C(6, 2) = 15", "A host and a scorekeeper: 6 × 5 = 30"], steps: ["Decide whether the two picks get different roles."], teach: "Decide whether the two picks get different roles before you divide.", state: "new" },
+  { id: "C1", style: "grid", prompt: "How many shortest paths go from the bottom-left to the top-right corner of a 4 by 3 grid?", steps: ["Each path is 4 rights and 3 ups, 7 steps in all.", "C(7, 3) = 35"], answer: 35, teach: "Choose which steps are ups.", state: "shaky" },
+  { id: "C2", style: "grid", prompt: "On a 3 by 2 grid, the corner at (1, 1) is roped off. How many shortest paths are there?", steps: ["All paths: C(5, 2) = 10.", "Through (1, 1): C(2, 1) × C(3, 1) = 2 × 3 = 6.", "Avoiding it: 10 − 6 = 4."], answer: 4, teach: "Count all paths, then subtract the ones through the blocked point.", state: "new" },
+];
+function rnd(n) { return Math.floor(Math.random() * n); }
+const ui = { view: "today", tab: "guide", open: {}, shown: {}, result: {}, cur: "stages", expandKnown: false };
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const styleState = (sid) => { const st = items.filter((i) => i.style === sid).map((i) => i.state);
+  return st.includes("missed") ? "missed" : st.includes("shaky") ? "shaky" : st.every((s) => s === "known") ? "known" : "new"; };
+
+function today() {
+  return `<div class="banner"><div><div class="muted small">Friday, December 4 · 1 exam in 7 days</div><h1 style="font-size:40px">Today</h1></div><span class="sim">Prototype · simulated data</span></div>
+  <section class="panel"><h2 style="font-size:20px">Next up</h2>
+   <ol class="next">
+    <li><div><strong>Counting · Choose when order does not matter</strong><div class="why">You missed B1 on Tuesday. The exam is in 7 days and this section is 30% of it.</div></div><button class="primary" data-go="course" data-sec="choose">Open in guide</button></li>
+    <li><div><strong>Counting · Walk the grid</strong><div class="why">C1 was shaky; C2 is new.</div></div><button data-go="course" data-sec="grid">Open in guide</button></li>
+    <li><div><strong>Spanish phrases · 12 cards due</strong><div class="why">A set in no course. Quick sets keep working without a guide.</div></div><button>Review cards</button></li>
+    <li><div><strong>Counting · Rehearse the exam</strong><div class="why">40 minutes, 3 parts. Two fields are still unknown.</div></div><button data-go="practice">Set up rehearsal</button></li>
+   </ol>
+   <p class="small muted">Each row says why it is here. No readiness score.</p></section>`;
+}
+
+function blockHtml(it) {
+  const open = ui.open[it.id] ?? it.state !== "known";
+  const label = { known: "Correct on your last return", shaky: "Right after a hint", missed: "Missed Tuesday", new: "Not tried" }[it.state];
+  if (!open) return `<article class="block collapsed"><header><span><span class="dot known"></span><strong>${it.id}</strong> ${esc(it.prompt.length > 70 ? it.prompt.slice(0, 70) + "…" : it.prompt)}</span><button class="quiet" data-open="${it.id}">Open</button></header></article>`;
+  const shown = ui.shown[it.id] || 0, r = ui.result[it.id];
+  return `<article class="block" id="b-${it.id}"><header><span><span class="dot ${it.state}"></span><strong>${it.id}</strong> <span class="muted small">${label}</span></span>
+    ${it.state === "known" ? `<button class="quiet" data-close="${it.id}">Collapse</button>` : ""}</header>
+    <p>${esc(it.prompt)}</p>
+    ${it.disputed ? `<p class="small"><strong>Disputed:</strong> the wording allows two readings. It stays out of scoring until you pick one.</p><ul class="small">${it.disputed.map((d) => `<li>${esc(d)}</li>`).join("")}</ul><div class="row"><button class="small">Use reading 1</button><button class="small">Use reading 2</button></div>` : `
+    <div class="row"><label class="small">Your answer <input inputmode="numeric" id="in-${it.id}" aria-label="Answer for ${it.id}"></label><button data-check="${it.id}">Check</button>
+      <button class="quiet" data-step="${it.id}">${shown ? (shown < it.steps.length ? "Next step" : "All steps shown") : "Show worked steps"}</button>
+      ${it.variant ? `<button class="quiet" data-variant="${it.id}">New numbers</button>` : ""}</div>
+    ${r ? `<p class="result ${r.ok ? "ok" : "no"}">${r.ok ? "Correct." : `Not ${esc(r.v)}. The steps below show where it goes.`}</p>` : ""}
+    ${shown ? `<ol class="steps">${it.steps.slice(0, shown).map((s) => `<li>${esc(s)}</li>`).join("")}</ol>` : ""}
+    ${shown >= it.steps.length ? `<p class="teach">${esc(it.teach)}</p>` : ""}`}
+  </article>`;
+}
+
+function course() {
+  const s = styles.find((x) => x.id === ui.cur);
+  const list = items.filter((i) => i.style === s.id);
+  const known = list.filter((i) => i.state === "known");
+  return `<div class="banner"><div><div class="muted small">Course · exam Thursday, December 11</div><h1 style="font-size:40px">Counting</h1></div><span class="sim">Prototype · simulated data</span></div>
+  <div class="tabs" role="tablist">${[["guide", "Guide"], ["readings", "Readings"], ["cards", "Cards"], ["quizzes", "Quizzes"], ["more", "More"]].map(([k, l]) => `<button role="tab" aria-selected="${ui.tab === k}" data-tab="${k}">${l}</button>`).join("")}</div>
+  ${ui.tab !== "guide" ? `<div class="panel muted">This tab keeps today's content (the Dec 1 course-first grouping). Only Guide is prototyped.</div>` : `
+  <div class="guide">
+    <aside class="outline" aria-label="Guide outline">
+      <div class="small muted" style="margin:0 0 6px 8px">Review packet · 3 sections · 8 items</div>
+      ${styles.map((x) => `<button aria-current="${x.id === ui.cur}" data-sec="${x.id}"><span><span class="dot ${styleState(x.id)}"></span>${esc(x.name)}</span></button>`).join("")}
+      <div style="margin:14px 8px" class="small"><button class="quiet" data-go="weak">Weak spots (3)</button></div>
+      <div style="margin:0 8px" class="small"><button class="quiet" data-go="practice">Rehearse this exam</button></div>
+      <p class="small muted" style="margin:14px 8px">Source: synthetic demo sheet. Every item points to its place in the original.</p>
+    </aside>
+    <section>
+      <h2 style="font-size:26px">${esc(s.name)}</h2>
+      <dl class="lesson"><dt>Idea</dt><dd>${esc(s.lesson.idea)}</dd><dt>Spot it</dt><dd>${esc(s.lesson.spot)}</dd><dt>Move</dt><dd>${esc(s.lesson.move)}</dd><dt>Trap</dt><dd>${esc(s.lesson.trap)}</dd></dl>
+      <p class="small muted">Explanation first. Every item's steps are readable without answering.</p>
+      ${list.map(blockHtml).join("")}
+      ${known.length && known.length === list.length ? `<p class="small muted">All ${known.length} items here were correct on your last return, so they start collapsed.</p>` : ""}
+      ${ui.note ? `<p class="small" role="status">${esc(ui.note)}</p>` : ""}
+      <div class="row" style="margin-top:12px"><button data-cards="${s.id}">Make cards from this section</button><button data-go="practice">Practice this section (${list.length})</button></div>
+    </section>
+  </div>`}`;
+}
+
+function weak() {
+  const w = items.filter((i) => i.state === "missed" || i.state === "shaky");
+  return `<div class="banner"><div><div class="muted small">Counting · from your attempts, not a score</div><h1 style="font-size:36px">Weak spots</h1></div><button data-go="course">Back to guide</button></div>
+    ${w.map(blockHtml).join("")}`;
+}
+
+function practice() {
+  return `<div class="banner"><div><div class="muted small">153 reviewed questions · 4 card sets</div><h1 style="font-size:40px">Practice</h1></div><span class="sim">Prototype · simulated data</span></div>
+  <p>Pick a start. Everything else is under Customize.</p>
+  <div class="presets">
+    <button class="preset primary"><strong>Missed last time</strong>3 questions · feedback after each</button>
+    <button class="preset"><strong>Due today</strong>12 cards, 5 questions</button>
+    <button class="preset"><strong>Something new</strong>10 untried questions</button>
+    <button class="preset"><strong>Mixed 10</strong>Across your courses</button>
+  </div>
+  <details class="panel"><summary>Customize course, topic, format, count and feedback</summary>
+    <p class="small muted">Today's filter form moves here unchanged: course, topic or collection, search, format, history, count, feedback, starred, shuffle.</p></details>
+  <section class="panel">
+    <div class="row" style="justify-content:space-between"><h2 style="font-size:20px">Rehearse: Counting final</h2><span class="small muted">Exam profile</span></div>
+    <table><tr><th>Date</th><td>Thursday, December 11</td></tr><tr><th>Duration</th><td>40 minutes</td></tr><tr><th>Aids</th><td class="unknown">Unknown. Ask in class.</td></tr>
+      <tr><th>Parts</th><td>Short numeric (6 × 5 pts) · Explain one count (1 × 10 pts) · <span class="unknown">third part unknown</span></td></tr></table>
+    <div class="row" style="margin-top:12px"><button class="primary">Start 40-minute rehearsal</button><button>Edit profile</button></div>
+    <p class="small muted">Uses the existing exam mode. Misses link back to their guide block. Any course can have a profile; a certification blueprint is one kind.</p>
+  </section>`;
+}
+
+function loose() {
+  return `<div class="banner"><div><div class="muted small">Course with no guide</div><h1 style="font-size:40px">Spanish phrases</h1></div></div>
+  <div class="panel"><p>No guide yet. The course page shows today's Overview, as it does now.</p><div class="row"><button class="primary">Study 12 due cards</button><button>Make a guide from a source</button></div></div>`;
+}
+
+function render() {
+  const v = ui.view;
+  $("#app").innerHTML = v === "today" ? today() : v === "course" ? course() : v === "weak" ? weak() : v === "practice" ? practice() : v === "loose" ? loose()
+    : `<div class="panel">Not prototyped. ${v === "library" ? "Library would hold sources, lessons and guides in no course." : "Progress is unchanged."}</div>`;
+  document.querySelectorAll(".side button").forEach((b) => b.setAttribute("aria-current", b.dataset.go === v || (v === "weak" && b.dataset.go === "course") ? "page" : "false"));
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  const d = b.dataset;
+  if (d.go) { ui.view = d.go; if (d.go === "course") ui.tab = "guide"; }
+  if (d.sec) ui.cur = d.sec;
+  if (d.tab) ui.tab = d.tab;
+  if (d.open) ui.open[d.open] = true;
+  if (d.close) ui.open[d.close] = false;
+  if (d.step) { const it = items.find((i) => i.id === d.step); ui.shown[it.id] = Math.min((ui.shown[it.id] || 0) + 1, it.steps.length); }
+  if (d.check) { const it = items.find((i) => i.id === d.check); const v = $("#in-" + it.id).value.replace(/[ ,]/g, "");
+    if (!v) return; const ok = Number(v) === it.answer; ui.result[it.id] = { ok, v };
+    if (!ok) ui.shown[it.id] = it.steps.length; else if (it.state !== "known") it.state = it.state === "missed" ? "shaky" : "known"; }
+  if (d.variant) { const it = items.find((i) => i.id === d.variant); Object.assign(it, it.variant()); ui.result[it.id] = undefined; ui.shown[it.id] = 0; }
+  if (d.cards) ui.note = "Simulated: this would open the set editor with one card per item in this section.";
+  render();
+});
+const params = new URLSearchParams(location.search);
+if (params.get("view")) ui.view = params.get("view");
+if (params.get("sec")) ui.cur = params.get("sec");
+render();
+</script>
+</body>
+</html>

@@ -29,6 +29,7 @@ docs/*
 !docs/AI-NATIVE.md
 !docs/AGENT_VERIFICATION.md
 !docs/STUDY-GUIDES-AND-EXAM-REHEARSAL.md
+!docs/REIMAGINE-2026-12-04.md
 outputs/*
 !outputs/.gitkeep
 studio/examples/math1400*
