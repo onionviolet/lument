@@ -5602,3 +5602,141 @@ button.diagram-marker {
 .guide-readings button[aria-pressed="true"] { border-color: var(--accent); background: var(--soft); }
 .guide-policy summary, .guide-print summary { cursor: pointer; font-weight: 600; }
 .guide-print { margin-top: 24px; }
+
+/* Quiz starts (C-O1): four ready runs before the Customize form. */
+.quiz-starts > h2 {
+  margin: 0 0 8px;
+}
+.quiz-start-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+.quiz-start {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+}
+.quiz-start h3 {
+  margin: 0;
+  font-family: var(--display);
+}
+.quiz-start p {
+  margin: 0;
+  flex: 1;
+}
+.quiz-start button {
+  align-self: flex-start;
+}
+.quiz-customize > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+/* Location bar: course › section › item, with the course's other sections. */
+.location-bar {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.location-bar > button {
+  flex: 0 0 auto;
+  width: auto;
+}
+.location-bar > span {
+  flex: 0 0 auto;
+}
+.location-bar .location-item {
+  color: var(--text);
+  min-width: 0;
+  max-width: 40ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.location-bar .location-jump {
+  display: flex;
+  gap: 12px;
+  margin-left: auto;
+}
+@media (max-width: 800px) {
+  .location-bar > span.location-jump {
+    display: flex;
+  }
+  .location-bar > span[aria-hidden],
+  .location-bar > span.location-item {
+    display: inline;
+  }
+}
+
+/* Today as one ranked list (the first row is the suggested start). */
+.today-next {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.today-next h2 {
+  font-size: 1rem;
+  margin: 0;
+}
+.today-next-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.today-next-list li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  min-width: 0;
+  padding-block: 4px;
+}
+.today-next-list li > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  justify-items: start;
+}
+.today-next-list li button.quiet,
+.today-next-list li a {
+  padding: 0;
+  text-align: left;
+  font-weight: 600;
+}
+.today-next-list li small {
+  color: var(--muted);
+}
+.today-next-list li[data-done] button.quiet,
+.today-next-list li[data-done] a {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.today-mark {
+  width: 13px;
+  flex: 0 0 13px;
+}
+.today-more {
+  display: flex;
+  gap: 16px;
+  margin: 0;
+}
+.today-upcoming-panel h2 {
+  font-size: 1rem;
+  margin: 0 0 8px;
+}
+.today-upcoming-panel ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.today-upcoming-panel li {
+  display: grid;
+}
+.today-upcoming-panel li small {
+  color: var(--muted);
+}

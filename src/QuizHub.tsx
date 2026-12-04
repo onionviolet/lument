@@ -8,7 +8,7 @@ import { readQuizHubSetup, writeQuizHubSetup } from "./quiz-hub-setup";
 import type { PracticeHistory } from "./quiz-history";
 import { QuestionPager, questionPageStart } from "./QuestionPager";
 import { useClock } from "./useCountdown";
-import { buildDueQuestions, buildMissed, missedQuestions, scheduledQuestions } from "./weak-spots";
+import { buildDueQuestions, scheduledQuestions } from "./weak-spots";
 import ProgressTable from "./ProgressTables";
 import { progressRows } from "./progress-report";
 import type { Workspace } from "./model";
@@ -49,6 +49,10 @@ import { practiceRunGlossary } from "./course-practice";
 import { chapterPracticeMaterials, objectiveCandidates, objectiveLinkState, reviewedObjectiveLink } from "./emt-objectives";
 import QuizRunner, { clearUnmarkedQuizReview, prepareUnmarkedQuizReview } from "./QuizRunner";
 import LearnerPractice from "./LearnerPractice";
+import QuizStarts from "./QuizStarts";
+
+const customizeKey = "lumen.quiz-customize.v1";
+const readCustomize = () => { try { return sessionStorage.getItem(customizeKey) === "1"; } catch { return false; } };
 import { runLines } from "./emt";
 import { Rich } from "./ui";
 
@@ -85,6 +89,7 @@ export default function QuizHub({
 }) {
   const [initialSetup] = useState(() => readQuizHubSetup(w));
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [customizeOpen, setCustomizeOpen] = useState(readCustomize);
   const [reportOpen, setReportOpen] = useState(false);
   const [coverageDetails, setCoverageDetails] = useState(false);
   const [evidenceDetails, setEvidenceDetails] = useState(false);
@@ -111,7 +116,6 @@ export default function QuizHub({
   const now = useClock(30_000, schedule.length > 0);
   const due = schedule.filter(row => row.due <= now);
   const nextDue = schedule[due.length]?.due;
-  const missedCount = useMemo(() => inRunner ? 0 : missedQuestions(w).length, [w, inRunner]);
   function setRunId(id: string, itemId?: string, unmarked = false) {
     if (unmarked && itemId) prepareUnmarkedQuizReview(id, itemId); else clearUnmarkedQuizReview();
     setLocalReviewItemId(itemId);
@@ -122,7 +126,6 @@ export default function QuizHub({
   const [count, setCount] = useState(initialSetup.count);
   const validLength = Number.isInteger(count) && count >= 1 && count <= 200;
   const dueBatchSize = Math.min(due.length, target === "emt" ? (validLength ? Math.min(100, count) : 0) : 10);
-  const missedBatchSize = Math.min(10, missedCount);
   const [mode, setMode] = useState<"practice" | "test">(initialSetup.mode);
   const [weighting, setWeighting] = useState<
     "blueprint" | "format-mix" | "even"
@@ -310,7 +313,7 @@ export default function QuizHub({
         </details>
         </>}
       </details>}
-      {(schedule.length > 0 || unfinishedDue) && <section className="panel" aria-label="Scheduled question review">
+      {target === "emt" && (schedule.length > 0 || unfinishedDue) && <section className="panel" aria-label="Scheduled question review">
         <h2>Scheduled question review</h2>
         {unfinishedDue ? <button onClick={() => setRunId(unfinishedDue.id)}>Continue scheduled review</button> : due.length ? <>
           <p>{due.length} {due.length === 1 ? "question is" : "questions are"} due. Start with the oldest due question.</p>
@@ -320,28 +323,18 @@ export default function QuizHub({
         </> : <p>Next question review is due {new Date(nextDue!).toLocaleString()}.</p>}
       </section>}
       {target === "course" ? <>
-        <LearnerPractice w={w} blocked={!!test} launch={(title, built, kind, timer, courseId) =>
-          act(() => launch(title, courseId ? `learner-course:${courseId}` : "learner", built, kind, timer))} />
-        <section className="panel">
-          <h2>Practice your material</h2>
-          <p>Use study sets for card practice. Open a course for source-linked questions and practice by objective.</p>
-          <div className="row wrap">
-            <button className="primary" onClick={browseSets}>Practice study sets</button>
-            <button onClick={openQuestions}>{eligible ? "Open question collections" : "Create questions from material"}</button>
-          </div>
-          {!eligible && <p>No reviewed questions yet. You can practice a sample study set now, or create and review questions from a saved source.</p>}
-        </section>
-        <section className="panel" aria-label="Missed questions">
-          <h2>Practice what you missed</h2>
-          <p className="muted">
-            {missedCount
-              ? `${missedCount} question${missedCount === 1 ? "" : "s"} you missed last time, newest first. Chosen from your own attempts, not an ability estimate.`
-              : "Nothing to review yet. Questions you miss in a practice run or test will appear here."}
-          </p>
-          <button disabled={!missedCount || !!test} onClick={() => act(() => launch("Missed questions", "missed", buildMissed(w, missedBatchSize), "practice", 0))}>
-            Practice missed questions ({missedBatchSize})
-          </button>
-        </section>
+        <QuizStarts w={w} now={now} blocked={!!test} unfinishedDue={unfinishedDue?.id} continueDue={id => setRunId(id)}
+          openQuestions={openQuestions} browseSets={browseSets}
+          launch={start => act(() => start.build && launch(start.title, start.kind, start.build(), "practice", 0))} />
+        <details className="panel quiz-customize" open={customizeOpen} onToggle={e => {
+          const open = e.currentTarget.open;
+          setCustomizeOpen(open);
+          try { sessionStorage.setItem(customizeKey, open ? "1" : ""); } catch { /* Open state is a convenience. */ }
+        }}>
+          <summary>Customize: choose course, topic, format and length</summary>
+          <LearnerPractice w={w} blocked={!!test} launch={(title, built, kind, timer, courseId) =>
+            act(() => launch(title, courseId ? `learner-course:${courseId}` : "learner", built, kind, timer))} />
+        </details>
         <details className="panel" open={reportOpen} onToggle={e => setReportOpen(e.currentTarget.open)}>
           <summary>Your progress by collection</summary>
           <ProgressTable rows={collectionReport} group="collection" caption="By question collection" notify={notify} />

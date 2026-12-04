@@ -42,6 +42,7 @@ export function CourseHome({
   practiceRoute,
   note,
   study,
+  openSet,
   resume,
   questions,
   artifact,
@@ -67,6 +68,8 @@ export function CourseHome({
   practiceRoute?: Pick<import("react").ComponentProps<typeof CoursePractice>, "runId" | "reviewItemId" | "onRunChange">;
   note: (n: Note) => void;
   study: (s: SetData) => void;
+  // Opens the set's own page, inside this course.
+  openSet?: (s: SetData) => void;
   resume: (s: Session) => void;
   questions: (id: string) => void;
   artifact: (id: string) => void;
@@ -405,7 +408,7 @@ export function CourseHome({
             {r.sets
               .filter((s) => find(s.title))
               .map((s) => (
-                <button className="panel" key={s.id} onClick={() => study(s)}>
+                <button className="panel" key={s.id} onClick={() => (openSet ?? study)(s)}>
                   <span className="badge">{s.cards.length} cards</span>
                   <h3>{s.title}</h3>
                   <p>{s.description}</p>
