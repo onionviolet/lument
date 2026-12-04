@@ -6,6 +6,7 @@ const routes = {
   "Study sets": ["Practice", "Study sets"],
   "Practice quizzes": ["Practice", "Practice quizzes"],
   "Question collections": ["Practice", "Question collections"],
+  "Study guides": ["Practice", "Study guides"],
   "Sources & notes": ["Library", "Sources & notes"],
   "Learning studio": ["Library", "Learning studio"],
   Progress: ["Progress"],

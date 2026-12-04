@@ -1,0 +1,231 @@
+{
+  "schema": "lumen-study-sheet-2",
+  "id": "number-theory-review",
+  "title": "Unit 4 review, worked and checkable",
+  "subtitle": "An interactive guide built from the synthetic Unit 4 review. Items keep the review's numbering; problem 8 is collected homework, so the guide shows only where it is.",
+  "source": {
+    "label": "Synthetic Unit 4 review (Lumen example)",
+    "note": "Written for the Lumen studio. Every computed key was worked by hand and rechecked by computation.",
+    "file": "number-theory-review.md",
+    "author": "Synthetic instructor (Lumen example)",
+    "posted": "2026-12-01",
+    "retrieved": "2026-12-04"
+  },
+  "readFirst": {
+    "title": "Read this first",
+    "rows": [
+      { "questions": "7", "issue": "\"Between 3 and 30\" may or may not include 3 and 30.", "action": "Work both readings, then choose the one your instructor means." },
+      { "questions": "8", "issue": "Collected homework.", "action": "Not solved here. Use problems 5 and 6 to practise algebra instead." }
+    ]
+  },
+  "styles": [
+    {
+      "id": "mod",
+      "name": "Remainders without the big number",
+      "lesson": {
+        "idea": "a mod n is the remainder after dividing a by n, a number from 0 to n − 1.",
+        "spot": "\"Find the remainder\", \"mod n\", a huge power divided by a small number.",
+        "move": "Reduce early: replace each factor by its remainder, multiply, reduce again. For powers, find where the remainders repeat.",
+        "why": "Remainders of a product depend only on the remainders of the factors, so you never need the full number.",
+        "trap": "A remainder is never negative and never as large as n."
+      }
+    },
+    {
+      "id": "euclid",
+      "name": "The Euclidean algorithm",
+      "lesson": {
+        "idea": "gcd(a, b) = gcd(b, r), where r is the remainder of a ÷ b.",
+        "spot": "\"Greatest common divisor\" of two numbers too large to factor quickly.",
+        "move": "Divide, keep the remainder, shift left, repeat until the remainder is 0. The last nonzero remainder is the gcd.",
+        "why": "Any number dividing a and b also divides r = a − qb, and the other way round, so the common divisors never change.",
+        "trap": "Stop at remainder 0, and report the divisor of that step, not the 0."
+      }
+    },
+    {
+      "id": "factor",
+      "name": "Trial division",
+      "lesson": {
+        "idea": "The smallest factor above 1 of a whole number is always prime.",
+        "spot": "\"Smallest prime factor\", \"is n prime?\".",
+        "move": "Try 2, 3, 5, 7, … in order up to √n. The first that divides is the answer.",
+        "why": "If n had no factor up to √n, it could not be a product of two numbers each at least √n unless it were prime.",
+        "trap": "91 looks prime. Always test 7."
+      }
+    },
+    {
+      "id": "expand",
+      "name": "Expand a product of brackets",
+      "lesson": {
+        "idea": "Every term of one bracket multiplies every term of the other.",
+        "spot": "\"Expand\", \"multiply out\".",
+        "move": "Multiply term by term, then collect like powers of x.",
+        "why": "This is the distributive law applied once per term.",
+        "trap": "Signs: (−5)(+2) is −10, and −5x + 2x is −3x."
+      }
+    },
+    {
+      "id": "count",
+      "name": "Count the multiples in a range",
+      "lesson": {
+        "idea": "Multiples of k from k·a to k·b form a list a, a + 1, …, b in disguise.",
+        "spot": "\"How many multiples of k between …\".",
+        "move": "Divide the first and last multiples by k, then count the whole numbers from first to last: last − first + 1.",
+        "why": "Dividing by k turns the evenly spaced list into consecutive whole numbers.",
+        "trap": "Decide whether the endpoints are included before you count."
+      }
+    },
+    {
+      "id": "proof",
+      "name": "Parity proofs",
+      "lesson": {
+        "idea": "Write an odd number as 2k + 1 and an even number as 2k.",
+        "spot": "\"Prove that … odd … even\".",
+        "move": "Substitute the forms, simplify, and show the result has the required form.",
+        "why": "A number is even exactly when it equals 2 times a whole number.",
+        "trap": "Use different letters for different numbers."
+      }
+    }
+  ],
+  "questions": [
+    {
+      "id": "Q1",
+      "style": "mod",
+      "ref": { "label": "1", "page": 1 },
+      "prompt": "Find the remainder when 17² is divided by 5.",
+      "steps": [
+        "Reduce first: 17 = 3·5 + 2, so 17 leaves remainder 2.",
+        "Then 17² leaves the same remainder as 2² = 4.",
+        "4 is already between 0 and 4, so the remainder is **4**.",
+        "Check: 17² = 289 = 57·5 + 4."
+      ],
+      "teach": "Reduce each factor first; the remainder of a product only depends on the remainders of its factors.",
+      "check": { "kind": "numeric", "answer": 4, "key": "computed" }
+    },
+    {
+      "id": "Q2",
+      "style": "mod",
+      "ref": { "label": "2", "page": 1 },
+      "prompt": "Find 3^100 mod 7.",
+      "steps": [
+        "List remainders of powers of 3 mod 7: 3, 2, 6, 4, 5, 1. The sixth power gives 1.",
+        "So the pattern repeats every 6 powers. 100 = 6·16 + 4.",
+        "3^100 = (3^6)^16 · 3^4, which leaves 1^16 · 4 = **4**."
+      ],
+      "teach": "Once a power leaves remainder 1, the remainders cycle; divide the exponent by the cycle length.",
+      "check": { "kind": "numeric", "answer": 4, "key": "printed" },
+      "visual": { "kind": "table", "head": ["power k", "1", "2", "3", "…"], "rows": [["3^k mod 7", 3, 2, 6, "?"]], "rowHeads": true, "caption": "Keep going until a remainder of 1 appears." }
+    },
+    {
+      "id": "Q3",
+      "style": "euclid",
+      "ref": { "label": "3", "page": 1 },
+      "prompt": "Use the Euclidean algorithm to find gcd(252, 198). Fill in each division step, then give the gcd.",
+      "steps": [
+        "252 = 1·198 + 54, so gcd(252, 198) = gcd(198, 54).",
+        "198 = 3·54 + 36, so it equals gcd(54, 36).",
+        "54 = 1·36 + 18, so it equals gcd(36, 18).",
+        "36 = 2·18 + 0. The last nonzero remainder is **18**.",
+        "Check: 252 = 14·18 and 198 = 11·18, and 14 and 11 share no factor."
+      ],
+      "teach": "Each step replaces the pair by a smaller pair with the same common divisors.",
+      "table": {
+        "head": ["a", "b", "quotient q", "remainder r"],
+        "rows": [
+          [252, 198, { "ask": 1 }, { "ask": 54 }],
+          [198, { "ask": 54 }, { "ask": 3 }, { "ask": 36 }],
+          [54, 36, { "ask": 1 }, { "ask": 18 }],
+          [36, 18, { "ask": 2 }, { "ask": 0 }]
+        ],
+        "caption": "a = q·b + r on each row",
+        "key": "computed"
+      },
+      "check": { "kind": "numeric", "answer": 18, "key": "computed" }
+    },
+    {
+      "id": "Q4",
+      "style": "factor",
+      "ref": { "label": "4", "page": 1 },
+      "prompt": "What is the smallest prime factor of 91?",
+      "steps": [
+        "91 is odd, so 2 does not divide it.",
+        "Digit sum 9 + 1 = 10 is not a multiple of 3, and it does not end in 0 or 5.",
+        "91 ÷ 7 = 13 exactly, so the smallest prime factor is **7**."
+      ],
+      "teach": "Test primes in order; the first that divides is the smallest prime factor.",
+      "check": { "kind": "numeric", "answer": 7, "key": "computed" }
+    },
+    {
+      "id": "Q5",
+      "style": "expand",
+      "ref": { "label": "5", "page": 2 },
+      "prompt": "Expand (x + 2)(x − 5).",
+      "steps": [
+        "x·x = x², x·(−5) = −5x, 2·x = 2x, 2·(−5) = −10.",
+        "Collect: x² + (−5x + 2x) − 10 = **x^2 − 3x − 10**.",
+        "Check at x = 1: (3)(−4) = −12 and 1 − 3 − 10 = −12."
+      ],
+      "teach": "Four products, then collect the two x terms.",
+      "check": { "kind": "expression", "answer": "x^2 - 3x - 10", "key": "computed" }
+    },
+    {
+      "id": "Q6",
+      "style": "expand",
+      "ref": { "label": "6", "page": 2 },
+      "prompt": "Expand (x − 1)³.",
+      "steps": [
+        "First (x − 1)² = x² − 2x + 1.",
+        "Multiply by (x − 1): x³ − 2x² + x − x² + 2x − 1.",
+        "Collect: **x^3 − 3x^2 + 3x − 1**.",
+        "Check at x = 2: 1³ = 1 and 8 − 12 + 6 − 1 = 1."
+      ],
+      "teach": "Expand one pair of brackets at a time; the coefficients 1, 3, 3, 1 come from Pascal's triangle with alternating signs.",
+      "check": { "kind": "expression", "answer": "x^3 - 3x^2 + 3x - 1", "key": "computed" }
+    },
+    {
+      "id": "Q7",
+      "style": "count",
+      "ref": { "label": "7", "page": 2 },
+      "prompt": "How many multiples of 3 are there between 3 and 30?",
+      "flag": "Ambiguous",
+      "steps": [
+        "The multiples of 3 from 3 to 30 are 3·1, 3·2, …, 3·10.",
+        "Whether 3 and 30 count depends on the reading; see the readings."
+      ],
+      "teach": "Divide by 3 to turn the multiples into 1 to 10, then decide about the endpoints.",
+      "readings": [
+        { "reading": "Inclusive: 3 and 30 count", "steps": "3·1 to 3·10: 10 − 1 + 1", "answer": "10", "check": { "kind": "numeric", "answer": 10, "key": "computed" } },
+        { "reading": "Exclusive: strictly between", "steps": "3·2 to 3·9: 9 − 2 + 1", "answer": "8", "check": { "kind": "numeric", "answer": 8, "key": "computed" } }
+      ]
+    },
+    {
+      "id": "Q8",
+      "style": "proof",
+      "ref": { "label": "8", "page": 2, "locator": "Homework 9, collected" },
+      "prompt": "Prove that the sum of two odd integers is even.",
+      "steps": [],
+      "teach": "",
+      "collected": true
+    },
+    {
+      "id": "Q9",
+      "style": "euclid",
+      "ref": { "label": "9", "page": 2 },
+      "prompt": "What is the name of the method you used in problem 3?",
+      "steps": ["Repeated division keeping the remainder is the **Euclidean algorithm**."],
+      "teach": "Named after Euclid, who described it in the Elements.",
+      "check": { "kind": "text", "accepted": ["Euclidean algorithm", "the Euclidean algorithm", "Euclid's algorithm", "Euclidean"], "key": "computed" }
+    },
+    {
+      "id": "X1",
+      "style": "mod",
+      "prompt": "Extra practice, not on the review: find 2^10 mod 11.",
+      "steps": [
+        "2^5 = 32 = 2·11 + 10, so 2^5 leaves 10, which is −1 mod 11.",
+        "2^10 = (2^5)² leaves (−1)² = **1**.",
+        "Check: 2^10 = 1024 = 93·11 + 1."
+      ],
+      "teach": "A remainder of n − 1 behaves like −1, and squaring it gives 1.",
+      "check": { "kind": "numeric", "answer": 1, "key": "computed" }
+    }
+  ]
+}

@@ -7,6 +7,38 @@
 // steps, a plain Teach line). A sheet is study material, not learning evidence.
 
 export const STUDY_SHEET_SCHEMA = "lumen-study-sheet-1";
+// v2 makes the sheet an interactive study guide: items keep the source's own
+// numbering and location, carry checks with a named key source, may hold one
+// fillable table, and may be tagged as collected work that is never solved or
+// keyed. v1 sheets stay valid and print exactly as before.
+export const STUDY_SHEET_SCHEMA_V2 = "lumen-study-sheet-2";
+export const isSheetV2 = (s: { schema?: unknown }) => s?.schema === STUDY_SHEET_SCHEMA_V2;
+
+/** Where an answer key came from: worked and checked by the author, or printed in the source. */
+export type KeySource = "computed" | "printed";
+/**
+ * Checks reuse Lumen's existing answer formats: numeric is `numeric-tolerance-v1`,
+ * expression is `integer-polynomial-v1` (a polynomial in x with integer
+ * coefficients), text is `accepted-text-v1` (case and extra spaces ignored).
+ */
+export type CheckSpec =
+  | { kind: "numeric"; answer: number; tolerance?: number; unit?: string; key: KeySource }
+  | { kind: "expression"; answer: string; key: KeySource }
+  | { kind: "text"; accepted: string[]; key: KeySource };
+/** A fillable table: `{ ask }` cells are blanks the learner fills; the rest are given. */
+export type FillCell = string | number | { ask: string | number };
+export interface FillTable {
+  head: string[];
+  rows: FillCell[][];
+  caption?: string;
+  key: KeySource;
+}
+/** The source's own number for an item and where it sits in the source. */
+export interface ItemRef {
+  label: string;
+  page?: number;
+  locator?: string;
+}
 
 export type Cell = string | number | { t: string; hl?: boolean };
 type Caption = { caption?: string };
@@ -41,13 +73,22 @@ export interface Reading {
   reading: string;
   steps: string;
   answer: string;
+  /** v2: the check that applies once the learner picks this reading. */
+  check?: CheckSpec;
 }
 export interface SheetQuestion {
   id: string;
   style: string;
   prompt: string;
+  /** Worked steps. A v2 collected item has none. */
   steps: string[];
   teach: string;
+  /** v2 fields. */
+  ref?: ItemRef;
+  check?: CheckSpec;
+  table?: FillTable;
+  /** Collected or graded work: shown for its location only, never solved or keyed. */
+  collected?: boolean;
   /** Selected source or note this question is grounded in (AI-drafted sheets). */
   sourceId?: string;
   noteId?: string;
@@ -62,12 +103,21 @@ export interface SheetStyle {
   number?: number;
   lesson: { idea: string; spot: string; move: string; why: string; trap: string };
 }
+export interface SheetSource {
+  label: string;
+  note?: string;
+  /** v2 provenance of the original review. Dates are YYYY-MM-DD. */
+  file?: string;
+  author?: string;
+  posted?: string;
+  retrieved?: string;
+}
 export interface StudySheet {
-  schema: typeof STUDY_SHEET_SCHEMA;
+  schema: typeof STUDY_SHEET_SCHEMA | typeof STUDY_SHEET_SCHEMA_V2;
   id: string;
   title: string;
   subtitle?: string;
-  source: { label: string; note?: string };
+  source: SheetSource;
   readFirst?: { title: string; rows: { questions: string; issue: string; action: string }[] };
   styles: SheetStyle[];
   questions: SheetQuestion[];
@@ -130,12 +180,107 @@ export function visualProblem(v: Visual): string | null {
   }
 }
 
+const KEY_SOURCES = new Set(["computed", "printed"]);
+const isDate = (x: unknown) => typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x);
+const onlyKeys = (o: object, allowed: string[]) => Object.keys(o).every((k) => allowed.includes(k));
+
+function sourceProblems(src: SheetSource | undefined): string[] {
+  if (!src || typeof src !== "object") return [];
+  const errs: string[] = [];
+  for (const k of ["file", "author"] as const) if (src[k] !== undefined && !isStr(src[k], 200)) errs.push(`source.${k} must be short text`);
+  for (const k of ["posted", "retrieved"] as const) if (src[k] !== undefined && !isDate(src[k])) errs.push(`source.${k} must be a YYYY-MM-DD date`);
+  return errs;
+}
+
+/** Shape of one check. Whether an expression parses is checked by the app's grader. */
+export function checkProblem(c: unknown): string | null {
+  const o = c as Record<string, any>;
+  if (!o || typeof o !== "object" || Array.isArray(o)) return "check must be an object";
+  if (!KEY_SOURCES.has(o.key)) return "check.key must be computed or printed";
+  switch (o.kind) {
+    case "numeric":
+      if (!onlyKeys(o, ["kind", "answer", "tolerance", "unit", "key"])) return "numeric check has unknown fields";
+      if (typeof o.answer !== "number" || !Number.isFinite(o.answer)) return "numeric check needs a finite answer";
+      if (o.tolerance !== undefined && !(typeof o.tolerance === "number" && Number.isFinite(o.tolerance) && o.tolerance >= 0)) return "tolerance must be 0 or more";
+      if (o.unit !== undefined && !isStr(o.unit, 20)) return "unit must be short text";
+      return null;
+    case "expression":
+      if (!onlyKeys(o, ["kind", "answer", "key"])) return "expression check has unknown fields";
+      return isStr(o.answer, 128) && /^[0-9x+\-^*() ]+$/.test(o.answer) && /x/.test(o.answer) ? null : "expression check needs a polynomial in x";
+    case "text":
+      if (!onlyKeys(o, ["kind", "accepted", "key"])) return "text check has unknown fields";
+      return Array.isArray(o.accepted) && o.accepted.length >= 1 && o.accepted.length <= 30 && o.accepted.every((t: unknown) => isStr(t, 200) && (t as string).trim())
+        ? null
+        : "text check needs 1 to 30 accepted answers";
+    default:
+      return `unknown check kind ${String(o.kind)}`;
+  }
+}
+
+function tableProblem(t: unknown): string | null {
+  const o = t as Record<string, any>;
+  if (!o || typeof o !== "object" || !onlyKeys(o, ["head", "rows", "caption", "key"])) return "table must have head, rows, key and an optional caption";
+  if (!KEY_SOURCES.has(o.key)) return "table.key must be computed or printed";
+  if (!(Array.isArray(o.head) && o.head.length >= 1 && o.head.length <= 8 && o.head.every((h: unknown) => isStr(h, 80)))) return "table.head must be 1 to 8 short headings";
+  if (o.caption !== undefined && !isStr(o.caption, 200)) return "table.caption must be short text";
+  const cell = (c: any) =>
+    (typeof c === "number" && Number.isFinite(c)) ||
+    isStr(c, 200) ||
+    (c && typeof c === "object" && onlyKeys(c, ["ask"]) && ((typeof c.ask === "number" && Number.isFinite(c.ask)) || (isStr(c.ask, 200) && c.ask.trim())));
+  if (!(Array.isArray(o.rows) && o.rows.length >= 1 && o.rows.length <= 20 && o.rows.every((r: unknown) => Array.isArray(r) && r.length === o.head.length && r.every(cell))))
+    return "table.rows must be 1 to 20 rows, one cell per heading";
+  if (!o.rows.some((r: any[]) => r.some((c) => c && typeof c === "object"))) return "table needs at least one { ask } cell";
+  return null;
+}
+
+function questionV2Problems(q: SheetQuestion): string[] {
+  const errs: string[] = [];
+  const at = (m: string) => errs.push(`${q.id}: ${m}`);
+  if (q.ref !== undefined) {
+    const r = q.ref as Record<string, any>;
+    if (!r || typeof r !== "object" || !onlyKeys(r, ["label", "page", "locator"]) || !isStr(r.label, 40) || !r.label)
+      at("ref needs the source's own label (short text)");
+    else {
+      if (r.page !== undefined && !isInt(r.page, 1, 100000)) at("ref.page must be a page number");
+      if (r.locator !== undefined && !isStr(r.locator, 200)) at("ref.locator must be short text");
+    }
+  }
+  if (q.collected !== undefined && typeof q.collected !== "boolean") at("collected must be true or false");
+  if (q.collected === true) {
+    if (!q.ref) at("a collected item needs ref, its place in the source");
+    if (Array.isArray(q.steps) && q.steps.length) at("collected work is never solved: remove its steps");
+    if (q.teach) at("collected work is never solved: remove its Teach line");
+    if (q.check || q.table || q.readings?.length) at("collected work is never keyed: remove its check, table and readings");
+    return errs;
+  }
+  if (q.check !== undefined) {
+    const p = checkProblem(q.check);
+    if (p) at(p);
+  }
+  if (q.table !== undefined) {
+    const p = tableProblem(q.table);
+    if (p) at(p);
+  }
+  if (Array.isArray(q.readings) && q.readings.length) {
+    if (q.readings.length < 2) at("readings list two or more interpretations");
+    if (q.check) at("a question with readings takes its check per reading");
+    q.readings.forEach((r, i) => {
+      if (r?.check === undefined) return;
+      const p = checkProblem(r.check);
+      if (p) at(`reading ${i + 1}: ${p}`);
+    });
+  }
+  return errs;
+}
+
 /** Returns a list of problems; empty means the sheet can be rendered. */
 export function validateStudySheet(sheet: unknown): string[] {
   const errs: string[] = [];
   const s = sheet as StudySheet;
   if (!s || typeof s !== "object") return ["sheet is not an object"];
-  if (s.schema !== STUDY_SHEET_SCHEMA) errs.push(`schema must be ${STUDY_SHEET_SCHEMA}`);
+  const v2 = isSheetV2(s);
+  if (s.schema !== STUDY_SHEET_SCHEMA && !v2) errs.push(`schema must be ${STUDY_SHEET_SCHEMA} or ${STUDY_SHEET_SCHEMA_V2}`);
+  if (v2) errs.push(...sourceProblems(s.source));
   for (const k of ["id", "title"] as const) if (typeof s[k] !== "string" || !s[k]) errs.push(`${k} is required`);
   if (!s.source || typeof s.source.label !== "string" || !s.source.label) errs.push("source.label is required (provenance)");
   if (!Array.isArray(s.styles) || !s.styles.length) errs.push("styles must be a non-empty array");
@@ -164,8 +309,11 @@ export function validateStudySheet(sheet: unknown): string[] {
     if (!isStr(q.prompt, 4000) || !q.prompt) errs.push(`${q.id}: prompt is required text`);
     if (typeof q.id !== "string" || !q.id) errs.push("every question needs an id");
     if (q.flag !== undefined && !isStr(q.flag, 200)) errs.push(`${q.id}: flag must be short text`);
-    if (!Array.isArray(q.steps) || !q.steps.length) errs.push(`${q.id}: at least one step is required`);
-    if (!isStr(q.teach, 4000) || !q.teach) errs.push(`${q.id}: a Teach line is required`);
+    // A v2 collected item is shown for its location only: no steps, Teach line or key.
+    const collected = v2 && q.collected === true;
+    if (v2) errs.push(...questionV2Problems(q));
+    if (!collected && (!Array.isArray(q.steps) || !q.steps.length)) errs.push(`${q.id}: at least one step is required`);
+    if (!collected && (!isStr(q.teach, 4000) || !q.teach)) errs.push(`${q.id}: a Teach line is required`);
     if (Array.isArray(q.steps) && !q.steps.every((t) => isStr(t, 8000))) errs.push(`${q.id}: steps must be text`);
     if (q.readings !== undefined && !Array.isArray(q.readings)) errs.push(`${q.id}: readings must be a list`);
     for (const r of Array.isArray(q.readings) ? q.readings : []) if (![r?.reading, r?.steps, r?.answer].every((t) => isStr(t, 2000) && t)) errs.push(`${q.id}: every reading needs reading, steps and answer`);
@@ -390,9 +538,95 @@ table.rd{border-collapse:collapse;width:100%;font-size:8.8pt;margin:3pt 0}.rd td
 table.fl{border-collapse:collapse;font-size:9pt;width:100%}.fl td,.fl th{border:.6pt solid #bbb;padding:2pt 5pt;text-align:left}.fl th{background:#ffe8d6}
 `;
 
+// ---------- v2 print: questions first, answers in their own section ----------
+const CSS_V2 = `.ref{display:inline-block;background:#eef1f5;color:#333;border-radius:4pt;padding:0 5pt;margin-right:5pt;font-size:8pt;font-weight:400}
+.ansline{margin:4pt 0 0;color:#555}.ansline span{display:inline-block;min-width:1.6in;border-bottom:.8pt solid #888}
+.coll{color:#a63c06;font-size:8.5pt;margin:3pt 0 0}.vt td.ask{min-width:28pt}.vt td.ask.key{background:#d3f9d8;font-weight:700}
+.ans{border-left:3pt solid #2b5bd7;padding:2pt 8pt;margin:6pt 0;break-inside:avoid}.ans .key{font-weight:700}.ans p{margin:2pt 0}
+.ans p.teach{color:#0b3b5c;background:#eef6fb;border-radius:4pt;padding:2pt 6pt}.rdlist{margin:2pt 0 0 14pt;padding:0}`;
+
+/** The source's own label and page, e.g. "Review 3 · p. 2". */
+export const refText = (r?: ItemRef) => (r ? [r.label, r.page !== undefined ? `p. ${r.page}` : "", r.locator ?? ""].filter(Boolean).join(" · ") : "");
+
+/** A key in words, for print and for the guide's reveal. */
+export function checkKeyText(c: CheckSpec): string {
+  const src = c.key === "printed" ? "printed key" : "computed key";
+  if (c.kind === "numeric") return `${c.answer}${c.unit ? " " + c.unit : ""}${c.tolerance ? ` (± ${c.tolerance})` : ""} · ${src}`;
+  if (c.kind === "expression") return `${c.answer} · ${src}`;
+  return `${c.accepted[0]}${c.accepted.length > 1 ? ` (also: ${c.accepted.slice(1).join(", ")})` : ""} · ${src}`;
+}
+
+export function renderFillTable(t: FillTable, withKey: boolean): string {
+  const cell = (c: FillCell) =>
+    typeof c === "object"
+      ? `<td class="ask${withKey ? " key" : ""}">${withKey ? esc(String(c.ask)) : ""}</td>`
+      : `<td>${esc(String(c))}</td>`;
+  return (
+    '<table class="vt"><tr>' + t.head.map((x) => `<th>${esc(x)}</th>`).join("") + "</tr>" +
+    t.rows.map((r) => "<tr>" + r.map(cell).join("") + "</tr>").join("") + "</table>" + capt(t.caption)
+  );
+}
+
+function renderQuestionV2(q: SheetQuestion): string {
+  const ref = q.ref ? `<span class="ref">${esc(refText(q.ref))}</span>` : "";
+  const flag = q.flag ? `<span class="fg">⚠ ${esc(q.flag)}</span>` : "";
+  const vis = q.visual ? `<div class="vis">${renderVisuals(q.visual)}</div>` : "";
+  let body = "";
+  if (q.collected) body = '<p class="coll">Collected work. This guide does not solve or key it.</p>';
+  else {
+    if (q.table) body += renderFillTable(q.table, false);
+    if (q.readings?.length)
+      body += `<p class="rh">Possible readings</p><ol class="rdlist">${q.readings.map((r) => `<li>${inline(r.reading)}</li>`).join("")}</ol>`;
+    if (q.check || q.readings?.some((r) => r.check)) body += '<p class="ansline">Answer: <span>&nbsp;</span></p>';
+  }
+  return (
+    `<div class="q${q.flag ? " fl" : ""}" id="${esc(q.id)}"><div class="qh"><span class="id">${esc(q.id)}</span>${ref}${inline(q.prompt)}${flag}</div>` +
+    `<div class="body"><div class="txt">${body}</div>${vis}</div></div>`
+  );
+}
+
+function renderAnswerV2(q: SheetQuestion): string {
+  if (q.collected) return "";
+  let h = `<div class="ans"><p><b>${esc(q.id)}</b>${q.ref ? ` (${esc(refText(q.ref))})` : ""}</p>`;
+  h += q.steps.map((s) => `<p>${inline(s)}</p>`).join("");
+  if (q.table) h += renderFillTable(q.table, true);
+  if (q.readings?.length) h += renderReadings(q.readings);
+  if (q.check) h += `<p class="key">Key: ${esc(checkKeyText(q.check))}</p>`;
+  return h + `<p class="teach"><b>Teach:</b> ${inline(q.teach)}</p></div>`;
+}
+
+function renderStudySheetV2(sheet: StudySheet): string {
+  const src = sheet.source;
+  const prov = [src.author, src.file, src.posted ? `posted ${src.posted}` : "", src.retrieved ? `retrieved ${src.retrieved}` : ""].filter(Boolean).map((t) => esc(t!)).join(" · ");
+  let h = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(sheet.title)}</title><style>${CSS}${CSS_V2}</style></head><body>`;
+  h += `<h1>${esc(sheet.title)}</h1>`;
+  if (sheet.subtitle) h += `<div class="sub">${esc(sheet.subtitle)}</div>`;
+  h += `<div class="prov">Source: ${esc(src.label)}${src.note ? ". " + esc(src.note) : ""}${prov ? `<br>${prov}` : ""}</div>`;
+  if (sheet.readFirst?.rows.length) {
+    h += `<h2>${esc(sheet.readFirst.title)}</h2><table class="fl"><tr><th>Q</th><th>Issue</th><th>What to do</th></tr>`;
+    for (const r of sheet.readFirst.rows) h += `<tr><td>${esc(r.questions)}</td><td>${inline(r.issue)}</td><td>${inline(r.action)}</td></tr>`;
+    h += "</table>";
+  }
+  const grouped = sheet.styles.map((st, i) => ({ st, i, qs: sheet.questions.filter((q) => q.style === st.id) })).filter((g) => g.qs.length);
+  for (const { st, i, qs } of grouped) {
+    const L = st.lesson;
+    h += `<h2>Style ${st.number ?? i + 1}: ${esc(st.name)} <span style="font-weight:400;font-size:9pt">(${qs.map((q) => esc(q.id)).join(", ")})</span></h2>`;
+    h += `<div class="lesson"><p><b>The idea.</b> ${inline(L.idea)}</p><p><b>Spot it.</b> ${inline(L.spot)}</p><p><b>The move.</b> ${inline(L.move)}</p><p><b>Why it works.</b> ${inline(L.why)}</p><p><b>Trap.</b> ${inline(L.trap)}</p></div>`;
+    for (const q of qs) h += renderQuestionV2(q);
+  }
+  h += '<h2 style="break-before:page">Answers and worked steps</h2>';
+  for (const { qs } of grouped) for (const q of qs) h += renderAnswerV2(q);
+  return h + "</body></html>";
+}
+
+/** One question's picture as a standalone document, for an interactive guide's sandboxed frame. */
+export const visualDocument = (v: Visual | Visual[]) =>
+  `<!doctype html><html><head><meta charset="utf-8"><style>${CSS}body{max-width:none;margin:0;padding:4px}</style></head><body><div class="vis">${renderVisuals(v)}</div></body></html>`;
+
 export function renderStudySheetHtml(sheet: StudySheet): string {
   const errs = validateStudySheet(sheet);
   if (errs.length) throw new Error("Invalid study sheet:\n- " + errs.join("\n- "));
+  if (isSheetV2(sheet)) return renderStudySheetV2(sheet);
   let h = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(sheet.title)}</title><style>${CSS}</style></head><body>`;
   h += `<h1>${esc(sheet.title)}</h1>`;
   if (sheet.subtitle) h += `<div class="sub">${esc(sheet.subtitle)}</div>`;

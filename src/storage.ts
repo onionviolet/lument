@@ -1,6 +1,7 @@
 import { requestIdPattern, validReadingAssignments, importReadingItem } from "./reading-intake";
 import { validReadingSchedule } from "./reading-schedule";
 import { validateAssessmentWorkspace } from "./assessment";
+import { GUIDE_FIELDS, validateGuideWorkspace } from "./guide";
 import { validArtifact, validConfiguration } from "./ai-validation";
 import { blank, palettes, type Workspace, type SetData } from "./model";
 import { validExtraction, validSourcePage } from "./document-contract";
@@ -75,7 +76,7 @@ let refs: Set<string> = new Set();
 const mediaAllowed = (x: string) => isRef(x) && refs.has(refHash(x));
 export function validate(
   value: unknown,
-  { version = 1, media = [] }: { version?: 1 | 2 | 3 | 4 | 5 | 6 | 7; media?: string[] } = {},
+  { version = 1, media = [] }: { version?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8; media?: string[] } = {},
 ): Workspace {
   refs = new Set(media);
   const fail = () => {
@@ -417,6 +418,9 @@ export function validate(
   }
   try {
     validateAssessmentWorkspace(w as Workspace);
+    // Guide records exist only from envelope 8; an older envelope carrying them is not ours.
+    if (version < 8 && GUIDE_FIELDS.some((k) => (w[k]?.length ?? 0) > 0)) return fail();
+    validateGuideWorkspace(w as Workspace);
   } catch {
     return fail();
   }
@@ -511,6 +515,9 @@ export function merge(
     throw new Error(
       "Artifact IDs overlap existing work. Nothing was replaced.",
     );
+  for (const k of GUIDE_FIELDS)
+    if ((incoming[k] || []).some((x: { id: string }) => (current[k] || []).some((y: { id: string }) => x.id === y.id)))
+      throw new Error("Study guide IDs overlap existing work. Nothing was replaced.");
   if ((incoming.trash || []).some((t) => (current.trash || []).some((u) => t.id === u.id)))
     throw new Error("Recently deleted items overlap existing work. Nothing was replaced.");
   const setsWithTrash = (x: Workspace) => [
@@ -553,7 +560,10 @@ export function merge(
   ] as const)
     if (incoming[k] || current[k])
       (w[k] as unknown[]) = [...(current[k] || []), ...(incoming[k] || [])];
+  for (const k of GUIDE_FIELDS)
+    if (incoming[k] || current[k]) (w[k] as unknown[]) = [...(current[k] || []), ...(incoming[k] || [])];
   validateAssessmentWorkspace(w);
+  validateGuideWorkspace(w);
   return w;
 }
 export function download(

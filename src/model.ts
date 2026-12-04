@@ -7,6 +7,7 @@ import type {
   ChoiceAttempt,
   ChoiceMark,
 } from "./assessment";
+import type { CoursePolicy, GuideAttempt, GuideProgress, StudyGuide } from "./guide";
 export const id = () => crypto.randomUUID();
 export type Mode =
   "Flashcards" | "Learn" | "Test" | "Write" | "Spell" | "Match";
@@ -232,6 +233,11 @@ export interface Workspace {
   assessmentRuns?: AssessmentRun[];
   questionAttempts?: ChoiceAttempt[];
   questionMarks?: ChoiceMark[];
+  // Interactive study guides (docs/STUDY-GUIDES-AND-EXAM-REHEARSAL.md).
+  guides?: StudyGuide[];
+  guideAttempts?: GuideAttempt[];
+  guideProgress?: GuideProgress[];
+  coursePolicies?: CoursePolicy[];
   ai?: AIConfiguration;
   artifacts?: AIArtifact[];
   schema: 1;
@@ -321,6 +327,7 @@ export type Page =
   | "ai"
   | "questions"
   | "quiz"
+  | "guides"
   | "trash";
 
 export const capabilities = [

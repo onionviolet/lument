@@ -70,6 +70,7 @@ import {
 import { Modal, Empty, TextEntry } from "./ui-core";
 import Today from "./TodayPage";
 import { Sidebar } from "./Sidebar";
+import { StudyGuides } from "./StudyGuides";
 import { SetsPage } from "./SetsPage";
 import { SearchResults } from "./SearchResults";
 import { copySet, filterSets, searchWorkspace } from "./set-library-data";
@@ -1591,6 +1592,8 @@ export default function App() {
                 go("ai");
               }}
             />
+          ) : page === "guides" ? (
+            <StudyGuides w={w} change={mutate} record={record} />
           ) : page === "questions" ? (
             <Assessments
               key={collectionId}

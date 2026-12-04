@@ -1,0 +1,388 @@
+// Shared guide layer (docs/STUDY-GUIDES-AND-EXAM-REHEARSAL.md, GL1-GL5 and a
+// minimal GL6 diff). A study guide is a study sheet kept with every revision it
+// was imported as. Attempts pin the revision they were made on and name where
+// their mark came from. Course policy keeps collected work unsolved and locks a
+// course's guides during an exam window. Pure functions over the Workspace; the
+// UI is StudyGuides.tsx.
+import type { ChoiceFormat, ChoiceItem, ChoiceRule } from "./assessment";
+import { FORMATS, optionText, parseNumber } from "./formats";
+import { id, type Source, type Workspace } from "./model";
+import { polynomialCoefficients } from "./polynomial";
+import {
+  isSheetV2,
+  validateStudySheet,
+  type CheckSpec,
+  type FillTable,
+  type Reading,
+  type SheetQuestion,
+  type StudySheet,
+} from "./study-sheet";
+
+export interface GuideRevision {
+  /** Content hash of the sheet, so the same file imports once. */
+  id: string;
+  imported: number;
+  sheet: StudySheet;
+}
+export interface StudyGuide {
+  /** The sheet's own id. */
+  id: string;
+  title: string;
+  courseId?: string;
+  /** The original review kept as a local Lumen source (GL1). */
+  sourceId?: string;
+  revisions: GuideRevision[];
+  current: string;
+  created: number;
+  updated: number;
+}
+/** Where a mark came from. An AI proposal is never a mark: its `correct` stays null. */
+export type MarkSource = "computed-key" | "printed-key" | "self" | "ai-proposal";
+export interface GuideAttempt {
+  id: string;
+  guideId: string;
+  revisionId: string;
+  itemId: string;
+  surface: "guide" | "rehearsal";
+  mode: "read" | "practice" | "timed";
+  part: "check" | "table" | "self";
+  /** The answer-format rule that graded it, for computed and printed keys. */
+  rule?: ChoiceRule | "fill-table-v1";
+  response: string[];
+  correct: boolean | null;
+  mark: MarkSource;
+  /** Proposed AI feedback, shown as a proposal only. */
+  proposal?: string;
+  /** Reading chosen when the item was disputed and later resolved. */
+  reading?: number;
+  /** False while an item is disputed or collected: kept out of scheduling and scoring. */
+  scored: boolean;
+  /** The worked steps were showing before this attempt. */
+  assisted: boolean;
+  time: number;
+}
+/** Per-guide reader state. Keys are `${revisionId}/${itemId}`; it holds no score. */
+export interface GuideProgress {
+  id: string;
+  tryFirst: boolean;
+  revealed: Record<string, number>;
+  resolved: Record<string, number>;
+  widgets: Record<string, string[]>;
+  updated: number;
+}
+export interface ExamWindow {
+  id: string;
+  label: string;
+  start: number;
+  end: number;
+}
+/** Set by the learner per course (or per guide without a course). */
+export interface CoursePolicy {
+  /** A course id, or `guide:<guide id>` for a guide with no course. */
+  id: string;
+  aiHelp: "unset" | "allowed" | "not-allowed";
+  /** `${guideId}/${itemId}` of items the learner marked as collected or graded work. */
+  collected: string[];
+  examWindows: ExamWindow[];
+  updated: number;
+}
+
+export const itemKey = (revisionId: string, itemId: string) => `${revisionId}/${itemId}`;
+export const policyId = (g: Pick<StudyGuide, "id" | "courseId">) => g.courseId || "guide:" + g.id;
+export const currentRevision = (g: StudyGuide) => g.revisions.find((r) => r.id === g.current)!;
+export const policyFor = (w: Workspace, g: StudyGuide): CoursePolicy =>
+  w.coursePolicies?.find((p) => p.id === policyId(g)) ?? { id: policyId(g), aiHelp: "unset", collected: [], examWindows: [], updated: 0 };
+export const progressFor = (w: Workspace, g: StudyGuide): GuideProgress =>
+  w.guideProgress?.find((p) => p.id === g.id) ?? { id: g.id, tryFirst: false, revealed: {}, resolved: {}, widgets: {}, updated: 0 };
+
+// FNV-1a plus length, like the Itembank source hash: stable and synchronous.
+export function contentHash(text: string) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, "0") + "-" + text.length.toString(16);
+}
+
+// ---------- validation the studio core cannot do (it does not import the app) ----------
+const allChecks = (q: SheetQuestion): CheckSpec[] => [q.check, ...(q.readings ?? []).map((r) => r.check)].filter((c): c is CheckSpec => !!c);
+/** Sheet problems plus app-side key checks: every expression key must parse as a polynomial. */
+export function guideSheetProblems(sheet: unknown): string[] {
+  const errs = validateStudySheet(sheet);
+  if (errs.length) return errs;
+  for (const q of (sheet as StudySheet).questions)
+    for (const c of allChecks(q))
+      if (c.kind === "expression" && !polynomialCoefficients(c.answer)) errs.push(`${q.id}: expression key ${c.answer} is not a polynomial Lumen can check`);
+  return errs;
+}
+
+// ---------- GL1, GL2: import ----------
+export interface ItemDiff {
+  added: string[];
+  changed: string[];
+  removed: string[];
+}
+export function diffSheets(before: StudySheet, after: StudySheet): ItemDiff {
+  const a = new Map(before.questions.map((q) => [q.id, JSON.stringify(q)]));
+  const b = new Map(after.questions.map((q) => [q.id, JSON.stringify(q)]));
+  return {
+    added: [...b.keys()].filter((k) => !a.has(k)),
+    changed: [...b.keys()].filter((k) => a.has(k) && a.get(k) !== b.get(k)),
+    removed: [...a.keys()].filter((k) => !b.has(k)),
+  };
+}
+export interface GuideImport {
+  workspace: Workspace;
+  status: "added" | "revised" | "unchanged";
+  guideId: string;
+  diff?: ItemDiff;
+}
+/**
+ * Adds a guide, or a new revision of one with the same sheet id. The same sheet
+ * twice changes nothing. An original review file, when given, is kept as a local
+ * source whose revisions follow the same rule.
+ */
+export function importGuide(
+  w: Workspace,
+  sheet: StudySheet,
+  { now = Date.now(), courseId, review }: { now?: number; courseId?: string; review?: { name: string; text: string } } = {},
+): GuideImport {
+  const errs = guideSheetProblems(sheet);
+  if (errs.length) throw new Error("Not a valid study guide: " + errs.slice(0, 4).join("; "));
+  const hash = contentHash(JSON.stringify(sheet));
+  const guides = w.guides || [];
+  const old = guides.find((g) => g.id === sheet.id);
+  let sources = w.sources;
+  let sourceId = old?.sourceId;
+  if (review) {
+    sourceId = "guide-review:" + sheet.id;
+    const rid = contentHash(review.text);
+    const have = sources.find((s) => s.id === sourceId);
+    const revision = { id: rid, text: review.text, original: review.text, name: review.name, modified: now, created: now };
+    if (!have) {
+      const src: Source = {
+        id: sourceId,
+        title: sheet.source.label,
+        location: review.name,
+        author: sheet.source.author ?? "",
+        kind: "Review",
+        revisions: [revision],
+        current: rid,
+        missing: false,
+      };
+      sources = [...sources, src];
+    } else if (!have.revisions.some((r) => r.id === rid))
+      sources = sources.map((s) => (s === have ? { ...s, revisions: [...s.revisions, revision], current: rid } : s));
+  }
+  const withSources = (x: Workspace) => (sources === w.sources ? x : { ...x, sources });
+  if (old?.revisions.some((r) => r.id === hash)) {
+    const g = old.sourceId === sourceId ? old : { ...old, sourceId };
+    return { workspace: withSources(g === old ? w : { ...w, guides: guides.map((x) => (x === old ? g : x)) }), status: "unchanged", guideId: old.id };
+  }
+  const revision: GuideRevision = { id: hash, imported: now, sheet };
+  if (old) {
+    const diff = diffSheets(currentRevision(old).sheet, sheet);
+    const g: StudyGuide = { ...old, title: sheet.title, revisions: [...old.revisions, revision], current: hash, updated: now, ...(sourceId ? { sourceId } : {}) };
+    return { workspace: withSources({ ...w, guides: guides.map((x) => (x === old ? g : x)) }), status: "revised", guideId: g.id, diff };
+  }
+  const g: StudyGuide = {
+    id: sheet.id,
+    title: sheet.title,
+    ...(courseId ? { courseId } : {}),
+    ...(sourceId ? { sourceId } : {}),
+    revisions: [revision],
+    current: hash,
+    created: now,
+    updated: now,
+  };
+  return { workspace: withSources({ ...w, guides: [...guides, g] }), status: "added", guideId: g.id };
+}
+
+// ---------- GL4, GL5: what an item may show ----------
+export type ItemStatus = "collected" | "disputed" | "draft" | "ready";
+export interface ItemView {
+  item: SheetQuestion;
+  key: string;
+  status: ItemStatus;
+  collected: boolean;
+  disputed: boolean;
+  /** Present only when the learner may check an answer. */
+  check?: CheckSpec;
+  table?: FillTable;
+  steps: string[];
+  teach: string;
+  readings: Reading[];
+  reading?: number;
+}
+export function itemView(g: StudyGuide, revisionId: string, item: SheetQuestion, policy: CoursePolicy, progress: GuideProgress): ItemView {
+  const key = itemKey(revisionId, item.id);
+  const collected = item.collected === true || policy.collected.includes(`${g.id}/${item.id}`);
+  if (collected)
+    // Never solved, keyed or checked, whatever the sheet carries.
+    return { item, key, status: "collected", collected, disputed: false, steps: [], teach: "", readings: [] };
+  const readings = item.readings ?? [];
+  const reading = progress.resolved[key];
+  const multi = readings.length >= 2;
+  const disputed = multi && (reading === undefined || !readings[reading]);
+  const check = multi ? (disputed ? undefined : readings[reading].check) : item.check;
+  const v2 = isSheetV2(currentOrAny(g, revisionId).sheet);
+  return {
+    item,
+    key,
+    status: disputed ? "disputed" : v2 && item.ref ? "ready" : "draft",
+    collected,
+    disputed,
+    check,
+    table: item.table,
+    steps: item.steps,
+    teach: item.teach,
+    readings,
+    ...(disputed ? {} : multi ? { reading } : {}),
+  };
+}
+const currentOrAny = (g: StudyGuide, revisionId: string) => g.revisions.find((r) => r.id === revisionId) ?? currentRevision(g);
+
+/** The exam window that locks the course now, if any. Windows are [start, end). */
+export const examLock = (policy: CoursePolicy, now: number) => policy.examWindows.find((x) => x.start <= now && now < x.end);
+
+// ---------- SG3: checks through the existing answer formats ----------
+const item = (format: ChoiceFormat, key: string[], options: string[]): ChoiceItem =>
+  ({ format, key, rule: FORMATS[format].rule, options: options.map((text, i) => ({ id: "o" + i, text, rationale: "" })) }) as unknown as ChoiceItem;
+export function gradeCheck(c: CheckSpec, text: string): { correct: boolean; rule: ChoiceRule } {
+  if (c.kind === "numeric") {
+    const q = item("numeric", [String(c.answer), String(c.tolerance ?? 0)], [c.unit ?? ""]);
+    return { correct: FORMATS.numeric.grade(q, [text]), rule: q.rule };
+  }
+  if (c.kind === "expression") {
+    const q = item("polynomial", [], [c.answer]);
+    return { correct: !!text.trim() && FORMATS.polynomial.grade(q, [text]), rule: q.rule };
+  }
+  const q = item("fill-blank", [], c.accepted);
+  return { correct: FORMATS["fill-blank"].grade(q, [text]), rule: q.rule };
+}
+export const checkHint = (c: CheckSpec) =>
+  c.kind === "numeric"
+    ? `A number${c.unit ? " in " + c.unit : ""}. Plain digits, no thousands commas.`
+    : c.kind === "expression"
+      ? "A polynomial in x with integer coefficients. Use ^ for powers, like x^2 - 3x + 1."
+      : "A short answer. Case and extra spaces are ignored.";
+
+/** Asked cells in reading order. */
+export const askedCells = (t: FillTable) => t.rows.flatMap((r) => r.filter((c): c is { ask: string | number } => !!c && typeof c === "object"));
+export function gradeTable(t: FillTable, entries: string[]) {
+  const cells = askedCells(t).map((c, i) => {
+    const e = entries[i] ?? "";
+    return typeof c.ask === "number" ? parseNumber(e) === c.ask : !!e.trim() && optionText(e) === optionText(c.ask);
+  });
+  return { cells, correct: cells.every(Boolean) };
+}
+
+// ---------- GL3: one attempt history ----------
+export function recordAttempt(
+  w: Workspace,
+  g: StudyGuide,
+  revisionId: string,
+  view: ItemView,
+  a: { part: GuideAttempt["part"]; response: string[]; correct: boolean | null; rule?: GuideAttempt["rule"]; mark: MarkSource; proposal?: string; now?: number },
+): Workspace {
+  if (view.collected) throw new Error("Collected work is not checked or marked in Lumen.");
+  if (a.mark === "ai-proposal" && a.correct !== null) throw new Error("AI feedback is a proposal, never a mark.");
+  const progress = progressFor(w, g);
+  const attempt: GuideAttempt = {
+    id: id(),
+    guideId: g.id,
+    revisionId,
+    itemId: view.item.id,
+    surface: "guide",
+    mode: "practice",
+    part: a.part,
+    ...(a.rule ? { rule: a.rule } : {}),
+    response: a.response,
+    correct: a.correct,
+    mark: a.mark,
+    ...(a.proposal ? { proposal: a.proposal } : {}),
+    ...(view.reading !== undefined ? { reading: view.reading } : {}),
+    scored: !view.disputed && a.mark !== "ai-proposal",
+    assisted: (progress.revealed[view.key] ?? 0) > 0,
+    time: a.now ?? Date.now(),
+  };
+  return { ...w, guideAttempts: [...(w.guideAttempts || []), attempt] };
+}
+export const keyMark = (key: "computed" | "printed"): MarkSource => (key === "printed" ? "printed-key" : "computed-key");
+/** Attempts that may feed scheduling and rehearsal scoring later. */
+export const scoredAttempts = (w: Workspace) => (w.guideAttempts || []).filter((a) => a.scored && a.correct !== null);
+
+export function saveProgress(w: Workspace, g: StudyGuide, change: (p: GuideProgress) => Partial<GuideProgress>, now = Date.now()): Workspace {
+  const old = progressFor(w, g);
+  const next = { ...old, ...change(old), updated: now };
+  const list = w.guideProgress || [];
+  return { ...w, guideProgress: list.some((p) => p.id === g.id) ? list.map((p) => (p.id === g.id ? next : p)) : [...list, next] };
+}
+export function savePolicy(w: Workspace, policy: CoursePolicy, now = Date.now()): Workspace {
+  const next = { ...policy, updated: now };
+  const list = w.coursePolicies || [];
+  return { ...w, coursePolicies: list.some((p) => p.id === policy.id) ? list.map((p) => (p.id === policy.id ? next : p)) : [...list, next] };
+}
+
+// ---------- backup validation ----------
+const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === "object" && !Array.isArray(v);
+const str = (v: unknown, max = 400) => typeof v === "string" && v.length <= max;
+const nonempty = (v: unknown) => str(v) && !!(v as string).trim();
+const fin = (v: unknown) => typeof v === "number" && Number.isFinite(v);
+const only = (o: object, keys: string[]) => Object.keys(o).every((k) => keys.includes(k));
+const intMap = (m: unknown) => isObj(m) && Object.values(m).every((v) => Number.isSafeInteger(v) && (v as number) >= 0);
+const unique = (xs: string[]) => new Set(xs).size === xs.length;
+const MARKS = ["computed-key", "printed-key", "self", "ai-proposal"];
+
+/** Throws on any guide record a backup must not restore. */
+export function validateGuideWorkspace(w: Workspace) {
+  const fail = (m: string) => {
+    throw new Error("Invalid study guide records: " + m);
+  };
+  for (const k of ["guides", "guideAttempts", "guideProgress", "coursePolicies"] as const) {
+    const list = w[k] as { id: string }[] | undefined;
+    if (list !== undefined && (!Array.isArray(list) || !list.every((x) => isObj(x) && nonempty(x.id)) || !unique(list.map((x) => x.id)))) fail(k);
+  }
+  const guides = new Map((w.guides || []).map((g) => [g.id, g]));
+  for (const g of w.guides || []) {
+    if (!only(g, ["id", "title", "courseId", "sourceId", "revisions", "current", "created", "updated"]) || !str(g.title, 300) || !fin(g.created) || !fin(g.updated)) fail("guide " + g.id);
+    if ((g.courseId !== undefined && !nonempty(g.courseId)) || (g.sourceId !== undefined && !nonempty(g.sourceId))) fail("guide links");
+    if (!Array.isArray(g.revisions) || !g.revisions.length || !unique(g.revisions.map((r) => r?.id)) || !g.revisions.some((r) => r.id === g.current)) fail("guide revisions");
+    for (const r of g.revisions) {
+      if (!isObj(r) || !only(r, ["id", "imported", "sheet"]) || !nonempty(r.id) || !fin(r.imported)) fail("guide revision");
+      if (guideSheetProblems(r.sheet).length || r.sheet.id !== g.id) fail("guide sheet");
+    }
+  }
+  for (const a of w.guideAttempts || []) {
+    if (!only(a, ["id", "guideId", "revisionId", "itemId", "surface", "mode", "part", "rule", "response", "correct", "mark", "proposal", "reading", "scored", "assisted", "time"])) fail("attempt fields");
+    const g = guides.get(a.guideId);
+    const q = g?.revisions.find((r) => r.id === a.revisionId)?.sheet.questions.find((x) => x.id === a.itemId);
+    if (!q) fail("attempt points to a missing item");
+    if (q!.collected) fail("collected items carry no attempts");
+    if (!["guide", "rehearsal"].includes(a.surface) || !["read", "practice", "timed"].includes(a.mode) || !["check", "table", "self"].includes(a.part)) fail("attempt kind");
+    if (!MARKS.includes(a.mark)) fail("attempt mark");
+    if (!(a.correct === null || typeof a.correct === "boolean")) fail("attempt result");
+    // GL3: proposed AI feedback is never stored as a mark.
+    if (a.mark === "ai-proposal" && (a.correct !== null || a.scored)) fail("AI feedback stored as a mark");
+    if ((a.mark === "self") !== (a.part === "self")) fail("self-marks must be labeled");
+    if (a.proposal !== undefined && !str(a.proposal, 8000)) fail("attempt proposal");
+    if (a.rule !== undefined && !nonempty(a.rule)) fail("attempt rule");
+    if (!Array.isArray(a.response) || a.response.length > 40 || !a.response.every((t) => str(t, 2000))) fail("attempt response");
+    if (a.reading !== undefined && !(Number.isSafeInteger(a.reading) && q!.readings?.[a.reading])) fail("attempt reading");
+    if (typeof a.scored !== "boolean" || typeof a.assisted !== "boolean" || !fin(a.time)) fail("attempt flags");
+  }
+  for (const p of w.guideProgress || []) {
+    if (!guides.has(p.id) || !only(p, ["id", "tryFirst", "revealed", "resolved", "widgets", "updated"])) fail("progress");
+    if (typeof p.tryFirst !== "boolean" || !intMap(p.revealed) || !intMap(p.resolved) || !fin(p.updated)) fail("progress state");
+    if (!isObj(p.widgets) || !Object.values(p.widgets).every((v) => Array.isArray(v) && v.length <= 200 && v.every((t) => str(t, 200)))) fail("widget state");
+  }
+  for (const p of w.coursePolicies || []) {
+    if (!only(p, ["id", "aiHelp", "collected", "examWindows", "updated"]) || !["unset", "allowed", "not-allowed"].includes(p.aiHelp) || !fin(p.updated)) fail("policy");
+    if (!Array.isArray(p.collected) || !p.collected.every((k) => nonempty(k))) fail("policy collected list");
+    if (!Array.isArray(p.examWindows) || !unique(p.examWindows.map((x) => x?.id)) || !p.examWindows.every((x) => isObj(x) && only(x, ["id", "label", "start", "end"]) && nonempty(x.id) && str(x.label, 200) && fin(x.start) && fin(x.end) && x.start < x.end))
+      fail("exam windows");
+  }
+}
+export const GUIDE_FIELDS = ["guides", "guideAttempts", "guideProgress", "coursePolicies"] as const;
+export const hasGuideRecords = (w: Workspace) => GUIDE_FIELDS.some((k) => (w[k]?.length ?? 0) > 0);
