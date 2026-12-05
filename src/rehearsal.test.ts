@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerRun, checkPractice, newItem, ruleFor, saveCollection, startRun, type ChoiceItem, type ItemStatus } from "./assessment";
+import { answerRun, blankFor, checkPractice, markTestRubric, newItem, ruleFor, rubricPending, saveCollection, startRun, submitRun, type ChoiceItem, type ItemStatus } from "./assessment";
 import { buildMock } from "./emt";
 import { UNKNOWN, newExamProfile, type ExamPart, type ExamProfile } from "./exam-profile";
 import { emtPreset } from "./exam-profile-emt";
@@ -215,5 +215,45 @@ describe("rehearsal with filed collections", () => {
     expect(buildRehearsal(w, p, { seed: 1 }).built.items).toHaveLength(0);
     const filed = fileCollections(w, ["loose"], "course-f");
     expect(buildRehearsal(filed, p, { seed: 1 }).built.items).toHaveLength(2);
+  });
+});
+
+describe("short-answer parts (XR3 self-marking)", () => {
+  const written = (sourceId = "s"): ChoiceItem => {
+    n++;
+    return {
+      ...blankFor("short-answer", src(sourceId)), id: "w" + n, prompt: `SYNTHETIC explain ${n}.`,
+      options: [{ id: "pt", text: "Names the synthetic point.", rationale: "" }], key: ["pt"], explanation: "SYNTHETIC model answer.",
+    };
+  };
+
+  it("draws only short answers for a short-answer part, and choice parts never take them", () => {
+    const ws = [written(), written()];
+    const w = withItems([...ws, item(), item()]);
+    const r = buildRehearsal(w, profile([part("sa", known("short-answer"), known(2)), part("mc", known("mixed-choice"), known(5))]), { seed: 1, now: T0 });
+    expect(r.parts[0]).toMatchObject({ partId: "sa", wanted: 2, drawn: 2 });
+    expect(r.parts[0].skipped).toBeUndefined();
+    expect(r.parts[1]).toMatchObject({ drawn: 2 });
+    expect(r.built.profile.parts![0].items.sort()).toEqual(ws.map((q) => q.id).sort());
+  });
+
+  it("leaves a submitted short answer awaiting the learner's rubric mark", () => {
+    const q = written();
+    let w = withItems([q]);
+    const plan = buildRehearsal(w, profile([part("sa", known("short-answer"), known(1))]), { seed: 1, now: T0 });
+    w = startRun(w, w.questionCollections![0], "test", plan.built.items.map((p) => p.q), 0, T0, { profile: plan.built.profile });
+    const id = w.assessmentRuns!.at(-1)!.id;
+    w = answerRun(w, id, q.id, ["SYNTHETIC my answer"]);
+    w = submitRun(w, id, T0 + 10);
+    const run = w.assessmentRuns!.at(-1)!;
+    expect(rubricPending(run, run.items[0], false)).toBe(true);
+    w = markTestRubric(w, id, q.id, ["pt"], T0 + 20);
+    expect(w.questionAttempts!.some((a) => a.runId === id && a.snapshot.id === q.id && a.correct)).toBe(true);
+  });
+
+  it("still skips essay and translation parts with the reason", () => {
+    const w = withItems([written()]);
+    const r = buildRehearsal(w, profile([part("e", known("essay"), known(1)), part("t", known("translation"), known(1))]), { seed: 1, now: T0 });
+    expect(r.parts.map((p) => p.skipped)).toEqual(["Essay parts are self-marked later", "Translation parts are self-marked later"]);
   });
 });
