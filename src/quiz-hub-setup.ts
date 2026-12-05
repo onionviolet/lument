@@ -5,7 +5,8 @@ import type { PracticeHistory } from "./quiz-history";
 
 export const QUIZ_HUB_SETUP_KEY = "lumen.quiz-hub-setup.v1";
 export type QuizHubSetup = {
-  target: "course" | "emt";
+  // "course" (no exam profile), "emt" (the EMT preset) or a saved profile ID.
+  target: string;
   tab: "start" | "coverage" | "items" | "evidence";
   chapter: number;
   domain: string;
@@ -24,7 +25,7 @@ const defaults = (): QuizHubSetup => ({ target: "course", tab: "start", chapter:
 const bounded = (value: unknown, low: number, high: number, fallback: number, integer = true) =>
   typeof value === "number" && Number.isFinite(value) && (!integer || Number.isInteger(value)) && value >= low && value <= high ? value : fallback;
 
-export function readQuizHubSetup(_w: Workspace, storage?: Pick<Storage, "getItem">): QuizHubSetup {
+export function readQuizHubSetup(w: Workspace, storage?: Pick<Storage, "getItem">): QuizHubSetup {
   const fallback = defaults();
   try {
     const raw = (storage ?? sessionStorage).getItem(QUIZ_HUB_SETUP_KEY);
@@ -34,7 +35,7 @@ export function readQuizHubSetup(_w: Workspace, storage?: Pick<Storage, "getItem
     const validDomain = prior.domain === "all" || prior.domain === "virginia" || NREMT_DOMAINS.some(d => d.id === prior.domain) ||
       (typeof prior.domain === "string" && prior.domain.startsWith("collection:") && !!prior.domain.slice(11).trim());
     return {
-      target: prior.target === "emt" ? "emt" : "course",
+      target: prior.target === "emt" || (typeof prior.target === "string" && (w.examProfiles || []).some((p) => !p.preset && p.id === prior.target)) ? prior.target : "course",
       tab: ["start", "coverage", "items", "evidence"].includes(prior.tab) ? prior.tab : "start",
       chapter: bounded(prior.chapter, 1, 41, 1),
       domain: validDomain ? prior.domain : "all",

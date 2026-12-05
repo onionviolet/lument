@@ -139,7 +139,7 @@ try {
   assert.deepEqual(afterPractice.rows[1], [title, "3", "3", "5", "3", "60", "3", lastSeen, "moderate"]);
   pass("one normal learner response updates the visible report and downloaded CSV to 3/5 correct, 60%, three sittings and the saved last-practiced timestamp");
 
-  await page.getByRole("combobox", { name: "Practice target", exact: true }).selectOption("emt");
+  await page.getByRole("combobox", { name: "Exam profile", exact: true }).selectOption("emt");
   await page.getByRole("tab", { name: "Evidence", exact: true }).click();
   await page.getByText("Detailed evidence and CSV reports", { exact: true }).click();
   const chapterTable = page.getByRole("table", { name: "By AAOS chapter", exact: true });

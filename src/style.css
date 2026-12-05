@@ -5756,3 +5756,13 @@ button.diagram-marker {
   max-width: 420px;
   margin-bottom: 12px;
 }
+
+/* Exam profiles (XR1): unknown details are visibly unknown, never blank. */
+.exam-profile-pick { align-items: end; gap: 12px; }
+.exam-profile > summary { cursor: pointer; margin-top: 8px; }
+.exam-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 12px 0; }
+.exam-facts dt { color: var(--muted); }
+.exam-facts dd { margin: 0; }
+.exam-unknown { font-style: italic; color: var(--muted); }
+.exam-profile-edit, .exam-profile-new { display: grid; gap: 10px; margin-top: 10px; }
+.exam-known, .exam-part { border: 1px solid var(--line); border-radius: var(--r-s); padding: 8px 12px; display: grid; gap: 6px; }

@@ -1,4 +1,5 @@
 import type { ReadingImport } from "./reading-intake";
+import type { ExamProfile } from "./exam-profile";
 import type { SavedStudyFile, StudyFileProposal } from "./study-files";
 import type { ReadingDay } from "./reading-schedule";
 import type {
@@ -241,6 +242,8 @@ export interface Workspace {
   guideAttempts?: GuideAttempt[];
   guideProgress?: GuideProgress[];
   coursePolicies?: CoursePolicy[];
+  // Exam profiles (XR1). Backup envelope 10.
+  examProfiles?: ExamProfile[];
   ai?: AIConfiguration;
   artifacts?: AIArtifact[];
   schema: 1;
