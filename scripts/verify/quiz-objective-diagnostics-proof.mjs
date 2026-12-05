@@ -220,9 +220,8 @@ try {
   await expect(page.getByRole("heading",{name:assignedHeading,exact:true})).toBeFocused();
   pass("a course assignment opens missed answers and survives a source reload with exact question focus");
   await mode.selectOption("topic");
-  await mode.focus();
-
-  await mode.press("ArrowDown");
+  // ArrowDown opens the native popup on macOS instead of changing the value, so select explicitly.
+  await mode.selectOption("objective");
   await expect(mode).toHaveValue("objective");
 
   const region=page.getByRole("region",{name:"Results by saved learning objective",exact:true});

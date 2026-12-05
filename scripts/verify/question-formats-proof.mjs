@@ -245,7 +245,8 @@ try {
   await graphMode.selectOption("graphing");
   await expect(scratchGraph.getByLabel("Function 2", { exact: true })).toHaveValue("x^2");
   const graphQuestion = await page.locator(".quiz-prompt").textContent();
-  await scratchGraph.getByLabel("Function 2", { exact: true }).press("End");
+  // The End key scrolls the page instead of moving the caret on macOS, so place the caret explicitly.
+  await scratchGraph.getByLabel("Function 2", { exact: true }).evaluate((input) => { input.focus(); input.setSelectionRange(input.value.length, input.value.length); });
   await scratchGraph.getByLabel("Function 2", { exact: true }).press("1");
   await expect(scratchGraph.getByLabel("Function 2", { exact: true })).toHaveValue("x^21");
   await expect(page.locator(".quiz-prompt")).toHaveText(graphQuestion);
@@ -320,7 +321,7 @@ try {
   console.log(`PASS ${nativeExe ? "Windows WebView2" : "phone-width Chrome"} test grades the wrong matrix cell while accepting the other scored answers`);
   await page.getByRole("button", { name: "Back to quizzes" }).click();
   page = await restart(page);
-  await page.locator(".hub-tabs").getByRole("button", { name: "Practice quizzes", exact: true }).click();
+  await openSidebarPage(page, "Practice quizzes");
   if (!await page.getByLabel("Find past quizzes").isVisible()) await page.getByText("Past quizzes and results", { exact: true }).click();
   await page.getByRole("button", { name: "Review results: Extended format proof", exact: true }).click();
   await expect(page.getByText("1 awaiting rubric marks")).toBeVisible();
