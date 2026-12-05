@@ -38,7 +38,11 @@ const bundled = await build({
     let w=base.workspace;
     const original=w.questionCollections[0].items[0];
     const question=(id)=>({...original,id,prompt:'SYNTHETIC receipt lookup '+id});
-    for(const batch of ['a','b']) w=prepareQuestionDraftImport(w,{id:'receipt-batch:'+batch,title:'SYNTHETIC duplicate title',items:Array.from({length:batch==='a'?17:2},(_,i)=>question('receipt-'+batch+':'+i))},batch==='a'?10:20).workspace;
+    w={...w,courses:[...w.courses,...['a','b'].map(course=>({
+      id:'lookup-course-'+course,title:'SYNTHETIC Course '+course,subject:'Fixture',description:'',objectives:[],
+      readingSchedule:[{id:'lookup-day-'+course,date:'2026-01-01',topic:'Fixture',items:[{kind:'source',target:original.source.id,title:'Shared source',scope:'All'}]}]
+    }))]};
+    for(const batch of ['a','b']) w=prepareQuestionDraftImport(w,{id:'receipt-batch:'+batch,title:'SYNTHETIC duplicate title',items:Array.from({length:batch==='a'?17:2},(_,i)=>question('receipt-'+batch+':'+i))},batch==='a'?10:20,'lookup-course-'+batch).workspace;
     return {blob:(await exportBackup(w,async()=>undefined)).blob, append:{id:'receipt-batch:a',title:'SYNTHETIC ignored append title',items:[question('receipt-a:extra')]}, second:question('receipt-a:extra-two')};
   }`,
   },
@@ -65,17 +69,17 @@ const pass = (value) => {
   report.checks.push(value);
   console.log("PASS", value);
 };
-let server, browser, chrome, page;
+let server, browser, page;
 async function snapshot() {
   await expect(page.locator(".save-bar")).toContainText("Saved on this device");
   return page.evaluate("(async()=>{" + snapshotScript + "})()");
 }
-async function deliver(id, draft) {
-  await page.evaluate(
-    ({ id, draft }) => window.__draftLookupPush({ version: 1, id, kind: "import-question-draft", draft }),
-    { id, draft },
-  );
-  await expect.poll(() => page.evaluate((id) => window.__draftLookupReceipts[id]?.ok, id)).toBe(true);
+async function deliver(id, draft, courseId = "lookup-course-a") {
+  const request = { version: 1, id, kind: "import-question-draft", draft, courseId };
+  await page.evaluate((input) => window.__draftLookupPush(input), request);
+  const receipt = () => page.evaluate((key) => window.__draftLookupReceipts[key], id);
+  await expect.poll(receipt).toBeDefined();
+  return receipt();
 }
 try {
   const reservation = createServer().listen(port, "127.0.0.1");
@@ -109,8 +113,7 @@ try {
     await delay(100);
   }
   assert.ok(ready);
-  chrome = await chromium.launchServer({ channel: "chrome", headless: true });
-  browser = await chromium.connect(chrome.wsEndpoint());
+  browser = await chromium.launch({ channel: "chrome", headless: true });
   const context = await browser.newContext({
     viewport: { width: 1280, height: 900 },
     serviceWorkers: "block",
@@ -178,7 +181,13 @@ try {
     focused: document.activeElement === input,
     hash: location.hash,
   }));
-  await deliver("lookup-proof-append-one", fixture.append);
+  const refused = await deliver("lookup-proof-collision", fixture.append, "lookup-course-b");
+  assert.equal(refused.ok, false);
+  assert.match(refused.error, /new collection ID/);
+  assert.doesNotMatch(JSON.stringify(refused), /SYNTHETIC duplicate title|itemCount/);
+  assert.deepEqual((await snapshot()).workspace.questionDrafts, before.workspace.questionDrafts);
+  pass("another course cannot append to a batch or obtain its receipt metadata even when the source is shared");
+  assert.equal((await deliver("lookup-proof-append-one", fixture.append)).ok, true);
   assert.deepEqual(
     await search.evaluate((input) => ({
       value: input.value,
@@ -217,7 +226,8 @@ try {
     focused: document.activeElement === input,
     hash: location.hash,
   }));
-  await deliver("lookup-proof-append-two", { ...fixture.append, items: [fixture.second] });
+  const second = { ...fixture.append, items: [fixture.second] };
+  assert.equal((await deliver("lookup-proof-append-two", second)).ok, true);
   assert.deepEqual(
     await title.evaluate((input) => ({
       value: input.value,
@@ -232,9 +242,9 @@ try {
   assert.deepEqual(after.workspace.assessmentRuns, before.workspace.assessmentRuns);
   assert.deepEqual(after.workspace.questionAttempts, before.workspace.questionAttempts);
   assert.deepEqual(after.workspace.questionCollections, before.workspace.questionCollections);
-  const saved = JSON.parse(
-    after.workspace.questionDrafts.find((draft) => draft.collectionId === "receipt-batch:a").body,
-  );
+  const savedDraft = after.workspace.questionDrafts.find((draft) => draft.collectionId === "receipt-batch:a");
+  assert.equal(savedDraft.agentCourseId, "lookup-course-a");
+  const saved = JSON.parse(savedDraft.body);
   assert.equal(saved.title, titleUi.value);
   assert.equal(saved.items.length, 19);
   pass(
@@ -256,6 +266,14 @@ try {
   pass(
     "unavailable receipt IDs show a clear recovery state and clearing restores the manager with keyboard focus",
   );
+  await page.reload();
+  assert.deepEqual((await snapshot()).workspace.questionDrafts, after.workspace.questionDrafts);
+  const replay = await deliver("lookup-proof-replay-after-reload", second);
+  assert.equal(replay.ok, true);
+  assert.equal(replay.repeated, true);
+  assert.equal(replay.draftId, savedDraft.id);
+  assert.deepEqual((await snapshot()).workspace.assessmentRuns, before.workspace.assessmentRuns);
+  pass("reload preserves draft ownership, learner edits and scored history, and an identical retry does not append");
   assert.deepEqual(report.errors, []);
   report.result = "passed";
 } catch (error) {
@@ -265,21 +283,7 @@ try {
   throw error;
 } finally {
   await writeFile(join(output, "report.json"), JSON.stringify(report, null, 2));
-  if (browser)
-    await Promise.race([
-      browser.close(),
-      delay(5000, undefined, { ref: false }).then(() => {
-        report.browserDisconnectTimedOut = true;
-      }),
-    ]);
-  if (chrome)
-    await Promise.race([
-      chrome.close(),
-      delay(10000, undefined, { ref: false }).then(async () => {
-        report.browserForcedCleanup = true;
-        await chrome.kill();
-      }),
-    ]);
+  if (browser) await browser.close();
   if (server && server.exitCode === null && server.signalCode === null) {
     const exited = once(server, "exit");
     server.kill();

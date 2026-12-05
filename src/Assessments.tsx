@@ -118,7 +118,9 @@ export default function Assessments({
     };
   }
   function putDraft(collection: QuestionCollection, existingId = draftId) {
+    const existing = w.questionDrafts?.find((entry) => entry.id === existingId);
     const d = {
+      ...existing,
       id: existingId || id(),
       collectionId: collection.id,
       body: JSON.stringify(collection),

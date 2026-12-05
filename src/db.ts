@@ -1,4 +1,5 @@
 import type { ReadingImport } from "./reading-intake";
+import type { StudyFileProposal } from "./study-files";
 import type { SetData, Workspace } from "./model";
 import type { QuestionCollection, QuestionDraft } from "./assessment";
 import {
@@ -29,6 +30,8 @@ const KINDS: {
   { field: "folders", store: "objects", prefix: "folder", key: (x) => x.id },
   { field: "sources", store: "objects", prefix: "source", key: (x) => x.id },
   { field: "notes", store: "objects", prefix: "note", key: (x) => x.id },
+  { field: "studyFiles", store: "objects", prefix: "study-file", key: (x) => x.id, optional: true },
+  { field: "studyFileProposals", store: "objects", prefix: "study-file-proposal", key: (x) => x.id, optional: true },
   { field: "courses", store: "objects", prefix: "course", key: (x) => x.id },
   { field: "readingImports", store: "objects", prefix: "reading-import", key: (x) => x.id, optional: true },
   { field: "trash", store: "objects", prefix: "trash", key: (x) => x.id, optional: true },
@@ -365,6 +368,10 @@ export async function readQuestionRecords(targets: readonly { kind: "draft" | "c
 export async function readReadingImport(id: string): Promise<ReadingImport | undefined> {
   const tx = (await open()).transaction("objects", "readonly");
   return req(tx.objectStore("objects").get("reading-import:" + id));
+}
+export async function readStudyFileProposal(id: string): Promise<StudyFileProposal | undefined> {
+  const tx = (await open()).transaction("objects", "readonly");
+  return req(tx.objectStore("objects").get("study-file-proposal:" + id));
 }
 
 export async function load(): Promise<Workspace | null> {

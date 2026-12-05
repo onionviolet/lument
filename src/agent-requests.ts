@@ -78,7 +78,18 @@ export async function handleRequest(raw: unknown, context: RequestContext): Prom
       throw new Error("Unsupported request format.");
     if (request.kind === "list-sets") return { ok: true, kind: "sets", sets: summarize(context.sets()) };
     const repeat = context.done.get(request.id);
-    if (repeat) return repeat.ok && (repeat.kind === "set-created" || repeat.kind === "set-updated" || repeat.kind === "question-draft-imported" || repeat.kind === "question-draft-corrected") ? { ...repeat, repeated: true } : repeat;
+    if (repeat) {
+      const questionRequest = request.kind === "import-question-draft" || request.kind === "correct-question-draft";
+      const questionReceipt = repeat.ok && (repeat.kind === "question-draft-imported" || repeat.kind === "question-draft-corrected");
+      if (questionRequest || questionReceipt) {
+        const matches = (request.kind === "import-question-draft" && repeat.ok && repeat.kind === "question-draft-imported" && request.courseId === repeat.courseId) ||
+          (request.kind === "correct-question-draft" && repeat.ok && repeat.kind === "question-draft-corrected" && request.courseId === repeat.courseId);
+        if (!matches) throw new Error("This request ID is already in use. Choose a new request ID.");
+      }
+      return repeat.ok && (repeat.kind === "set-created" || repeat.kind === "set-updated" || questionReceipt)
+        ? { ...repeat, repeated: true }
+        : repeat;
+    }
     if (request.kind === "correct-question-draft") {
       if (Object.keys(request).some((key) => !["version", "id", "kind", "draftId", "itemId", "expectedQuestion", "question", "courseId"].includes(key))) throw new Error("Unknown question correction fields.");
       if (!context.correctQuestion || !context.savedQuestions) throw new Error("Question corrections are unavailable in this context.");

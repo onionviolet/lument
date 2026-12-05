@@ -1,4 +1,5 @@
 import { handleReadingRequest, readingRequestKinds, type ReadingLocation } from "./agent-reading";
+import { handleStudyFileRequest, studyFileRequestKinds } from "./agent-study-files";
 import type { ReadingImport } from "./reading-intake";
 import { useEffect, useRef } from "react";
 import { handleRequest, readDone, writeDone, type Receipt } from "./agent-requests";
@@ -41,6 +42,16 @@ export function useAgentRequests(
           const id = (raw as { id?: unknown })?.id;
           if (typeof id !== "string") continue;
           const request = raw as Record<string, unknown>;
+          if (studyFileRequestKinds.some((kind) => kind === request.kind)) {
+            try {
+              await deliver(id, await handleStudyFileRequest(request, {
+                workspace: latest.current,
+                change: callbacks.current.changeWorkspace,
+                notify: callbacks.current.notify,
+              }));
+            } catch (error) { await deliver(id, { ok: false, error: (error as Error).message }); }
+            continue;
+          }
           if (questionDraftReadKinds.some((kind) => kind === request.kind)) {
             try { await deliver(id, handleQuestionDraftRead(request, latest.current)); }
             catch (error) { await deliver(id, { ok: false, error: (error as Error).message }); }

@@ -22,6 +22,8 @@ import { CoursePractice } from "./CoursePractice";
 import { CourseIntake } from "./CourseIntake";
 import { CourseReadingSchedule } from "./CourseReadingSchedule";
 import { courseTab, courseTabsFor } from "./course-tabs";
+import { StudyFileList } from "./StudyFiles";
+import type { SavedStudyFile } from "./study-files";
 
 export function CourseHome({
   w,
@@ -39,6 +41,7 @@ export function CourseHome({
   resume,
   questions,
   artifact,
+  studyFile,
   capture,
   addReading,
   lessonFolder,
@@ -67,6 +70,7 @@ export function CourseHome({
   resume: (s: Session) => void;
   questions: (id: string) => void;
   artifact: (id: string) => void;
+  studyFile?: (file: SavedStudyFile) => void;
   capture: () => void;
   addReading?: () => void;
   setStudySetLink?: (id: string, linked: boolean) => void;
@@ -483,6 +487,7 @@ export function CourseHome({
             <CourseGraphEditor key={course.id} w={w} course={course} change={change} artifact={artifact} read={read} note={note} />
           </details>
           <h2>Saved artifacts</h2>
+          {studyFile && <StudyFileList files={(w.studyFiles || []).filter((file) => file.courseId === course.id)} open={studyFile} />}
           <div className="source-grid">
             {r.artifacts.map((a) => (
               <button

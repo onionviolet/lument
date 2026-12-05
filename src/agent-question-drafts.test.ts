@@ -100,6 +100,22 @@ it("acknowledges only durable readback, retries an interrupted acknowledgement, 
   expect(await handleRequest({ ...raw, id: "new-job-same-content" }, f.ctx)).toMatchObject({ ok: true, added: 0, skipped: 1 });
 });
 
+it("does not replay a cached question receipt across courses or operations", async () => {
+  const { w, draft } = fixture();
+  const { ctx } = context(w);
+  ctx.done.set("cached-job", { ok: true, kind: "question-draft-imported", courseId: "course-a", collectionId: "private", title: "Private title", added: 1, skipped: 0, itemCount: 1 });
+  const raw = { version: 1, id: "cached-job", kind: "import-question-draft", draft };
+  expect(await handleRequest({ ...raw, courseId: "course-a" }, ctx)).toMatchObject({ ok: true, repeated: true });
+  for (const request of [
+    raw,
+    { ...raw, courseId: "course-b" },
+    { ...raw, kind: "correct-question-draft", courseId: "course-a" },
+    { ...raw, kind: "create-set" },
+  ]) {
+    expect(await handleRequest(request, ctx)).toEqual({ ok: false, error: "This request ID is already in use. Choose a new request ID." });
+  }
+});
+
 it("reads draft records durably without moving the save generation or replacing the current diff base", async () => {
   const { w, draft } = fixture();
   vi.resetModules();

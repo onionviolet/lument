@@ -1,6 +1,7 @@
 import type { Workspace } from "./model";
 import { courseResources } from "./course-workspace";
 import { readCourseGraph } from "./course-graph";
+import type { ChoiceItem } from "./assessment";
 
 export const sourceRequestKinds = ["list-course-sources", "list-course-objectives", "read-source-revision"] as const;
 interface ObjectiveMetadata {
@@ -14,6 +15,17 @@ const scopes = new WeakMap<Workspace, Map<string, {
   sourceById: Map<string, Workspace["sources"][number]>;
   objectives: ObjectiveMetadata[];
 }>>();
+
+export function courseIncludesQuestion(
+  scope: ReturnType<typeof courseSourceScope>,
+  question: ChoiceItem,
+) {
+  return scope.sourceIds.has(question.source.id) &&
+    (!question.objectiveId || scope.objectiveIds.has(question.objectiveId)) &&
+    !question.meta?.objectiveLinks?.some(
+      (link) => !scope.objectiveIds.has(link.objectiveId) || !scope.sourceIds.has(link.sourceId),
+    );
+}
 
 export function courseSourceScope(w: Workspace, courseId: unknown) {
   const course = typeof courseId === "string" ? w.courses.find((c) => c.id === courseId) : undefined;
