@@ -2,6 +2,7 @@
 import { chromium } from 'playwright';
 import { expect } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
+import { openSidebarPage } from './sidebar-nav.mjs';
 const origin = process.env.LUMEN_PROOF_ORIGIN || 'http://127.0.0.1:5196';
 if (origin === 'http://127.0.0.1:5173') throw new Error('Use an isolated proof origin.');
 const output = 'work/ui-first-use-proof-2026-11-01';
@@ -12,19 +13,23 @@ const page = await context.newPage();
 page.setDefaultTimeout(7000);
 const errors = [], passed = [];
 page.on('pageerror', e => errors.push(String(e)));
-const nav = name => page.locator('.sidebar').getByRole('button', { name, exact: true }).click();
+const nav = name => openSidebarPage(page, name);
 const button = name => page.getByRole('button', { name, exact: true });
 async function shot(name) { await page.screenshot({ path: `${output}/${name}.png`, fullPage: true }); }
 async function saved() { await expect(page.locator('.save-bar')).toContainText('Saved on this device'); }
 try {
   await page.goto(origin);
-  await expect(button('Try sample practice')).toBeVisible();
-  await button('Try sample practice').click();
+  // First run lands on Today with no sample-practice shortcut; the sample set is reached
+  // through Practice > Cards, then Set up and Start.
+  await openSidebarPage(page, 'Study sets');
+  await page.getByRole('heading',{name:'Derivatives, from first principles',exact:true}).click();
+  await button('Set up Learn').click();
+  await button('Start learn').click();
   await expect(page.locator('.study-workspace')).toBeVisible();
   await saved();
   await page.reload();
   await expect(page.locator('.study-workspace')).toBeVisible();
-  passed.push('One-click sample practice persists and restores after reload');
+  passed.push('Sample set practice starts from Practice > Cards, persists and restores after reload');
 
   await nav('Practice quizzes');
   await expect(button('Practice study sets')).toBeVisible();
@@ -86,27 +91,30 @@ try {
   await page.reload();
   await nav('Sources & notes');
   await expect(page.getByRole('heading',{name:'Your notes',exact:true})).toBeVisible();
-  await expect(page.getByRole('heading',{name:'Synthetic first-use note',exact:true})).toBeVisible();
+  // Notes list as rows by default now; the title is a row label, not a card heading.
+  await expect(page.locator('.note-row-title').filter({hasText:'Synthetic first-use note'})).toBeVisible();
   passed.push('Note autosave persists, Done closes the editor, and a populated library remains note-first');
 
   await nav('Study sets');
   await page.getByRole('heading',{name:'Derivatives, from first principles',exact:true}).click();
-  await expect(button('Start learning')).toBeVisible();
-  await page.getByText('Choose a study mode',{exact:true}).click();
-  for (const mode of ['Flashcards','Learn','Test','Write','Spell','Match']) await expect(page.getByRole('button',{name:new RegExp('^'+mode)}).first()).toBeVisible();
-  await page.getByRole('button',{name:/^Learn.*Mixed/}).click();
+  // The set page leads with the recommended mode's setup and lists all six modes in view.
+  await expect(button('Set up Learn')).toBeVisible();
+  const modes = page.locator('.mode-grid');
+  for (const mode of ['Flashcards','Learn','Test','Write','Spell','Match']) await expect(modes.getByRole('button',{name:new RegExp('\\b'+mode+'\\b')}).first()).toBeVisible();
+  await modes.getByRole('button',{name:/Learn.*Mixed/}).click();
   await expect(page.getByLabel('Strict answers (exact characters)')).not.toBeVisible();
   await page.getByText('Answer checking options',{exact:true}).click();
   await expect(page.getByLabel('Strict answers (exact characters)')).toBeVisible();
   passed.push('Recommended study and all six modes remain reachable; answer rules disclosed on demand');
 
-  await nav('Overview');
+  await nav('Study');
   await page.setViewportSize({width:390,height:844});
-  await expect(button('Resume studying')).toBeVisible();
+  // Today lists unfinished work as a Continue row; it replaces the old Resume studying button.
+  await expect(page.getByRole('button',{name:/Continue Derivatives, from first principles/}).first()).toBeVisible();
   const fits = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
   expect(fits).toBe(true);
   await shot('mobile-overview');
-  passed.push('Narrow overview fits viewport and retains resume action');
+  passed.push('Narrow Today fits viewport and retains the continue action');
   expect(errors).toEqual([]);
 } finally {
   await writeFile(`${output}/result.json`,JSON.stringify({origin,passed,errors},null,2));

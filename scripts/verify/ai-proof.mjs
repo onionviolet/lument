@@ -96,24 +96,34 @@ async function saved() {
   await expect(page.locator(".save-bar")).toContainText("Saved on this device");
   await page.waitForTimeout(400);
 }
+// Reads the v2 store (meta, objects, history, reviews) and rebuilds the
+// workspace arrays in their saved order, mirroring readAll in src/db.ts.
 async function data(p = page) {
-  return p.evaluate(
-    () =>
-      new Promise((resolve) => {
-        const req = indexedDB.open("lumen-learning", 1);
-        req.onsuccess = () => {
-          const db = req.result,
-            r = db
-              .transaction("workspace")
-              .objectStore("workspace")
-              .get("data");
-          r.onsuccess = () => {
-            resolve(r.result);
-            db.close();
-          };
-        };
-      }),
-  );
+  return p.evaluate(async () => {
+    const kinds = {
+      sets: ["objects", "set"], notes: ["objects", "note"], sources: ["objects", "source"],
+      courses: ["objects", "course"], artifacts: ["objects", "artifact"],
+      sessions: ["history", "session"], evidence: ["history", "evidence"],
+    };
+    const db = await new Promise((ok, no) => {
+      const q = indexedDB.open("lumen-learning-v2");
+      q.onsuccess = () => ok(q.result);
+      q.onerror = () => no(q.error);
+    });
+    const tx = db.transaction(["meta", "objects", "history"], "readonly");
+    const all = (store) =>
+      new Promise((ok, no) => {
+        const s = tx.objectStore(store), k = s.getAllKeys(), v = s.getAll();
+        v.onsuccess = () => ok(new Map(k.result.map((key, i) => [key, v.result[i]])));
+        v.onerror = () => no(v.error);
+      });
+    const stores = { meta: await all("meta"), objects: await all("objects"), history: await all("history") };
+    db.close();
+    const w = {};
+    for (const [field, [store, prefix]] of Object.entries(kinds))
+      w[field] = (stores.meta.get("order:" + field) || []).map((id) => stores[store].get(prefix + ":" + id));
+    return w;
+  });
 }
 async function nav(label) {
   await openSidebarPage(page, label);
@@ -230,7 +240,7 @@ try {
   await dialog.getByRole("button", { name: "Open accepted study set" }).click();
   await page
     .locator(".mode-grid")
-    .getByRole("button", { name: "Write", exact: true })
+    .getByRole("button", { name: /\bWrite\b/ })
     .click();
   await page.getByRole("button", { name: "Start write", exact: true }).click();
   await saved();
@@ -271,6 +281,8 @@ try {
   await dialog
     .getByRole("button", { name: "Open accepted learning path" })
     .click();
+  // Lesson activities now sit under the course's More tab.
+  await page.getByRole("group", { name: "Course sections" }).getByRole("button", { name: "More", exact: true }).click();
   await page.getByLabel("Your response", { exact: true }).fill("6");
   await page
     .getByRole("button", { name: "Check response", exact: true })
@@ -373,35 +385,9 @@ try {
     .locator(".sidebar")
     .getByRole("button", { name: "Settings & backup", exact: true })
     .click();
-  await restored
-    .getByRole("button", { name: "Clear local data" })
-    .click()
-    .catch(() => {});
-  // Clear prompt needs exact typed confirmation, so clear synthetic DB directly before reloading.
-  await restored.evaluate(
-    () =>
-      new Promise((resolve) => {
-        const r = indexedDB.open("lumen-learning", 1);
-        r.onsuccess = () => {
-          const db = r.result,
-            tx = db.transaction("workspace", "readwrite");
-          tx.objectStore("workspace").clear();
-          tx.oncomplete = () => {
-            db.close();
-            resolve();
-          };
-        };
-      }),
-  );
-  await restored.reload();
-  await restored
-    .locator(".sidebar")
-    .getByRole("button", { name: "Settings & backup", exact: true })
-    .click();
-  await restored.evaluate(() => {
-    window.prompt = () => "CLEAR";
-  });
-  await restored.getByRole("button", { name: "Clear local data" }).click();
+  await restored.getByRole("button", { name: "Clear local data", exact: true }).click();
+  await restored.getByLabel("Type CLEAR").fill("CLEAR");
+  await restored.getByRole("button", { name: "Delete workspace", exact: true }).click();
   await expect(restored.locator(".save-bar")).toContainText(
     "Saved on this device",
   );
