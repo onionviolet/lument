@@ -11,7 +11,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 const base = (process.env.LUMEN_URL || "http://127.0.0.1:5192").replace(/\/$/, "");
 const FIX = "work/emt-proof";
 // Stage 3 surfaces use a separate synthetic backup (exam profiles, a guide, a submitted rehearsal).
-// Copy it to work/stage3-proof/ (Git-ignored) or point LUMEN_STAGE3_FIXTURE at it.
+// `npm run proof` generates it (src/stage3-proof-fixture.test.ts); or point LUMEN_STAGE3_FIXTURE at it.
 const STAGE3 = process.env.LUMEN_STAGE3_FIXTURE || "work/stage3-proof/stage3.lumen.zip";
 const OUT = process.env.LUMEN_PROOF_OUT || "work/proof-output";
 const PAGES = [
