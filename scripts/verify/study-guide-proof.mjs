@@ -233,6 +233,27 @@ try {
   await expect(item(page, "Q7")).toContainText("Reading chosen: Exclusive");
   ok("a complete backup restores the guide, attempts, widget state and reading into an empty profile");
 
+  // 9b. Two days on, Today offers a return to the guide's miss and opens it there.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await ctx.clock.install({ time: Date.now() + 2 * 86_400_000 });
+    const later = await ctx.newPage();
+    later.setDefaultTimeout(10000);
+    await later.goto(base);
+    await saved(later);
+    await openSidebarPage(later, "Settings & backup");
+    await later.locator("input[type=file]").first().setInputFiles(backupPath);
+    await later.getByRole("button", { name: "Restore validated backup", exact: true }).click();
+    await saved(later);
+    await openSidebarPage(later, "Study");
+    const retry = later.getByRole("button", { name: /^Retry 1 missed item in Unit 4 review/ });
+    await retry.click();
+    await expect(later.getByRole("heading", { level: 1, name: "Unit 4 review, worked and checkable" })).toBeVisible();
+    await expect(item(later, "Q6")).toBeInViewport();
+    await ctx.close();
+    ok("two days later, Today lists the guide's miss and opens the guide at it");
+  }
+
   // 10. Re-import a changed revision: diff shown, attempts kept.
   const changed = JSON.parse(await readFile(SHEET, "utf8"));
   const q1 = changed.questions.find((q) => q.id === "Q1");

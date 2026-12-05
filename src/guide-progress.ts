@@ -1,4 +1,4 @@
-import { currentRevision, itemStanding, itemView, policyFor, progressFor, sectionStanding, type SectionStanding, type StudyGuide } from "./guide";
+import { currentRevision, examLock, itemStanding, itemView, policyFor, progressFor, sectionStanding, type SectionStanding, type StudyGuide } from "./guide";
 import type { Workspace } from "./model";
 
 // Study guide standing for the Progress page. Derived from guideAttempts on each
@@ -39,4 +39,13 @@ export function guideRows(w: Workspace): GuideRow[] {
     });
   }
   return rows.sort((a, b) => b.missed - a.missed || b.last - a.last);
+}
+
+/** Guides to return to on Today: some item's latest checked answer is a miss, and the guide
+ *  was last practiced before today, so a return is a spaced retry rather than the same sitting.
+ *  A guide locked by an exam window is left out. */
+export function guideReturns(w: Workspace, now: number): GuideRow[] {
+  const d = new Date(now);
+  const dayStart = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  return guideRows(w).filter((r) => r.missed > 0 && r.last < dayStart && !examLock(policyFor(w, r.guide), now));
 }

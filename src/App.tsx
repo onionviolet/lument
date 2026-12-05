@@ -1320,7 +1320,7 @@ export default function App() {
               resumeStudy={resumeStudy} resumeQuiz={openQuizRun}
               review={(setId) => startReview("home", setId)}
               reviewQuestions={startQuestionReview}
-              browse={() => openPage("sets")} add={() => beginCapture()} />
+              browse={() => openPage("sets")} add={() => beginCapture()} openGuide={openGuideAt} />
           ) : page === "decks" ? (
             <StudyDecks w={w} change={record} start={start}
               resumeSession={(id) => {
