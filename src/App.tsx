@@ -719,6 +719,15 @@ export default function App() {
     setNavigation((n) => ({ ...n, tabs: { ...n.tabs, [guide.courseId!]: "Guide" } }));
     go("courses");
   }
+  // A guide opens as its course's Guide tab, or on the Study guides page when it has no course.
+  // go() clears the open guide when leaving a course, so the guide is set after it.
+  function openGuideAt(guide: { id: string; courseId?: string }, block?: string) {
+    if (!allowed()) return;
+    if (guide.courseId && w?.courses.some((c) => c.id === guide.courseId)) return openCourseGuide(guide, block);
+    go("guides");
+    setGuideId(guide.id);
+    setGuideBlock(block);
+  }
   function openCourse(course?: string) {
     if (!allowed()) return;
     const saved = course ? readNavigation().positions[course] : undefined;
@@ -1301,12 +1310,7 @@ export default function App() {
               openGuide={(m) => {
                 if (!allowed()) return;
                 sq("");
-                if (m.guide.courseId && w.courses.some((c) => c.id === m.guide.courseId)) openCourseGuide(m.guide, m.blockId);
-                else {
-                  setGuideId(m.guide.id);
-                  setGuideBlock(m.blockId);
-                  go("guides");
-                }
+                openGuideAt(m.guide, m.blockId);
               }}
             />
           ) : page === "home" ? (
@@ -1767,6 +1771,7 @@ export default function App() {
                 go("editor");
               }}
               openSource={openSource}
+              openGuide={openGuideAt}
             />
           ) : page === "settings" ? (
             <SettingsPage

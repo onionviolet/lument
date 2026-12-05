@@ -1,11 +1,13 @@
 import { ArrowRight } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { Workspace, Attempt, Review, Card, Page, Session } from "./model";
+import type { StudyGuide } from "./guide";
 import { Rich, date } from "./ui";
 import { useClock } from "./useCountdown";
 import { questionActivity } from "./question-activity";
 import { dueForecast } from "./due-forecast";
 import { leechCards, LEECH_MISSES } from "./leech-cards";
+import { guideRows } from "./guide-progress";
 import type { OpenSource } from "./reading-intake";
 import "./ActivityPage.css";
 
@@ -32,6 +34,7 @@ export default function ActivityPage({
   openQuizResult,
   openCard,
   openSource,
+  openGuide,
 }: {
   w: Workspace;
   allAttempts: Attempt[];
@@ -47,6 +50,8 @@ export default function ActivityPage({
   openQuizResult?: (runId: string) => void;
   openCard?: (setId: string) => void;
   openSource?: OpenSource;
+  /** Opens a study guide, at one item when given. */
+  openGuide?: (guide: StudyGuide, block?: string) => void;
 }) {
   const [period, setPeriod] = useState<QuizPeriod>(savedPeriod);
   const now = useClock(60_000);
@@ -58,6 +63,7 @@ export default function ActivityPage({
     try { sessionStorage.setItem(periodKey, String(next)); } catch { /* The selected range still works in this view. */ }
   }
   const leeches = useMemo(() => leechCards(w), [w]);
+  const guides = useMemo(() => guideRows(w), [w]);
   const forecast = useMemo(() => dueForecast(w, now), [w, now]);
   const hasCardActivity = !!(allAttempts.length || reviews.length || due.length || w.sessions.length);
   const localDay = (n: number) => new Date(n).toLocaleDateString();
@@ -69,7 +75,7 @@ export default function ActivityPage({
           Quiz responses, card practice and cards due for review on this device.
         </p>
       </div>
-      {!allAttempts.length && !hasQuizHistory && !w.sessions.length && <section className="panel">
+      {!allAttempts.length && !hasQuizHistory && !w.sessions.length && !guides.length && <section className="panel">
         <h2>Your first session starts here</h2>
         <p>Answer a quiz question or study a card to begin your activity history.</p>
         <div className="row wrap">
@@ -128,6 +134,33 @@ export default function ActivityPage({
           {quizzes.sessions > 10 && <p className="muted small">Showing the 10 most recent of {quizzes.sessions} quiz sessions in this period.</p>}
         </>}
       </section>
+      {guides.length > 0 && (
+        <section aria-label="Study guides">
+          <h2>Study guides</h2>
+          <p className="muted">Where each guide stands on its current revision, from your latest checked answer to each item.</p>
+          <table className="guide-progress">
+            <thead>
+              <tr><th scope="col">Guide</th><th scope="col">Right</th><th scope="col">Missed</th><th scope="col">Not yet tried</th><th scope="col">Last practiced</th><th scope="col"><span className="sr-only">Open</span></th></tr>
+            </thead>
+            <tbody>
+              {guides.map((g) => (
+                <tr key={g.guide.id}>
+                  <th scope="row">{g.title}{g.courseTitle && <small className="muted"> · {g.courseTitle}</small>}</th>
+                  <td>{g.correct}</td>
+                  <td>{g.missed}</td>
+                  <td>{g.open}</td>
+                  <td>{localDay(g.last)}</td>
+                  <td>
+                    {openGuide && (g.firstMissed
+                      ? <button aria-label={`Open first miss in ${g.title}`} onClick={() => openGuide(g.guide, g.firstMissed)}>First miss</button>
+                      : <button aria-label={`Open ${g.title}`} onClick={() => openGuide(g.guide)}>Open</button>)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
       <h2>Card activity</h2>
       {!hasCardActivity ? <p className="muted">No card practice recorded yet.</p> : <>
       <p className="muted small">All recorded card history. The quiz period above does not filter these card totals.</p>
