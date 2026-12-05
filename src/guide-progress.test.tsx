@@ -61,3 +61,30 @@ describe("study guides on Progress", () => {
     expect(guideRows(w)).toEqual([]);
   });
 });
+
+describe("study guide misses on Today", () => {
+  const DAY = 86_400_000;
+  const props = { enabled: true, read: noop, openNote: noop, openSchedule: noop, markRead: noop,
+    resumeStudy: noop, resumeQuiz: noop, review: noop, browse: noop, add: noop };
+  it("lists a guide with a miss from an earlier day, opened at the first miss", async () => {
+    const { guideReturns } = await import("./guide-progress");
+    const Today = (await import("./TodayPage")).default;
+    const w = attempt(imported(), "Q2", false, T0);
+    expect(guideReturns(w, T0 + 60_000)).toEqual([]);
+    const later = T0 + 2 * DAY;
+    expect(guideReturns(w, later).map((r) => r.firstMissed)).toEqual(["Q2"]);
+    const html = renderToStaticMarkup(<Today w={w} now={later} openGuide={noop} {...props} />);
+    expect(html).toContain("Retry 1 missed item in");
+    expect(html).toContain("<h2 id=\"today-next\">Next up</h2>");
+  });
+  it("drops the row once the miss is answered right, and while an exam window locks the guide", async () => {
+    const { guideReturns } = await import("./guide-progress");
+    const later = T0 + 2 * DAY;
+    let w = attempt(imported(), "Q2", false, T0);
+    expect(guideReturns(attempt(w, "Q2", true, T0 + 1), later)).toEqual([]);
+    const g = w.guides![0];
+    const policy = policyFor(w, g);
+    w = { ...w, coursePolicies: [{ ...policy, examWindows: [{ id: "x", label: "Synthetic final", start: later - DAY, end: later + DAY }] }] };
+    expect(guideReturns(w, later)).toEqual([]);
+  });
+});

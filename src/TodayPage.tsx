@@ -6,10 +6,12 @@ import { classDayLabel, todayOf, type TodayReading } from "./today";
 import { useMemo, useState } from "react";
 import { courseCode, courseIndex } from "./course-index";
 import { scheduledQuestions } from "./weak-spots";
+import { guideReturns } from "./guide-progress";
+import type { StudyGuide } from "./guide";
 
 export default function Today({
   w, now: time, enabled, read, openNote, openSchedule, markRead,
-  resumeStudy, resumeQuiz, review, reviewQuestions, browse, add,
+  resumeStudy, resumeQuiz, review, reviewQuestions, browse, add, openGuide,
 }: {
   w: Workspace;
   now: number;
@@ -24,6 +26,8 @@ export default function Today({
   reviewQuestions?: () => void;
   browse: () => void;
   add: () => void;
+  /** Opens a study guide at one item. */
+  openGuide?: (guide: StudyGuide, block?: string) => void;
 }) {
   const now = new Date(time);
   const today = todayOf(w, now);
@@ -77,6 +81,13 @@ export default function Today({
     key: "due-questions", kind: "review" as const, label: `Review due questions (${Math.min(10, dueQuestions.length)})`,
     detail: "Oldest first",
     run: reviewQuestions, question: true,
+  });
+  const returns = useMemo(() => guideReturns(w, time), [w, time]);
+  for (const g of returns) rows.push({
+    key: "guide:" + g.guide.id, kind: "review" as const,
+    label: `Retry ${g.missed} missed ${g.missed === 1 ? "item" : "items"} in ${g.title}`,
+    detail: `Study guide${g.courseTitle ? " · " + g.courseTitle : ""} · last practiced ${new Date(g.last).toLocaleDateString()}`,
+    run: openGuide && (() => openGuide(g.guide, g.firstMissed)),
   });
   const doneReadings = today.readings.filter((r) => r.item.done);
   // With nothing queued, the one next step: practice a set you have, else add material.
