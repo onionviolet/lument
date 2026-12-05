@@ -1,6 +1,6 @@
 import { requestIdPattern, validReadingAssignments, importReadingItem } from "./reading-intake";
 import { validReadingSchedule } from "./reading-schedule";
-import { validateAssessmentWorkspace } from "./assessment";
+import { usesGuideRef, validateAssessmentWorkspace } from "./assessment";
 import { GUIDE_FIELDS, validateGuideWorkspace } from "./guide";
 import { validateExamProfiles } from "./exam-profile";
 import { validArtifact, validConfiguration } from "./ai-validation";
@@ -443,6 +443,8 @@ export function validate(
   }
   if (version < 8 && (w as Workspace).questionDrafts?.some((draft) => draft.agentCourseId !== undefined))
     return fail();
+  // Guide references on questions exist only from envelope 10.
+  if (version < 10 && usesGuideRef(w as Workspace)) return fail();
   // Exam profiles exist only from envelope 10.
   if (w.examProfiles !== undefined) {
     if (version < 10 && w.examProfiles.length > 0) return fail();

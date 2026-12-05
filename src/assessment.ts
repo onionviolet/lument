@@ -157,7 +157,14 @@ export interface ItemMeta {
   objectiveLinks?: { sourceId: string; revision: string; objectiveId: string; objectiveText: string; questionFingerprint: string }[];
   // Learner's own mark. Like status it never changes revision, demand or history.
   starred?: boolean;
+  // The study-guide item this question was made from, pinned to the guide revision
+  // it was read in. Backup envelope 10 (XR4 miss map).
+  guideRef?: { guideId: string; revisionId: string; itemId: string };
 }
+// Any item, draft body, run snapshot or attempt snapshot that carries guideRef.
+// Draft bodies are JSON strings, so their quotes arrive escaped.
+export const usesGuideRef = (w: { questionCollections?: unknown; questionDrafts?: unknown; assessmentRuns?: unknown; questionAttempts?: unknown }) =>
+  /\\?"guideRef\\?":/.test(JSON.stringify([w.questionCollections, w.questionDrafts, w.assessmentRuns, w.questionAttempts]));
 export const statusOf = (q: ChoiceItem): ItemStatus =>
   q.meta?.status ?? "reviewed";
 export interface ItemRow {
@@ -447,6 +454,7 @@ const META_KEYS = [
   "trainingVariant",
   "objectiveLinks",
   "starred",
+  "guideRef",
 ];
 export function validateMeta(m: unknown): ItemMeta {
   const v = m as ItemMeta;
@@ -469,6 +477,10 @@ export function validateMeta(m: unknown): ItemMeta {
     !opt(v.batchId, nonempty) ||
     !opt(v.trainingVariant, (x) => typeof x === "boolean") ||
     !opt(v.starred, (x) => typeof x === "boolean") ||
+    !opt(v.guideRef, (x) => {
+      fields(x, ["guideId", "revisionId", "itemId"]);
+      return nonempty(x.guideId) && nonempty(x.revisionId) && nonempty(x.itemId);
+    }) ||
     !opt(v.origin, (x) => {
       fields(x, ["file", "label"]);
       return str(x.file) && str(x.label);

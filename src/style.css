@@ -5768,3 +5768,11 @@ button.diagram-marker {
 .exam-known, .exam-part { border: 1px solid var(--line); border-radius: var(--r-s); padding: 8px 12px; display: grid; gap: 6px; }
 .collection-group { margin: 1rem 0; }
 .collection-group > summary { cursor: pointer; font-weight: 600; margin-bottom: 0.5rem; }
+
+.miss-map { margin-top: 16px; }
+.miss-map ul { margin: 4px 0 12px; padding-left: 20px; }
+.miss-map li { margin: 4px 0; }
+.miss-map a { border-radius: var(--r-s); }
+@media (hover: hover) {
+  .miss-map a:hover { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
+}

@@ -20,7 +20,7 @@ import { startTransferPractice, transferPractice } from "./transfer-practice";
 import { reviewPracticeItems, startReviewPractice } from "./quiz-review-practice";
 import { questionObjectiveChoices } from "./question-objective-choices";
 import QuizDiagnostics, { assignmentNames, type DiagnosticGrouping, quizDiagnostics, matchesQuizDiagnostic } from "./QuizDiagnostics";
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { Flag, Star, ChevronLeft, ChevronRight, X } from "lucide-react";
 import QuizClock from "./QuizClock";
 import QuizNavigator from "./QuizNavigator";
@@ -46,6 +46,7 @@ import {
   type ChoiceAttempt,
 } from "./assessment";
 import { MediaImage, Rich, RichInline } from "./ui";
+import { missMap } from "./miss-map";
 import { NoteBox, QuizMarkControls, SavedMarks, useMarks } from "./QuizNotes";
 import {
   DOMAIN_LABEL,
@@ -209,6 +210,35 @@ export function examReviewQuestions(run: AssessmentRun, filter: string, page: nu
 const unfinishedLabels: Record<UnfinishedResponse, string> = {
   unanswered: "Unanswered", incomplete: "Incomplete response", unchecked: "Not checked",
 };
+
+function MissesByGuide({ w, run }: { w: Workspace; run: AssessmentRun }) {
+  const map = useMemo(() => missMap(w, run), [w, run]);
+  if (!map.total || !map.groups.length) return null;
+  return (
+    <section className="miss-map" aria-labelledby="miss-map-title">
+      <h3 id="miss-map-title">Misses by guide section</h3>
+      <p className="muted small">Each link opens the guide item the question was made from. {map.unlinked.length} missed {map.unlinked.length === 1 ? "question is" : "questions are"} not linked to a guide.</p>
+      {map.groups.map((group) => (
+        <div key={group.guideId}>
+          <h4>{group.title}</h4>
+          {group.sections.map((section) => (
+            <div key={section.label}>
+              <p><strong>{section.label}</strong> · {section.entries.length} missed</p>
+              <ul>
+                {section.entries.map((entry) => (
+                  <li key={entry.itemId}>
+                    {entry.href ? <a href={entry.href}>{entry.prompt || "Open guide item"}</a> : entry.prompt}
+                    <span className="muted small"> · written from {entry.revisionUsed}{entry.newerRevision ? ", the guide has a newer revision" : ""}{entry.inRevisionUsed ? "" : ", item not found there"}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      ))}
+    </section>
+  );
+}
 
 export default function QuizRunner({
   w,
@@ -608,6 +638,7 @@ export default function QuizRunner({
             setOpen(true);
             requestAnimationFrame(() => answersHeading.current?.focus());
           }} />
+          <MissesByGuide w={w} run={run!} />
         </div>
         {error && <p role="alert" className="error">{error}</p>}
         {open && <>
