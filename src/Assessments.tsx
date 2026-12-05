@@ -39,10 +39,13 @@ import { Rich, date } from "./ui";
 import { shuffled } from "./engine";
 import { download } from "./storage";
 import { collectionGroups } from "./collection-groups";
+import FileCollections from "./FileCollections";
+import { unfileCollection } from "./collection-filing";
 
 export default function Assessments({
   w,
   change,
+  organize,
   openSource,
   readCitation,
   assist,
@@ -54,6 +57,8 @@ export default function Assessments({
 }: {
   w: Workspace;
   change: (w: Workspace) => void;
+  // Organizing writes (filing collections into a course) stay undoable from the save bar.
+  organize?: (w: Workspace) => void;
   openSource: (id: string, revision?: string, page?: number) => void;
   readCitation?: import("react").ComponentProps<typeof QuizRunner>["readCitation"];
   assist: (context: ContextItem[]) => void;
@@ -653,14 +658,15 @@ export default function Assessments({
               ))}
             </section>
           )}
+          <FileCollections w={w} groups={groups} change={organize ?? change} />
           {groups.map((g, gi) => {
             const label = g.label;
             const tiles = (
               <div className="source-grid">
                 {g.collections.map((c) => (
+                  <div key={c.id}>
                   <button
                     className="panel"
-                    key={c.id}
                     onClick={() => {
                       setSelected(c.id);
                       setSubset([]);
@@ -676,6 +682,10 @@ export default function Assessments({
                       due
                     </p>
                   </button>
+                  {w.courses.some((x) => x.questionCollectionIds?.includes(c.id)) && (
+                    <button className="quiet small" onClick={() => (organize ?? change)(unfileCollection(w, c.id))}>Remove from course</button>
+                  )}
+                  </div>
                 ))}
               </div>
             );

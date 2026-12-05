@@ -133,10 +133,12 @@ export function courseResources(w: Workspace, course: Course) {
         course.objectives.some((o) => o.setId === s.id) ||
         s.cards.some((c) => !!c.sourceId && sourceIds.has(c.sourceId))),
   );
-  const includesQuestion = (q: ChoiceItem) => sourceIds.has(q.source.id) ||
+  const filed = new Set(course.questionCollectionIds ?? []);
+  const filedQuestions = new Set((w.questionCollections || []).filter(c => filed.has(c.id)).flatMap(c => c.items.map(q => q.id)));
+  const includesQuestion = (q: ChoiceItem) => filedQuestions.has(q.id) || sourceIds.has(q.source.id) ||
     (!!q.objectiveId && objectiveIds.has(q.objectiveId)) ||
     !!q.meta?.objectiveLinks?.some(link => objectiveIds.has(link.objectiveId) && sourceIds.has(link.sourceId));
-  const collections = (w.questionCollections || []).filter(c => c.items.some(includesQuestion));
+  const collections = (w.questionCollections || []).filter(c => filed.has(c.id) || c.items.some(includesQuestion));
   const artifacts = (w.artifacts || []).filter(
     (a) =>
       graphArtifactIds.has(a.id) ||
