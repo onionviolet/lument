@@ -1,5 +1,6 @@
 import { historyOf, keepCases, pool, type Built, type Rng } from "./emt";
 import type { Workspace } from "./model";
+import type { ChoiceItem } from "./assessment";
 import { indexedQuestionReview, practiceRecord } from "./quiz-history";
 
 const WEEK = 7 * 86_400_000;
@@ -11,6 +12,15 @@ export function scheduledQuestions(w: Workspace, nremtOnly = false) {
     const review = indexedQuestionReview(w, p.q);
     return review.due ? [{ p, due: review.due }] : [];
   }).sort((a, b) => a.due - b.due);
+}
+
+// One due rule for every surface (Today, Practice, collection tiles): a question is due
+// only after it has been attempted and its review date has arrived. Untried questions
+// are counted separately, never as due.
+export function questionDueState(w: Workspace, items: readonly { id: string }[], now = Date.now()) {
+  const dueIds = new Set(scheduledQuestions(w).filter((row) => row.due <= now).map((row) => row.p.q.id));
+  const due = items.filter((q) => dueIds.has(q.id)).length;
+  return { due, dueIds, tried: (q: ChoiceItem) => practiceRecord(w, q).attempts > 0 };
 }
 
 export function buildDueQuestions(w: Workspace, n = 10, now = Date.now(), nremtOnly = false): Built {

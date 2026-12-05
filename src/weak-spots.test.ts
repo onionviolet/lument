@@ -9,7 +9,7 @@ import {
   submitRun,
   type ChoiceItem,
 } from "./assessment";
-import { buildDueQuestions, buildMissed, missedQuestions } from "./weak-spots";
+import { buildDueQuestions, buildMissed, missedQuestions, questionDueState, scheduledQuestions } from "./weak-spots";
 import { pool } from "./emt";
 
 const DAY = 86_400_000;
@@ -110,5 +110,19 @@ describe("missed-question practice for any course", () => {
     expect(ids("seen")).toEqual(["g0", "g1"]);
     expect(ids("new")).toEqual(["g2", "g3"]);
     expect(ids("any")).toEqual(["g0", "g1", "g2", "g3"]);
+  });
+});
+
+describe("collection tile due count", () => {
+  it("equals Today's due count and keeps untried questions out of it", () => {
+    const now = 100 * DAY;
+    let w = sit(course(), { g0: "b" }, now - 5 * DAY); // attempted, due
+    w = sit(w, { g1: "b" }, now); // attempted, not due
+    const items = w.questionCollections![0].items; // g2 and g3 untried
+    const today = scheduledQuestions(w).filter((row) => row.due <= now).length;
+    const tile = questionDueState(w, items, now);
+    expect(today).toBe(1);
+    expect(tile.due).toBe(today);
+    expect(items.filter((q) => !tile.tried(q)).map((q) => q.id)).toEqual(["g2", "g3"]);
   });
 });
