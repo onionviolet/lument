@@ -26,6 +26,21 @@ describe("UI feel rules", () => {
   it("R4: no all-caps text", () => {
     expect([...css.matchAll(/text-transform:\s*uppercase/g)].map((m) => `style.css:${where(css, m.index!)}`)).toEqual([]);
   });
+  it("shell text is at least 11px (px, and rem or em computed at 16px)", () => {
+    // Decorative glyph markers, not text a learner reads. Keep this list narrow.
+    const allowed = [/^\.chinese-word\[data-unsure\]::after\b/];
+    const px = (v: string, u: string) => Number(v) * (u === "px" ? 1 : 16);
+    const small: string[] = [];
+    for (const rule of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const selector = rule[1].trim().split("\n").at(-1)!.trim();
+      if (allowed.some((a) => a.test(selector))) continue;
+      for (const d of rule[2].matchAll(/font(?:-size)?:\s*([^;]*)/g)) {
+        const m = /(?:^|\s)(\d*\.?\d+)(px|rem|em)(?=\s*(?:\/|;|$)|\s*$)/.exec(d[1].replace(/\/.*$/, "")) ?? /^(\d*\.?\d+)(px|rem|em)$/.exec(d[1].trim());
+        if (m && px(m[1], m[2]) < 11) small.push(`style.css:${where(css, rule.index!)} ${selector} ${d[0].trim()} (use 11px or more)`);
+      }
+    }
+    expect(small).toEqual([]);
+  });
   it("every custom property used in style.css is defined", () => {
     // Defined in CSS, or set inline by a component (a "--name" style key).
     const defined = new Set([
