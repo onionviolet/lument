@@ -121,7 +121,10 @@ try {
   await item(page, "Q4").getByRole("button", { name: "Unmark Q4 as collected work" }).click();
   ok("disputed item has no check until a reading is chosen; collected items show no steps, key or input");
 
-  // 5b. SG6: weak spots gather latest misses; a miss then a correct answer clears it.
+  // 6. Try it first, then reload.
+  await page.getByLabel("Try it first: hide worked steps until I attempt or ask").check();
+  await expect(item(page, "Q4").getByRole("button", { name: "Show worked steps for Q4" })).toBeVisible();
+  // 6b. SG6: weak spots gather latest misses; a miss then a correct answer clears it.
   const weak = page.getByRole("button", { name: /^Weak spots \(/ });
   await expect(weak).toHaveText("Weak spots (1)");
   await expect(await answer(page, "Q4", "6")).toContainText("Not yet");
@@ -140,9 +143,6 @@ try {
   await expect(item(page, "Q4")).toBeVisible();
   ok("weak spots counts only latest misses (disputed and collected excluded), filters to them and returns to all items");
 
-  // 6. Try it first, then reload.
-  await page.getByLabel("Try it first: hide worked steps until I attempt or ask").check();
-  await expect(item(page, "Q4").getByRole("button", { name: "Show worked steps for Q4" })).toBeVisible();
   await saved(page);
   await page.screenshot({ path: `${OUT}/study-guide-before-reload.png`, fullPage: true });
   await page.reload();
