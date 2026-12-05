@@ -5,6 +5,8 @@ import QuestionOptionAudit from "./QuestionOptionAudit";
 import EMTReportLead from "./EMTReportLead";
 import ExamProfiles from "./ExamProfiles";
 import { EMT_CHOICE } from "./exam-profile";
+import { profileForChoice } from "./exam-profile-emt";
+import RehearsalPanel from "./RehearsalPanel";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { readQuizHubSetup, writeQuizHubSetup } from "./quiz-hub-setup";
 import type { PracticeHistory } from "./quiz-history";
@@ -109,6 +111,7 @@ export default function QuizHub({
   // The EMT profile keeps the chapter, blueprint and mock exam tools it had as a
   // Practice target. Any other profile, or none, uses the general course view.
   const target: "course" | "emt" = choice === EMT_CHOICE ? "emt" : "course";
+  const profile = useMemo(() => profileForChoice(w, choice), [w.examProfiles, choice]);
   const [tab, setTab] = useState<Tab>(initialSetup.tab);
   const [localRunId, setLocalRunId] = useState(activeTest(w)?.id || "");
   const runId = routedRunId ?? localRunId;
@@ -280,6 +283,8 @@ export default function QuizHub({
       </div>
       <ExamProfiles w={w} change={change} choice={choice} blocked={!!test}
         choose={(next) => { setChoice(next); setError(""); }} />
+      {profile && !profile.preset && <RehearsalPanel w={w} profile={profile} blocked={!!test}
+        launch={(title, built, minutes) => act(() => launch(title, "rehearsal", built, "test", minutes))} />}
       {error && <p role="alert" className="error">{error}</p>}
       <ResumeQuizzes runs={unfinished} resume={setRunId} />
       {!!w.assessmentRuns?.some(r => r.submitted !== undefined) && <details className="panel quiz-past" open={historyOpen} onToggle={e => setHistoryOpen(e.currentTarget.open)}>
