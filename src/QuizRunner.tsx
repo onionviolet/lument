@@ -36,6 +36,7 @@ import {
   markTestRubric,
   setItemMeta,
   setRunNote,
+  partOfItem,
   setRunProgress,
   setRunEliminated,
   startRun,
@@ -210,6 +211,60 @@ export function examReviewQuestions(run: AssessmentRun, filter: string, page: nu
 const unfinishedLabels: Record<UnfinishedResponse, string> = {
   unanswered: "Unanswered", incomplete: "Incomplete response", unchecked: "Not checked",
 };
+
+// Rehearsal parts (XR3): where this question sits, and a way to move between
+// parts when the run allows going back.
+function PartBar({ run, itemId, go }: { run: AssessmentRun; itemId: string; go: (to: number) => void }) {
+  const parts = run.profile?.parts ?? [];
+  const part = partOfItem(run, itemId);
+  // Count in run order, which can differ from draw order once cases are grouped.
+  const inPart = part ? run.items.map((x) => x.id).filter((id) => part.items.includes(id)) : [];
+  const firstOf = (id: string) => run.items.findIndex((x) => parts.find((p) => p.id === id)?.items.includes(x.id));
+  return (
+    <div className="quiz-part row wrap">
+      <p className="muted small">
+        {part ? `${part.label}: question ${inPart.indexOf(itemId) + 1} of ${inPart.length}` : "Not in a part"}
+      </p>
+      {parts.length > 1 && run.nav !== "forward" && (
+        <label className="small">Go to part
+          <select value={part?.id ?? ""} onChange={(e) => { const to = firstOf(e.target.value); if (to >= 0) go(to); }}>
+            {!part && <option value="">Choose a part</option>}
+            {parts.map((p) => <option key={p.id} value={p.id}>{p.label} ({p.items.length})</option>)}
+          </select>
+        </label>
+      )}
+    </div>
+  );
+}
+
+// Results by part (XR4): a raw count per part, not a readiness estimate.
+function ResultsByPart({ run, lines }: { run: AssessmentRun; lines: ReturnType<typeof runLines> }) {
+  const parts = run.profile?.parts;
+  if (!parts?.length) return null;
+  return (
+    <div className="quiz-table-wrap">
+      <table aria-label="Results by part">
+        <caption>Results by part</caption>
+        <thead><tr><th scope="col">Part</th><th scope="col">Correct</th><th scope="col">Missed or unchecked</th><th scope="col">Awaiting mark</th></tr></thead>
+        <tbody>
+          {parts.map((p) => {
+            const own = lines.filter((l) => p.items.includes(l.q.id));
+            const pending = own.filter((l) => l.pending).length;
+            const correct = own.filter((l) => !l.pending && l.correct).length;
+            return (
+              <tr key={p.id}>
+                <th scope="row">{p.label}</th>
+                <td>{correct} of {own.length}</td>
+                <td>{own.length - correct - pending}</td>
+                <td>{pending}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 function MissesByGuide({ w, run }: { w: Workspace; run: AssessmentRun }) {
   const map = useMemo(() => missMap(w, run), [w, run]);
@@ -638,6 +693,7 @@ export default function QuizRunner({
             setOpen(true);
             requestAnimationFrame(() => answersHeading.current?.focus());
           }} />
+          <ResultsByPart run={run!} lines={lines} />
           <MissesByGuide w={w} run={run!} />
         </div>
         {error && <p role="alert" className="error">{error}</p>}
@@ -1557,6 +1613,7 @@ export default function QuizRunner({
         <h2 tabIndex={-1} ref={heading} className="quiz-count">
           Question {position + 1} of {run.items.length}
         </h2>
+        {!!run.profile?.parts?.length && <PartBar run={run} itemId={q.id} go={go} />}
         <div className="quiz-prompt" ref={promptBox}>
           {q.case && (
             <aside className="quiz-case" aria-label="Case">

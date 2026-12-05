@@ -313,7 +313,19 @@ export interface RunProfile {
   scored: boolean;
   reviewedFallbacks: number;
   note?: string;
+  // Exam parts of a rehearsal, in run order (XR3, XR4). Backup envelope 10.
+  parts?: RunPart[];
 }
+export interface RunPart {
+  id: string;
+  label: string;
+  items: string[];
+}
+// Only a rehearsal with at least one part needs envelope 10.
+export const usesRunParts = (w: { assessmentRuns?: AssessmentRun[] }) =>
+  (w.assessmentRuns || []).some((r) => (r.profile?.parts?.length ?? 0) > 0);
+export const partOfItem = (r: Pick<AssessmentRun, "profile">, itemId: string) =>
+  r.profile?.parts?.find((p) => p.items.includes(itemId));
 export const RUN_FIELDS = [
   "id",
   "collectionId",
@@ -1483,7 +1495,20 @@ export function validateAssessmentWorkspace(w: Workspace) {
       }
     }
     if (r.profile !== undefined) {
-      fields(r.profile, ["kind", "scored", "reviewedFallbacks", "note"]);
+      fields(r.profile, ["kind", "scored", "reviewedFallbacks", "note", "parts"]);
+      if (r.profile.parts !== undefined) {
+        const parts = r.profile.parts;
+        const runIds = new Set(r.items.map((q) => q.id));
+        const seen = new Set<string>();
+        if (!Array.isArray(parts) || !parts.length || parts.length > 20 || new Set(parts.map((p) => p?.id)).size !== parts.length)
+          throw new Error("Invalid run parts.");
+        for (const part of parts) {
+          fields(part, ["id", "label", "items"]);
+          if (!str(part.id) || !str(part.label) || !Array.isArray(part.items) ||
+              !part.items.every((id) => typeof id === "string" && runIds.has(id) && !seen.has(id) && !!seen.add(id)))
+            throw new Error("Invalid run parts.");
+        }
+      }
       if (
         !["domain", "weak", "due", "mock", "custom", "missed"].includes(
           r.profile.kind,

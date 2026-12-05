@@ -1,4 +1,4 @@
-import type { ChoiceFormat, ChoiceItem } from "./assessment";
+import type { ChoiceFormat, ChoiceItem, RunPart } from "./assessment";
 import { buildMock, historyOf, keepCases, MOCK_MAX, pool, type Built, type Placed, type Rng } from "./emt";
 import { isKnown, type ExamPart, type ExamProfile } from "./exam-profile";
 import { matchingPractice } from "./quiz-practice";
@@ -111,6 +111,7 @@ export function buildRehearsal(w: Workspace, profile: ExamProfile, opts: Rehears
   available = available.filter((p) => !linkedToCollected(w, p.q));
 
   const used = new Set<string>();
+  const drawnParts: RunPart[] = [];
   const drawn: Placed[] = [];
   const parts: RehearsalPart[] = [];
   for (const part of profile.parts) {
@@ -132,6 +133,7 @@ export function buildRehearsal(w: Workspace, profile: ExamProfile, opts: Rehears
     ].map((x) => x.p);
     const picked = order.slice(0, wanted);
     picked.forEach((p) => used.add(p.q.id));
+    if (picked.length) drawnParts.push({ id: part.id, label: part.label, items: picked.map((p) => p.q.id) });
     drawn.push(...picked);
     parts.push({ ...base, wanted, drawn: picked.length });
     if (picked.length < wanted) notes.push(`${part.label}: ${picked.length} of ${wanted} available`);
@@ -142,6 +144,10 @@ export function buildRehearsal(w: Workspace, profile: ExamProfile, opts: Rehears
   if (!parts.some((p) => !p.skipped)) notes.push("No part of this profile can be rehearsed yet.");
 
   const items = keepCases(w, drawn);
+  const finalIds = new Set(items.map((p) => p.q.id));
+  const runParts = drawnParts
+    .map((p) => ({ ...p, items: p.items.filter((id) => finalIds.has(id)) }))
+    .filter((p) => p.items.length);
   const wantedTotal = parts.reduce((n, p) => n + (typeof p.wanted === "number" && !p.skipped ? p.wanted : 0), 0);
   return {
     parts,
@@ -155,6 +161,9 @@ export function buildRehearsal(w: Workspace, profile: ExamProfile, opts: Rehears
         scored: false,
         reviewedFallbacks: items.filter((p) => p.status !== "verified").length,
         note: `Rehearsal: ${profile.title}`,
+        // Each drawn question keeps the part it was drawn for, so the runner can
+        // move between parts and results can be read by part.
+        ...(runParts.length ? { parts: runParts } : {}),
       },
     },
   };

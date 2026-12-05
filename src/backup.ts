@@ -3,7 +3,7 @@ import type { StudyFileContent } from "./study-files";
 import { validate } from "./storage";
 import { hasGuideRecords } from "./guide";
 import { hasExamProfiles } from "./exam-profile";
-import { usesGuideRef } from "./assessment";
+import { usesGuideRef, usesRunParts } from "./assessment";
 import { hasFiledCollections } from "./collection-filing";
 import { getBlob } from "./db";
 import { buildZip, readZip, crcOf } from "./zip";
@@ -84,7 +84,7 @@ export async function exportBackup(w: Workspace, getMedia = getBlob) {
   }
   const json = JSON.stringify({
     format: "lumen-backup",
-    version: hasExamProfiles(w) || usesGuideRef(w) || hasFiledCollections(w) ? 10 : w.studyFiles !== undefined || w.studyFileProposals !== undefined ? 9 : hasGuideRecords(w) || needsDraftScopeModel(w) ? 8 : needsUnderlineModel(w) || needsMarkOffsetModel(w) ? 7 : needsCalculatorModel(w) ? 6 : needsEliminationModel(w) ? 5 : needsObjectiveModel(w) ? 4 : needsModel2(w) ? 3 : 2,
+    version: hasExamProfiles(w) || usesGuideRef(w) || hasFiledCollections(w) || usesRunParts(w) ? 10 : w.studyFiles !== undefined || w.studyFileProposals !== undefined ? 9 : hasGuideRecords(w) || needsDraftScopeModel(w) ? 8 : needsUnderlineModel(w) || needsMarkOffsetModel(w) ? 7 : needsCalculatorModel(w) ? 6 : needsEliminationModel(w) ? 5 : needsObjectiveModel(w) ? 4 : needsModel2(w) ? 3 : 2,
     exported: new Date().toISOString(),
     media,
     missing,
