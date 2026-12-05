@@ -8,6 +8,7 @@ import type { ChoiceFormat, ChoiceItem, ChoiceRule } from "./assessment";
 import { FORMATS, optionText, parseNumber } from "./formats";
 import { id, type Source, type Workspace } from "./model";
 import { polynomialCoefficients } from "./polynomial";
+import { profileWindows } from "./exam-profile";
 import {
   isSheetV2,
   validateStudySheet,
@@ -265,6 +266,10 @@ const currentOrAny = (g: StudyGuide, revisionId: string) => g.revisions.find((r)
 
 /** The exam window that locks the course now, if any. Windows are [start, end). */
 export const examLock = (policy: CoursePolicy, now: number) => policy.examWindows.find((x) => x.start <= now && now < x.end);
+/** The window that locks this guide now: the course policy's own windows, then any saved exam
+ *  profile for the course (XR6). */
+export const guideLock = (w: Workspace, g: StudyGuide, now: number): ExamWindow | undefined =>
+  examLock(policyFor(w, g), now) ?? profileWindows(w, g.courseId).find((x) => x.start <= now && now < x.end);
 
 // ---------- SG3: checks through the existing answer formats ----------
 const item = (format: ChoiceFormat, key: string[], options: string[]): ChoiceItem =>

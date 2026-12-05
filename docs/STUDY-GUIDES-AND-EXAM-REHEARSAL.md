@@ -83,7 +83,7 @@ The feature must work for all five with the same records. Nothing in it assumes 
 | XR3 | **Timed run.** The existing exam mode with a total countdown, part navigation, deferred feedback and incomplete-submission confirmation. Long written parts (essay, translation) are self-marked against the guide's rubric after submission. | A reload mid-run resumes with the right remaining time. |
 | XR4 | **Miss map.** Results by part and by guide section; each miss opens its guide block. | Every link opens the right block in the revision used. |
 | XR5 | **Session planner.** For courses with exam profiles, propose sessions working back from exam dates, ordered by how soon the exam is, then missed and unseen items, then the exam's weight, mixing courses. Each proposal says why it was chosen. | Proposals are suggestions only, with no readiness number. Removing a profile removes its sessions. |
-| XR6 | **Exam lock.** A take-home or closed-note window from the profile triggers the GL4 lock. | Synthetic test of lock and unlock times. |
+| XR6 | **Exam lock.** A take-home or closed-note window from the profile triggers the GL4 lock. A window with no end locks until start plus the known duration (when the start has a time) or through the end of the start's day (decision to confirm, December 5). | Synthetic test of lock and unlock times (`src/xr6-profile-lock.test.ts`). |
 
 ## Order
 
