@@ -1,4 +1,4 @@
-import type { AssessmentRun, ChoiceItem } from "./assessment";
+import { partOfItem, type AssessmentRun, type ChoiceItem } from "./assessment";
 import { runLines } from "./emt";
 import type { Workspace } from "./model";
 import { toHash } from "./routes";
@@ -6,11 +6,12 @@ import { toHash } from "./routes";
 // XR4 miss map. For a submitted run, each missed item that carries meta.guideRef
 // is grouped by guide, then by the guide style (the section) it sat in on the
 // revision the question was made from. Everything else lands in one bucket.
-// Runs do not record exam parts (RunProfile has none), so there is no by-part
-// grouping here; it needs the rehearsal builder to stamp a part on each item.
+// A rehearsal run also names the exam part each miss came from.
 export interface MissEntry {
   itemId: string;
   prompt: string;
+  /** The rehearsal part the question was drawn for, when the run records parts. */
+  part?: string;
   /** Hash link to the guide block; absent when the guide is no longer in this library. */
   href?: string;
   /** The revision the question was written against, as "revision N" (1 is the first import). */
@@ -56,8 +57,10 @@ export function missMap(w: Workspace, run: AssessmentRun): MissMap {
     map.total++;
     const q = line.q;
     const ref = q.meta?.guideRef;
+    const part = partOfItem(run, q.id)?.label;
+    const base = { itemId: q.id, prompt: brief(q), ...(part ? { part } : {}) };
     if (!ref) {
-      map.unlinked.push({ itemId: q.id, prompt: brief(q) });
+      map.unlinked.push(base);
       continue;
     }
     const guide = w.guides?.find((g) => g.id === ref.guideId);
@@ -73,8 +76,7 @@ export function missMap(w: Workspace, run: AssessmentRun): MissMap {
     let section = group.sections.find((s) => s.label === label);
     if (!section) group.sections.push((section = { label, entries: [] }));
     section.entries.push({
-      itemId: q.id,
-      prompt: brief(q),
+      ...base,
       ...(guide ? { href: guideBlockHref(guide.courseId, guide.id, ref.itemId) } : {}),
       revisionUsed: index >= 0 ? `revision ${index + 1}` : "a revision no longer kept",
       ...(guide && guide.current !== ref.revisionId ? { newerRevision: true } : {}),

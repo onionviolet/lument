@@ -283,7 +283,7 @@ function MissesByGuide({ w, run }: { w: Workspace; run: AssessmentRun }) {
                 {section.entries.map((entry) => (
                   <li key={entry.itemId}>
                     {entry.href ? <a href={entry.href}>{entry.prompt || "Open guide item"}</a> : entry.prompt}
-                    <span className="muted small"> · written from {entry.revisionUsed}{entry.newerRevision ? ", the guide has a newer revision" : ""}{entry.inRevisionUsed ? "" : ", item not found there"}</span>
+                    <span className="muted small">{entry.part ? ` · missed in ${entry.part}` : ""} · written from {entry.revisionUsed}{entry.newerRevision ? ", the guide has a newer revision" : ""}{entry.inRevisionUsed ? "" : ", item not found there"}</span>
                   </li>
                 ))}
               </ul>

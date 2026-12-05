@@ -54,6 +54,18 @@ describe("miss map (XR4)", () => {
     expect(map.groups[0].sections[0].entries[0].prompt).toBe("Prompt m1");
   });
 
+  it("names the rehearsal part of each miss when the run records parts", () => {
+    const { w, guide } = setup("course-1");
+    const items = [item("m1", { guideId: guide.id, revisionId: guide.current, itemId: "Q1" }), item("loose"), item("ok")];
+    const base = withRun(w, items, ["ok"]);
+    const run = { ...base.assessmentRuns![0], profile: { kind: "custom", scored: false, reviewedFallbacks: 0,
+      parts: [{ id: "a", label: "Part A", items: ["m1", "ok"] }, { id: "b", label: "Part B", items: ["loose"] }] } } as AssessmentRun;
+    const map = missMap({ ...base, assessmentRuns: [run] }, run);
+    expect(map.groups[0].sections[0].entries[0].part).toBe("Part A");
+    expect(map.unlinked[0].part).toBe("Part B");
+    expect(missMap(base, base.assessmentRuns![0]).unlinked[0].part).toBeUndefined();
+  });
+
   it("builds course and loose-guide links to the block", () => {
     expect(guideBlockHref("c1", "g1", "Q2")).toBe("#page=courses&course=c1&guide=g1&block=Q2");
     expect(guideBlockHref(undefined, "g1", "Q2")).toBe("#page=guides&guide=g1&block=Q2");
