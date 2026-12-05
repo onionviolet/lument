@@ -112,7 +112,7 @@ try {
   await page.getByRole('button',{name:'Review results: SYNTHETIC exported test',exact:true}).click();
   const exporter=page.getByRole('button',{name:/^Export these answers as CSV/});
   await expect(exporter).toHaveCount(0);await page.getByRole('button',{name:'Review answers',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'12 of 14 correct',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'12 of 14 correct so far',exact:true})).toBeVisible();
   await page.getByRole('navigation',{name:'Answer review pages',exact:true}).getByRole('button',{name:'Next questions',exact:true}).click();
   await expect(page.locator('.quiz-review')).toHaveCount(5);
   const all=await exportCsv('all-filtered-pages');assert.equal(all.rows.length,16);assert.ok(data.source.title.includes('\r'));assert.ok(all.text.includes('\r'));

@@ -174,7 +174,7 @@ try {
 
   await page.goto(`${origin}/#page=quiz&run=${encodeURIComponent(runId)}`);
 
-  await expect(page.getByRole("heading", {name:"1 of 24 correct",exact:true})).toBeVisible();
+  await expect(page.getByRole("heading", {name:"1 of 24 correct so far",exact:true})).toBeVisible();
 
   const before=await snapshot();
 

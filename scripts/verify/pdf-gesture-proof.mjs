@@ -5,6 +5,7 @@ import { mkdtemp } from "node:fs/promises";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium, expect } from "@playwright/test";
+import { openSidebarPage } from "./sidebar-nav.mjs";
 function pdf(pageTexts) {
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
@@ -213,12 +214,9 @@ async function browser() {
     });
     page.setDefaultTimeout(9000);
     await page.goto("http://127.0.0.1:5194/");
-    await page
-      .locator(".sidebar")
-      .getByRole("button", { name: "Sources & notes", exact: true })
-      .click();
+    await openSidebarPage(page, "Sources & notes");
     await page.getByRole("button", { name: "Add source", exact: true }).click();
-    await page.locator("input[type=file]").first().setInputFiles({
+    await page.locator(".modal input[type=file]").first().setInputFiles({
       name: "Gesture fixture.pdf",
       mimeType: "application/pdf",
       buffer: fixture,
