@@ -58,7 +58,7 @@ button:disabled {
 button:focus-visible,
 a:focus-visible,
 summary:focus-visible {
-  outline: 3px solid #8b85f8;
+  outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
 input,
@@ -75,7 +75,7 @@ select {
 input:focus,
 textarea:focus,
 select:focus {
-  outline: 2px solid #817be6;
+  outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 input[type="checkbox"],
@@ -358,9 +358,9 @@ nav button,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid #e4e1f3;
-  background: #f2effb;
-  color: #7670ae;
+  border: 1px solid var(--line);
+  background: var(--soft);
+  color: var(--accent);
   width: 34px;
   height: 34px;
   border-radius: 50%;
@@ -972,7 +972,7 @@ summary {
   overflow: hidden;
 }
 .file:focus-within {
-  outline: 3px solid #8b85f8;
+  outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
 .file.small {
@@ -1086,7 +1086,7 @@ summary {
 }
 .empty-icon {
   font-size: 30px;
-  color: #a8a1dd;
+  color: color-mix(in srgb, var(--accent) 60%, transparent);
   display: block;
   margin-bottom: 16px;
 }
@@ -1514,11 +1514,6 @@ summary {
 [data-theme="dark"] .set-tile .badge {
   background: #353950;
   color: #beb8dd;
-}
-[data-theme="dark"] .avatar {
-  background: #373451;
-  color: #c2b5ef;
-  border-color: #4b426b;
 }
 [data-theme="dark"] input,
 [data-theme="dark"] textarea,
@@ -2760,7 +2755,7 @@ body {
 }
 .quiz-count:focus-visible,
 .quiz-result:focus-visible {
-  outline: 3px solid #8b85f8;
+  outline: 3px solid var(--accent);
   outline-offset: 4px;
 }
 .quiz-options {
@@ -2790,7 +2785,7 @@ body {
   accent-color: var(--accent);
 }
 .quiz-option:focus-within {
-  outline: 3px solid #8b85f8;
+  outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
 .quiz-option.picked {
