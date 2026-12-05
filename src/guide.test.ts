@@ -10,6 +10,8 @@ import {
   guideSheetProblems,
   importGuide,
   itemView,
+  itemStanding,
+  sectionStanding,
   keyMark,
   policyFor,
   revisionMarks,
@@ -285,5 +287,65 @@ describe("backup and storage", () => {
     vi.resetModules();
     const again = await (await import("./db")).load();
     for (const k of ["guides", "guideAttempts", "guideProgress", "coursePolicies"] as const) expect(again![k]).toEqual(w[k]);
+  });
+});
+
+describe("weak spots and settled sections (SG6)", () => {
+  const attempt = (w: Workspace, id: string, correct: boolean | null, now: number, mark: "computed-key" | "ai-proposal" = "computed-key") => {
+    const g = w.guides![0];
+    return recordAttempt(w, g, g.current, view(w, id), { part: "check", response: ["x"], correct, mark, now });
+  };
+  const standing = (w: Workspace, id: string, rev?: string) => itemStanding(view(w, id), w.guideAttempts || [], rev ?? w.guides![0].current);
+
+  it("is open with no attempts and missed after a miss", () => {
+    let { w } = imported();
+    expect(standing(w, "Q1")).toBe("open");
+    w = attempt(w, "Q1", false, T0 + 1);
+    expect(standing(w, "Q1")).toBe("missed");
+    expect(sectionStanding(["missed", "open"])).toMatchObject({ missed: 1, open: 1, settled: false });
+  });
+
+  it("a correct return after a miss clears it and settles the section", () => {
+    let { w } = imported();
+    w = attempt(w, "Q1", false, T0 + 1);
+    w = attempt(w, "Q1", true, T0 + 2);
+    expect(standing(w, "Q1")).toBe("correct");
+    expect(sectionStanding(["correct", "correct"])).toMatchObject({ counted: 2, settled: true });
+    // a miss after a correct answer counts again
+    w = attempt(w, "Q1", false, T0 + 3);
+    expect(standing(w, "Q1")).toBe("missed");
+  });
+
+  it("ignores unscored attempts and proposals", () => {
+    let { w } = imported();
+    w = attempt(w, "Q1", false, T0 + 1);
+    w = attempt(w, "Q1", null, T0 + 2, "ai-proposal");
+    expect(standing(w, "Q1")).toBe("missed");
+    w = { ...w, guideAttempts: w.guideAttempts!.map((a, i) => (i === 0 ? { ...a, scored: false } : a)) };
+    expect(standing(w, "Q1")).toBe("open");
+  });
+
+  it("never counts disputed or collected items as misses", () => {
+    let { w, g } = imported();
+    // Q7 has two readings and none chosen: disputed. Q8 is collected.
+    const stale = { ...attempt(w, "Q5", false, T0 + 1).guideAttempts![0], itemId: "Q7" };
+    w = { ...w, guideAttempts: [stale, { ...stale, itemId: "Q8" }] };
+    expect(standing(w, "Q7")).toBe("excluded");
+    expect(standing(w, "Q8")).toBe("excluded");
+    expect(sectionStanding(["excluded", "correct"])).toMatchObject({ counted: 1, missed: 0, settled: true });
+    expect(sectionStanding(["excluded"])).toMatchObject({ counted: 0, settled: false });
+    // a learner-collected item is excluded too
+    w = attempt(w, "Q4", false, T0 + 2);
+    w = savePolicy(w, { ...policyFor(w, g), collected: [`${g.id}/Q4`] }, T0 + 3);
+    expect(standing(w, "Q4")).toBe("excluded");
+  });
+
+  it("looks only at the revision asked about", () => {
+    let { w } = imported();
+    w = attempt(w, "Q1", false, T0 + 1);
+    expect(standing(w, "Q1", "some-other-revision")).toBe("open");
+    w = attempt(w, "Q2", true, T0 + 2);
+    const moved = { ...w, guideAttempts: w.guideAttempts!.map((a) => ({ ...a, revisionId: "old" })) };
+    expect(standing(moved, "Q1")).toBe("open");
   });
 });

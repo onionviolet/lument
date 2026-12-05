@@ -406,3 +406,33 @@ export function validateGuideWorkspace(w: Workspace) {
 }
 export const GUIDE_FIELDS = ["guides", "guideAttempts", "guideProgress", "coursePolicies"] as const;
 export const hasGuideRecords = (w: Workspace) => GUIDE_FIELDS.some((k) => (w[k]?.length ?? 0) > 0);
+
+// ---------- SG6: weak spots and settled sections ----------
+/** Where one item stands on one revision, from its attempts alone. Nothing here is stored. */
+export type ItemStanding = "missed" | "correct" | "open" | "excluded";
+/** Collected and disputed items are never misses (or hits): they stay out of the count. An item
+ *  with no scored, marked attempt on this revision is open. Otherwise the latest such attempt decides. */
+export function itemStanding(view: ItemView, attempts: GuideAttempt[], revisionId: string): ItemStanding {
+  if (view.collected || view.disputed) return "excluded";
+  let latest: GuideAttempt | undefined;
+  for (const a of attempts) {
+    if (a.revisionId !== revisionId || a.itemId !== view.item.id || !a.scored || a.correct === null) continue;
+    if (!latest || a.time >= latest.time) latest = a;
+  }
+  return !latest ? "open" : latest.correct ? "correct" : "missed";
+}
+export interface SectionStanding {
+  missed: number;
+  correct: number;
+  open: number;
+  /** Items that count: everything except collected and disputed. */
+  counted: number;
+  /** Every counted item's latest scored attempt is correct (a later return after any miss, or right throughout). */
+  settled: boolean;
+}
+export function sectionStanding(standings: ItemStanding[]): SectionStanding {
+  const n = (s: ItemStanding) => standings.filter((x) => x === s).length;
+  const missed = n("missed"), correct = n("correct"), open = n("open");
+  const counted = missed + correct + open;
+  return { missed, correct, open, counted, settled: counted > 0 && correct === counted };
+}

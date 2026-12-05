@@ -55,6 +55,11 @@ async function importFiles(page, sheet, review) {
   if (review) await page.getByLabel("Original review file").setInputFiles(review);
   await page.getByRole("button", { name: "Import study guide" }).click();
 }
+const section = (page, name) => page.locator(`section.guide-style[aria-label="${name}"]`);
+async function showSection(page, name) {
+  const b = page.getByRole("button", { name: `Show section: ${name}` });
+  if (await b.count()) await b.click();
+}
 async function answer(page, id, text) {
   const card = item(page, id);
   await card.getByLabel(`Your answer to ${id}`).fill(text);
@@ -119,11 +124,48 @@ try {
   // 6. Try it first, then reload.
   await page.getByLabel("Try it first: hide worked steps until I attempt or ask").check();
   await expect(item(page, "Q4").getByRole("button", { name: "Show worked steps for Q4" })).toBeVisible();
+  // 6b. SG6: weak spots gather latest misses; a miss then a correct answer clears it.
+  const weak = page.getByRole("button", { name: /^Weak spots \(/ });
+  await expect(weak).toHaveText("Weak spots (1)");
+  await expect(await answer(page, "Q4", "6")).toContainText("Not yet");
+  await expect(weak).toHaveText("Weak spots (2)");
+  await expect(await answer(page, "Q4", "7")).toContainText("Correct");
+  await expect(weak).toHaveText("Weak spots (1)");
+  await weak.click();
+  await expect(page.getByRole("button", { name: /Showing weak spots \(1\)/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(item(page, "Q6")).toBeVisible();
+  await expect(item(page, "Q1")).toHaveCount(0);
+  await expect(item(page, "Q7")).toHaveCount(0);
+  await expect(item(page, "Q8")).toHaveCount(0);
+  await page.getByRole("button", { name: /show all items/ }).click();
+  await expect(item(page, "Q1")).toBeVisible();
+  // Answering in a section this session does not collapse it under the learner.
+  await expect(item(page, "Q4")).toBeVisible();
+  ok("weak spots counts only latest misses (disputed and collected excluded), filters to them and returns to all items");
+
   await saved(page);
   await page.screenshot({ path: `${OUT}/study-guide-before-reload.png`, fullPage: true });
   await page.reload();
   await saved(page);
   await openGuide(page);
+  // SG6: on this return, sections answered correctly throughout collapse to one line.
+  await expect(item(page, "Q4")).toHaveCount(0);
+  await expect(section(page, "Trial division")).toContainText("Done: 1 of 1 correct on the latest try.");
+  await expect(section(page, "The Euclidean algorithm")).toContainText("Done: 2 of 2 correct on the latest try.");
+  await expect(item(page, "Q3")).toHaveCount(0);
+  await expect(item(page, "Q1")).toBeVisible();
+  await expect(item(page, "Q6")).toBeVisible();
+  await expect(section(page, "Remainders without the big number")).not.toContainText("Done:");
+  await expect(section(page, "Expand a product of brackets")).not.toContainText("Done:");
+  const trial = page.getByRole("button", { name: "Show section: Trial division" });
+  await expect(trial).toHaveAttribute("aria-expanded", "false");
+  await trial.focus();
+  await page.keyboard.press("Enter");
+  await expect(item(page, "Q4")).toBeVisible();
+  await expect(item(page, "Q4").locator(".guide-item-foot")).toContainText("2 attempts on this revision · last correct");
+  await showSection(page, "The Euclidean algorithm");
+  await showSection(page, "Count the multiples in a range");
+  ok("after a miss then a correct return, the section collapses to one line and expands from the keyboard");
   await expect(item(page, "Q1").locator(".guide-item-foot")).toContainText("2 attempts on this revision · last correct (computed key)");
   await expect(item(page, "Q3").locator(".guide-table input").nth(4)).toHaveValue("36");
   await expect(item(page, "Q7")).toContainText("Reading chosen: Exclusive");
@@ -174,6 +216,8 @@ try {
   await page.getByRole("button", { name: "Restore validated backup", exact: true }).click();
   await saved(page);
   await openGuide(page);
+  await showSection(page, "The Euclidean algorithm");
+  await showSection(page, "Count the multiples in a range");
   await expect(item(page, "Q1").locator(".guide-item-foot")).toContainText("2 attempts on this revision");
   await expect(item(page, "Q3").locator(".guide-table input").nth(4)).toHaveValue("36");
   await expect(item(page, "Q7")).toContainText("Reading chosen: Exclusive");

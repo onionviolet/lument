@@ -6,6 +6,8 @@ import {
   currentRevision,
   diffSheets,
   revisionMarks,
+  itemStanding,
+  sectionStanding,
   examLock,
   gradeCheck,
   gradeTable,
@@ -253,9 +255,20 @@ function GuideView({
   const src = sheet.source;
   const Title = embedded ? "h2" : "h1";
   const [missing, setMissing] = useState("");
+  // SG6: both are view state only. Standing comes from the attempts, never from a stored flag.
+  const [weakOnly, setWeakOnly] = useState(false);
+  const [shown, setShown] = useState<string[]>([]);
+  const seen = useRef(new Set(attempts.map((a) => a.id)));
+  const views = sheet.questions.map((q) => itemView(guide, rev.id, q, policy, progress));
+  const standing = new Map(views.map((v) => [v.item.id, itemStanding(v, attempts, rev.id)]));
+  const weakCount = [...standing.values()].filter((s) => s === "missed").length;
+  // A section collapses only when the guide was opened with it already settled; answering in it
+  // this session keeps it open, so the item you just finished does not vanish under you.
+  const touched = (ids: string[]) => attempts.some((a) => !seen.current.has(a.id) && a.revisionId === rev.id && ids.includes(a.itemId));
   // A link to one item (Today, a quiz miss) lands on that item, or says why not.
   useEffect(() => {
     if (!block) return setMissing("");
+    setWeakOnly(false);
     if (lock) return;
     const item = document.getElementById(`guide-item-${block}`);
     if (!item) {
@@ -319,7 +332,22 @@ function GuideView({
               />
               Try it first: hide worked steps until I attempt or ask
             </label>
+            <button
+              type="button"
+              className="quiet"
+              aria-pressed={weakOnly}
+              disabled={!weakOnly && weakCount === 0}
+              onClick={() => setWeakOnly(!weakOnly)}
+              data-tip="Items whose latest scored attempt on this revision was a miss"
+            >
+              {weakOnly ? `Showing weak spots (${weakCount}) · show all items` : `Weak spots (${weakCount})`}
+            </button>
           </div>
+          {weakOnly && weakCount === 0 && (
+            <p className="notice" role="status">
+              No weak spots left on this revision.
+            </p>
+          )}
           {sheet.readFirst?.rows.length ? (
             <div className="panel guide-readfirst">
               <h2>{sheet.readFirst.title}</h2>
@@ -333,13 +361,29 @@ function GuideView({
             </div>
           ) : null}
           {sheet.styles.map((st, i) => {
-            const qs = sheet.questions.filter((q) => q.style === st.id);
+            const qs = sheet.questions.filter((q) => q.style === st.id && (!weakOnly || standing.get(q.id) === "missed"));
             if (!qs.length) return null;
+            const sec = sectionStanding(sheet.questions.filter((q) => q.style === st.id).map((q) => standing.get(q.id)!));
+            const ids = sheet.questions.filter((q) => q.style === st.id).map((q) => q.id);
+            const heading = `Style ${st.number ?? i + 1}: ${st.name}`;
+            const collapsed = !weakOnly && !block && sec.settled && !shown.includes(st.id) && !touched(ids);
+            if (collapsed)
+              return (
+                <section key={st.id} className="guide-style guide-collapsed" aria-label={st.name}>
+                  <h2>{heading}</h2>
+                  <p className="guide-collapsed-line">
+                    <span>
+                      Done: {sec.correct} of {sec.counted} correct on the latest try.
+                    </span>
+                    <button type="button" className="quiet" aria-expanded={false} onClick={() => setShown([...shown, st.id])}>
+                      Show section: {st.name}
+                    </button>
+                  </p>
+                </section>
+              );
             return (
               <section key={st.id} className="guide-style" aria-label={st.name}>
-                <h2>
-                  Style {st.number ?? i + 1}: {st.name}
-                </h2>
+                <h2>{heading}</h2>
                 <details className="guide-lesson" open>
                   <summary>Lesson</summary>
                   {(["idea", "spot", "move", "why", "trap"] as const).map((k) => (
@@ -354,7 +398,7 @@ function GuideView({
                     w={w}
                     guide={guide}
                     revisionId={rev.id}
-                    view={itemView(guide, rev.id, q, policy, progress)}
+                    view={views.find((v) => v.item.id === q.id)!}
                     mark={revMarks.marks.get(q.id)}
                     progress={progress}
                     policy={policy}
