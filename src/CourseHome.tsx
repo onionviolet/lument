@@ -428,7 +428,7 @@ export function CourseHome({
             </p>
           )}
           {!r.sets.length && !filter && (
-            <button className="primary" onClick={() => onTab("Readings")}>
+            <button onClick={() => onTab("Readings")}>
               Open course sources
             </button>
           )}
@@ -456,11 +456,6 @@ export function CourseHome({
               Create a source-linked question collection from a course source
               to find it here.
             </p>
-          )}
-          {!r.collections.length && (
-            <button className="primary" onClick={() => onTab("Readings")}>
-              Open course sources
-            </button>
           )}
         </>
       )}

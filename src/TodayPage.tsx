@@ -168,7 +168,7 @@ export default function Today({
         ) : (
           <p className="muted">
             {[nextCard, nextQuestion].filter(Boolean).join(" ") ||
-              "Today lists cards and questions when their review is due, and readings on their class day. Nothing is due yet."}
+              "Today lists cards and questions when their review is due, and readings on their class day."}
           </p>
         )}
         {rows.length > LIMIT && (

@@ -39,7 +39,7 @@ export default function ExamProfiles({ w, change, choice, choose, blocked }: {
             {profiles.map((p) => <option key={p.id} value={profileChoice(p)}>{p.title}</option>)}
           </select>
         </label>
-        {!creating && <button className={firstProfile ? "primary" : undefined} disabled={blocked} onClick={() => setCreating(true)}>New exam profile</button>}
+        {!creating && <button disabled={blocked} onClick={() => setCreating(true)}>New exam profile</button>}
       </div>
       {firstProfile && !creating && (
         <p className="muted small">An exam profile records an exam's date, length, aids and parts, so a rehearsal can match it. No profile saved yet.</p>
