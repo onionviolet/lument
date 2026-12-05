@@ -74,6 +74,25 @@ const shuffled = <T,>(xs: T[], rng: Rng): T[] => {
   return a;
 };
 
+// The reviewed questions a non-EMT profile can draw from: its course's questions (or all
+// reviewed questions when it has no course), minus any linked to a collected guide item.
+// Shared by the rehearsal builder and the profile views so both count the same pool.
+export function profileQuestions(w: Workspace, profile: ExamProfile): { available: Placed[]; notes: string[] } {
+  const notes: string[] = [];
+  let available: Placed[];
+  if (profile.courseId) {
+    if (!w.courses.some((c) => c.id === profile.courseId)) {
+      available = [];
+      notes.push("The profile's course is no longer in this workspace, so no questions are available.");
+    } else available = matchingPractice(w, { courseId: profile.courseId }, pool(w));
+  } else available = pool(w);
+  return { available: available.filter((p) => !linkedToCollected(w, p.q)), notes };
+}
+
+/** The question formats a part draws from; undefined when its format is unknown or not run. */
+export const partFormats = (part: ExamPart): ChoiceFormat[] | undefined =>
+  isKnown(part.format) ? PART_FORMATS[part.format.value] : undefined;
+
 function skipReason(part: ExamPart): string | undefined {
   if (!isKnown(part.format)) return "Format unknown";
   const format = part.format.value;
@@ -105,15 +124,7 @@ export function buildRehearsal(w: Workspace, profile: ExamProfile, opts: Rehears
     };
   }
 
-  const notes: string[] = [];
-  let available: Placed[];
-  if (profile.courseId) {
-    if (!w.courses.some((c) => c.id === profile.courseId)) {
-      available = [];
-      notes.push("The profile's course is no longer in this workspace, so no questions are available.");
-    } else available = matchingPractice(w, { courseId: profile.courseId }, pool(w));
-  } else available = pool(w);
-  available = available.filter((p) => !linkedToCollected(w, p.q));
+  const { available, notes } = profileQuestions(w, profile);
 
   const used = new Set<string>();
   const drawnParts: RunPart[] = [];
