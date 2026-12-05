@@ -191,7 +191,10 @@ try {
   await writeFile(changedPath, JSON.stringify(changed, null, 2));
   await importFiles(page, changedPath);
   await expect(page.locator(".study-guides > p[role=status]")).toContainText("1 added, 1 changed, 1 removed");
-  await expect(page.getByLabel("Changes from the previous revision")).toContainText("1 added (Q10), 1 changed (Q1), 1 removed (Q9)");
+  await expect(page.getByLabel("Changes from the previous revision")).toContainText("1 new, 1 changed, 1 removed");
+  await expect(page.getByLabel("Changes from the previous revision")).toContainText("Removed: Q9:");
+  await expect(item(page, "Q10").getByText("New in this revision")).toBeVisible();
+  await expect(item(page, "Q1").getByText("Changed in this revision")).toBeVisible();
   await expect(page.getByLabel("Changes from the previous revision")).toContainText("attempts on earlier revisions kept");
   await expect(item(page, "Q1").locator(".guide-item-foot")).toContainText("No attempts yet");
   await page.screenshot({ path: `${OUT}/study-guide-revision.png`, fullPage: true });

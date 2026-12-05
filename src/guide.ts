@@ -132,6 +132,26 @@ export function diffSheets(before: StudySheet, after: StudySheet): ItemDiff {
     removed: [...a.keys()].filter((k) => !b.has(k)),
   };
 }
+export type RevisionMark = "new" | "changed";
+export interface RevisionMarks {
+  marks: Map<string, RevisionMark>;
+  removed: { id: string; title: string }[];
+}
+/** A short readable title for a block: its id and the start of its prompt, markup stripped. */
+export function blockTitle(q: SheetQuestion): string {
+  const text = q.prompt.replace(/<[^>]*>/g, "").replace(/[*_`$\\]/g, "").replace(/\s+/g, " ").trim();
+  return text ? `${q.id}: ${text.length > 60 ? text.slice(0, 57).trimEnd() + "..." : text}` : q.id;
+}
+/** New and changed marks for the current revision, and removed blocks by title. Empty on a first revision. */
+export function revisionMarks(previous: StudySheet | undefined, current: StudySheet): RevisionMarks {
+  const marks = new Map<string, RevisionMark>();
+  if (!previous) return { marks, removed: [] };
+  const d = diffSheets(previous, current);
+  d.added.forEach((id) => marks.set(id, "new"));
+  d.changed.forEach((id) => marks.set(id, "changed"));
+  const before = new Map(previous.questions.map((q) => [q.id, q]));
+  return { marks, removed: d.removed.map((id) => ({ id, title: blockTitle(before.get(id)!) })) };
+}
 export interface GuideImport {
   workspace: Workspace;
   status: "added" | "revised" | "unchanged";

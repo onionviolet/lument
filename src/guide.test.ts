@@ -12,6 +12,7 @@ import {
   itemView,
   keyMark,
   policyFor,
+  revisionMarks,
   progressFor,
   recordAttempt,
   saveProgress,
@@ -139,6 +140,28 @@ describe("guide import and revisions (GL1, GL2, GL6)", () => {
     const { w } = imported();
     expect(view(w, "X1").status).toBe("draft");
     expect(view(w, "Q1").status).toBe("ready");
+  });
+});
+
+describe("revision marks (SG7)", () => {
+  it("marks new and changed blocks and titles removed ones", () => {
+    const before = example();
+    const after = example();
+    q(after, "Q1").prompt = "Find the remainder of **19**² mod 5.";
+    after.questions = after.questions.filter((x) => x.id !== "Q9");
+    after.questions.push({ ...q(after, "Q4"), id: "Q10", ref: { label: "10", page: 2 } });
+    const m = revisionMarks(before, after);
+    expect(m.marks.get("Q10")).toBe("new");
+    expect(m.marks.get("Q1")).toBe("changed");
+    expect(m.marks.has("Q2")).toBe(false);
+    expect(m.removed).toHaveLength(1);
+    expect(m.removed[0].id).toBe("Q9");
+    expect(m.removed[0].title).toMatch(/^Q9: \S/);
+    expect(m.removed[0].title.length).toBeLessThanOrEqual(65);
+  });
+  it("marks nothing on a first revision or an identical one", () => {
+    expect(revisionMarks(undefined, example())).toEqual({ marks: new Map(), removed: [] });
+    expect(revisionMarks(example(), example())).toEqual({ marks: new Map(), removed: [] });
   });
 });
 
