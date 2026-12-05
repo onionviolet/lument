@@ -169,6 +169,22 @@ export function makeQuestion(
       kind === "boolean" ? (truth ? expected : shuffled(other)[0]) : undefined,
   };
 }
+/** The source or note a card came from, when it names one. */
+const sourceKey = (c: Card) => (c.sourceId ? "s:" + c.sourceId : c.noteId ? "n:" + c.noteId : undefined);
+/** Reorders cards so two from the same source are not back to back when another card can go
+ *  between them. Greedy and stable: each place takes the earliest remaining card whose source
+ *  differs from the previous one, so due order holds wherever spacing allows. */
+export function spreadBySource(cards: Card[]): Card[] {
+  const rest = [...cards];
+  const out: Card[] = [];
+  while (rest.length) {
+    const prev = out.length ? sourceKey(out[out.length - 1]) : undefined;
+    let i = prev === undefined ? 0 : rest.findIndex((c) => sourceKey(c) !== prev);
+    if (i < 0) i = 0;
+    out.push(rest.splice(i, 1)[0]);
+  }
+  return out;
+}
 export function createSession(
   w: Workspace,
   setIds: string[],
@@ -193,8 +209,9 @@ export function createSession(
       : mode === "Flashcards"
         ? cards.length
         : Math.min(cards.length, o.count);
-  const questions = cards
-    .slice(0, count)
+  // Learn (and due review) spaces cards from one source apart; the chosen cards are unchanged.
+  const picked = mode === "Learn" ? spreadBySource(cards.slice(0, count)) : cards.slice(0, count);
+  const questions = picked
     .map((c, i) =>
       makeQuestion(
         c,
