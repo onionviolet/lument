@@ -242,9 +242,9 @@ function ResultsByPart({ run, lines }: { run: AssessmentRun; lines: ReturnType<t
   const parts = run.profile?.parts;
   if (!parts?.length) return null;
   return (
-    <div className="quiz-table-wrap">
-      <table aria-label="Results by part">
-        <caption>Results by part</caption>
+    <div className="quiz-table-wrap" role="region" aria-label="Results by part" tabIndex={0}>
+      <h3>Results by part</h3>
+      <table className="quiz-table quiz-diagnostics" aria-label="Results by part">
         <thead><tr><th scope="col">Part</th><th scope="col">Correct</th><th scope="col">Missed or unchecked</th><th scope="col">Awaiting mark</th></tr></thead>
         <tbody>
           {parts.map((p) => {
