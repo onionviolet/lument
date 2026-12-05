@@ -19,6 +19,7 @@ export default function ExamProfiles({ w, change, choice, choose, blocked }: {
   const profiles = examProfiles(w);
   const profile = profileForChoice(w, choice);
   const [creating, setCreating] = useState(false);
+  const firstProfile = !profile && !(w.examProfiles || []).length;
   const [title, setTitle] = useState("");
   const [courseId, setCourseId] = useState("");
   const create = () => {
@@ -40,6 +41,9 @@ export default function ExamProfiles({ w, change, choice, choose, blocked }: {
         </label>
         {!creating && <button disabled={blocked} onClick={() => setCreating(true)}>New exam profile</button>}
       </div>
+      {firstProfile && !creating && (
+        <p className="muted small">An exam profile records an exam's date, length, aids and parts, so a rehearsal can match it. No profile saved yet.</p>
+      )}
       {creating && (
         <form className="exam-profile-new" aria-label="New exam profile" onSubmit={(e) => { e.preventDefault(); create(); }}>
           <label>Exam name<input value={title} maxLength={200} required onChange={(e) => setTitle(e.target.value)} /></label>

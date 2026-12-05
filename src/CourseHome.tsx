@@ -427,6 +427,11 @@ export function CourseHome({
               make cards from a course source.
             </p>
           )}
+          {!r.sets.length && !filter && (
+            <button onClick={() => onTab("Readings")}>
+              Open course sources
+            </button>
+          )}
         </>
       )}
       {current === "Quizzes" && (

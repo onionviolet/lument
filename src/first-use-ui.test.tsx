@@ -41,3 +41,23 @@ describe("fresh learner entry paths", () => {
   });
 
 });
+
+describe("empty states name their next action", () => {
+  const empty = () => ({ ...demo(), sets: [], sources: [], notes: [], courses: [], sessions: [] });
+  it("Today with nothing queued points to Quick capture, or to sets once one exists", async () => {
+    const Today = (await import("./TodayPage")).default;
+    const props = { now: 100 * 86_400_000, enabled: true, read: noop, openNote: noop, openSchedule: noop, markRead: noop,
+      resumeStudy: noop, resumeQuiz: noop, review: noop, browse: noop, add: noop };
+    const none = renderToStaticMarkup(<Today w={empty()} {...props} />);
+    expect(none).toMatch(/<button class="primary small"[^>]*>Quick capture/);
+    const withSet = renderToStaticMarkup(<Today w={{ ...empty(), sets: demo().sets.slice(0, 1) }} {...props} />);
+    expect(withSet).toMatch(/<button class="primary small"[^>]*>Browse study sets/);
+  });
+  it("Exam profiles say what a profile is before the first one exists", async () => {
+    const ExamProfiles = (await import("./ExamProfiles")).default;
+    const html = renderToStaticMarkup(<ExamProfiles w={empty()} change={noop} choice="none" choose={noop} blocked={false} />);
+    expect(html).toContain("No profile saved yet.");
+    expect(html).toMatch(/<button[^>]*>New exam profile/);
+    expect(html).not.toMatch(/<button class="primary"[^>]*>New exam profile/);
+  });
+});
