@@ -135,7 +135,10 @@ export function courseResources(w: Workspace, course: Course) {
   );
   const filed = new Set(course.questionCollectionIds ?? []);
   const filedQuestions = new Set((w.questionCollections || []).filter(c => filed.has(c.id)).flatMap(c => c.items.map(q => q.id)));
+  // A question drafted from one of this course's guides belongs to the course (XR4 seam).
+  const guideIds = new Set((w.guides || []).filter(g => g.courseId === course.id).map(g => g.id));
   const includesQuestion = (q: ChoiceItem) => filedQuestions.has(q.id) || sourceIds.has(q.source.id) ||
+    (!!q.meta?.guideRef && guideIds.has(q.meta.guideRef.guideId)) ||
     (!!q.objectiveId && objectiveIds.has(q.objectiveId)) ||
     !!q.meta?.objectiveLinks?.some(link => objectiveIds.has(link.objectiveId) && sourceIds.has(link.sourceId));
   const collections = (w.questionCollections || []).filter(c => filed.has(c.id) || c.items.some(includesQuestion));

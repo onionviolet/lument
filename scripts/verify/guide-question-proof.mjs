@@ -1,7 +1,7 @@
 // Guide to question to miss map to rehearsal walkthrough (stage 3 S3 seam). A question drafted from
 // a guide item must keep meta.guideRef through the real learner path: open the draft in Make
 // questions, bind a passage, complete options and key, mark reviewed, save. Synthetic data only,
-// isolated in-memory Chrome context. Not covered: a course-scoped exam profile (the guide's review source is not a course resource, so such a profile draws 0 guide-made questions). Serves dist/ on port 5215 unless LUMEN_URL is set. Run
+// isolated in-memory Chrome context. Serves dist/ on port 5215 unless LUMEN_URL is set. Run
 // `npm run build` first. Output: work/proof-output/guide-question-*.
 import { spawn } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -140,8 +140,10 @@ try {
   await openSidebarPage(page, "Questions");
   await page.getByRole("button", { name: "New exam profile" }).click();
   await page.getByLabel("Exam name").fill("SYNTHETIC unit exam");
-  // Left on "No course": a course profile only draws questions whose source belongs to the course
-  // (course-workspace.ts includesQuestion), and the guide's review source is not linked to it.
+  // Scoped to the guide's course: a question drafted from the course's guide belongs to it.
+  const courseSelect = page.locator(".exam-profile-new select");
+  const courseLabel = (await courseSelect.locator("option").allTextContents()).find((t) => /SYNTHETIC number theory/.test(t));
+  await courseSelect.selectOption({ label: courseLabel });
   await page.getByRole("button", { name: "Create profile" }).click();
   await page.locator(".exam-profile summary").click();
   await page.getByRole("button", { name: "Edit exam details" }).click();
@@ -156,7 +158,7 @@ try {
   const rehearsal = page.getByRole("region", { name: "Exam rehearsal" });
   await expect(rehearsal.getByRole("row", { name: /Part 1/ })).toContainText("1 of 1");
   await expect(rehearsal.getByRole("button", { name: "Start rehearsal (1)" })).toBeEnabled();
-  ok("an exam profile with one single-choice part of one question draws the guide-linked question");
+  ok("a course-scoped exam profile with one single-choice part of one question draws the question drafted from the course guide");
 
   // 7. Mark Q1 collected in the guide; the rehearsal stops counting it.
   await openSidebarPage(page, "Courses");
