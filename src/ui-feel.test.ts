@@ -16,6 +16,25 @@ describe("UI feel rules", () => {
       .map((m) => `style.css:${where(css, m.index!)} ${m[0]} (use var(--r-s), var(--r-m) or var(--r-l))`);
     expect(stray).toEqual([]);
   });
+  it("R1: rem, em and per-corner radii use the tokens too", () => {
+    const px = (v: string) => { const m = /^([\d.]+)(px|r?em)$/.exec(v); return m ? Number(m[1]) * (m[2] === "px" ? 1 : 16) : NaN; };
+    const stray = [...css.matchAll(/border-radius: ([^;}]+)/g)]
+      .filter((m) => m[1].trim().split(/\s+/).some((v) => { const n = px(v); return n > 4 && n < 20; }))
+      .map((m) => `style.css:${where(css, m.index!)} ${m[0].trim()} (use var(--r-s), var(--r-m) or var(--r-l))`);
+    expect(stray).toEqual([]);
+  });
+  it("R4: no all-caps text", () => {
+    expect([...css.matchAll(/text-transform:\s*uppercase/g)].map((m) => `style.css:${where(css, m.index!)}`)).toEqual([]);
+  });
+  it("every custom property used in style.css is defined", () => {
+    // Defined in CSS, or set inline by a component (a "--name" style key).
+    const defined = new Set([
+      ...[...css.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]),
+      ...views.flatMap(({ text }) => [...text.matchAll(/"(--[\w-]+)"/g)].map((m) => m[1])),
+    ]);
+    const used = [...css.matchAll(/var\((--[\w-]+)\s*\)/g)].map((m) => m[1]);
+    expect([...new Set(used.filter((u) => !defined.has(u)))]).toEqual([]);
+  });
 
   it("R2: motion uses the shared tokens and never `transition: all`", () => {
     expect(css).not.toMatch(/transition:\s*all\b/);
