@@ -5765,7 +5765,18 @@ button.diagram-marker {
 .exam-facts dd { margin: 0; }
 .exam-unknown { font-style: italic; color: var(--muted); }
 .exam-profile-edit, .exam-profile-new { display: grid; gap: 10px; margin-top: 10px; }
-.exam-known, .exam-part { border: 1px solid var(--line); border-radius: var(--r-s); padding: 8px 12px; display: grid; gap: 6px; }
+.exam-part { border: 1px solid var(--line); border-radius: var(--r-s); padding: 8px 12px; display: grid; gap: 10px; }
+.exam-part > legend { padding: 0 4px; font-weight: 650; }
+.exam-part > button { justify-self: start; }
+/* One fact reads as a labelled row, not a box: only the part keeps a border. */
+.exam-known { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: 6px; }
+.exam-known > legend { padding: 0; margin-bottom: 4px; font-size: 13px; font-weight: 600; }
+.exam-known > .check { margin: 0; }
+@media (min-width: 640px) {
+  .exam-known { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); column-gap: 12px; }
+  .exam-known > .check { grid-column: 1 / -1; }
+}
+.exam-profile-edit [aria-invalid="true"] { border-color: currentColor; outline: 2px solid var(--accent); outline-offset: 1px; }
 .collection-group { margin: 1rem 0; }
 .collection-group > summary { cursor: pointer; font-weight: 600; margin-bottom: 0.5rem; }
 
