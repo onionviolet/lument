@@ -160,6 +160,16 @@ try {
   await expect(rehearsal.getByRole("button", { name: "Start rehearsal (1)" })).toBeEnabled();
   ok("a course-scoped exam profile with one single-choice part of one question draws the question drafted from the course guide");
 
+  // 6b. Rehearse it, miss it, and the miss names the exam part.
+  await rehearsal.getByRole("button", { name: "Start rehearsal (1)" }).click();
+  await expect(page.locator(".quiz-part")).toContainText("Part 1: question 1 of 1");
+  await page.getByRole("radio", { name: /^2\b/ }).check();
+  await page.getByRole("button", { name: "Review", exact: true }).click();
+  await page.getByRole("button", { name: "Submit exam" }).click();
+  await expect(page.getByRole("table", { name: "Results by part" })).toContainText("0 of 1");
+  await expect(page.locator(".miss-map")).toContainText("missed in Part 1");
+  ok("the course rehearsal shows the part while answering, and its miss names the part in the miss map");
+
   // 7. Mark Q1 collected in the guide; the rehearsal stops counting it.
   await openSidebarPage(page, "Courses");
   await page.locator(".course-card").filter({ hasText: "SYNTHETIC number theory" }).click();
