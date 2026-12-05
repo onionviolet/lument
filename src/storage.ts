@@ -1,6 +1,6 @@
 import { requestIdPattern, validReadingAssignments, importReadingItem } from "./reading-intake";
 import { validReadingSchedule } from "./reading-schedule";
-import { usesGuideRef, validateAssessmentWorkspace } from "./assessment";
+import { usesGuideRef, usesRunParts, validateAssessmentWorkspace } from "./assessment";
 import { GUIDE_FIELDS, validateGuideWorkspace } from "./guide";
 import { validateExamProfiles } from "./exam-profile";
 import { hasFiledCollections, validateCollectionFilings } from "./collection-filing";
@@ -452,6 +452,8 @@ export function validate(
     if (version < 10) return fail();
     try { validateCollectionFilings(w as Workspace); } catch { return fail(); }
   }
+  // Rehearsal parts on runs exist only from envelope 10.
+  if (version < 10 && usesRunParts(w as Workspace)) return fail();
   // Exam profiles exist only from envelope 10.
   if (w.examProfiles !== undefined) {
     if (version < 10 && w.examProfiles.length > 0) return fail();
