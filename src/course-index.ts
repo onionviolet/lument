@@ -16,6 +16,11 @@ export type CourseIndex = {
 export function courseIndex(w: Workspace): CourseIndex {
   const courses = alphabeticalCourses(w.courses.filter((c) => !c.demo || w.courses.every((x) => x.demo)));
   const ofSet = new Map<string, Course>(), ofCollection = new Map<string, Course>(), ofSource = new Map<string, Course>();
+  // Explicit filing wins over derived matches.
+  for (const course of courses) {
+    const filed = new Set(course.questionCollectionIds ?? []);
+    for (const c of w.questionCollections || []) if (filed.has(c.id) && !ofCollection.has(c.id)) ofCollection.set(c.id, course);
+  }
   for (const course of courses) {
     const r = courseResources(w, course);
     r.sets.forEach((s) => ofSet.has(s.id) || ofSet.set(s.id, course));

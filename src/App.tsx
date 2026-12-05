@@ -1680,6 +1680,7 @@ export default function App() {
               onRunChange={(id) => { setQuizRunId(id || undefined); setQuizItemId(undefined); }}
               w={w}
               change={record}
+              organize={mutate}
               seed={questionSeed}
               openSource={openSource}
               readCitation={readQuizCitation}

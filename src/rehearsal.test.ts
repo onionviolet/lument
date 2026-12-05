@@ -205,3 +205,15 @@ describe("rehearsal builder (XR2)", () => {
     expect(r.parts[0]).toMatchObject({ partId: "cognitive", wanted: 120, drawn: mock.items.length });
   });
 });
+
+describe("rehearsal with filed collections", () => {
+  it("draws questions from a collection filed into the profile's course", async () => {
+    const { fileCollections } = await import("./collection-filing");
+    let w = withItems([item(), item()], () => {}, "loose");
+    w = { ...w, courses: [...w.courses, { id: "course-f", title: "Filed course", subject: "F", description: "", objectives: [] } as never] };
+    const p = profile([single(2)], "course-f");
+    expect(buildRehearsal(w, p, { seed: 1 }).built.items).toHaveLength(0);
+    const filed = fileCollections(w, ["loose"], "course-f");
+    expect(buildRehearsal(filed, p, { seed: 1 }).built.items).toHaveLength(2);
+  });
+});

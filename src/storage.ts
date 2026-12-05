@@ -3,6 +3,7 @@ import { validReadingSchedule } from "./reading-schedule";
 import { usesGuideRef, validateAssessmentWorkspace } from "./assessment";
 import { GUIDE_FIELDS, validateGuideWorkspace } from "./guide";
 import { validateExamProfiles } from "./exam-profile";
+import { hasFiledCollections, validateCollectionFilings } from "./collection-filing";
 import { validArtifact, validConfiguration } from "./ai-validation";
 import { blank, palettes, type Workspace, type SetData } from "./model";
 import { validExtraction, validSourcePage } from "./document-contract";
@@ -273,6 +274,7 @@ export function validate(
         ["id", "title", "subject", "description"].every((k) => string(c[k])) &&
         (c.readingSchedule === undefined || validReadingSchedule(c.readingSchedule)) &&
         (c.studySetIds === undefined || list(c.studySetIds, string)) &&
+        (c.questionCollectionIds === undefined || list(c.questionCollectionIds, string)) &&
         list(
           c.objectives,
           (o) =>
@@ -445,6 +447,11 @@ export function validate(
     return fail();
   // Guide references on questions exist only from envelope 10.
   if (version < 10 && usesGuideRef(w as Workspace)) return fail();
+  // Filed collections exist only from envelope 10.
+  if (hasFiledCollections(w as Workspace)) {
+    if (version < 10) return fail();
+    try { validateCollectionFilings(w as Workspace); } catch { return fail(); }
+  }
   // Exam profiles exist only from envelope 10.
   if (w.examProfiles !== undefined) {
     if (version < 10 && w.examProfiles.length > 0) return fail();
@@ -600,6 +607,7 @@ export function merge(
     if (incoming[k] || current[k]) (w[k] as unknown[]) = [...(current[k] || []), ...(incoming[k] || [])];
   if (incoming.examProfiles || current.examProfiles) w.examProfiles = [...(current.examProfiles || []), ...(incoming.examProfiles || [])];
   validateExamProfiles(w);
+  validateCollectionFilings(w);
   validateAssessmentWorkspace(w);
   validateGuideWorkspace(w);
   return w;

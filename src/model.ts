@@ -199,6 +199,8 @@ export interface Course {
   objectives: Objective[];
   readingSchedule?: ReadingDay[];
   studySetIds?: string[];
+  // Question collections the learner filed here by hand, on top of those matched by source or objective.
+  questionCollectionIds?: string[];
   demo?: boolean;
 }
 export interface Evidence {
