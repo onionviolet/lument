@@ -4,6 +4,7 @@ import type { Workspace, Attempt, Review, Card, Page, Session } from "./model";
 import { Rich, date } from "./ui";
 import { useClock } from "./useCountdown";
 import { questionActivity } from "./question-activity";
+import { dueForecast } from "./due-forecast";
 import { leechCards, LEECH_MISSES } from "./leech-cards";
 import type { OpenSource } from "./reading-intake";
 import "./ActivityPage.css";
@@ -57,6 +58,7 @@ export default function ActivityPage({
     try { sessionStorage.setItem(periodKey, String(next)); } catch { /* The selected range still works in this view. */ }
   }
   const leeches = useMemo(() => leechCards(w), [w]);
+  const forecast = useMemo(() => dueForecast(w, now), [w, now]);
   const hasCardActivity = !!(allAttempts.length || reviews.length || due.length || w.sessions.length);
   const localDay = (n: number) => new Date(n).toLocaleDateString();
   return (
@@ -206,6 +208,29 @@ export default function ActivityPage({
           </div>
         );
       })}
+      {forecast.total > 0 && (
+        <section aria-label="Coming up">
+          <h2>Coming up</h2>
+          <p className="muted">
+            {`${forecast.total} card ${forecast.total === 1 ? "review" : "reviews"} scheduled in the next 7 days.`} Today includes anything overdue.
+          </p>
+          <table className="forecast-table">
+            <caption className="sr-only">Card reviews due each day</caption>
+            <thead><tr><th scope="col">Day</th><th scope="col">Reviews due</th></tr></thead>
+            <tbody>
+              {forecast.days.map((d, i) => (
+                <tr key={d.start}>
+                  <th scope="row">{i === 0 ? "Today" : i === 1 ? "Tomorrow" : new Date(d.start).toLocaleDateString(undefined, { weekday: "short", month: "numeric", day: "numeric" })}</th>
+                  <td>
+                    <span className="forecast-count">{d.count}</span>
+                    <span className="forecast-bar" aria-hidden="true" style={{ width: Math.max(d.count ? 4 : 0, d.count / Math.max(1, ...forecast.days.map((x) => x.count)) * 100) + "%" }} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
       {leeches.length > 0 && (
         <section aria-label="Cards that keep slipping">
           <h2>Cards that keep slipping</h2>

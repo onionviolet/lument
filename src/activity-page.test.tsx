@@ -138,3 +138,20 @@ it("lists cards that keep slipping with their set, miss count and existing actio
   expect(html).not.toContain("Synthetic steady card");
   expect(render({ ...withSet, reviews: [rv(plain, 3)] }, { reviews: [rv(plain, 3)] })).not.toContain("Cards that keep slipping");
 });
+
+it("shows a Coming up forecast with text counts and hides it when nothing is scheduled", () => {
+  const { w } = fixture();
+  const a: Card = { ...newCard(), id: "fa", term: "Synthetic forecast a" };
+  const b: Card = { ...newCard(), id: "fb", term: "Synthetic forecast b" };
+  const set = { ...newSet(), id: "fs", title: "Synthetic forecast set", cards: [a, b] };
+  const rv = (c: Card, due: number): Review => ({ cardId: c.id, revision: c.revision, correct: 1, wrong: 0, known: 0, streak: 1, due, last: now, interval: 1 });
+  const day = 86_400_000;
+  const withSet = { ...w, sets: [set], reviews: [rv(a, now - 3 * day), rv(b, now + day)] };
+  const html = render(withSet);
+  expect(html).toContain('aria-label="Coming up"');
+  expect(html).toContain("2 card reviews scheduled in the next 7 days");
+  expect(html).toContain("Today");
+  expect(html).toContain("Tomorrow");
+  expect(render({ ...withSet, sets: [{ ...set, archived: true }] })).not.toContain("Coming up");
+  expect(render(w)).not.toContain("Coming up");
+});
