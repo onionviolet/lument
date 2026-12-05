@@ -1,4 +1,4 @@
-import { currentRevision, examLock, itemStanding, itemView, policyFor, progressFor, sectionStanding, type SectionStanding, type StudyGuide } from "./guide";
+import { currentRevision, guideLock, itemStanding, itemView, policyFor, progressFor, sectionStanding, type SectionStanding, type StudyGuide } from "./guide";
 import type { Workspace } from "./model";
 
 // Study guide standing for the Progress page. Derived from guideAttempts on each
@@ -47,5 +47,5 @@ export function guideRows(w: Workspace): GuideRow[] {
 export function guideReturns(w: Workspace, now: number): GuideRow[] {
   const d = new Date(now);
   const dayStart = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  return guideRows(w).filter((r) => r.missed > 0 && r.last < dayStart && !examLock(policyFor(w, r.guide), now));
+  return guideRows(w).filter((r) => r.missed > 0 && r.last < dayStart && !guideLock(w, r.guide, now));
 }

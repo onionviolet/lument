@@ -137,3 +137,32 @@ export function validateExamProfiles(w: Workspace) {
   if (list.filter((p) => p.preset === "emt-nremt").length > 1) throw new Error("Only one EMT exam profile can be saved.");
   // A profile whose course was later deleted stays valid and reads as having no course.
 }
+
+// XR6: an exam profile's window locks its course's guides, like a window set in the
+// course policy (GL4). Dates are local. A date-only end runs through that whole day.
+// A window with no end (DECISION for Weibao to confirm, December 5): if the start has a
+// time and the duration is known, the lock ends at start + duration; otherwise it runs
+// through the end of the start's day. The lock is always bounded, never open-ended, and
+// editing or removing the profile lifts it. The aids text is not parsed: an open-book
+// profile with a window locks too, since a guide's worked answers are not the exam's aids.
+export interface ProfileWindow { id: string; label: string; start: number; end: number; profileId: string }
+const localTime = (v: string) => {
+  const [d, t] = v.split("T");
+  const [y, m, day] = d.split("-").map(Number);
+  const [h, min] = t ? t.split(":").map(Number) : [0, 0];
+  return new Date(y, m - 1, day, h, min).getTime();
+};
+const endOfDay = (v: string) => { const [y, m, d] = v.split("T")[0].split("-").map(Number); return new Date(y, m - 1, d + 1).getTime(); };
+export function profileWindow(p: ExamProfile): ProfileWindow | undefined {
+  if (!isKnown(p.window)) return undefined;
+  const { start, end } = p.window.value;
+  const s = localTime(start);
+  let e: number;
+  if (end) e = end.includes("T") ? localTime(end) : endOfDay(end);
+  else if (start.includes("T") && isKnown(p.durationMinutes)) e = s + p.durationMinutes.value * 60_000;
+  else e = endOfDay(start);
+  return e > s ? { id: "profile:" + p.id, label: p.title, start: s, end: e, profileId: p.id } : undefined;
+}
+/** Windows from the learner's saved profiles for one course. */
+export const profileWindows = (w: Workspace, courseId: string | undefined): ProfileWindow[] =>
+  courseId ? (w.examProfiles || []).filter((p) => p.courseId === courseId).flatMap((p) => profileWindow(p) ?? []) : [];

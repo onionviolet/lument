@@ -8,7 +8,7 @@ import {
   revisionMarks,
   itemStanding,
   sectionStanding,
-  examLock,
+  guideLock,
   gradeCheck,
   gradeTable,
   importGuide,
@@ -25,6 +25,7 @@ import {
   type ItemView,
   type StudyGuide,
 } from "./guide";
+import { profileWindows, type ProfileWindow } from "./exam-profile";
 import { checkKeyText, inline, refText, visualDocument, type FillTable, type StudySheet, type Visual } from "./study-sheet";
 import { draftQuestionFromGuideItem } from "./guide-question";
 import { StudySheetView, readSheetFile } from "./StudySheetView";
@@ -245,7 +246,7 @@ function GuideView({
   const sheet = rev.sheet;
   const policy = policyFor(w, guide);
   const progress = progressFor(w, guide);
-  const lock = examLock(policy, Date.now());
+  const lock = guideLock(w, guide, Date.now());
   const attempts = (w.guideAttempts || []).filter((a) => a.guideId === guide.id);
   const earlier = attempts.filter((a) => a.revisionId !== rev.id).length;
   const previous = guide.revisions.length > 1 ? guide.revisions[guide.revisions.length - 2] : undefined;
@@ -316,7 +317,7 @@ function GuideView({
           )}
         </p>
       )}
-      <PolicyPanel guide={guide} policy={policy} change={(p) => change(savePolicy(w, p))} />
+      <PolicyPanel guide={guide} policy={policy} fromProfiles={profileWindows(w, guide.courseId)} change={(p) => change(savePolicy(w, p))} />
       {lock ? (
         <p className="error" role="alert">
           This course is locked for {lock.label || "an exam window"} until {fmtTime(lock.end)}. Its guides open again after that.
@@ -420,7 +421,7 @@ function GuideView({
   );
 }
 
-function PolicyPanel({ guide, policy, change }: { guide: StudyGuide; policy: CoursePolicy; change: (p: CoursePolicy) => void }) {
+function PolicyPanel({ guide, policy, fromProfiles, change }: { guide: StudyGuide; policy: CoursePolicy; fromProfiles: ProfileWindow[]; change: (p: CoursePolicy) => void }) {
   const [label, setLabel] = useState("");
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
@@ -455,6 +456,15 @@ function PolicyPanel({ guide, policy, change }: { guide: StudyGuide; policy: Cou
         </ul>
       ) : (
         <p className="muted small">No exam windows. During a window, this course's guides stay closed.</p>
+      )}
+      {fromProfiles.length > 0 && (
+        <ul aria-label="Windows from exam profiles">
+          {fromProfiles.map((x) => (
+            <li key={x.id}>
+              From exam profile {x.label}: {fmtTime(x.start)} to {fmtTime(x.end)}. Change it in the profile.
+            </li>
+          ))}
+        </ul>
       )}
       <div className="row wrap">
         <label>
