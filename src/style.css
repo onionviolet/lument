@@ -3696,6 +3696,21 @@ kbd {
   font-family: "Songti SC", "Noto Serif CJK SC", Georgia, serif;
   line-height: 1.9;
 }
+/* Read surfaces: Latin lessons use the reading face the source reader already
+   uses, and Latin lesson prose stays near 70 characters per line at any
+   reading size: 33em of Georgia holds about 70 average characters. (ch is the
+   width of "0", too wide to set a measure.) */
+.lesson-reader:not([data-han]) .lesson-page-text {
+  font-family: Georgia, "Times New Roman", serif;
+  max-inline-size: 33em;
+  margin-inline: auto;
+}
+/* Reading paragraphs take the reader's own leading (1.8, or 1.9 for Han), not the
+   global paragraph's 1.65. */
+:is(.lesson-reader, .source-reader) .rich p {
+  line-height: inherit;
+  text-wrap: pretty;
+}
 /* About 34 Chinese characters per line: a Han character is one em wide at the
    reading size set on this element. */
 .lesson-reader[data-han] .lesson-page-text {
@@ -4244,8 +4259,11 @@ kbd {
   padding: .25rem .55rem;
 }
 
+/* One measure for the column and its headings so they share a left edge: 33
+   times the reader's text size holds about 70 characters of Georgia at any
+   size setting (ch would allow about 85). */
 .source-reader > :is(h1, h2, .document-text, .rich) {
-  max-inline-size: 69ch;
+  max-inline-size: calc(33 * var(--reading-size, 18px));
   margin-inline: auto;
 }
 .source-reader > h2 {
