@@ -155,16 +155,16 @@ A warm neutral ground with one saturated accent per palette. Names below are for
 - **Wash** (`soft` #f0e0cb; dark #483328): badges, notices, hover and selected backgrounds.
 
 ### Semantic
-- **Correct** `ok` #1f7a4d on `ok-bg` #e8f5ee; **Missed** `bad` #a8402f on `bad-bg` #fcece8; **Flagged** `flag` #b86e00 (dark: #6fd3a0, #ff9c8a, #ffc266, with dark washes #1e3a2d and #432723). Declared at `style.css:2527-2539` for the quiz runner.
+- **Correct** `ok` #1f7a4d on `ok-bg` #e8f5ee; **Missed** `bad` #a8402f on `bad-bg` #fcece8; **Flagged** `flag` #b86e00 (dark: #6fd3a0, #ff9c8a, #ffc266, with dark washes #1e3a2d and #432723). Declared at `style.css:2513-2525` for the quiz runner.
 - **Highlight** `mark-bg` #fff0a8 with `mark-fg` #3a2f00 for reading marks (dark #5a4a10 / #fff3c2).
 
 ### Other palettes
-- **Indigo**: bg #f7f6f2, surface #fffefa, accent #4b51bd (dark accent #b2b6ff, bg #141820). Defined in the second `:root` at `style.css:2023`.
-- **Forest**: bg #edf4ef, accent #235f4a (dark #9be0bd), at `style.css:3449`.
-- **Per-course tone**: `.course-home[data-tone="1|2|3"]` overrides only `--accent` and `--soft` (teal, sienna, plum; `style.css:2483-2505`).
+- **Indigo**: bg #f7f6f2, surface #fffefa, accent #4b51bd (dark accent #b2b6ff, bg #141820). Defined in the second `:root` at `style.css:2009`.
+- **Forest**: bg #edf4ef, accent #235f4a (dark #9be0bd), at `style.css:3434`.
+- **Per-course tone**: `.course-home[data-tone="1|2|3"]` overrides only `--accent` and `--soft` (teal, sienna, plum; `style.css:2469-2491`).
 
 ### Reader sheet variables
-`--lesson-ink`, `--lesson-paper`, `--lesson-rule`, `--lesson-accent`, `--lesson-muted`, set on `.lesson-reader` and `.source-reader` (`style.css:3514-3551`). Light is a cream sheet with green accent (#fffdf6 / #252e29 / #366b55); sepia is #f4ead5 / #433628 / #7b5527; dark is #262523 / #e4dccb / #d2b37e. The reader theme is a per-reader control, separate from the app theme, though the app's dark theme also darkens the reader.
+`--lesson-ink`, `--lesson-paper`, `--lesson-rule`, `--lesson-accent`, `--lesson-muted`, set on `.lesson-reader` and `.source-reader` (`style.css:3499-3536`). Light is a cream sheet with green accent (#fffdf6 / #252e29 / #366b55); sepia is #f4ead5 / #433628 / #7b5527; dark is #262523 / #e4dccb / #d2b37e. The reader theme is a per-reader control, separate from the app theme, though the app's dark theme also darkens the reader.
 
 ### Named Rules
 **The Variable-Only Rule.** Component colors come from the variables above. A new surface that needs a tint uses `color-mix` on them. Hard-coded hex breaks dark mode and the two other palettes (see Known drift).
@@ -176,7 +176,7 @@ A warm neutral ground with one saturated accent per palette. Names below are for
 **UI face:** Inter, falling back to the system sans (`-apple-system`, `Segoe UI`). Inter is named but not bundled; in practice the platform face renders.
 **Display face:** `--display`, a system serif stack (`ui-serif`, New York, Iowan Old Style, Palatino, Georgia). Applied to `h1`, `h2`, `.brand`, `.today-count`, `.quiz-start h3`, `.quiz-graph h3` and group headings.
 **Reading faces:** Georgia for Latin; Songti SC / Noto Serif CJK SC (then Georgia) for Han.
-**Mono:** `ui-monospace` for code and tokens only (`style.css:789`, `961`).
+**Mono:** `ui-monospace` for code and tokens only (`style.css:782`, `954`).
 
 **Character:** a quiet serif voice on titles over a neutral sans working surface, then a book-like serif inside the reader.
 
@@ -187,14 +187,14 @@ A warm neutral ground with one saturated accent per palette. Names below are for
 - **Body** (400, 14px, lh 1.65 on `p`): interface copy. Rich text runs 1.7 to 1.8.
 - **Label** (600, 13px, ls 0.01em): form labels. Buttons are 14px at weight 550.
 - **Small / caption** (12px; save bar and chips 10 to 11px): meta lines.
-- **Eyebrow** (12px, 600, ls 0.02em, no uppercase): a small true label above a title. The raw `.eyebrow` rule at `style.css:165` is uppercase 10px, but a later override at `style.css:4798` turns it into sentence case; the override is the shipped look.
-- **Reader Latin** (Georgia 18px, lh 1.85 to 1.9): `.source-reader .rich` and Latin lesson pages (`.lesson-reader:not([data-han]) .lesson-page-text`, `style.css:3563-3577`). Reader paragraphs inherit the reader's leading instead of the global `p` 1.65, and use `text-wrap: pretty`. Size is a user setting; non-Han text is scaled to 0.76 of the Han size (`FolderReader.tsx:855`).
+- **Eyebrow** (12px, 600, ls 0.02em, no uppercase): a small true label above a title. The raw `.eyebrow` rule at `style.css:159` is uppercase 10px, but a later override at `style.css:4782` turns it into sentence case; the override is the shipped look.
+- **Reader Latin** (Georgia 18px, lh 1.85 to 1.9): `.source-reader .rich` and Latin lesson pages (`.lesson-reader:not([data-han]) .lesson-page-text`, `style.css:3548-3562`). Reader paragraphs inherit the reader's leading instead of the global `p` 1.65, and use `text-wrap: pretty`. Size is a user setting; non-Han text is scaled to 0.76 of the Han size (`FolderReader.tsx:855`).
 - **Reader Han** (Songti, lh 1.9, 2em first-line indent after the first `h2`): `.lesson-reader[data-han]`. Reader `h1` is `clamp(1.85rem, 1.25rem + 2vw, 3rem)` at lh 1.28, balanced.
 
 ### Named Rules
 **The Display-Is-For-Titles Rule.** `--display` is for headings and big counts only. Body, labels and buttons stay in the interface face (UI-FEEL-RULES, Look).
 
-**The Han Measure Rule.** Han text measures about 34 characters per line (`max-inline-size: 34em`, `style.css:3581` and `4153`), centered. Latin reading holds about 70 characters per line: lessons at `33em` of Georgia, sources at `calc(33 * var(--reading-size))` so the measure follows the reader's size setting (`style.css:4126-4131`; `Library.tsx` sets `--reading-size`). Use em or the size variable, not `ch`, which is the width of "0" and lets Georgia run near 85 characters. Other Latin prose caps near 65 to 76ch (`style.css:2190`, `2314`, `3151`).
+**The Han Measure Rule.** Han text measures about 34 characters per line (`max-inline-size: 34em`, `style.css:3566` and `4137`), centered. Latin reading holds about 70 characters per line: lessons at `33em` of Georgia, sources at `calc(33 * var(--reading-size))` so the measure follows the reader's size setting (`style.css:4110-4115`; `Library.tsx` sets `--reading-size`). Use em or the size variable, not `ch`, which is the width of "0" and lets Georgia run near 85 characters. Other Latin prose caps near 65 to 76ch (`style.css:2176`, `2300`, `3137`).
 
 ## Layout
 
@@ -280,11 +280,11 @@ Tokens: `--ease: cubic-bezier(0.23, 1, 0.32, 1)`, `--fast` 120ms, `--base` 200ms
 
 Recorded, not repaired. All in `src/style.css` unless noted. These are not part of the system above.
 
-1. **Dead and duplicated root tokens.** The first `:root` (lines 1-18, indigo #5353c9) is overridden by a second `:root` (2023-2054, indigo #4b51bd). Dark is also declared twice (1407-1415 and 2040-2054). Several first-pass values (`.set-tile` hover `#d6d3f1`, line 542; `.badge` ground `#f1f1f9`, line 546) belong to the old indigo.
-2. **Hard-coded lavender outside tokens.** `.brand-mark` shadow (249, #5353c922, hidden by `.brand-art`, which ships), the dark `.stat-icon` and `.set-tile .badge` grounds. The avatar and empty-state icon moved to `--soft`, `--line` and `--accent`, and the unused `.dashboard-hero`, `.hero-art` and `.art-card` rules (indigo gradient, no component renders them) were removed, on December 5.
-3. **Fonts outside `--display` and the reader stack.** Georgia is repeated at 1282, 1351, 2150, 2178, 2241, 3568 and 4141 (3568 and 4141 are the reader stack itself, set per rule rather than through a variable); the Songti stack is repeated at 3560, 3616 and 4152. `Inter` is named at line 3 with no bundled font file.
+1. **Duplicated root tokens (repaired December 5).** The first `:root` and first dark block now hold only the font stack, `--shadow` and the root colour and background, which read `var(--text)` and `var(--bg)`; the palette colours live once, in the course workspace `:root` (2009) and its dark block (2026). Some first-pass values (`.set-tile` hover `#d6d3f1`, line 535; `.badge` ground `#f1f1f9`, line 540) still belong to the old indigo.
+2. **Hard-coded lavender outside tokens.** `.brand-mark` shadow (242, #5353c922, hidden by `.brand-art`, which ships), the dark `.stat-icon` and `.set-tile .badge` grounds. The avatar and empty-state icon moved to `--soft`, `--line` and `--accent`, and the unused `.dashboard-hero`, `.hero-art` and `.art-card` rules (indigo gradient, no component renders them) were removed, on December 5.
+3. **Fonts outside `--display` and the reader stack.** Georgia is repeated at 1275, 1344, 2136, 2164, 2227, 3553 and 4125 (3553 and 4125 are the reader stack itself, set per rule rather than through a variable); the Songti stack is repeated at 3545, 3601 and 4136. `Inter` is named at line 3 with no bundled font file.
 4. **Focus outlines (repaired December 5).** The lilac rings now use `var(--accent)` in every palette; measured ring contrast is 6.0 to 11.0 against the ground in all six palette and theme pairs.
-5. **Radius bypasses.** `.5rem` and `.9rem` at 3507, 3523, 3879, 3994 and 16 other raw `px` radii that skip `--r-*`; shadows with literal hex at 249, 485, 543, 725, 3525, 3552, 3791.
-6. **Undefined token (repaired December 5).** `.medical-terms` used an undefined `var(--border)`; it now uses `var(--line)` and `var(--r-s)` (`style.css:3156`).
-7. **Uppercase labels remain.** `text-transform: uppercase` at 173, 3251, 3680 and 5169 despite R4; 173 is neutralised by the override at 4798, but 3251 (11px, accent), 3680 (reader nav `h2`) and 5169 are live. `ui-feel.test.ts` R4 does not catch them.
-8. **Reader and guide one-offs.** Star mark `#d08a1c` (`.chinese-word[data-unsure]`), `.guide-visual` background `#fff` (5471) and `.save-bar.failed` #fff1ed (394) are literal; roughly 240 lines of `style.css` contain a hex color.
+5. **Radii (repaired December 5) and literal shadows.** Every radius between 5px and 19px, in px, rem or em and per corner, now uses `--r-s`, `--r-m` or `--r-l`; `ui-feel.test.ts` R1 checks all units. Shadows with literal hex remain at 242, 478, 536, 718, 3510, 3537 and 3775; several carry palette-specific tints on purpose.
+6. **Undefined token (repaired December 5).** `.medical-terms` used an undefined `var(--border)`; it now uses `var(--line)` and `var(--r-s)` (`style.css:3142`).
+7. **Uppercase labels (repaired December 5).** No rule sets `text-transform: uppercase` now; the four former caps labels keep their size at sentence case with 0.01em tracking. `ui-feel.test.ts` R4 checks it, and a new check fails on any `var(--x)` that is neither defined in CSS nor set inline by a component.
+8. **Reader and guide one-offs.** Star mark `#d08a1c` (`.chinese-word[data-unsure]`), `.guide-visual` background `#fff` (5454) and `.save-bar.failed` #fff1ed (387) are literal; roughly 233 lines of `style.css` contain a hex color.
