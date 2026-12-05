@@ -1743,6 +1743,12 @@ export default function App() {
               resumeStudy={resumeStudy}
               go={go}
               review={allowed() ? () => startReview("stats") : undefined}
+              openCard={(setId) => {
+                if (!allowed()) return;
+                ss(setId);
+                go("editor");
+              }}
+              openSource={openSource}
             />
           ) : page === "settings" ? (
             <SettingsPage

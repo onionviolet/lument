@@ -4,6 +4,8 @@ import type { Workspace, Attempt, Review, Card, Page, Session } from "./model";
 import { Rich, date } from "./ui";
 import { useClock } from "./useCountdown";
 import { questionActivity } from "./question-activity";
+import { leechCards, LEECH_MISSES } from "./leech-cards";
+import type { OpenSource } from "./reading-intake";
 import "./ActivityPage.css";
 
 type QuizPeriod = 7 | 30 | "all";
@@ -27,6 +29,8 @@ export default function ActivityPage({
   go,
   review,
   openQuizResult,
+  openCard,
+  openSource,
 }: {
   w: Workspace;
   allAttempts: Attempt[];
@@ -40,6 +44,8 @@ export default function ActivityPage({
   go: (p: Page) => void;
   review?: () => void;
   openQuizResult?: (runId: string) => void;
+  openCard?: (setId: string) => void;
+  openSource?: OpenSource;
 }) {
   const [period, setPeriod] = useState<QuizPeriod>(savedPeriod);
   const now = useClock(60_000);
@@ -50,6 +56,7 @@ export default function ActivityPage({
     setPeriod(next);
     try { sessionStorage.setItem(periodKey, String(next)); } catch { /* The selected range still works in this view. */ }
   }
+  const leeches = useMemo(() => leechCards(w), [w]);
   const hasCardActivity = !!(allAttempts.length || reviews.length || due.length || w.sessions.length);
   const localDay = (n: number) => new Date(n).toLocaleDateString();
   return (
@@ -199,6 +206,29 @@ export default function ActivityPage({
           </div>
         );
       })}
+      {leeches.length > 0 && (
+        <section aria-label="Cards that keep slipping">
+          <h2>Cards that keep slipping</h2>
+          <p className="muted">
+            Missed {LEECH_MISSES} or more times and not yet answered right three times in a row. Rewrite the card or re-read its source instead of drilling it again.
+          </p>
+          {leeches.slice(0, 20).map((l) => (
+            <div className="panel row between" key={l.card.id}>
+              <div>
+                <Rich text={l.card.term} />
+                <small className="muted">{l.setTitle} · missed {l.misses} times</small>
+              </div>
+              <div className="row">
+                {openCard && <button onClick={() => openCard(l.setId)}>Edit set</button>}
+                {openSource && l.card.sourceId && (
+                  <button onClick={() => openSource(l.card.sourceId, l.card.sourceRevision, l.card.sourcePage)}>Open source</button>
+                )}
+              </div>
+            </div>
+          ))}
+          {leeches.length > 20 && <p className="muted">{leeches.length - 20} more not shown.</p>}
+        </section>
+      )}
       <h2>Saved card sessions</h2>
       {!w.sessions.length && <p className="muted">No saved card sessions.</p>}
       {[...w.sessions].reverse().map((s) => (
