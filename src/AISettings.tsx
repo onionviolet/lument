@@ -23,26 +23,9 @@ export default function AISettings({
   const [editing, setEditing] = useState<AIProvider | null>(null);
   const update = (patch: Partial<AIConfiguration>) =>
     change({ ...w, ai: { ...config, ...patch } });
-  return (
-    <section className="panel ai-settings">
-      <h2>Optional AI capabilities</h2>
-      <p>
-        Reading, practice, search, evidence, review and backups work without a
-        model. Providers are used only after you preview and send a request.
-      </p>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={w.preferences.aiEnabled}
-          onChange={(e) =>
-            change({
-              ...w,
-              preferences: { ...w.preferences, aiEnabled: e.target.checked },
-            })
-          }
-        />
-        Enable AI assistance
-      </label>
+  // With AI off the setup folds away, so Settings reads as the short list it is; turning AI on opens it.
+  const setup = (
+    <>
       <label>
         Routing policy
         <select
@@ -413,6 +396,34 @@ export default function AISettings({
       >
         Add learning preference
       </button>
+    </>
+  );
+  return (
+    <section className="panel ai-settings">
+      <h2>Optional AI capabilities</h2>
+      <p>
+        Reading, practice, search, evidence, review and backups work without a
+        model. Providers are used only after you preview and send a request.
+      </p>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={w.preferences.aiEnabled}
+          onChange={(e) =>
+            change({
+              ...w,
+              preferences: { ...w.preferences, aiEnabled: e.target.checked },
+            })
+          }
+        />
+        Enable AI assistance
+      </label>
+      {w.preferences.aiEnabled ? setup : (
+        <details className="ai-setup">
+          <summary>Routing, models and learning memory</summary>
+          {setup}
+        </details>
+      )}
     </section>
   );
 }
