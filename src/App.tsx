@@ -1,4 +1,5 @@
 import { decideReadingImport, setReadingDone, type OpenSource } from "./reading-intake";
+import { readQuizHubSetup, writeQuizHubSetup } from "./quiz-hub-setup";
 import { ReadingReview } from "./ReadingReview";
 import type { SavedStudyFile } from "./study-files";
 import { PanelResize, usePanelWidth } from "./PanelResize";
@@ -1320,7 +1321,12 @@ export default function App() {
               resumeStudy={resumeStudy} resumeQuiz={openQuizRun}
               review={(setId) => startReview("home", setId)}
               reviewQuestions={startQuestionReview}
-              browse={() => openPage("sets")} add={() => beginCapture()} openGuide={openGuideAt} />
+              browse={() => openPage("sets")} add={() => beginCapture()} openGuide={openGuideAt}
+              rehearse={(profileId) => {
+                if (!allowed()) return;
+                writeQuizHubSetup({ ...readQuizHubSetup(w), target: profileId, tab: "start" });
+                go("quiz");
+              }} />
           ) : page === "decks" ? (
             <StudyDecks w={w} change={record} start={start}
               resumeSession={(id) => {
