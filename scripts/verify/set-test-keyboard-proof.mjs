@@ -56,6 +56,8 @@ try {
   note("page change moves focus to #main-content");
   await tabTo((a) => String(a.cls).includes("set-title-button"));
   await p.keyboard.press("Enter");
+  await expect.poll(async () => (await active()).id).toBe("main-content");
+  note("opening a set from its card moves focus to #main-content, not <body>");
   await tabTo((a) => isMode(a, "Test"));
   await p.keyboard.press("Enter");
   await tabTo((a) => /^Start test/i.test(a.text));
