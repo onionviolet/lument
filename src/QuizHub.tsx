@@ -7,6 +7,7 @@ import ExamProfiles from "./ExamProfiles";
 import { EMT_CHOICE } from "./exam-profile";
 import { profileForChoice } from "./exam-profile-emt";
 import RehearsalPanel from "./RehearsalPanel";
+import ProfileViews from "./ProfileViews";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { readQuizHubSetup, writeQuizHubSetup } from "./quiz-hub-setup";
 import type { PracticeHistory } from "./quiz-history";
@@ -285,6 +286,7 @@ export default function QuizHub({
         choose={(next) => { setChoice(next); setError(""); }} />
       {profile && !profile.preset && <RehearsalPanel w={w} profile={profile} blocked={!!test}
         launch={(title, built, minutes) => act(() => launch(title, "rehearsal", built, "test", minutes))} />}
+      {profile && !profile.preset && <ProfileViews key={profile.id} w={w} profile={profile} openQuestions={openQuestions} />}
       {error && <p role="alert" className="error">{error}</p>}
       <ResumeQuizzes runs={unfinished} resume={setRunId} />
       {!!w.assessmentRuns?.some(r => r.submitted !== undefined) && <details className="panel quiz-past" open={historyOpen} onToggle={e => setHistoryOpen(e.currentTarget.open)}>
