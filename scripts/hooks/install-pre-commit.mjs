@@ -12,6 +12,7 @@ ${MARK}
 top=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
 script="$top/scripts/hooks/pre-commit-scan.mjs"
 [ -f "$script" ] || exit 0
+command -v node >/dev/null 2>&1 || { echo "pre-commit scan skipped: node not on PATH" >&2; exit 0; }
 exec node "$script"
 `;
 
