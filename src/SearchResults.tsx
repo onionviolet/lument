@@ -1,5 +1,5 @@
 import type { Note, SetData, Workspace } from "./model";
-import type { SearchMatches } from "./set-library-data";
+import type { GuideMatch, QuestionMatch, SearchMatches } from "./set-library-data";
 import type { OpenSource } from "./reading-intake";
 import { SetTile } from "./SetTile";
 import { Empty } from "./ui-core";
@@ -17,6 +17,8 @@ export function SearchResults({
   openNote,
   openArtifact,
   openCourse,
+  openQuestion,
+  openGuide,
 }: {
   w: Workspace;
   query: string;
@@ -29,6 +31,8 @@ export function SearchResults({
   openNote: (n: Note) => void;
   openArtifact: (id: string) => void;
   openCourse: (id: string) => void;
+  openQuestion: (m: QuestionMatch) => void;
+  openGuide: (m: GuideMatch) => void;
 }) {
   const needle = query.trim().toLocaleLowerCase();
   return (
@@ -83,8 +87,30 @@ export function SearchResults({
             <h3>{c.title}</h3>
           </button>
         ))}
+        {matches.questions.map((m) => (
+          <button className="panel" key={m.collection.id + "/" + m.itemId} onClick={() => openQuestion(m)}>
+            <span className="badge">Question</span>
+            <h3>{m.collection.title}</h3>
+            <p>{m.snippet}</p>
+          </button>
+        ))}
+        {matches.guides.map((m) => (
+          <button className="panel" key={m.guide.id + "/" + (m.blockId ?? "")} onClick={() => openGuide(m)}>
+            <span className="badge">{m.blockId ? "Guide block" : "Study guide"}</span>
+            <h3>{m.blockId ? `${m.guide.title}: ${m.blockTitle}` : m.guide.title}</h3>
+            {m.blockId && <p>{m.snippet}</p>}
+          </button>
+        ))}
       </div>
-      {!Object.values(matches).some((a) => a.length) && (
+      {(matches.more.questions > 0 || matches.more.guides > 0) && (
+        <p className="muted">
+          Showing the first {matches.questions.length} questions and {matches.guides.length} guide results.
+          {matches.more.questions > 0 && ` ${matches.more.questions} more questions match.`}
+          {matches.more.guides > 0 && ` ${matches.more.guides} more guide results match.`} Narrow the search to see them.
+        </p>
+      )}
+      {!matches.sets.length && !matches.sources.length && !matches.notes.length && !matches.artifacts.length &&
+        !matches.courses.length && !matches.questions.length && !matches.guides.length && (
         <Empty title="Nothing found yet">
           <p>Try a title, term, phrase or tag.</p>
         </Empty>
