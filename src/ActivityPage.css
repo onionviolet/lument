@@ -28,3 +28,7 @@
 .trend-column { height: 52px; display: flex; align-items: flex-end; justify-content: center; margin: 4px 0; border-bottom: 1px solid var(--line); }
 .trend-column i { width: min(24px, 70%); display: flex; align-items: flex-end; background: var(--line); }
 .trend-column i > i { width: 100%; background: var(--accent); }
+
+.leech-row button {
+  white-space: nowrap;
+}

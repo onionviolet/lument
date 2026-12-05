@@ -213,13 +213,13 @@ export default function ActivityPage({
             Missed {LEECH_MISSES} or more times and not yet answered right three times in a row. Rewrite the card or re-read its source instead of drilling it again.
           </p>
           {leeches.slice(0, 20).map((l) => (
-            <div className="panel row between" key={l.card.id}>
+            <div className="panel row between leech-row" key={l.card.id}>
               <div>
                 <Rich text={l.card.term} />
                 <small className="muted">{l.setTitle} · missed {l.misses} times</small>
               </div>
               <div className="row">
-                {openCard && <button onClick={() => openCard(l.setId)}>Edit set</button>}
+                {openCard && <button aria-label={`Edit set ${l.setTitle}`} onClick={() => openCard(l.setId)}>Edit set</button>}
                 {openSource && l.card.sourceId && (
                   <button onClick={() => openSource(l.card.sourceId, l.card.sourceRevision, l.card.sourcePage)}>Open source</button>
                 )}
