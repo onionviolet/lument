@@ -8,6 +8,7 @@ import { questionActivity } from "./question-activity";
 import { dueForecast } from "./due-forecast";
 import { leechCards, LEECH_MISSES } from "./leech-cards";
 import { guideRows } from "./guide-progress";
+import { MATURE_DAYS, retentionTable, type RetentionCell } from "./retention";
 import type { OpenSource } from "./reading-intake";
 import "./ActivityPage.css";
 
@@ -64,6 +65,7 @@ export default function ActivityPage({
   }
   const leeches = useMemo(() => leechCards(w), [w]);
   const guides = useMemo(() => guideRows(w), [w]);
+  const retention = useMemo(() => retentionTable(allAttempts, now), [allAttempts, now]);
   const forecast = useMemo(() => dueForecast(w, now), [w, now]);
   const hasCardActivity = !!(allAttempts.length || reviews.length || due.length || w.sessions.length);
   const localDay = (n: number) => new Date(n).toLocaleDateString();
@@ -216,6 +218,29 @@ export default function ActivityPage({
           per-question latency.
         </p>
       </div>
+      {retention[2].all.total > 0 && (
+        <section aria-label="Card retention">
+          <h2>Card retention</h2>
+          <p className="muted">
+            Share of cards answered right when they came back on a later day. First answers and same-day repeats are left out. Mature means {MATURE_DAYS} or more days since the last answer.
+          </p>
+          <table className="retention-table">
+            <thead>
+              <tr><th scope="col">Period</th><th scope="col">Young</th><th scope="col">Mature</th><th scope="col">All</th></tr>
+            </thead>
+            <tbody>
+              {retention.map((r) => (
+                <tr key={r.period}>
+                  <th scope="row">{r.period === "all" ? "All time" : `Last ${r.period} days`}</th>
+                  <td>{pct(r.young)}</td>
+                  <td>{pct(r.mature)}</td>
+                  <td>{pct(r.all)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
       <h2>Card review queue</h2>
       <p className="muted">
         {due.length} due now · {reviews.filter((r) => r.streak >= 3).length}{" "}
@@ -309,4 +334,9 @@ export default function ActivityPage({
       </>}
     </>
   );
+}
+
+/** "86% (19 of 22)", or a dash when nothing came back in that period. */
+function pct(c: RetentionCell) {
+  return c.total ? `${Math.round((c.right / c.total) * 100)}% (${c.right} of ${c.total})` : "–";
 }
