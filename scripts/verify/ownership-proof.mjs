@@ -3,8 +3,11 @@ import { expect } from "@playwright/test";
 import { createServer } from "node:http";
 import { readFile, writeFile, rm, mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { performance } from "node:perf_hooks";
+import { snapshotScript } from "./workspace-snapshot.mjs";
+import { openSidebarPage } from "./sidebar-nav.mjs";
 const LUMEN_ORIGIN = (process.env.LUMEN_URL || "http://127.0.0.1:5181").replace(
   /\/$/,
   "",
@@ -65,29 +68,12 @@ async function saved() {
 }
 async function db() {
   await saved();
-  return page.evaluate(
-    () =>
-      new Promise((resolve) => {
-        const q = indexedDB.open("lumen-learning", 1);
-        q.onsuccess = () => {
-          const d = q.result,
-            r = d
-              .transaction("workspace", "readonly")
-              .objectStore("workspace")
-              .get("data");
-          r.onsuccess = () => {
-            resolve(r.result);
-            d.close();
-          };
-        };
-      }),
-  );
+  return (await page.evaluate("(async () => {" + snapshotScript + "})()")).workspace;
 }
 async function nav(name) {
-  await page
-    .locator(".sidebar")
-    .getByRole("button", { name, exact: true })
-    .click();
+  await openSidebarPage(page, name);
+  if (name === "Sources & notes")
+    await page.getByRole("button", { name: /^Sources ·/ }).click();
 }
 try {
   await page.goto(origin);
@@ -158,10 +144,11 @@ try {
       }),
     })
     .click();
-  await page
-    .locator(".note-card")
-    .filter({ hasText: "Edited adapter-test explanation" })
-    .click();
+  const entry = page
+    .locator(".source-note-entry")
+    .filter({ hasText: "Edited adapter-test explanation" });
+  await entry.locator("summary").click();
+  await entry.getByRole("button", { name: "Open note", exact: true }).click();
   await expect(page.getByLabel("Your note")).toHaveValue(
     "Edited adapter-test explanation in learner wording.",
   );
@@ -189,7 +176,7 @@ try {
   const count = (await db()).sources.length;
   await page.getByRole("button", { name: "Add source", exact: true }).click();
   await page
-    .locator("input[webkitdirectory]")
+    .locator(".modal input[webkitdirectory]")
     .setInputFiles(resolve("work/selected-root"));
   await expect(page.locator(".preview-list")).toContainText(
     "2 supported files",
@@ -202,12 +189,13 @@ try {
   await saved();
   const source = (await db()).sources.at(-1);
   expect(source.location).toBe("selected-root/original.md");
-  expect(
-    Buffer.from(source.revisions[0].original.split(",")[1], "base64"),
-  ).toEqual(bytes);
+  expect(source.revisions[0].original).toBe(
+    "lumen-blob:" + createHash("sha256").update(bytes).digest("hex"),
+  );
   expect(await readFile("work/selected-root/leave-alone.txt", "utf8")).toBe(
     "Do not import me.",
   );
+  await page.locator(".source-meta > summary").click();
   const dl = page.waitForEvent("download");
   await page
     .getByRole("button", { name: "Download original", exact: true })
@@ -237,6 +225,13 @@ try {
       }),
     })
     .click();
+  // Opening a course resumes its last page; return to the course page if that was a source.
+  if (await page.locator(".source-reader").isVisible())
+    await page
+      .getByRole("navigation", { name: "You are here" })
+      .getByRole("button", { name: "Readings", exact: true })
+      .click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("button", { name: "Open source", exact: true }).click();
   await expect(page.locator(".source-reader")).toContainText(
     "A worked example",
@@ -251,6 +246,13 @@ try {
       }),
     })
     .click();
+  // Opening a course resumes its last page; return to the course page if that was a source.
+  if (await page.locator(".source-reader").isVisible())
+    await page
+      .getByRole("navigation", { name: "You are here" })
+      .getByRole("button", { name: "Readings", exact: true })
+      .click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByLabel("I studied this material").check();
   await page.locator(".activity form textarea").fill("18");
   await page
@@ -275,14 +277,20 @@ try {
   expect(correct.sourceRevision).toBeTruthy();
   await page.clock.install();
   await page.clock.setSystemTime(correct.time + 26 * 3600000);
-  await nav("Overview");
+  await nav("Courses");
   await expect(
-    page.getByText("Objective review due · return to practice", {
-      exact: true,
-    }),
+    page
+      .locator(".course-card")
+      .filter({
+        has: page.getByRole("heading", {
+          name: "Derivatives, from first principles",
+          exact: true,
+        }),
+      })
+      .getByText("1 objectives due for review", { exact: true }),
   ).toBeVisible();
   await page
-    .locator(".course-teaser")
+    .locator(".course-card")
     .filter({
       has: page.getByRole("heading", {
         name: "Derivatives, from first principles",
@@ -290,6 +298,13 @@ try {
       }),
     })
     .click();
+  // Opening a course resumes its last page; return to the course page if that was a source.
+  if (await page.locator(".source-reader").isVisible())
+    await page
+      .getByRole("navigation", { name: "You are here" })
+      .getByRole("button", { name: "Readings", exact: true })
+      .click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await expect(page.locator(".objective-review")).toContainText(
     "due for review",
   );
@@ -297,7 +312,16 @@ try {
     "Joined course loop: reading → production → feedback → immutable evidence → scheduled review → next-day course return",
   );
   // A large import and flashcard start stay bounded; this is a measurement, not a comparison.
-  const learningData = await db();
+  // The v1 backup format carries media inline, so swap stored-blob references for a synthetic inline original.
+  const inlineMedia = (value) =>
+    typeof value === "string" && value.startsWith("lumen-blob:")
+      ? "data:text/plain;base64," + bytes.toString("base64")
+      : Array.isArray(value)
+        ? value.map(inlineMedia)
+        : value && typeof value === "object"
+          ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, inlineMedia(v)]))
+          : value;
+  const learningData = inlineMedia(await db());
   await context.close();
   const scaleProfile = path + "-scale";
   await rm(scaleProfile, { recursive: true, force: true });
@@ -319,6 +343,8 @@ try {
   await page
     .getByRole("button", { name: "Clear local data", exact: true })
     .click();
+  await page.getByLabel("Type CLEAR").fill("CLEAR");
+  await page.getByRole("button", { name: "Delete workspace", exact: true }).click();
   await saved();
   await nav("Settings & backup");
   await page.locator("input[type=file]").setInputFiles({
@@ -361,6 +387,9 @@ try {
   expect((await db()).sets.at(-1).cards).toHaveLength(10000);
   expect(await page.locator(".edit-card").count()).toBe(30);
   await page.getByRole("button", { name: "Study set", exact: true }).click();
+  // Study set opens Learn setup; pick Flashcards from the set page.
+  await page.getByRole("button", { name: "Back to set", exact: true }).click();
+  await page.locator(".mode-grid").getByRole("button", { name: /^Flashcards/ }).click();
   const study = performance.now();
   await page
     .getByRole("button", { name: "Start flashcards", exact: true })

@@ -3,6 +3,7 @@
 import { chromium } from "playwright";
 import { expect } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
+import { openSidebarPage } from "./sidebar-nav.mjs";
 const base = process.env.LUMEN_URL || "http://127.0.0.1:5181/";
 const browser = await chromium.launch({
   headless: true,
@@ -20,8 +21,7 @@ const saved = async () => {
   await p.waitForTimeout(350);
   await expect(p.locator(".save-bar")).toContainText("Saved on this device");
 };
-const nav = (name) =>
-  p.locator(".sidebar").getByRole("button", { name, exact: true }).click();
+const nav = (name) => openSidebarPage(p, name);
 const undo = () =>
   p.getByRole("button", { name: "Undo last change", exact: true });
 const openSet = async (title) => {
@@ -35,6 +35,7 @@ try {
   await p.clock.install();
   await p.goto(base);
   await saved();
+  await nav("Study sets");
   const title = await p.locator(".set-title-button h3").first().textContent();
   // Undoable edit: change a card term, then undo it.
   await openSet(title);
