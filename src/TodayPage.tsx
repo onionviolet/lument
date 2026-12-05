@@ -75,7 +75,7 @@ export default function Today({
   }
   if (dueQuestions.length && !unfinishedDue) rows.push({
     key: "due-questions", kind: "review" as const, label: `Review due questions (${Math.min(10, dueQuestions.length)})`,
-    detail: `${dueQuestions.length} ${dueQuestions.length === 1 ? "question" : "questions"} due · oldest first`,
+    detail: "Oldest first",
     run: reviewQuestions, question: true,
   });
   const doneReadings = today.readings.filter((r) => r.item.done);
@@ -85,7 +85,6 @@ export default function Today({
     if (entry.kind === "read") return reading(entry.reading, i === 0);
     return (
       <li key={entry.key} aria-label={entry.question ? "Question review" : undefined}>
-        <span className="today-mark" aria-hidden="true" />
         <div>
           <button className={i === 0 ? "primary" : "quiet"} disabled={!enabled || !entry.run} onClick={entry.run}
             aria-describedby={`next-${entry.key}`}>{entry.label}</button>
