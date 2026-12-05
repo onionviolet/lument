@@ -1,8 +1,18 @@
 import { useEffect, useRef } from "react";
 import { useClock, useCountdown } from "./useCountdown";
 
-const mmss = (seconds: number) =>
-  `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+const two = (n: number) => String(n).padStart(2, "0");
+
+/** m:ss under an hour, h:mm:ss under a day, then whole days, so a run resumed weeks later stays readable. */
+export const clockText = (seconds: number) => {
+  const s = Math.max(0, Math.floor(seconds));
+  if (s >= 86400) {
+    const days = Math.floor(s / 86400);
+    return `${days} ${days === 1 ? "day" : "days"}`;
+  }
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+  return h ? `${h}:${two(m)}:${two(r)}` : `${m}:${two(r)}`;
+};
 
 export default function QuizClock({ started, deadline, expire, announce }: {
   started: number;
@@ -21,8 +31,8 @@ export default function QuizClock({ started, deadline, expire, announce }: {
     else if (before > 300 && remaining <= 300) announce("Five minutes remain.");
   }, [remaining, announce]);
   if (remaining !== undefined) return <span role="timer" aria-label="Time remaining"
-    className={`quiz-timer${remaining <= 300 ? " low" : ""}`}>{mmss(remaining)}</span>;
+    className={`quiz-timer${remaining <= 300 ? " low" : ""}`}>{clockText(remaining)}</span>;
   return <span className="quiz-timer muted" aria-label="Time since you started">
-    {mmss(Math.max(0, Math.floor((now - started) / 1000)))}
+    {clockText((now - started) / 1000)}
   </span>;
 }
