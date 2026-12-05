@@ -238,7 +238,7 @@ function PartBar({ run, itemId, go }: { run: AssessmentRun; itemId: string; go: 
 }
 
 // Results by part (XR4): a raw count per part, not a readiness estimate.
-function ResultsByPart({ run, lines }: { run: AssessmentRun; lines: ReturnType<typeof runLines> }) {
+export function ResultsByPart({ run, lines }: { run: AssessmentRun; lines: ReturnType<typeof runLines> }) {
   const parts = run.profile?.parts;
   if (!parts?.length) return null;
   return (
@@ -266,7 +266,7 @@ function ResultsByPart({ run, lines }: { run: AssessmentRun; lines: ReturnType<t
   );
 }
 
-function MissesByGuide({ w, run }: { w: Workspace; run: AssessmentRun }) {
+export function MissesByGuide({ w, run }: { w: Workspace; run: AssessmentRun }) {
   const map = useMemo(() => missMap(w, run), [w, run]);
   if (!map.groups.length && !map.unlinked.length) return null;
   const tail = (entry: MissEntry) => [
