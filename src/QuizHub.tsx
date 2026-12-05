@@ -3,6 +3,8 @@ import { ANNOTATION_PAGE_SIZE, findQuizAnnotations } from "./quiz-annotation-sea
 import ResumeQuizzes from "./ResumeQuizzes";
 import QuestionOptionAudit from "./QuestionOptionAudit";
 import EMTReportLead from "./EMTReportLead";
+import ExamProfiles from "./ExamProfiles";
+import { EMT_CHOICE } from "./exam-profile";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { readQuizHubSetup, writeQuizHubSetup } from "./quiz-hub-setup";
 import type { PracticeHistory } from "./quiz-history";
@@ -103,7 +105,10 @@ export default function QuizHub({
   const [annotationPage, setAnnotationPage] = useState(0);
   const [localReviewItemId, setLocalReviewItemId] = useState<string>();
   const effectiveReviewItemId = reviewItemId ?? localReviewItemId;
-  const [target, setTarget] = useState<"course" | "emt">(initialSetup.target);
+  const [choice, setChoice] = useState(initialSetup.target);
+  // The EMT profile keeps the chapter, blueprint and mock exam tools it had as a
+  // Practice target. Any other profile, or none, uses the general course view.
+  const target: "course" | "emt" = choice === EMT_CHOICE ? "emt" : "course";
   const [tab, setTab] = useState<Tab>(initialSetup.tab);
   const [localRunId, setLocalRunId] = useState(activeTest(w)?.id || "");
   const runId = routedRunId ?? localRunId;
@@ -146,8 +151,8 @@ export default function QuizHub({
   const [openItem, setOpenItem] = useState("");
   useEffect(() => {
     if (inRunner) return;
-    writeQuizHubSetup({ target, tab, chapter, domain, count, mode, minutes, weighting, history, starredOnly, forward, mockCount });
-  }, [inRunner, target, tab, chapter, domain, count, mode, minutes, weighting, history, starredOnly, forward, mockCount]);
+    writeQuizHubSetup({ target: choice, tab, chapter, domain, count, mode, minutes, weighting, history, starredOnly, forward, mockCount });
+  }, [inRunner, choice, tab, chapter, domain, count, mode, minutes, weighting, history, starredOnly, forward, mockCount]);
   const needsInventory = !inRunner && target === "emt" && (tab === "items" || tab === "evidence");
   const placed = useMemo(() => needsInventory ? placedItems(w) : [], [w, needsInventory]);
   const eligible = useMemo(() => inRunner ? 0 : pool(w).length, [w, inRunner]);
@@ -273,14 +278,8 @@ export default function QuizHub({
           ready. Drafts, disputed and retired items never run.
         </p>
       </div>
-      <section className="panel" aria-label="Practice options">
-        <label>Practice target
-          <select aria-label="Practice target" value={target} onChange={(e) => { setTarget(e.target.value as "course" | "emt"); setError(""); }}>
-            <option value="course">My courses and study material</option>
-            <option value="emt">EMT · AAOS chapters and NREMT exam tools</option>
-          </select>
-        </label>
-      </section>
+      <ExamProfiles w={w} change={change} choice={choice} blocked={!!test}
+        choose={(next) => { setChoice(next); setError(""); }} />
       {error && <p role="alert" className="error">{error}</p>}
       <ResumeQuizzes runs={unfinished} resume={setRunId} />
       {!!w.assessmentRuns?.some(r => r.submitted !== undefined) && <details className="panel quiz-past" open={historyOpen} onToggle={e => setHistoryOpen(e.currentTarget.open)}>

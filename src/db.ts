@@ -59,6 +59,7 @@ const KINDS: {
   { field: "guides", store: "objects", prefix: "guide", key: (x) => x.id, optional: true },
   { field: "guideProgress", store: "objects", prefix: "guide-progress", key: (x) => x.id, optional: true },
   { field: "coursePolicies", store: "objects", prefix: "course-policy", key: (x) => x.id, optional: true },
+  { field: "examProfiles", store: "objects", prefix: "exam-profile", key: (x) => x.id, optional: true },
   { field: "sessions", store: "history", prefix: "session", key: (x) => x.id },
   { field: "guideAttempts", store: "history", prefix: "gattempt", key: (x) => x.id, optional: true },
   {

@@ -37,7 +37,7 @@ async function nav(page, label) {
   // Practice target defaults to general courses since the first-use UI update; these flows are EMT.
   // An open exam redirects straight into the runner, which has no target control.
   if (label === "Practice quizzes") {
-    const target = page.getByLabel("Practice target");
+    const target = page.getByLabel("Exam profile");
     await target.or(page.getByRole("heading", { name: /Question \d+ of|Review before/ })).first().waitFor();
     if (await target.count()) await target.selectOption("emt");
   }
@@ -269,7 +269,7 @@ const shot = (page, name) => page.screenshot({ path: `${OUT}/${name}.png` });
   await expect(progress).toContainText("100%");
   await builder.getByLabel("Practice history").selectOption("missed");
   await expect(builder.getByRole("status").filter({ hasText: "matching reviewed" })).toContainText("0 matching reviewed questions");
-  await page.getByLabel("Practice target").selectOption("emt");
+  await page.getByLabel("Exam profile").selectOption("emt");
   await page.getByLabel("Which questions").selectOption("correct");
   await expect(page.getByRole("status", {name: "Exam builder preview"})).toContainText("1 of 10");
   await page.getByLabel("Which questions").selectOption("missed");
@@ -522,7 +522,7 @@ await expect(page.locator(".quiz-review").first()).toContainText("Correct answer
 record("Submit then review answers shows key and rationale per option");
 await page.getByRole("button", { name: "Back to quizzes" }).click();
 await nav(page, "Practice quizzes");
-await page.getByLabel("Practice target").selectOption("course");
+await page.getByLabel("Exam profile").selectOption("course");
 const missedPanel = page.getByRole("region", { name: "Missed questions" });
 await expect(missedPanel).toContainText(/\d+ questions? you missed last time/);
 await page.getByText("Your progress by collection", { exact: true }).click();

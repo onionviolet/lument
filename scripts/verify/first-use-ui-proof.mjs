@@ -31,12 +31,12 @@ try {
   await expect(page.getByRole('heading', {name:'Practice by chapter',exact:true})).toHaveCount(0);
   await expect(page.getByRole('region', {name:'Resume'}).getByRole('button')).toHaveCount(0);
   await shot('general-practice');
-  await page.getByLabel('Practice target', {exact:true}).selectOption('emt');
+  await page.getByLabel("Exam profile", {exact:true}).selectOption('emt');
   await expect(button('Start quiz')).toBeDisabled();
   await expect(button('Create or review questions')).toBeVisible();
   await expect(page.getByRole('heading', {name:'Practice by chapter',exact:true})).toBeVisible();
   await shot('emt-empty');
-  await page.getByLabel('Practice target', {exact:true}).selectOption('course');
+  await page.getByLabel("Exam profile", {exact:true}).selectOption('course');
   await page.getByRole('button').filter({has:page.getByRole('heading',{name:'Derivatives, from first principles',exact:true})}).click();
   await expect(page.getByRole('heading', {name:'Practice by objective',exact:true})).toBeVisible();
   await expect(button('Add course material')).not.toBeVisible();

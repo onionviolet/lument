@@ -35,7 +35,7 @@ async function snapshot(p) {
 async function emt(p) {
   await openSidebarPage(p, "Practice quizzes");
   await p
-    .getByRole("combobox", { name: "Practice target", exact: true })
+    .getByRole("combobox", { name: "Exam profile", exact: true })
     .selectOption("emt");
 }
 async function fresh() {

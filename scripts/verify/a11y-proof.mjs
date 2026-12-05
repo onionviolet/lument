@@ -37,7 +37,7 @@ async function saved(page) {
 async function nav(page, label) {
   await openSidebarPage(page, label);
   if (label === "Practice quizzes") {
-    const target = page.getByLabel("Practice target");
+    const target = page.getByLabel("Exam profile");
     await target.waitFor();
     await target.selectOption("emt");
   }

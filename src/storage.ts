@@ -2,6 +2,7 @@ import { requestIdPattern, validReadingAssignments, importReadingItem } from "./
 import { validReadingSchedule } from "./reading-schedule";
 import { validateAssessmentWorkspace } from "./assessment";
 import { GUIDE_FIELDS, validateGuideWorkspace } from "./guide";
+import { validateExamProfiles } from "./exam-profile";
 import { validArtifact, validConfiguration } from "./ai-validation";
 import { blank, palettes, type Workspace, type SetData } from "./model";
 import { validExtraction, validSourcePage } from "./document-contract";
@@ -77,7 +78,7 @@ let refs: Set<string> = new Set();
 const mediaAllowed = (x: string) => isRef(x) && refs.has(refHash(x));
 export function validate(
   value: unknown,
-  { version = 1, media = [] }: { version?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9; media?: string[] } = {},
+  { version = 1, media = [] }: { version?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10; media?: string[] } = {},
 ): Workspace {
   refs = new Set(media);
   const fail = () => {
@@ -442,6 +443,11 @@ export function validate(
   }
   if (version < 8 && (w as Workspace).questionDrafts?.some((draft) => draft.agentCourseId !== undefined))
     return fail();
+  // Exam profiles exist only from envelope 10.
+  if (w.examProfiles !== undefined) {
+    if (version < 10 && w.examProfiles.length > 0) return fail();
+    try { validateExamProfiles(w as Workspace); } catch { return fail(); }
+  }
   return w as Workspace;
 }
 export const backup = (w: Workspace) => ({
@@ -536,6 +542,8 @@ export function merge(
   for (const k of GUIDE_FIELDS)
     if ((incoming[k] || []).some((x: { id: string }) => (current[k] || []).some((y: { id: string }) => x.id === y.id)))
       throw new Error("Study guide IDs overlap existing work. Nothing was replaced.");
+  if ((incoming.examProfiles || []).some((p) => (current.examProfiles || []).some((q) => p.id === q.id || (p.preset && p.preset === q.preset))))
+    throw new Error("Exam profiles overlap existing work. Nothing was replaced.");
   if ((incoming.trash || []).some((t) => (current.trash || []).some((u) => t.id === u.id)))
     throw new Error("Recently deleted items overlap existing work. Nothing was replaced.");
   const setsWithTrash = (x: Workspace) => [
@@ -588,6 +596,8 @@ export function merge(
       (w[k] as unknown[]) = [...(current[k] || []), ...(incoming[k] || [])];
   for (const k of GUIDE_FIELDS)
     if (incoming[k] || current[k]) (w[k] as unknown[]) = [...(current[k] || []), ...(incoming[k] || [])];
+  if (incoming.examProfiles || current.examProfiles) w.examProfiles = [...(current.examProfiles || []), ...(incoming.examProfiles || [])];
+  validateExamProfiles(w);
   validateAssessmentWorkspace(w);
   validateGuideWorkspace(w);
   return w;
