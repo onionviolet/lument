@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-05T00:00:00Z",
+  "title": "Design System: Lumen",
+  "extensions": {
+    "colorMeta": {
+      "accent": { "role": "primary", "displayName": "Copper Ink", "canonical": "#814729", "tonalRamp": [] },
+      "bg": { "role": "neutral", "displayName": "Parchment", "canonical": "#f5ecdc", "tonalRamp": [] },
+      "surface": { "role": "neutral", "displayName": "Sheet", "canonical": "#fff9ef", "tonalRamp": [] }
+    },
+    "shadows": [
+      { "name": "panel", "value": "0 5px 22px #262c5506", "purpose": "Panels and tiles at rest (--shadow, none in dark)." },
+      { "name": "lift", "value": "0 1px 2px color-mix(in srgb, var(--text) 8%, transparent), 0 6px 18px color-mix(in srgb, var(--text) 7%, transparent)", "purpose": "Primary hover, tile hover, tooltip (--lift)." }
+    ],
+    "motion": [
+      { "name": "ease", "value": "cubic-bezier(0.23, 1, 0.32, 1)", "purpose": "All transitions." },
+      { "name": "fast", "value": "120ms", "purpose": "Color, border, scale, opacity." },
+      { "name": "base", "value": "200ms", "purpose": "Shadows and arrival (notice, quiz result)." }
+    ],
+    "breakpoints": [
+      { "name": "xl", "value": "1500px" }, { "name": "lg", "value": "1150px" },
+      { "name": "md", "value": "800px" }, { "name": "sm", "value": "480px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button", "kind": "button", "refersTo": "button-primary",
+      "description": "One per view; palette button fill, white label.",
+      "html": "<button class=\"ds-btn-primary\">Save reviewed collection</button>",
+      "css": ".ds-btn-primary{background:#814729;color:#fff;border:1px solid #814729;border-radius:10px;padding:10px 16px;font-size:14px;font-weight:550;cursor:pointer;transition:background-color 120ms,scale 120ms}.ds-btn-primary:hover{background:#693921}.ds-btn-primary:active{scale:.97}.ds-btn-primary:focus-visible{outline:3px solid #8b85f8;outline-offset:3px}"
+    },
+    {
+      "name": "Panel", "kind": "card", "refersTo": "panel",
+      "description": "Sheet on parchment with a hairline.",
+      "html": "<div class=\"ds-panel\"><h3>Counting</h3><p>12 questions</p></div>",
+      "css": ".ds-panel{background:#fff9ef;color:#382c22;border:1px solid #ded0bb;border-radius:14px;padding:24px;box-shadow:0 5px 22px #262c5506}.ds-panel h3{font-family:ui-serif,Georgia,serif;font-size:17px;margin:0 0 8px}"
+    },
+    {
+      "name": "Badge", "kind": "chip", "refersTo": "badge",
+      "description": "Soft ground, accent text.",
+      "html": "<span class=\"ds-badge\">Due</span>",
+      "css": ".ds-badge{display:inline-block;background:#f0e0cb;color:#814729;border-radius:6px;padding:5px 9px;font-size:11px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Study Desk",
+    "overview": "Warm parchment ground, lighter sheets, one copper accent, one hairline. Operate mode is quiet chrome around the task; Read mode is a serif sheet with a narrow column.",
+    "keyCharacteristics": ["Flat by default", "color-mix tints", "Three palettes plus light and dark", "Serif display titles over sans UI"],
+    "rules": [
+      { "name": "The Variable-Only Rule", "body": "Component colors come from the variables; tints use color-mix.", "section": "colors" },
+      { "name": "The One Accent Rule", "body": "One accent hue per palette; status colors only for answer state.", "section": "colors" },
+      { "name": "The Han Measure Rule", "body": "Han text measures about 34 characters per line.", "section": "typography" },
+      { "name": "The Flat-At-Rest Rule", "body": "Rows and tables never carry a shadow; hover shifts the background.", "section": "elevation" }
+    ],
+    "dos": ["Use --r-s, --r-m, --r-l for corners", "Build tints with color-mix", "Add hover rules with new clickable rows"],
+    "donts": ["Don't hard-code hex, fonts or radii", "Don't use title=, all-caps labels or taglines", "Don't animate width, height or all"]
+  }
+}
