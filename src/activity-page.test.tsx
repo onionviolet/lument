@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import ActivityPage from "./ActivityPage";
-import { blank, newCard, type Attempt, type Review, type Workspace } from "./model";
+import { blank, newCard, newSet, type Attempt, type Card, type Review, type Workspace } from "./model";
 import { answerRun, blankFor, checkPractice, newItem, saveCollection, startRun, submitRun } from "./assessment";
 
 const now = new Date(2026, 10, 25, 12).getTime();
@@ -120,4 +120,21 @@ it("shows unknown independence separately only when present and explains practic
   expect(html).toContain("1 assisted");
   expect(html).toContain("1 independence unknown");
   expect(html).toContain("Practice totals count every check, including retries; saved quiz summaries use the first check per question.");
+});
+
+it("lists cards that keep slipping with their set, miss count and existing actions", () => {
+  const { w } = fixture();
+  const card: Card = { ...newCard(), id: "slip", term: "Synthetic slipping card", sourceId: "source" };
+  const plain = { ...newCard(), id: "ok", term: "Synthetic steady card" };
+  const set = { ...newSet(), id: "set", title: "Synthetic set", cards: [card, plain] };
+  const rv = (c: Card, wrong: number): Review => ({ cardId: c.id, revision: c.revision, correct: 0, wrong, known: 0, streak: 0, due: now, last: now, interval: 0 });
+  const withSet = { ...w, sets: [set], reviews: [rv(card, 5), rv(plain, 3)] };
+  const html = render(withSet, { reviews: withSet.reviews, openCard: noop, openSource: noop });
+  expect(html).toContain("Cards that keep slipping");
+  expect(html).toContain("Synthetic slipping card");
+  expect(html).toContain("Synthetic set · missed 5 times");
+  expect(html).toContain("Edit set");
+  expect(html).toContain("Open source");
+  expect(html).not.toContain("Synthetic steady card");
+  expect(render({ ...withSet, reviews: [rv(plain, 3)] }, { reviews: [rv(plain, 3)] })).not.toContain("Cards that keep slipping");
 });
