@@ -3,7 +3,12 @@ import { blank, type Course } from "./model";
 import { newItem, saveCollection, type QuestionCollection } from "./assessment";
 import { saveCourseGraph } from "./course-graph";
 import { handleSourceRequest } from "./agent-sources";
-import { prepareQuestionDraftImport } from "./agent-question-drafts";
+import { handleQuestionDraftRead, prepareQuestionCorrection } from "./agent-question-corrections";
+import { prepareQuestionDraftImport, questionDraftImportSaved } from "./agent-question-drafts";
+import { exportBackup, readBackup } from "./backup";
+import { pageText } from "./document-contract";
+import { confirmAndReview, importDraftBody } from "./emt";
+import { validate } from "./storage";
 
 function fixture() {
   let w = blank();
@@ -12,10 +17,11 @@ function fixture() {
   const b: Course = { ...a, id: "course-b", title: "Synthetic B", readingSchedule: [{ ...a.readingSchedule![0], id: "day-b", items: [{ kind: "source", target: "shared", title: "Shared", scope: "All" }, { kind: "source", target: "only-b", title: "B", scope: "All" }] }] };
   w.courses = [a, b];
   const text = "A😀B \n exact line";
+  const pages = [{ number: 1, text: "First PDF page." }, { number: 2, text: "Second PDF page." }];
   w.sources = ["shared", "only-a", "only-b"].map((id) => ({ id, title: `Synthetic ${id}`, location: "PRIVATE-LOCAL-PATH", author: "Fixture", kind: "text", current: "r2", missing: false,
     revisions: [{ id: "r1", text, original: "PRIVATE-ORIGINAL", name: "PRIVATE-NAME", created: 1, modified: 1 },
-      { id: "r2", text: "First PDF page.\n\nSecond PDF page.", original: "PRIVATE-ORIGINAL", name: "PRIVATE-NAME", created: 2, modified: 2,
-        extraction: { adapter: "pdfjs" as const, version: "fixture", warnings: [], pages: [{ number: 1, text: "First PDF page." }, { number: 2, text: "Second PDF page." }] } }] }));
+      { id: "r2", text: pageText(pages), original: "PRIVATE-ORIGINAL", name: "PRIVATE-NAME", created: 2, modified: 2,
+        extraction: { adapter: "pdfjs" as const, version: "fixture", warnings: [], pages } }] }));
   for (const [course, id, sourceId] of [[a, "objective-a", "only-a"], [b, "objective-b", "only-b"]] as const)
     w = saveCourseGraph(w, course, { units: [{ id: "unit", title: "Unit", objectiveIds: [id] }], objectives: [{ id, title: id, sourceId, sourceRevision: "r2" }], prerequisites: {}, artifacts: {} });
   const q = { ...newItem({ id: "shared", revision: "r1", title: "Synthetic shared", excerpt: text }), id: "new-q", prompt: "Synthetic choose A",
@@ -67,6 +73,60 @@ it("binds configured draft writes to course sources and objectives while keeping
   expect(prepareQuestionDraftImport(w, { ...draft, items: [unrelated] }, 100).receipt).toMatchObject({ added: 1 });
   expect(() => prepareQuestionDraftImport(w, draft, 100, "missing")).toThrow(/configured course/);
   expect(() => prepareQuestionDraftImport(w, { ...draft, items: [{ ...q, meta: { objectiveLinks: [{ sourceId: "only-b", revision: "r1", objectiveId: "objective-b", objectiveText: "Other", questionFingerprint: "claim" }] } }] }, 100, "course-a")).toThrow(/objective/);
+});
+
+it("keeps new drafts, receipts and corrections in the creating course even when both courses share the source", async () => {
+  const { w, q, draft } = fixture();
+  const first = prepareQuestionDraftImport(w, draft, 100, "course-a");
+  const [stored] = first.workspace.questionDrafts!;
+  expect(stored.agentCourseId).toBe("course-a");
+  const backup = await readBackup((await exportBackup(first.workspace, async () => undefined)).blob);
+  expect(backup.version).toBe(8);
+  expect(() => validate({ format: "lumen-backup", version: 7, workspace: backup.workspace }, { version: 7 })).toThrow(/v7/);
+  const restored = backup.workspace;
+  expect(restored.questionDrafts).toEqual([stored]);
+  expect(questionDraftImportSaved(first, [{ kind: "draft", id: stored.id, value: { ...stored, agentCourseId: "course-b" } }])).toBe(false);
+
+  const next = { ...draft, title: "Different course", items: [{ ...q, id: "next-q" }] };
+  expect(() => prepareQuestionDraftImport(restored, next, 200, "course-b")).toThrow(/new collection ID/);
+  const exactItemInAnotherBatch = { ...draft, id: "other-batch", items: [{ ...q, meta: { batchId: draft.id } }] };
+  expect(() => prepareQuestionDraftImport(restored, exactItemInAnotherBatch, 200, "course-b")).toThrow(/new collection ID/);
+  expect(() => prepareQuestionDraftImport(restored, next, 200)).toThrow(/new collection ID/);
+  const learnerImport = importDraftBody(restored, JSON.stringify(next), 200);
+  expect(learnerImport.workspace.questionDrafts?.[0].agentCourseId).toBe("course-a");
+  expect(learnerImport.added).toBe(1);
+  const other = handleQuestionDraftRead({ kind: "list-course-question-drafts", courseId: "course-b" }, restored);
+  expect(other).toMatchObject({ questions: [] });
+  const read = { kind: "read-course-question-draft", draftId: stored.id, itemId: q.id };
+  expect(() => handleQuestionDraftRead({ ...read, courseId: "course-b" }, restored)).toThrow(/unavailable/);
+  const exact = handleQuestionDraftRead({ ...read, courseId: "course-a" }, restored);
+  expect(exact.kind).toBe("course-question-draft");
+  if (exact.kind !== "course-question-draft") throw new Error("Expected an exact question.");
+  expect(() => prepareQuestionCorrection(restored, { ...read, courseId: "course-b", expectedQuestion: exact.question, question: { ...exact.question, explanation: "A different key explanation" } })).toThrow(/unavailable/);
+
+  const second = prepareQuestionDraftImport(restored, next, 200, "course-a");
+  expect(second.receipt).toMatchObject({ draftId: stored.id, title: draft.title, added: 1, itemCount: 2 });
+  expect(prepareQuestionDraftImport(second.workspace, next, 300, "course-a").receipt).toMatchObject({ draftId: stored.id, repeated: true, added: 0, skipped: 1 });
+  expect(prepareQuestionDraftImport(second.workspace, { ...next, id: "course-b-batch", items: [{ ...q, id: "course-b-q" }] }, 300, "course-b").receipt).toMatchObject({ courseId: "course-b", added: 1, itemCount: 1 });
+  expect(restored.questionDrafts).toEqual([stored]);
+
+  const collection = JSON.parse(stored.body) as QuestionCollection;
+  const published = saveCollection(restored, { ...collection, items: collection.items.map(confirmAndReview) });
+  expect(() => prepareQuestionDraftImport(published, draft, 400, "course-a")).toThrow(/new collection ID/);
+  expect(published.questionCollections?.find((entry) => entry.id === collection.id)?.items).toHaveLength(1);
+});
+
+it("refuses to claim a shared legacy batch while allowing a uniquely attributable append", () => {
+  const { w, q, draft } = fixture();
+  const old = prepareQuestionDraftImport(w, draft, 100).workspace;
+  const next = { ...draft, items: [{ ...q, id: "additional" }] };
+  for (const courseId of ["course-a", "course-b"])
+    expect(() => prepareQuestionDraftImport(old, next, 200, courseId)).toThrow(/new collection ID/);
+  const exclusive = { ...draft, items: [{ ...q, source: { ...q.source, id: "only-a" } }] };
+  const uniqueOld = prepareQuestionDraftImport(w, exclusive, 100).workspace;
+  const append = prepareQuestionDraftImport(uniqueOld, next, 200, "course-a");
+  expect(append.workspace.questionDrafts?.[0].agentCourseId).toBe("course-a");
+  expect(append.receipt).toMatchObject({ added: 1, itemCount: 2 });
 });
 
 it("discovers scoped graph objective IDs that can be inspected and explicitly promoted normally", () => {

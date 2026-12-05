@@ -79,6 +79,8 @@ export const isPage = (p: unknown): p is Page =>
 const keys = {
   selected: "set",
   sourceId: "source",
+  studyFileId: "file",
+  studyFileRevisionId: "fileRevision",
   sourceRevision: "rev",
   sourcePage: "p",
   assignmentId: "assignment",
@@ -103,7 +105,7 @@ export function toHash(n: Navigation): string {
     if ((field === "quizRunId" || field === "quizItemId") && !(["quiz", "questions", "sources"].includes(n.page) || (n.page === "courses" && n.courseId))) continue;
     if (field === "quizOrigin" && (!n.quizRunId || !(n.page === "sources" || (n.page === "quiz" && n.quizOrigin === "stats")))) continue;
     if (field === "sessionId" && n.page !== "study") continue;
-    if ((field === "sourceId" || field === "sourceRevision" || field === "sourcePage" || field === "assignmentId" || field === "noteId") && n.page !== "sources") continue;
+    if ((field === "sourceId" || field === "studyFileId" || field === "studyFileRevisionId" || field === "sourceRevision" || field === "sourcePage" || field === "assignmentId" || field === "noteId") && n.page !== "sources") continue;
     if ((field === "guideId" || field === "guideBlock") && !(n.page === "guides" || (n.page === "courses" && n.courseId))) continue;
     if (field === "guideBlock" && !n.guideId) continue;
     params.set(key, String(value));
@@ -148,6 +150,8 @@ export function isNewPlace(a: Navigation | undefined, b: Navigation): boolean {
     a.courseId !== b.courseId ||
     (a.selected || "") !== (b.selected || "") ||
     a.sourceId !== b.sourceId ||
+    a.studyFileId !== b.studyFileId ||
+    a.studyFileRevisionId !== b.studyFileRevisionId ||
     a.assignmentId !== b.assignmentId ||
     a.noteId !== b.noteId ||
     a.quizRunId !== b.quizRunId ||

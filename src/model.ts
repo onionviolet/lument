@@ -1,4 +1,5 @@
 import type { ReadingImport } from "./reading-intake";
+import type { SavedStudyFile, StudyFileProposal } from "./study-files";
 import type { ReadingDay } from "./reading-schedule";
 import type {
   QuestionCollection,
@@ -226,6 +227,8 @@ export type TrashEntry = { id: string; deletedAt: number } & (
   | { kind: "note"; item: Note }
 );
 export interface Workspace {
+  studyFiles?: SavedStudyFile[];
+  studyFileProposals?: StudyFileProposal[];
   trash?: TrashEntry[];
   readingImports?: ReadingImport[];
   questionCollections?: QuestionCollection[];

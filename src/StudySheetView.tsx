@@ -1,6 +1,7 @@
 import { useMemo, useRef } from "react";
 import { download } from "./storage";
-import { renderStudySheetHtml, validateStudySheet, type StudySheet } from "./study-sheet";
+import { renderStudySheetHtml, type StudySheet } from "./study-sheet";
+import { parseStudySheetDocument } from "./study-files";
 
 // Shows a study sheet exactly as the PDF looks. The sheet renders into a sandboxed
 // iframe (no scripts, own styles), so app CSS cannot change it and its CSS cannot leak.
@@ -41,13 +42,5 @@ export function StudySheetView({ sheet }: { sheet: StudySheet }) {
 // Reads a sheet file the learner chose. Returns the sheet or throws a readable error.
 export async function readSheetFile(file: File): Promise<StudySheet> {
   if (file.size > 5_000_000) throw new Error("Study sheet files must be under 5 MB.");
-  let data: unknown;
-  try {
-    data = JSON.parse(await file.text());
-  } catch {
-    throw new Error("That file is not valid JSON.");
-  }
-  const errs = validateStudySheet(data);
-  if (errs.length) throw new Error("Not a valid study sheet: " + errs.slice(0, 4).join("; "));
-  return data as StudySheet;
+  return parseStudySheetDocument(await file.text());
 }

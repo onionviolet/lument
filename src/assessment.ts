@@ -220,6 +220,7 @@ export interface QuestionCollection {
 export interface QuestionDraft {
   id: string;
   collectionId: string;
+  agentCourseId?: string;
   body: string;
   updated: number;
 }
@@ -1343,9 +1344,10 @@ export function validateAssessmentWorkspace(w: Workspace) {
   );
   if (!unique(itemIds)) throw new Error("Question IDs overlap collections.");
   for (const d of w.questionDrafts || []) {
-    fields(d, ["id", "collectionId", "body", "updated"]);
+    fields(d, ["id", "collectionId", "agentCourseId", "body", "updated"]);
     if (
       ![d.id, d.collectionId].every(nonempty) ||
+      (d.agentCourseId !== undefined && !nonempty(d.agentCourseId)) ||
       !str(d.body) ||
       !finite(d.updated)
     )
