@@ -9,6 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { build } from "esbuild";
 import { chromium, expect } from "@playwright/test";
 import { openSidebarPage } from "./sidebar-nav.mjs";
+import { snapshotScript } from "./workspace-snapshot.mjs";
 
 const port = Number(process.env.LUMEN_RETENTION_PORT || 5222);
 assert.ok(port !== 5173 && port !== 5192, "Use an isolated preview port.");
@@ -34,6 +35,10 @@ async function fixture(now) {
     s.attempts=[at(0,40,true),at(0,10,true),at(1,3,true),at(1,1,false),at(2,2,true),at(2,1,true)];
     s.done=true; s.ended=NOW-DAY;
     w.sessions=[s];
+    // Same-source spacing: four due cards, three from one source, in a second set.
+    const spaced={...newSet('SYNTHETIC spacing set'),cards:[['s1','SRC-A'],['s2','SRC-A'],['s3','SRC-A'],['s4','SRC-B']].map(([id,src])=>({...newCard(),id,term:'SYNTHETIC '+id,definition:'d'+id,sourceId:src}))};
+    w.sets.push(spaced);
+    w.reviews=spaced.cards.map((c,i)=>({cardId:c.id,revision:c.revision,correct:1,wrong:0,known:0,streak:1,due:NOW-DAY+i,last:NOW-2*DAY,interval:1}));
     export default (await exportBackup(w,async()=>undefined)).blob;
   ` }, bundle: true, platform: "node", format: "esm", write: false });
   return (await import("data:text/javascript;base64," + Buffer.from(bundled.outputFiles[0].text).toString("base64"))).default;
@@ -65,6 +70,19 @@ try {
   await expect(row("All time")).toHaveText(["50% (1 of 2)", "100% (1 of 1)", "67% (2 of 3)"]);
   pass("Progress shows young and mature retention per period; first answers are left out");
   await region.screenshot({ path: join(output, "retention.png") });
+  // Due review spaces cards from one source apart.
+  await openSidebarPage(page, "Study");
+  const start = page.getByRole("button", { name: /^Review (due cards|across sets)$/ });
+  await start.first().click();
+  await page.waitForTimeout(600);
+  await saved();
+  const { workspace } = await page.evaluate("(async()=>{" + snapshotScript + "})()");
+  const session = workspace.sessions.find((x) => !x.done);
+  assert.ok(session, "due review started a session");
+  const order = session.questions.map((q) => q.card);
+  // Three of four cards share a source, so one back-to-back pair is unavoidable; the rest are spaced.
+  assert.deepEqual(order.map((c) => c.id), ["s1", "s4", "s2", "s3"]);
+  pass(`due review keeps same-source cards apart (${order.map((c) => c.id).join(", ")})`);
   assert.deepEqual(errors, []);
   console.log(`Retention proof passed ${checks.length} check(s). Output: ${output}`);
 } catch (e) {
