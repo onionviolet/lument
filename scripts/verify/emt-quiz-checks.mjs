@@ -552,7 +552,7 @@ for (const key of ["Enter", "n", "ArrowRight"]) {
 await answerOne(true);
 await expect(page.getByRole("button", { name: "Next" })).toBeEnabled();
 const t = await page.getByRole("timer").innerText();
-expect(t).toMatch(/^(119|120):/);
+expect(t).toMatch(/^(1:59:[0-5][0-9]|2:00:00)$/); // A 120-minute exam reads in hours.
 record("Mock exam: 70 items, 120 minutes, no going back, must answer to continue", t);
 await page.keyboard.press("Enter");
 await expect(page.getByRole("heading", { name: "Question 2 of 70" })).toBeVisible();
