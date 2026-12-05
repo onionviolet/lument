@@ -15,14 +15,16 @@ export function lessonHelpPaths(path: string, siblings: string[]) {
   const name = path.slice(slash + 1);
   const lesson = /^(?:(?:Simplified|Traditional) )?(L\d+)(?=[_ .]|$)/i.exec(name)?.[1];
   if (!lesson) return {};
-  const prefix = name.match(/^(L\d+_.+?)_(?:词汇句型_悬停|朗读文本_悬停|练习_悬停|Canvas词汇)\.md$/i)?.[1];
-  const suffix = "_词汇句型_悬停.md";
+  const prefix = name.match(/^(L\d+_.+?)_(?:词汇句型_悬停|词汇_悬停|朗读文本_悬停|练习_悬停|Canvas词汇)\.md$/i)?.[1];
+  // A lesson's word list is "词汇句型" (words and patterns) or, when it has no patterns, plain "词汇".
+  const suffixes = ["_词汇句型_悬停.md", "_词汇_悬停.md"];
   const candidates = siblings.filter((file) =>
-    file.startsWith(directory + lesson + "_") && !file.slice(directory.length).includes("/") && file.endsWith(suffix),
+    file.startsWith(directory + lesson + "_") && !file.slice(directory.length).includes("/") && suffixes.some((end) => file.endsWith(end)),
   );
-  const vocabulary = prefix ? candidates.find((file) => file === directory + prefix + suffix) :
+  const vocabulary = prefix ? suffixes.map((end) => directory + prefix + end).find((file) => candidates.includes(file)) :
     /^(?:Simplified|Traditional) L\d+\.pinyin\.json$/i.test(name) && candidates.length === 1 ? candidates[0] : undefined;
-  const base = vocabulary?.slice(0, -suffix.length);
+  const suffix = vocabulary && suffixes.find((end) => vocabulary.endsWith(end));
+  const base = vocabulary && suffix && vocabulary.slice(0, -suffix.length);
   const passage = base && base + "_朗读文本_悬停.md";
   const assigned = base && base + "_Canvas词汇.md";
   return {
@@ -46,8 +48,10 @@ export function indexLessonHelp(vocabulary: string, passage: string, assignedLis
     const sections = text.split(/^##[\t ]+/m).slice(1);
     const heading = { vocabulary: "词汇", "Textbook pattern": "句型", "Lesson passage": "课文" }[source];
     const section = sections.find((part) => part.split(/\r?\n/, 1)[0].trim() === heading);
-    if (!section) return;
-    const body = section.replace(/^[^\n]*\n?/, "");
+    // A word list without a 词汇 heading (for example a teacher's list and the full book list) is read whole.
+    const whole = source === "vocabulary" && !section && !sections.some((part) => part.split(/\r?\n/, 1)[0].trim() === "句型");
+    if (!section && !whole) return;
+    const body = section ? section.replace(/^[^\n]*\n?/, "") : text;
     if (source === "vocabulary") {
       for (const [, term, reading, meaning] of body.matchAll(annotation)) {
         if (reading.trim() && meaning.trim()) {

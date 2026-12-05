@@ -189,6 +189,12 @@ try {
         "## 句型", "她会{{处理|chǔlǐ|handle}}这个问题。", "请先{{处理|chǔlǐ|handle}}这封信。",
       ].join("\n\n"),
       "L19_Fixture_朗读文本_悬停.md": "# Passage\n\n## 课文\n\n他们已经{{处理|chǔlǐ|handle}}了这件事。",
+      // A plain 词汇 word list with no 词汇 heading: a teacher's list and the full book list.
+      "L21_Plain_词汇_悬停.md": [
+        "# Plain word list", "## Teacher's list", "{{关怀|guānhuái|warm solicitude; show care for}}",
+        "## Full textbook list", "{{关怀|guānhuái|warm solicitude; show care for}}、{{寻找|xúnzhǎo|look for}}",
+      ].join("\n\n"),
+      "L21_Plain_朗读文本_悬停.md": "# Passage\n\n## 课文\n\n老人需要{{关怀|guānhuái|care}}。",
       [scanName]: JSON.stringify({
         title: "Synthetic scan",
         pages: [{
@@ -253,6 +259,15 @@ try {
     await lessonPage.getByRole("button", { name: "Chinese reading aid" }).first().click();
     await expect(term).toHaveCount(0);
     await expect(lessonPage.getByAltText("Textbook scan, printed page 224")).toBeVisible();
+  });
+  await step("a lesson whose word list is plain 词汇 still gives word help", async () => {
+    // The lesson list stays open after the previous step opened a file.
+    const browse = lessonPage.getByRole("button", { name: "Browse lessons" });
+    if (await browse.isVisible()) await browse.click();
+    await lessonPage.getByRole("list", { name: "L21 Plain" }).getByRole("button", { name: /朗读文本/ }).click();
+    const term = lessonPage.getByRole("article").first().getByRole("button", { name: /^关怀:.*Textbook vocabulary note/s });
+    await term.hover();
+    await expect(lessonPage.getByRole("tooltip")).toContainText("warm solicitude; show care for");
   });
   await lessonContext.close();
 
