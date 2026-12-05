@@ -43,7 +43,18 @@ async function fixture() {
   return (await import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].text).toString('base64'))).default;
 }
 async function saved(){await expect(page.locator('.save-bar')).toContainText('Saved on this device')}
-async function snapshot(){await saved();return page.evaluate('(async()=>{'+snapshotScript+'})()')}
+// The save bar can still show the previous "Saved" state right after an action, so
+// poll the stored snapshot until the awaited condition holds instead of trusting one read.
+async function snapshot(ready=()=>true){
+  let last;
+  for(let i=0;i<50;i++){
+    await saved();
+    last=await page.evaluate('(async()=>{'+snapshotScript+'})()');
+    if(ready(last.workspace))return last;
+    await delay(200);
+  }
+  return last;
+}
 try {
   const blob=await fixture(), backup=join(output,'synthetic-learner-recovery.lumen.zip');
   await writeFile(backup,new Uint8Array(await blob.arrayBuffer()));
@@ -93,12 +104,12 @@ try {
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   await page.reload();await saved();await expect(course).toHaveValue('course-a');await expect(preview).toContainText('2 matching reviewed questions');
   await builder.getByRole('button',{name:'Start test',exact:true}).click();
-  const started=await snapshot(),run=started.workspace.assessmentRuns.at(-1);
+  const started=await snapshot(w=>w.assessmentRuns?.length>0),run=started.workspace.assessmentRuns.at(-1);
   assert.equal(run.mode,'test');assert.equal(run.deadline-run.started,7*60000);assert.equal(run.collectionId,'quiz:learner-course:course-a');assert.deepEqual(run.items.map(q=>q.id),['a1','a2']);
   await page.getByRole('radio',{name:'Alpha',exact:true}).check();await page.getByRole('button',{name:'Next',exact:true}).click();
   await page.getByRole('radio',{name:'Alpha',exact:true}).check();await page.getByRole('button',{name:'Review and submit',exact:true}).click();await page.getByRole('button',{name:'Submit exam',exact:true}).click();
   await expect(page.getByRole('heading',{name:'2 of 2 correct',exact:true})).toBeVisible();await page.getByRole('button',{name:'Back to quizzes',exact:true}).click();
-  const completed=await snapshot();assert.ok(completed.workspace.assessmentRuns.at(-1).submitted!==undefined);
+  const completed=await snapshot(w=>w.assessmentRuns?.at(-1)?.submitted!==undefined);assert.ok(completed.workspace.assessmentRuns.at(-1).submitted!==undefined);
   await expect(page).not.toHaveURL(/[&#]run=/);
   pass('phone no-match recovery after reload clears narrowing filters, focuses updated preview and launches the exact course/order/count/timer without changing session preferences');
   await course.selectOption('course-empty');await expect(preview).toContainText('0 matching reviewed questions');
@@ -108,7 +119,7 @@ try {
   await expect(preview).toBeFocused();await expect(course).toHaveValue('');await expect(preview).toContainText('3 matching reviewed questions');
   await expect(count).toHaveValue('2');await expect(feedback).toHaveValue('test');await expect(timer).toHaveValue('7');await expect(shuffle).not.toBeChecked();
   await builder.getByRole('button',{name:'Start test',exact:true}).click();
-  const final=await snapshot(),last=final.workspace.assessmentRuns.at(-1);
+  const final=await snapshot(w=>w.assessmentRuns?.length>1),last=final.workspace.assessmentRuns.at(-1);
   assert.equal(last.collectionId,'quiz:learner');assert.equal(last.items.length,2);assert.equal(last.deadline-last.started,7*60000);assert.equal(last.mode,'test');assert.deepEqual(errors,[]);
   pass('an empty course widens only after explicit All courses action, surviving reload and preserving length/order/mode/timer in a real launch');
   report.status='passed';

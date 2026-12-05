@@ -10,12 +10,15 @@ const browser = await chromium.launch({
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
 });
 const p = await (await browser.newContext()).newPage();
-let dialogs = [],
-  answerDialog = "accept";
-p.on("dialog", (d) => {
-  dialogs.push(d.message());
-  answerDialog === "accept" ? d.accept() : d.dismiss();
-});
+// Confirmations are Lumen's own modal (askConfirm), not native dialogs: Cancel
+// is focused first, the confirming button is reached by Tab. Messages are logged.
+const dialogs = [];
+const confirmDialog = async () => {
+  const dialog = p.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  dialogs.push(await dialog.locator(".confirm-message").innerText());
+  return dialog;
+};
 const observed = [];
 const note = (s) => {
   observed.push(s);
@@ -33,7 +36,7 @@ const active = () =>
     };
   });
 // Press Tab until the focused element's text matches, then return it. Keyboard only.
-async function tabTo(match, limit = 120) {
+async function tabTo(match, limit = 400) {
   for (let i = 0; i < limit; i++) {
     await p.keyboard.press("Tab");
     const a = await active();
@@ -41,16 +44,19 @@ async function tabTo(match, limit = 120) {
   }
   throw new Error("Could not tab to " + match);
 }
+// Mode tiles read "<icon><Name><description>", e.g. "✓TestFeedback after submission".
+const isMode = (a, name) =>
+  a.tag === "BUTTON" && new RegExp("^\\S?\\s*" + name).test(a.text);
 try {
   await p.goto(base);
   await expect(p.locator(".save-bar")).toContainText("Saved on this device");
-  await tabTo("Study sets");
+  await tabTo("Practice");
   await p.keyboard.press("Enter");
   expect((await active()).id).toBe("main-content");
   note("page change moves focus to #main-content");
   await tabTo((a) => String(a.cls).includes("set-title-button"));
   await p.keyboard.press("Enter");
-  await tabTo((a) => a.text.endsWith("Test") && a.tag === "BUTTON");
+  await tabTo((a) => isMode(a, "Test"));
   await p.keyboard.press("Enter");
   await tabTo((a) => /^Start test/i.test(a.text));
   await p.keyboard.press("Enter");
@@ -58,14 +64,17 @@ try {
   await expect(p.getByRole("button", { name: "Back to set" })).toHaveCount(0);
   note("unsubmitted set test shows Leave test instead of Back to set");
   // Declining the leave prompt keeps the test open.
-  answerDialog = "dismiss";
   await tabTo("Leave test");
   await p.keyboard.press("Enter");
+  await confirmDialog();
   expect(dialogs.at(-1)).toContain("Leave this test without submitting");
+  expect((await active()).text).toBe("Cancel");
+  await p.keyboard.press("Enter");
+  await expect(p.getByRole("dialog")).toHaveCount(0);
   await expect(p.getByText("Submit test")).toBeVisible();
   note("dismissing Leave test keeps the test open");
   // Sidebar navigation is blocked mid-test and definitions stay hidden.
-  await tabTo("Study sets");
+  await tabTo("Practice");
   await p.keyboard.press("Enter");
   await expect(
     p.getByText("Submit the set test, or choose Leave test"),
@@ -81,11 +90,15 @@ try {
         (a.tag === "INPUT" || a.tag === "SELECT") &&
         a.id !== "workspace-search",
     );
-    if (a.tag === "SELECT") await p.keyboard.press("ArrowDown");
+    if (a.tag === "SELECT") {
+      // Native select popups are not driven by ArrowDown on macOS Chrome; type-ahead
+      // with the first character of the first real option selects it from the keyboard.
+      const first = await p.evaluate(() => document.activeElement.options[1].text[0]);
+      await p.keyboard.type(first);
+    }
     else if (a.type === "radio") await p.keyboard.press("Space");
     else await p.keyboard.type("keyboard answer");
   }
-  answerDialog = "accept";
   await tabTo("Submit test");
   await p.keyboard.press("Enter");
   await expect(p.locator(".result-hero")).toBeVisible();
@@ -97,7 +110,7 @@ try {
   // Write practice: after Check answer, focus lands on Continue.
   await tabTo("Return to set");
   await p.keyboard.press("Enter");
-  await tabTo((a) => a.text.endsWith("Write") && a.tag === "BUTTON");
+  await tabTo((a) => isMode(a, "Write"));
   await p.keyboard.press("Enter");
   await tabTo((a) => /^Start write/i.test(a.text));
   await p.keyboard.press("Enter");
@@ -110,7 +123,7 @@ try {
   await p.keyboard.press("Enter");
   await tabTo((a) => a.text === "Back to set");
   await p.keyboard.press("Enter");
-  await tabTo((a) => a.text.endsWith("Flashcards") && a.tag === "BUTTON");
+  await tabTo((a) => isMode(a, "Flashcards"));
   await p.keyboard.press("Enter");
   await tabTo((a) => /^Start flashcards/i.test(a.text));
   await p.keyboard.press("Enter");
@@ -128,11 +141,14 @@ try {
   await tabTo((a) => a.text === "Back to set");
   await p.keyboard.press("Enter");
   const before = await p.locator(".resume-bar").count();
-  await tabTo((a) => a.text.endsWith("Test") && a.tag === "BUTTON");
+  await tabTo((a) => isMode(a, "Test"));
   await p.keyboard.press("Enter");
   await tabTo((a) => /^Start test/i.test(a.text));
   await p.keyboard.press("Enter");
   await tabTo("Leave test");
+  await p.keyboard.press("Enter");
+  await confirmDialog();
+  await tabTo((a) => a.text === "Leave test" && a.cls === "danger");
   await p.keyboard.press("Enter");
   await expect(p.locator(".mode-grid")).toBeVisible();
   expect(await p.locator(".resume-bar").count()).toBe(before);
