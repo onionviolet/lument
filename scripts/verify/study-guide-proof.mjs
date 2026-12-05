@@ -189,6 +189,16 @@ try {
   await expect(page.locator(".study-guides > p[role=status]")).toContainText("already here with this exact content");
   ok("importing the same guide again adds nothing");
 
+  // 7b. Progress lists the guide's standing and opens it at the first miss.
+  await openSidebarPage(page, "Progress");
+  const guideTable = page.getByRole("region", { name: "Study guides", exact: true });
+  const row = guideTable.getByRole("row", { name: /Unit 4 review, worked and checkable/ });
+  await expect(row.getByRole("cell").nth(1)).toHaveText("1");
+  await row.getByRole("button", { name: /Open first miss in Unit 4 review/ }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Unit 4 review, worked and checkable" })).toBeVisible();
+  await expect(item(page, "Q6")).toBeInViewport();
+  ok("Progress shows the guide's misses and opens the guide at its first miss");
+
   // 8. Exam window locks the guide.
   await page.locator(".guide-policy summary").click();
   const pad = (n) => String(n).padStart(2, "0");

@@ -38,3 +38,8 @@
 .forecast-table td { display: flex; align-items: center; gap: 10px; }
 .forecast-count { min-width: 2.5ch; font-weight: 600; }
 .forecast-bar { display: block; height: 8px; background: var(--accent); }
+.guide-progress { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.guide-progress th, .guide-progress td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.guide-progress thead th { font-weight: 600; font-size: 13px; }
+.guide-progress tbody th { font-weight: 500; }
+.guide-progress td:last-child { text-align: right; white-space: nowrap; }
