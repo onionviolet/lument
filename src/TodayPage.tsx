@@ -79,6 +79,8 @@ export default function Today({
     run: reviewQuestions, question: true,
   });
   const doneReadings = today.readings.filter((r) => r.item.done);
+  // With nothing queued, the one next step: practice a set you have, else add material.
+  const emptyNext = rows.length || doneReadings.length ? "" : w.sets.length ? "browse" : "add";
   const LIMIT = 5;
   const shown = expanded ? rows : rows.slice(0, LIMIT);
   function row(entry: Row, i: number) {
@@ -166,7 +168,7 @@ export default function Today({
         ) : (
           <p className="muted">
             {[nextCard, nextQuestion].filter(Boolean).join(" ") ||
-              "Cards and questions come back here when their review is due, and readings on their class day."}
+              "Today lists cards and questions when their review is due, and readings on their class day. Nothing is due yet."}
           </p>
         )}
         {rows.length > LIMIT && (
@@ -181,8 +183,8 @@ export default function Today({
           </details>
         )}
         <p className="today-more muted small">
-          <button className="quiet small" onClick={browse} disabled={!enabled}>Browse study sets</button>
-          <button className="quiet small" onClick={add} disabled={!enabled}>Quick capture</button>
+          <button className={emptyNext === "browse" ? "primary small" : "quiet small"} onClick={browse} disabled={!enabled}>Browse study sets</button>
+          <button className={emptyNext === "add" ? "primary small" : "quiet small"} onClick={add} disabled={!enabled}>Quick capture</button>
         </p>
       </section>
       {today.upcoming.length > 0 && (

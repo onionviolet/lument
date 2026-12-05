@@ -427,6 +427,11 @@ export function CourseHome({
               make cards from a course source.
             </p>
           )}
+          {!r.sets.length && !filter && (
+            <button className="primary" onClick={() => onTab("Readings")}>
+              Open course sources
+            </button>
+          )}
         </>
       )}
       {current === "Quizzes" && (
@@ -451,6 +456,11 @@ export function CourseHome({
               Create a source-linked question collection from a course source
               to find it here.
             </p>
+          )}
+          {!r.collections.length && (
+            <button className="primary" onClick={() => onTab("Readings")}>
+              Open course sources
+            </button>
           )}
         </>
       )}

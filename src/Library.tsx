@@ -1339,6 +1339,11 @@ export function Sources({
                     Bring PDF, Word, Markdown or plain text. Your originals and
                     your notes remain separate.
                   </p>
+                  {!sourceTerm && !librarySources.length && (
+                    <button className="primary" onClick={() => (onAddCourseSource ? onAddCourseSource() : sa(true))}>
+                      Add a source
+                    </button>
+                  )}
                 </Empty>
               )}
             </>
