@@ -11,8 +11,8 @@ const origin = `http://127.0.0.1:${port}`;
 
 const fixture = spawnSync(
   process.execPath,
-  ["node_modules/vitest/vitest.mjs", "run", "src/emt-proof-fixture.test.ts", "src/transfer-practice.test.ts"],
-  { env: { ...process.env, EMT_PROOF_OUT: "work/emt-proof" }, stdio: "inherit" },
+  ["node_modules/vitest/vitest.mjs", "run", "src/emt-proof-fixture.test.ts", "src/transfer-practice.test.ts", "src/stage3-proof-fixture.test.ts"],
+  { env: { ...process.env, EMT_PROOF_OUT: "work/emt-proof", STAGE3_PROOF_OUT: "work/stage3-proof" }, stdio: "inherit" },
 );
 if (fixture.status !== 0) process.exit(fixture.status ?? 1);
 

@@ -10,6 +10,9 @@ import { mkdir, writeFile } from "node:fs/promises";
 
 const base = (process.env.LUMEN_URL || "http://127.0.0.1:5192").replace(/\/$/, "");
 const FIX = "work/emt-proof";
+// Stage 3 surfaces use a separate synthetic backup (exam profiles, a guide, a submitted rehearsal).
+// `npm run proof` generates it (src/stage3-proof-fixture.test.ts); or point LUMEN_STAGE3_FIXTURE at it.
+const STAGE3 = process.env.LUMEN_STAGE3_FIXTURE || "work/stage3-proof/stage3.lumen.zip";
 const OUT = process.env.LUMEN_PROOF_OUT || "work/proof-output";
 const PAGES = [
   "Study",
@@ -42,14 +45,14 @@ async function nav(page, label) {
     await target.selectOption("emt");
   }
 }
-async function fresh(viewport, scheme) {
+async function fresh(viewport, scheme, fixture = `${FIX}/emt-synthetic.lumen.zip`) {
   const ctx = await browser.newContext({ viewport, colorScheme: scheme, timezoneId: "America/New_York" });
   const page = await ctx.newPage();
   page.setDefaultTimeout(10000);
   await page.goto(base);
   await saved(page);
   await nav(page, "Settings & backup");
-  await page.locator("input[type=file]").setInputFiles(`${FIX}/emt-synthetic.lumen.zip`);
+  await page.locator("input[type=file]").setInputFiles(fixture);
   const also = page.getByRole("checkbox", { name: /Also use this backup/ });
   if (await also.count()) await also.check();
   await page.getByRole("button", { name: "Restore validated backup", exact: true }).click();
@@ -82,6 +85,37 @@ for (const [name, viewport, scheme] of layouts) {
       });
     console.log(`SCAN ${name} / ${label}: ${res.violations.length} rule(s) violated`);
   }
+  await ctx.close();
+}
+
+// Stage 3 surfaces: exam profile (details, editor, rehearsal panel), a submitted rehearsal
+// result, and Library collection groups.
+async function scan(page, name, label) {
+  await page.waitForTimeout(500);
+  const res = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  for (const v of res.violations)
+    report.push({ layout: name, page: label, rule: v.id, impact: v.impact, help: v.help, nodes: v.nodes.length, sample: v.nodes[0]?.target?.join(" ") });
+  console.log(`SCAN ${name} / ${label}: ${res.violations.length} rule(s) violated`);
+}
+for (const [name, viewport, scheme] of layouts) {
+  const { ctx, page } = await fresh(viewport, scheme, STAGE3);
+  await openSidebarPage(page, "Questions");
+  await page.getByLabel("Exam profile").selectOption({ label: "Number theory midterm (synthetic)" });
+  await saved(page);
+  await scan(page, name, "Questions with exam profile and rehearsal panel");
+  await page.locator(".exam-profile > summary").click();
+  await scan(page, name, "Exam profile details open");
+  await page.getByRole("button", { name: "Edit exam details" }).click();
+  await scan(page, name, "Exam profile editor open");
+  await page.getByRole("button", { name: "Cancel" }).first().click();
+  await openSidebarPage(page, "Make questions");
+  await page.waitForTimeout(800);
+  await scan(page, name, "Library collection groups");
+  await page.getByText(/Number theory · Remainders · test/).first().click();
+  await page.waitForTimeout(1000);
+  await expect(page.getByText("Results by part").first()).toBeVisible();
+  await expect(page.getByText("Misses by guide section").first()).toBeVisible();
+  await scan(page, name, "Rehearsal result: results by part and misses by guide section");
   await ctx.close();
 }
 
