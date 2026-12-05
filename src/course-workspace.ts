@@ -1,3 +1,4 @@
+import { knownCourseTabs } from "./course-tabs";
 import type { Course, Note, Workspace, Mode } from "./model";
 import type { ChoiceItem } from "./assessment";
 import { hasTag } from "./note-links";
@@ -193,6 +194,9 @@ export type Navigation = {
   quizItemId?: string;
   quizOrigin?: "courses" | "questions" | "stats";
   noteId?: string;
+  // A study guide and one of its items (a question id in the guide's sheet).
+  guideId?: string;
+  guideBlock?: string;
 };
 export type NavigationPreferences = {
   pins: string[];
@@ -226,6 +230,7 @@ const pages = new Set([
   "ai",
   "questions",
   "quiz",
+  "guides",
   "trash",
 ]);
 function validPosition(x: unknown): x is Navigation {
@@ -248,6 +253,8 @@ function validPosition(x: unknown): x is Navigation {
       n.quizRunId,
       n.quizItemId,
       n.noteId,
+      n.guideId,
+      n.guideBlock,
     ].every((v) => v === undefined || typeof v === "string") &&
     (n.sourcePage === undefined ||
       (Number.isInteger(n.sourcePage) && n.sourcePage > 0))
@@ -279,15 +286,7 @@ export function readNavigation(): NavigationPreferences {
           ? Object.fromEntries(
               Object.entries(x.tabs).filter(
                 (entry): entry is [string, string] =>
-                  typeof entry[1] === "string" &&
-                  [
-                    "Overview",
-                    "Reading schedule",
-                    "Sources & notes",
-                    "Lessons & artifacts",
-                    "Practice & questions",
-                    "Websites",
-                  ].includes(entry[1]),
+                  typeof entry[1] === "string" && knownCourseTabs.has(entry[1]),
               ),
             )
           : {},

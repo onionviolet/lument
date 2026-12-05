@@ -27,7 +27,7 @@ import {
 import { Modal, Rich } from "./ui";
 import { download } from "./storage";
 import { primitives } from "./primitives";
-import { StudySheetView, readSheetFile } from "./StudySheetView";
+import { StudySheetView } from "./StudySheetView";
 import type { StudySheet } from "./study-sheet";
 import {
   organizationContext,
@@ -85,8 +85,7 @@ export default function AIWorkspace({
     [busy, setBusy] = useState(false),
     [approvedOffDevice, setApprovedOffDevice] = useState(false),
     [discardAck, setDiscardAck] = useState(""),
-    [artifactId, setArtifactId] = useState(initialArtifact),
-    [fileSheet, setFileSheet] = useState<StudySheet | null>(null);
+    [artifactId, setArtifactId] = useState(initialArtifact);
   const [questionCount, setQuestionCount] = useState(5);
   const [questionFormat, setQuestionFormat] = useState(initialFormat);
   const [assessmentTarget, setAssessmentTarget] = useState(initialTarget);
@@ -332,27 +331,6 @@ export default function AIWorkspace({
         <p>You can select material and keep reviewing saved drafts. To prepare a model request, enable assistance and configure a permitted model in Settings. Reading and practice work without AI.</p>
         <button onClick={openSettings}>Set up AI assistance</button>
       </section>}
-      <details className="panel">
-        <summary>Open a study sheet file</summary>
-        <p className="muted small">View a sheet (.sheet.json) in the same illustrated format as the PDF. Nothing is stored.</p>
-        <input
-          type="file"
-          accept=".json,application/json"
-          aria-label="Study sheet file"
-          onChange={async (e) => {
-            const f = e.target.files?.[0];
-            if (!f) return;
-            try {
-              setFileSheet(await readSheetFile(f));
-              setError("");
-            } catch (err) {
-              setFileSheet(null);
-              setError((err as Error).message);
-            }
-          }}
-        />
-        {fileSheet && <StudySheetView sheet={fileSheet} />}
-      </details>
       <div className="ai-layout">
         <section className="panel">
           <h2>1 · Find and select</h2>

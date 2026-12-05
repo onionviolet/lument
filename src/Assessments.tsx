@@ -303,7 +303,7 @@ export default function Assessments({
   return (
     <>
       {run ? <h1 className="sr-only">{run.submitted === undefined ? "Quiz" : "Quiz results"}</h1> : <div className="page-top">
-        <h1>Question collections</h1>
+        <h1>Make questions</h1>
         <p>
           Write questions from a passage, check each against its source, then
           practice them.

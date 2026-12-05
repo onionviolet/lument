@@ -30,13 +30,14 @@ describe("location bar", () => {
     const html = renderToStaticMarkup(<LocationBar course={course("c1", "SYN 101 · Synthetic course")} page="set"
       item="SYNTHETIC linked" enabled openTab={noop} />);
     expect(html).toContain(">SYN 101</button>");
-    expect(html).toContain(">Practice &amp; questions</button>");
+    expect(html).toContain(">Cards</button>");
     expect(html).toContain('aria-current="page" class="location-item">SYNTHETIC linked');
-    expect(html).toMatch(/Other course sections.*Sources &amp; notes/);
+    expect(html).toMatch(/Other course sections.*Readings.*Quizzes/);
   });
   it("marks the course tab as the current place on the course page", () => {
     const html = renderToStaticMarkup(<LocationBar course={course("c1", "SYN 101 · Synthetic course")} page="courses"
-      tab="Sources &amp; notes" enabled openTab={noop} />);
+      tab="Sources & notes" enabled openTab={noop} />);
+    expect(html).toContain('<span aria-current="page">Readings</span>');
     expect(html).toContain('aria-current="page"');
     expect(html).not.toContain("Other course sections");
   });

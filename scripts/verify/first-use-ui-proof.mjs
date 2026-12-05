@@ -42,7 +42,7 @@ try {
   await expect(button('Add course material')).not.toBeVisible();
   passed.push('General practice defaults, explicit EMT target, unavailable launches disabled, course route opens practice');
 
-  await page.getByRole('group', {name:'Course sections'}).getByRole('button', {name:'Lessons & artifacts',exact:true}).click();
+  await page.getByRole('group', {name:'Course sections'}).getByRole('button', {name:'More',exact:true}).click();
   await expect(button('Check response')).toBeVisible();
   await expect(page.getByRole('textbox', {name:'Unit 1 title',exact:true})).not.toBeVisible();
   await page.getByText('Edit course structure', {exact:true}).click();

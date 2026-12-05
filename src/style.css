@@ -5740,3 +5740,19 @@ button.diagram-marker {
 .today-upcoming-panel li small {
   color: var(--muted);
 }
+
+/* Cards can be grouped by set or by grouped deck. */
+.group-by {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -8px 0 12px;
+}
+.group-by button[aria-pressed="true"] {
+  color: var(--accent);
+  font-weight: 600;
+}
+.course-guide-pick {
+  max-width: 420px;
+  margin-bottom: 12px;
+}
