@@ -38,6 +38,7 @@ import { importItembankBank } from "./itembank-import";
 import { Rich, date } from "./ui";
 import { shuffled } from "./engine";
 import { download } from "./storage";
+import { collectionGroups } from "./collection-groups";
 
 export default function Assessments({
   w,
@@ -93,6 +94,7 @@ export default function Assessments({
   const [checkedDraft, setCheckedDraft] = useState<QuestionCollection>();
   const runId = onRunChange ? routedRunId : localRunId;
   const setRunId = onRunChange ?? setLocalRunId;
+  const groups = useMemo(() => collectionGroups(w), [w]);
   const c = w.questionCollections?.find((c) => c.id === selected),
     draft = w.questionDrafts?.find((d) => d.id === draftId),
     run = activeTest(w) || w.assessmentRuns?.find((r) => r.id === runId);
@@ -651,28 +653,45 @@ export default function Assessments({
               ))}
             </section>
           )}
-          <div className="source-grid">
-            {(w.questionCollections || []).map((c) => (
-              <button
-                className="panel"
-                key={c.id}
-                onClick={() => {
-                  setSelected(c.id);
-                  setSubset([]);
-                }}
-              >
-                <h3>{c.title}</h3>
-                <p>
-                  {c.items.length} questions ·{" "}
-                  {
-                    c.items.filter((q) => questionReview(w, q, now).isDue)
-                      .length
-                  }{" "}
-                  due
-                </p>
-              </button>
-            ))}
-          </div>
+          {groups.map((g, gi) => {
+            const label = g.label;
+            const tiles = (
+              <div className="source-grid">
+                {g.collections.map((c) => (
+                  <button
+                    className="panel"
+                    key={c.id}
+                    onClick={() => {
+                      setSelected(c.id);
+                      setSubset([]);
+                    }}
+                  >
+                    <h3>{c.title}</h3>
+                    <p>
+                      {c.items.length} questions ·{" "}
+                      {
+                        c.items.filter((q) => questionReview(w, q, now).isDue)
+                          .length
+                      }{" "}
+                      due
+                    </p>
+                  </button>
+                ))}
+              </div>
+            );
+            const heading = label;
+            return g.collections.length > 6 ? (
+              <details key={g.kind + label} className="collection-group" open={gi === 0}>
+                <summary>{heading} ({g.collections.length}){g.kind === "course" ? " · In your courses" : ""}</summary>
+                <section aria-label={`${label} collections`}>{tiles}</section>
+              </details>
+            ) : (
+              <section key={g.kind + label} className="collection-group" aria-label={`${label} collections`}>
+                <h3>{heading} <span className="muted">({g.collections.length}){g.kind === "course" ? " · In your courses" : ""}</span></h3>
+                {tiles}
+              </section>
+            );
+          })}
           {c && (
             <section className="panel">
               <div className="row between wrap">
