@@ -159,7 +159,7 @@ a {
 .eyebrow {
   display: block;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.01em;
   line-height: 1.6;
@@ -243,14 +243,14 @@ a {
   margin-right: 2px;
 }
 .sidebar-caption {
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 1.4px;
   color: var(--muted);
   font-weight: 650;
 }
 .brand + .sidebar-caption {
   margin: 17px 10px 40px;
-  font-size: 8px;
+  font-size: 11px;
 }
 nav {
   display: flex;
@@ -331,6 +331,10 @@ nav button,
   max-width: 480px;
   flex: 1;
 }
+.search input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
 .search input {
   border: 0;
   background: transparent;
@@ -340,7 +344,7 @@ nav button,
   padding: 12px 0;
 }
 .search kbd {
-  font-size: 10px;
+  font-size: 11px;
   border: 1px solid var(--line);
   border-radius: 4px;
   padding: 4px;
@@ -371,7 +375,7 @@ nav button,
   display: none;
 }
 .save-bar {
-  font-size: 10px;
+  font-size: 12px;
   padding: 7px 44px;
   color: var(--muted);
   display: flex;
@@ -381,7 +385,7 @@ nav button,
   flex-wrap: wrap;
 }
 .save-bar .small {
-  font-size: 10px;
+  font-size: 12px;
   padding: 3px 6px;
 }
 .save-bar.failed {
@@ -478,7 +482,7 @@ main {
   font-weight: 400;
 }
 .stat div > span {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--muted);
 }
 .stat-icon {
@@ -536,7 +540,7 @@ main {
   box-shadow: 0 5px 20px #44408209;
 }
 .set-tile .badge {
-  font-size: 10px;
+  font-size: 11px;
   background: #f1f1f9;
   color: #69677d;
 }
@@ -576,10 +580,10 @@ main {
   padding-top: 8px;
 }
 .tile-footer .small {
-  font-size: 9px;
+  font-size: 11px;
 }
 .tile-footer button {
-  font-size: 10px;
+  font-size: 12px;
   padding: 5px 0;
 }
 .course-strip {
@@ -600,7 +604,7 @@ main {
   flex: 1;
 }
 .course-teaser .eyebrow {
-  font-size: 8px;
+  font-size: 11px;
   margin-bottom: 4px;
 }
 .course-teaser h3 {
@@ -608,7 +612,7 @@ main {
   margin: 0 0 4px;
 }
 .course-teaser p {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--muted);
   margin: 0;
   font-weight: 400;
@@ -641,7 +645,7 @@ footer {
   max-width: 1380px;
   margin: auto;
   padding: 0 44px 25px;
-  font-size: 9px;
+  font-size: 12px;
   color: var(--muted);
   display: flex;
   justify-content: space-between;
@@ -731,11 +735,11 @@ footer {
   letter-spacing: -0.3px;
 }
 .flashcard .eyebrow {
-  font-size: 10px;
+  font-size: 11px;
   margin: 0;
 }
 .flip-hint {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--muted);
 }
 .card-image {
@@ -1208,7 +1212,7 @@ summary {
   overflow-wrap: anywhere;
 }
 .match-tile .eyebrow {
-  font-size: 8px;
+  font-size: 11px;
   margin-bottom: 8px;
 }
 .match-tile.matched {
@@ -1238,7 +1242,7 @@ summary {
   margin: 0;
 }
 .source-grid .badge {
-  font-size: 10px;
+  font-size: 11px;
 }
 .source-grid > button > span:last-child {
   font-size: 11px;
@@ -1573,7 +1577,7 @@ summary {
     font-size: 23px;
   }
   .stat div > span {
-    font-size: 9px;
+    font-size: 11px;
   }
   .set-grid,
   .source-grid {
@@ -1652,7 +1656,7 @@ summary {
   }
   .save-bar {
     padding: 6px 18px;
-    font-size: 9px;
+    font-size: 12px;
   }
   .home-heading h1 {
     font-size: 28px;
@@ -1668,10 +1672,10 @@ summary {
     font-size: 22px;
   }
   .stat b small {
-    font-size: 10px;
+    font-size: 11px;
   }
   .stat div > span {
-    font-size: 9px;
+    font-size: 11px;
     display: block;
     line-height: 1.5;
   }
@@ -1690,7 +1694,7 @@ summary {
     padding: 17px;
   }
   .section-heading .link-text {
-    font-size: 10px;
+    font-size: 12px;
     padding: 5px;
   }
   .page-top {
@@ -1816,7 +1820,7 @@ summary {
     gap: 7px;
   }
   footer {
-    font-size: 8px;
+    font-size: 11px;
     padding: 0 18px 20px;
   }
   .page-top > .row > select {
@@ -3622,7 +3626,7 @@ kbd {
   margin: 0 0 1em;
 }
 .lesson-reader[data-han] .rich > p:has(~ h2):not(h2 ~ p) {
-  font-size: .68em;
+  font-size: .7em;
   line-height: 1.7;
   color: var(--lesson-muted);
 }
@@ -3729,7 +3733,7 @@ kbd {
   scroll-margin-top: 1rem;
 }
 .lesson-reader[data-han] .lesson-intro .rich > p {
-  font-size: .68em;
+  font-size: .7em;
   line-height: 1.7;
   color: var(--lesson-muted);
 }
@@ -4953,7 +4957,7 @@ nav.lesson-tabs button {
 }
 .lesson-about {
   margin: 0 0 1em;
-  font-size: .62em;
+  font-size: .7em;
   color: var(--muted);
 }
 .lesson-about summary {
