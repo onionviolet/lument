@@ -254,8 +254,8 @@ function ResultsByPart({ run, lines }: { run: AssessmentRun; lines: ReturnType<t
             return (
               <tr key={p.id}>
                 <th scope="row">{p.label}</th>
-                <td data-label="Correct">{pending === own.length ? "Not marked yet" : `${correct} of ${own.length - pending}`}</td>
-                <td data-label="Missed or unchecked">{pending === own.length ? "Not marked yet" : own.length - correct - pending}</td>
+                <td data-label="Correct">{!own.length ? "No questions" : pending === own.length ? "Not marked yet" : `${correct} of ${own.length - pending}`}</td>
+                <td data-label="Missed or unchecked">{!own.length ? "No questions" : pending === own.length ? "Not marked yet" : own.length - correct - pending}</td>
                 <td data-label="Awaiting mark">{pending}</td>
               </tr>
             );
@@ -268,7 +268,7 @@ function ResultsByPart({ run, lines }: { run: AssessmentRun; lines: ReturnType<t
 
 function MissesByGuide({ w, run }: { w: Workspace; run: AssessmentRun }) {
   const map = useMemo(() => missMap(w, run), [w, run]);
-  if (!map.total || !map.groups.length) return null;
+  if (!map.groups.length && !map.unlinked.length) return null;
   const tail = (entry: MissEntry) => [
     entry.part ? `missed in ${entry.part}` : "",
     entry.newerRevision ? `written from ${entry.revisionUsed}; the guide has changed since` : "",
@@ -277,7 +277,7 @@ function MissesByGuide({ w, run }: { w: Workspace; run: AssessmentRun }) {
   return (
     <section className="miss-map" aria-labelledby="miss-map-title">
       <h3 id="miss-map-title">Misses by guide section</h3>
-      <p className="muted small">Each link opens the guide item the question was made from.</p>
+      {map.groups.length > 0 && <p className="muted small">Each link opens the guide item the question was made from.</p>}
       {map.groups.map((group) => (
         <div key={group.guideId}>
           <h4>{group.title}</h4>

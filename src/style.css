@@ -5714,10 +5714,6 @@ button.diagram-marker {
   text-decoration: line-through;
   color: var(--muted);
 }
-.today-mark {
-  width: 13px;
-  flex: 0 0 13px;
-}
 .today-more {
   display: flex;
   gap: 16px;
@@ -5797,6 +5793,7 @@ button.diagram-marker {
 .miss-map { margin-top: 16px; }
 .miss-map ul { margin: 4px 0 12px; padding-left: 20px; }
 .miss-map li { margin: 4px 0; }
+.miss-map h4 { margin: 20px 0 6px; }
 .miss-map a { border-radius: var(--r-s); }
 @media (hover: hover) {
   .miss-map a:hover { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }

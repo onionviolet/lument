@@ -59,8 +59,8 @@ export default function ExamProfiles({ w, change, choice, choose, blocked }: {
         </form>
       )}
       {/* While a new profile is being made, the chosen one steps aside so only one exam is on screen. */}
-      {profile && !creating && <ProfileDetails key={profile.id + profile.updated} w={w} change={change} profile={profile} blocked={blocked}
-        remove={() => { change(removeExamProfile(w, profile.id)); choose(profile.preset ? choice : NO_PROFILE); }} />}
+      {profile && <div hidden={creating}><ProfileDetails key={profile.id + profile.updated} w={w} change={change} profile={profile} blocked={blocked}
+        remove={() => { change(removeExamProfile(w, profile.id)); choose(profile.preset ? choice : NO_PROFILE); }} /></div>}
     </section>
   );
 }
@@ -169,6 +169,8 @@ function ProfileEditor({ w, profile, save, cancel }: {
   })));
   // An error names the field it is about, so focus can go there and the field is marked invalid.
   const [error, setError] = useState<{ text: string; field?: string }>();
+  // The marked field clears once it is edited; the message stays until the next save.
+  const [marked, setMarked] = useState<string>();
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (!error) return;
@@ -220,13 +222,16 @@ function ProfileEditor({ w, profile, save, cancel }: {
         parts: nextParts,
       });
     } catch (e) {
-      setError({ text: (e as Error).message, field: (e as { field?: string }).field });
+      const field = (e as { field?: string }).field;
+      setError({ text: (e as Error).message, field });
+      setMarked(field);
     }
   };
   const setPart = (i: number, patch: Partial<(typeof parts)[number]>) => setParts(parts.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   return (
-    <form ref={form} className="exam-profile-edit" aria-label="Edit exam details" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-      <label>Exam name<input aria-label="Exam name" {...(error?.field === "Exam name" ? { "aria-invalid": true, "aria-describedby": "exam-edit-error" } : {})} value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} /></label>
+    <form ref={form} className="exam-profile-edit" aria-label="Edit exam details"
+      onChange={(e) => { if (marked && (e.target as HTMLElement).getAttribute("aria-label") === marked) setMarked(undefined); }} onSubmit={(e) => { e.preventDefault(); submit(); }}>
+      <label>Exam name<input aria-label="Exam name" {...(marked === "Exam name" ? { "aria-invalid": true, "aria-describedby": "exam-edit-error" } : {})} value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} /></label>
       {w.courses.length > 0 && (
         <label>Course
           <select value={courseId} onChange={(e) => setCourseId(e.target.value)}>
@@ -235,19 +240,19 @@ function ProfileEditor({ w, profile, save, cancel }: {
           </select>
         </label>
       )}
-      <KnownInput label="Date or window" d={start} set={setStart} type="date" invalid={error?.field} />
-      {!start.unknown && <label>Window ends, optional<input aria-label="Window ends" {...(error?.field === "Window ends" ? { "aria-invalid": true, "aria-describedby": "exam-edit-error" } : {})} type="date" value={end} onChange={(e) => setEnd(e.target.value)} /></label>}
+      <KnownInput label="Date or window" d={start} set={setStart} type="date" invalid={marked} />
+      {!start.unknown && <label>Window ends, optional<input aria-label="Window ends" {...(marked === "Window ends" ? { "aria-invalid": true, "aria-describedby": "exam-edit-error" } : {})} type="date" value={end} onChange={(e) => setEnd(e.target.value)} /></label>}
       {fixed
         ? <p className="muted small">Duration, question count and format follow the mock exam Lumen runs, so they are not edited here.</p>
-        : <KnownInput label="Duration in minutes" d={duration} set={setDuration} type="number" invalid={error?.field} />}
-      <KnownInput label="Aids" d={aids} set={setAids} invalid={error?.field} />
+        : <KnownInput label="Duration in minutes" d={duration} set={setDuration} type="number" invalid={marked} />}
+      <KnownInput label="Aids" d={aids} set={setAids} invalid={marked} />
       {parts.map((x, i) => (
         <fieldset key={x.id} className="exam-part">
           <legend>{x.label || `Part ${i + 1}`}</legend>
           <label>Part name<input value={x.label} maxLength={200} onChange={(e) => setPart(i, { label: e.target.value })} /></label>
-          {!fixed && <KnownInput label={`${x.label || `Part ${i + 1}`} format`} d={x.format} set={(d) => setPart(i, { format: d })} options={EXAM_FORMATS} invalid={error?.field} />}
-          {!fixed && <KnownInput label={`${x.label || `Part ${i + 1}`} questions`} d={x.count} set={(d) => setPart(i, { count: d })} type="number" invalid={error?.field} />}
-          <KnownInput label={`${x.label || `Part ${i + 1}`} points`} d={x.points} set={(d) => setPart(i, { points: d })} type="number" invalid={error?.field} />
+          {!fixed && <KnownInput label={`${x.label || `Part ${i + 1}`} format`} d={x.format} set={(d) => setPart(i, { format: d })} options={EXAM_FORMATS} invalid={marked} />}
+          {!fixed && <KnownInput label={`${x.label || `Part ${i + 1}`} questions`} d={x.count} set={(d) => setPart(i, { count: d })} type="number" invalid={marked} />}
+          <KnownInput label={`${x.label || `Part ${i + 1}`} points`} d={x.points} set={(d) => setPart(i, { points: d })} type="number" invalid={marked} />
           {!fixed && parts.length > 1 && <button type="button" onClick={() => setParts(parts.filter((_, j) => j !== i))}>Remove {x.label || `part ${i + 1}`}</button>}
         </fieldset>
       ))}
