@@ -47,7 +47,7 @@ try {
   // Synthetic sources: a four-page PDF and a short Chinese text.
   await openSources();
   await page.getByRole("button", { name: "Add source", exact: true }).click();
-  await page.locator("input[type=file]").first().setInputFiles({
+  await page.locator(".modal input[type=file]").first().setInputFiles({
     name: "Reader fixture.pdf",
     mimeType: "application/pdf",
     buffer: pdf(["Reader page 1", "Reader page 2", "Reader page 3", "Reader page 4"]),

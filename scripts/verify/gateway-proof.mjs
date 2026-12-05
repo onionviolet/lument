@@ -8,6 +8,7 @@ const LUMEN_ORIGIN = (process.env.LUMEN_URL || "http://127.0.0.1:5181").replace(
 const forwarded = [];
 let fail = false;
 const server = createGateway({
+  origin: LUMEN_ORIGIN,
   upstream: "https://provider.invalid/v1/chat/completions",
   key: "synthetic-secret",
   model: "fixture",

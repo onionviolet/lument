@@ -1,5 +1,6 @@
 import { chromium } from "playwright";
 import { expect } from "@playwright/test";
+import { openSidebarPage } from "./sidebar-nav.mjs";
 import { createServer } from "node:http";
 import { readFile, writeFile, rm, mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -84,10 +85,7 @@ async function db() {
   );
 }
 async function nav(name) {
-  await page
-    .locator(".sidebar")
-    .getByRole("button", { name, exact: true })
-    .click();
+  await openSidebarPage(page, name);
 }
 try {
   await page.goto(origin);

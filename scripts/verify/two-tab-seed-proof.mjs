@@ -2,6 +2,7 @@
 // workspace instead of one showing a blank workspace with a storage error.
 import { chromium } from "playwright";
 import { expect } from "@playwright/test";
+import { openSidebarPage } from "./sidebar-nav.mjs";
 import { writeFile } from "node:fs/promises";
 const base = process.env.LUMEN_URL || "http://127.0.0.1:5181/";
 const runs = Number(process.env.RUNS || 5);
@@ -29,10 +30,7 @@ try {
     const [sa, sb] = await Promise.all([state(a), state(b)]);
     // Demo seeds share titles, so the status is the signal; titles confirm content.
     const shown = async (p) => {
-      await p
-        .locator(".sidebar")
-        .getByRole("button", { name: "Study sets", exact: true })
-        .click();
+      await openSidebarPage(p, "Study sets");
       return p.locator(".set-title-button h3").allTextContents();
     };
     const [ta, tb] = await Promise.all([shown(a), shown(b)]);

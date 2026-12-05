@@ -3,6 +3,7 @@
 // No real learner origin, profile, source file, or learner data is accessed.
 import { chromium } from "playwright";
 import { expect } from "@playwright/test";
+import { openSidebarPage } from "./sidebar-nav.mjs";
 import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -55,7 +56,7 @@ try {
 
   await page.goto(base);
   await expect(page.locator(".save-bar")).toContainText("Saved on this device");
-  await page.locator(".sidebar").getByRole("button", { name: "Sources & notes", exact: true }).click();
+  await openSidebarPage(page, "Sources & notes");
   await page.getByRole("button", { name: "New note", exact: true }).first().click();
   const dialog = page.locator(".modal");
   await dialog.getByLabel("Note title").fill("Synthetic Mandarin note");
@@ -97,7 +98,7 @@ try {
   await expect(page.locator(".course-home").getByRole("heading", { name: "Synthetic Mandarin note" })).toBeVisible();
   pass("course-linked note appears on its course home and remains linked after reload");
 
-  await page.locator(".sidebar").getByRole("button", { name: "Sources & notes", exact: true }).click();
+  await openSidebarPage(page, "Sources & notes");
   await page.locator(".note-library-tools").getByLabel("Course").selectOption("inbox");
   await expect(page.getByText("No notes match")).toBeVisible();
   await page.locator(".note-library-tools").getByLabel("Course").selectOption({ label: "Everyday Chinese" });
