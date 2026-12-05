@@ -938,8 +938,22 @@ export default function App() {
       return;
     }
     const main = document.getElementById("main-content");
-    if (main && !main.contains(document.activeElement))
+    if (!main) return;
+    const active = document.activeElement;
+    if (!active || !main.contains(active)) {
       main.focus({ preventScroll: true });
+      return;
+    }
+    // The control that opened the page can be swapped out after this render,
+    // which would drop focus to <body>; catch that and land on the page instead.
+    const lost = (event: Event) => {
+      if ((event as FocusEvent).relatedTarget) return;
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body) main.focus({ preventScroll: true });
+      });
+    };
+    active.addEventListener("focusout", lost, { once: true });
+    return () => active.removeEventListener("focusout", lost);
   }, [page]);
   const showsStats = page === "stats" || page === "settings";
   const statsNow = useClock(30000, showsStats || page === "home");
