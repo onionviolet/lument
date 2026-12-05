@@ -990,8 +990,8 @@ export default function App() {
   } = stats || noStats;
   const unfinished = w.sessions.filter((s) => !s.done && s.questions.length);
   const sets = filterSets(w, scope, query, sort);
-  const searching = !!query.trim() && !activeTest(w) && !openSetTest;
-  const matches = useMemo(() => (searching ? searchWorkspace(w, query) : null), [w, query, searching]);
+  // Plain call: App returns early above, so a hook here would change the hook order.
+  const matches = query.trim() && !activeTest(w) && !openSetTest ? searchWorkspace(w, query) : null;
   const folderItems = (f: Folder) => [
     { label: "Open", action: () => { sScope(f.id); go("sets"); } },
     { label: "Rename…", action: () => setFolderPrompt({ action: "rename", id: f.id, initial: f.title }) },
