@@ -8,6 +8,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { openSidebarPage } from "./sidebar-nav.mjs";
 
 const port = Number(process.env.LUMEN_PORT || 5193);
 const base = `http://127.0.0.1:${port}/`;
@@ -55,7 +56,7 @@ try {
 
   await page.goto(base);
   await expect(page.locator(".save-bar")).toContainText("Saved on this device");
-  await page.locator(".sidebar").getByRole("button", { name: "Sources & notes", exact: true }).click();
+  await openSidebarPage(page, "Sources & notes");
   await page.getByRole("button", { name: "New note", exact: true }).first().click();
   const dialog = page.locator(".modal");
   await dialog.getByLabel("Note title").fill("Synthetic Mandarin note");
@@ -85,8 +86,9 @@ try {
   await dialog.getByLabel("Add to a course").selectOption({ label: "Everyday Chinese" });
   await expect(dialog.getByLabel("Linked courses")).toContainText("Everyday Chinese");
   await dialog.getByRole("button", { name: "Close dialog" }).click();
+  await page.getByRole("button", { name: /^Notes ·/ }).click();
   await expect(page.getByRole("heading", { name: "Your notes" })).toBeVisible();
-  await expect(page.locator(".note-card h3")).toContainText("Synthetic Mandarin note");
+  await expect(page.locator(".note-row-title")).toContainText("Synthetic Mandarin note");
 
   await page.locator(".sidebar").getByRole("button", { name: "Everyday Chinese", exact: true }).click();
   await expect(page.locator(".course-home h1")).toHaveText("Everyday Chinese");
@@ -97,22 +99,23 @@ try {
   await expect(page.locator(".course-home").getByRole("heading", { name: "Synthetic Mandarin note" })).toBeVisible();
   pass("course-linked note appears on its course home and remains linked after reload");
 
-  await page.locator(".sidebar").getByRole("button", { name: "Sources & notes", exact: true }).click();
+  await openSidebarPage(page, "Sources & notes");
+  await page.getByRole("button", { name: /^Notes ·/ }).click();
   await page.locator(".note-library-tools").getByLabel("Course").selectOption("inbox");
   await expect(page.getByText("No notes match")).toBeVisible();
   await page.locator(".note-library-tools").getByLabel("Course").selectOption({ label: "Everyday Chinese" });
-  await expect(page.locator(".note-card h3")).toContainText("Synthetic Mandarin note");
+  await expect(page.locator(".note-row-title")).toContainText("Synthetic Mandarin note");
   await page.getByLabel("Sort notes").selectOption("title");
   await page.getByLabel("Find a note").fill("not-a-match");
   await expect(page.getByText("No notes match")).toBeVisible();
   await page.getByLabel("Find a note").fill("bank");
-  await expect(page.locator(".note-card h3")).toContainText("Synthetic Mandarin note");
+  await expect(page.locator(".note-row-title")).toContainText("Synthetic Mandarin note");
   pass("course filter, title sorting, search and empty results work for linked synthetic notes");
 
   await page.getByLabel("Find a note").fill("not-a-match");
   await expect(page.getByText("No notes match")).toBeVisible();
   await page.getByLabel("Find a note").fill("bank");
-  await expect(page.locator(".note-card h3")).toContainText("Synthetic Mandarin note");
+  await expect(page.locator(".note-row-title")).toContainText("Synthetic Mandarin note");
   pass("note search matches annotation text and handles empty results");
 
   if (errors.length) throw new Error(`Unexpected page errors: ${errors.join(" | ")}`);

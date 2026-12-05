@@ -3,6 +3,9 @@ import { expect } from "@playwright/test";
 import JSZip from "jszip";
 import { mkdir, writeFile, readFile, rm } from "node:fs/promises";
 import { resolve } from "node:path";
+import { createHash } from "node:crypto";
+import { snapshotScript } from "./workspace-snapshot.mjs";
+import { openSidebarPage } from "./sidebar-nav.mjs";
 const LUMEN_ORIGIN = (process.env.LUMEN_URL || "http://127.0.0.1:5181").replace(
   /\/$/,
   "",
@@ -12,6 +15,7 @@ const results = [],
   errors = [],
   externalRequests = [];
 const output = "outputs/documents-verification.json";
+const blobRef = (bytes) => "lumen-blob:" + createHash("sha256").update(bytes).digest("hex");
 const opts = {
   headless: true,
   executablePath:
@@ -95,36 +99,27 @@ async function saved() {
 }
 async function data() {
   await saved();
-  return page.evaluate(
-    () =>
-      new Promise((resolve, reject) => {
-        const req = indexedDB.open("lumen-learning", 1);
-        req.onsuccess = () => {
-          const db = req.result,
-            tx = db.transaction("workspace", "readonly"),
-            r = tx.objectStore("workspace").get("data");
-          r.onsuccess = () => {
-            resolve(r.result);
-            db.close();
-          };
-          r.onerror = () => reject(r.error);
-        };
-      }),
-  );
+  return (await page.evaluate("(async () => {" + snapshotScript + "})()")).workspace;
 }
 async function nav(label) {
-  if (await page.getByRole("button", { name: "Toggle navigation" }).isVisible())
-    await page.getByRole("button", { name: "Toggle navigation" }).click();
-  await page
-    .locator(".sidebar")
-    .getByRole("button", { name: label, exact: true })
-    .click();
+  await openSidebarPage(page, label);
+  // The library remembers its Notes or Sources view; these checks want Sources.
+  if (label === "Sources & notes")
+    await page.getByRole("button", { name: /^Sources ·/ }).click();
+}
+async function openSourceNote(title) {
+  // Source notes are collapsed entries, some inside the "other pages or revisions" group.
+  const groups = page.locator(".source-other-notes > summary");
+  for (let i = 0; i < (await groups.count()); i++) await groups.nth(i).click();
+  const entry = page.locator(".source-note-entry").filter({ hasText: title });
+  await entry.locator("summary").click();
+  await entry.getByRole("button", { name: "Open note", exact: true }).click();
 }
 async function upload(name, buffer, mimeType, revision = false) {
   if (!revision)
     await page.getByRole("button", { name: "Add source", exact: true }).click();
   await page
-    .locator("input[type=file]")
+    .locator(revision ? ".source-meta input[type=file]" : ".modal input[type=file]")
     .first()
     .setInputFiles({ name, buffer, mimeType });
 }
@@ -162,15 +157,14 @@ try {
     source = w.sources.at(-1);
   expect(source.kind).toBe("PDF");
   expect(source.revisions[0].extraction.pages).toHaveLength(3);
-  expect(
-    Buffer.from(source.revisions[0].original.split(",")[1], "base64"),
-  ).toEqual(pdfBytes);
+  expect(source.revisions[0].original).toBe(blobRef(pdfBytes));
   await expect(
     page.getByText("No text found on pages 3.", { exact: false }),
   ).toBeVisible();
   await page.getByLabel("PDF page", { exact: true }).selectOption("2");
   await expect(page.locator(".source-reader")).toContainText("PageTwoSignal");
   await expect(page.locator(".source-reader")).toContainText("$x$");
+  await page.locator(".source-meta > summary").click();
   const downloadPromise = page.waitForEvent("download");
   await page
     .getByRole("button", { name: "Download original", exact: true })
@@ -193,17 +187,18 @@ try {
     });
   await page
     .getByRole("button", {
-      name: "Save selected passage / highlight",
+      name: "Annotate selected text",
       exact: true,
     })
     .click();
   await page.getByLabel("Note title").fill("Page two note");
   await page.getByLabel("Your note").fill("My explanation is preserved.");
-  await page.getByRole("button", { name: "Save note", exact: true }).click();
+  // Note edits autosave; the save bar below confirms it.
   await saved();
   const note = (await data()).notes.at(-1);
   expect(note.sourcePage).toBe(2);
   expect(note.sourceRevision).toBe(source.current);
+  await page.getByRole("button", { name: "Close dialog", exact: true }).click();
   await upload(
     "Synthetic calculus revised.pdf",
     pdf(["Changed introduction.", "Changed second page."]),
@@ -216,7 +211,7 @@ try {
   await saved();
   source = (await data()).sources.find((s) => s.id === source.id);
   expect(source.revisions).toHaveLength(2);
-  await page.locator(".note-card").filter({ hasText: "Page two note" }).click();
+  await openSourceNote("Page two note");
   await page
     .getByRole("button", {
       name: "Return to exact source revision",
@@ -225,7 +220,7 @@ try {
     .click();
   await expect(page.getByLabel("PDF page", { exact: true })).toHaveValue("2");
   await expect(page.locator(".source-reader")).toContainText("PageTwoSignal");
-  await page.locator(".note-card").filter({ hasText: "Page two note" }).click();
+  await openSourceNote("Page two note");
   await page
     .getByRole("button", { name: "Create a card from this note", exact: true })
     .click();
@@ -241,7 +236,7 @@ try {
     .click();
   await page
     .locator(".mode-grid")
-    .getByRole("button", { name: "Flashcards", exact: true })
+    .getByRole("button", { name: /^Flashcards/ })
     .click();
   await page
     .getByRole("button", { name: "Start flashcards", exact: true })
@@ -263,7 +258,7 @@ try {
     .click();
   await page
     .locator(".mode-grid")
-    .getByRole("button", { name: "Write", exact: true })
+    .getByRole("button", { name: /^Write/ })
     .click();
   await page.getByRole("button", { name: "Start write", exact: true }).click();
   const writeSession = (await data()).sessions.at(-1);
@@ -320,9 +315,7 @@ try {
   expect(word.kind).toBe("Word");
   expect(word.revisions[0].extraction.pages).toBeUndefined();
   await expect(page.locator(".source-reader")).toContainText("x < y");
-  expect(
-    Buffer.from(word.revisions[0].original.split(",")[1], "base64"),
-  ).toEqual(wordBytes);
+  expect(word.revisions[0].original).toBe(blobRef(wordBytes));
   await page.reload();
   await nav("Sources & notes");
   await page
@@ -437,8 +430,10 @@ try {
   await page
     .getByRole("button", { name: "Clear local data", exact: true })
     .click();
+  await page.getByLabel("Type CLEAR").fill("CLEAR");
+  await page.getByRole("button", { name: "Delete workspace", exact: true }).click();
   await saved();
-  expect((await data()).sources).toHaveLength(0);
+  expect((await data()).sources.filter((s) => !s.demo)).toHaveLength(0);
   await nav("Settings & backup");
   await page.locator("input[type=file]").first().setInputFiles(backupPath);
   await page
