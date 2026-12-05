@@ -144,3 +144,19 @@ describe("guideRef writer and backup envelope", () => {
     expect(back.workspace.questionCollections![0].items[0].meta?.guideRef?.itemId).toBe("Q1");
   });
 });
+
+describe("guideRef envelope detection", () => {
+  it("reads metadata, not text, so a prompt mentioning guideRef changes nothing", async () => {
+    const { usesGuideRef } = await import("./assessment");
+    const prompt = 'SYNTHETIC prompt that quotes {"guideRef":{"guideId":"g"}} as text';
+    const item = { id: "q", prompt, meta: {} };
+    expect(usesGuideRef({ questionCollections: [{ items: [item] }] })).toBe(false);
+    expect(usesGuideRef({ questionDrafts: [{ body: JSON.stringify({ items: [item] }) }] })).toBe(false);
+    expect(usesGuideRef({ questionDrafts: [{ body: "not json" }] })).toBe(false);
+    const linked = { ...item, meta: { guideRef: { guideId: "g", revisionId: "r", itemId: "Q1" } } };
+    expect(usesGuideRef({ questionCollections: [{ items: [linked] }] })).toBe(true);
+    expect(usesGuideRef({ questionDrafts: [{ body: JSON.stringify({ items: [linked] }) }] })).toBe(true);
+    expect(usesGuideRef({ assessmentRuns: [{ items: [linked] }] })).toBe(true);
+    expect(usesGuideRef({ questionAttempts: [{ snapshot: linked }] })).toBe(true);
+  });
+});
