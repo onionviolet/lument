@@ -34,16 +34,17 @@ export function seededRng(seed: number): Rng {
   };
 }
 
-// The choice runner formats a part can draw from.
+// The runner formats a part can draw from. Short answers are self-marked
+// against their rubric after the rehearsal is submitted.
 const PART_FORMATS: Record<string, ChoiceFormat[]> = {
   "single-choice": ["single-choice"],
   "multiple-response": ["multiple-response"],
   "mixed-choice": ["single-choice", "multiple-response"],
+  "short-answer": ["short-answer"],
 };
 const NOT_RUNNABLE: Record<string, string> = {
   essay: "Essay parts are self-marked later",
   translation: "Translation parts are self-marked later",
-  "short-answer": "Short-answer parts are self-marked later",
   other: "Other formats are not run by the choice runner",
 };
 

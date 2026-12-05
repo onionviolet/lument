@@ -24,6 +24,7 @@ export default function RehearsalPanel({ w, profile, blocked, launch }: {
       <p className="muted">
         Reviewed and verified questions only, unseen first, then ones you missed. Drafts, disputed and retired questions never enter.
         {" "}{minutes ? `Timed for ${minutes} minutes, with answers after you submit.` : "The exam's duration is unknown, so the rehearsal is untimed. Answers come after you submit."}
+        {plan.built.items.some((p) => p.q.format === "short-answer") && " You mark short answers against their rubric after you submit."}
       </p>
       <div className="quiz-table-wrap">
         <table>
