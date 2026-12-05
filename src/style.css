@@ -5741,3 +5741,13 @@ button.diagram-marker {
 }
 .collection-card-foot button.quiet { padding: 4px 8px; color: var(--muted); }
 .collection-card-foot button.quiet:hover:not(:disabled) { color: var(--text); }
+.today-plans li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.today-plans li small {
+  display: block;
+  margin-top: 2px;
+}

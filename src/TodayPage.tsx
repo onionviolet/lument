@@ -7,11 +7,12 @@ import { useMemo, useState } from "react";
 import { courseCode, courseIndex } from "./course-index";
 import { scheduledQuestions } from "./weak-spots";
 import { guideReturns } from "./guide-progress";
+import { planSessions } from "./session-planner";
 import type { StudyGuide } from "./guide";
 
 export default function Today({
   w, now: time, enabled, read, openNote, openSchedule, markRead,
-  resumeStudy, resumeQuiz, review, reviewQuestions, browse, add, openGuide,
+  resumeStudy, resumeQuiz, review, reviewQuestions, browse, add, openGuide, rehearse,
 }: {
   w: Workspace;
   now: number;
@@ -28,6 +29,8 @@ export default function Today({
   add: () => void;
   /** Opens a study guide at one item. */
   openGuide?: (guide: StudyGuide, block?: string) => void;
+  /** Opens Practice › Questions with this exam profile chosen. */
+  rehearse?: (profileId: string) => void;
 }) {
   const now = new Date(time);
   const today = todayOf(w, now);
@@ -83,6 +86,7 @@ export default function Today({
     run: reviewQuestions, question: true,
   });
   const returns = useMemo(() => guideReturns(w, time), [w, time]);
+  const plans = useMemo(() => planSessions(w, time).slice(0, 3), [w, time]);
   for (const g of returns) rows.push({
     key: "guide:" + g.guide.id, kind: "review" as const,
     label: `Retry ${g.missed} missed ${g.missed === 1 ? "item" : "items"} in ${g.title}`,
@@ -198,6 +202,33 @@ export default function Today({
           <button className={emptyNext === "add" ? "primary small" : "quiet small"} onClick={add} disabled={!enabled}>Quick capture</button>
         </p>
       </section>
+      {plans.length > 0 && (
+        <section className="panel today-plans" aria-labelledby="today-plans">
+          <h2 id="today-plans">Before your exams</h2>
+          <p className="muted small">Suggestions from your exam profiles, soonest exam first. Each says why it is here.</p>
+          <ul className="today-next-list" role="list">
+            {plans.map((p) => {
+              const guide = p.firstGuideMiss && w.guides?.find((g) => g.id === p.firstGuideMiss!.guideId);
+              return (
+                <li key={p.profile.id}>
+                  <div>
+                    <strong>{p.profile.title}{p.courseTitle ? ` · ${p.courseTitle}` : ""}</strong>
+                    <small>{p.why}</small>
+                  </div>
+                  <div className="row wrap">
+                    {rehearse && (p.missed > 0 || p.unseen > 0) && (
+                      <button className="quiet small" disabled={!enabled} onClick={() => rehearse(p.profile.id)}>Rehearse {p.profile.title}</button>
+                    )}
+                    {openGuide && guide && (
+                      <button className="quiet small" disabled={!enabled} onClick={() => openGuide(guide, p.firstGuideMiss!.block)}>Open guide misses</button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
       {today.upcoming.length > 0 && (
         <section className="panel today-upcoming-panel" aria-labelledby="today-upcoming">
           <h2 id="today-upcoming">Coming up</h2>
