@@ -1,6 +1,7 @@
 import { chromium } from "playwright";
 import { expect } from "@playwright/test";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
+import { openSidebarPage } from "./sidebar-nav.mjs";
 const base = process.env.LUMEN_PROOF_ORIGIN || "http://127.0.0.1:5173";
 await mkdir("outputs", { recursive: true });
 await mkdir("work", { recursive: true });
@@ -20,6 +21,7 @@ page.setDefaultTimeout(10000);
 page.on("pageerror", (e) => {
   if (e.message !== "Synthetic quota failure") errors.push(e.message);
 });
+const knownBugs = [];
 const pass = (name) => {
   results.push(name);
   console.log("PASS", name);
@@ -36,9 +38,30 @@ const nav = async (label, p = page) => {
     await p.getByRole("button", { name: "Toggle navigation" }).click();
   await p
     .locator(".sidebar")
-    .getByRole("button", { name: label, exact: true })
+    .getByRole("button", { name: label === "Courses" ? "All courses" : label, exact: true })
     .click();
 };
+// KNOWN APP BUG (not fixed here, see src/App.tsx `capture={beginCapture}`):
+// CourseHome calls capture() from onClick, so the click event lands in
+// beginCapture(reading) and the dialog opens as "Add reading" instead of
+// "Quick capture". The "Quick capture" dialog expectation stays intact. Until
+// the app is fixed the proof records the bug, continues through the sidebar
+// Quick capture so later checks still run, and exits non-zero at the end.
+async function openCourseCapture() {
+  await page
+    .getByRole("button", { name: "Capture for this course", exact: true })
+    .click();
+  let d = page.getByRole("dialog", { name: "Quick capture" });
+  if (!(await d.count()) && (await page.getByRole("dialog", { name: "Add reading" }).count())) {
+    console.log("KNOWN BUG: 'Capture for this course' opened 'Add reading' instead of 'Quick capture'");
+    knownBugs.push("Capture for this course opens Add reading");
+    await page.getByRole("button", { name: "Close dialog" }).click();
+    await page.locator(".sidebar").getByRole("button", { name: "Quick capture", exact: true }).click();
+    d = page.getByRole("dialog", { name: "Quick capture" });
+  }
+  await expect(d).toBeVisible();
+  return d;
+}
 async function data(p = page) {
   await saved(p);
   return p.evaluate(async () => {
@@ -96,15 +119,16 @@ function content(d) {
 try {
   await page.goto(base);
   await saved();
-  await page.locator(".course-rail button").first().click();
+  // The rail now opens with an "All courses" button; pick the sample course by name.
+  await page
+    .locator(".course-rail")
+    .getByRole("button", { name: "Derivatives, from first principles", exact: true })
+    .click();
   await expect(page.locator(".course-home h1")).toHaveText(
     "Derivatives, from first principles",
   );
   await page.getByRole("button", { name: "Pin course", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Capture for this course", exact: true })
-    .click();
-  let dialog = page.getByRole("dialog", { name: "Quick capture" });
+  let dialog = await openCourseCapture();
   await dialog
     .getByLabel("Capture title", { exact: true })
     .fill("Synthetic course site");
@@ -254,7 +278,7 @@ try {
     path: "outputs/course-workspace-dark.png",
     fullPage: true,
   });
-  await page.getByRole("button", { name: "Open command palette" }).click();
+  await page.locator(".sidebar").getByRole("button", { name: /Search or do/ }).click();
   dialog = page.getByRole("dialog", { name: "Go to saved work" });
   await dialog
     .getByLabel("Search commands and titles")
@@ -343,7 +367,7 @@ try {
     "complete backup restores exact records, revisions, example state and photo bytes in fresh profile",
   );
   await nav("Courses", p2);
-  await p2.locator(".course-card").first().click();
+  await p2.locator(".course-card").filter({ hasText: "Derivatives, from first principles" }).click();
   await p2
     .getByRole("button", { name: "More", exact: true })
     .click();
@@ -366,7 +390,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await nav("Courses");
-  await page.locator(".course-card").first().click();
+  await page.locator(".course-card").filter({ hasText: "Derivatives, from first principles" }).click();
   if (!(await page.locator(".course-home h1").count()))
     await page.locator(".course-breadcrumb button").first().click();
   await page
@@ -402,10 +426,7 @@ try {
   await expect(page.locator(".course-home h1")).toHaveText(
     "Synthetic empty course",
   );
-  await page
-    .getByRole("button", { name: "Capture for this course", exact: true })
-    .click();
-  dialog = page.getByRole("dialog", { name: "Quick capture" });
+  dialog = await openCourseCapture();
   await dialog
     .getByLabel("Capture title", { exact: true })
     .fill("First note in empty course");
@@ -423,21 +444,19 @@ try {
     "create a course home and capture useful material before configuring an objective",
   );
   await nav("Courses");
-  await page.locator(".course-card").first().click();
+  await page.locator(".course-card").filter({ hasText: "Derivatives, from first principles" }).click();
   if (!(await page.locator(".course-home h1").count()))
     await page.locator(".course-breadcrumb button").first().click();
   // Create an active set test and make sure capture, palette and deep links cannot reveal other content.
   await page.setViewportSize({ width: 1440, height: 1000 });
-  if (
-    !(await page
-      .getByRole("button", { name: "Quizzes", exact: true })
-      .count())
-  )
-    await page.locator(".course-breadcrumb button").first().click();
+  // The sample courses hold no question collections, so Quizzes is empty here.
+  // The linked study set is the existing practice: open it from the Overview
+  // next-step card and start a session.
   await page
-    .getByRole("button", { name: "Quizzes", exact: true })
+    .locator(".course-tabs")
+    .getByRole("button", { name: "Overview", exact: true })
     .click();
-  await page.locator(".course-home .source-grid button").first().click();
+  await page.locator(".course-next").getByRole("button", { name: /^Study / }).click();
   await page
     .getByRole("button", { name: "Start learn", exact: true })
     .count()
@@ -456,11 +475,11 @@ try {
     ),
   ).toBe(true);
   pass("existing practice starts and resumes after reload");
-  await nav("Study sets");
+  await openSidebarPage(page, "Study sets");
   await page.locator(".set-title-button").first().click();
   await page
     .locator(".mode-grid")
-    .getByRole("button", { name: "Test", exact: true })
+    .getByRole("button", { name: /\bTest\b/ })
     .click();
   await page.getByRole("button", { name: "Start test", exact: true }).click();
   await saved();
@@ -470,7 +489,7 @@ try {
     page.getByRole("button", { name: "Quick capture", exact: true }),
   ).toBeDisabled();
   await expect(
-    page.getByRole("button", { name: "Open command palette" }),
+    page.locator(".sidebar").getByRole("button", { name: /Search or do/ }),
   ).toBeDisabled();
   await page.keyboard.press("Control+k");
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -483,6 +502,7 @@ try {
     "active test survives reload and blocks capture, palette and deep-link disclosure",
   );
   expect(errors).toEqual([]);
+  expect(knownBugs, "known app bugs recorded during the run").toEqual([]);
   await writeFile(
     "outputs/course-workspace-verification.json",
     JSON.stringify({ date: "2026-10-21", results, errors }, null, 2),

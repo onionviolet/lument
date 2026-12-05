@@ -284,10 +284,12 @@ try {
   // Change the selected note after generation; stale acceptance must be refused.
   await artifactDialog.getByRole("button", { name: "Close dialog" }).click();
   await openSidebarPage(page, "Sources & notes");
+  // Notes open as rows by default now; the cards layout carries the .note-card this proof targets.
+  await page.getByRole("group", { name: "Layout" }).getByRole("button", { name: "Cards", exact: true }).click();
   await page.locator(".note-card").filter({ hasText: "Synthetic organizer target" }).click();
   noteDialog = page.getByRole("dialog", { name: "Edit note" });
   await noteDialog.locator("textarea.note-editor").fill(originalBody + " Synthetic edit after draft.");
-  await noteDialog.getByRole("button", { name: "Save note", exact: true }).click();
+  await noteDialog.getByRole("button", { name: "Done", exact: true }).click();
   await saved(page);
   await openSidebarPage(page, "Learning studio");
   await page.getByRole("button", { name: /Organize selected notes/ }).filter({ hasText: /Synthetic organizer target/ }).click();
@@ -305,6 +307,8 @@ try {
   // A fresh generation can be reviewed and accepted without rewriting the prose.
   await artifactDialog.getByRole("button", { name: "Close dialog" }).click();
   await openSidebarPage(page, "Sources & notes");
+  // Notes open as rows by default now; the cards layout carries the .note-card this proof targets.
+  await page.getByRole("group", { name: "Layout" }).getByRole("button", { name: "Cards", exact: true }).click();
   await page.locator(".note-card").filter({ hasText: "Synthetic organizer target" }).click();
   noteDialog = page.getByRole("dialog", { name: "Edit note" });
   await noteDialog.getByRole("button", { name: "Organize with assistance" }).click();
