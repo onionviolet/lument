@@ -1,11 +1,12 @@
 // Actual production app, isolated browser contexts and synthetic content only.
 import { chromium, webkit } from "playwright";
 import { expect } from "@playwright/test";
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 const base = process.env.LUMEN_URL || "http://127.0.0.1:5197";
 const fixture = JSON.parse(
-  await readFile("work/drag-tauri/inline.json", "utf8"),
+  await readFile("scripts/verify/fixtures/category-sort-v1.json", "utf8"),
 );
+await mkdir("work/drag-tauri", { recursive: true });
 const results = [];
 async function journey(type, touch = false) {
   const browser = await type.launch(
@@ -57,7 +58,7 @@ async function journey(type, touch = false) {
         .click();
     };
     await page
-      .getByRole("button", { name: "Continue SYNTHETIC sorting", exact: true })
+      .getByRole("button", { name: "Resume SYNTHETIC sorting", exact: true })
       .click();
     const bucket = (id) => page.locator(`[data-category-target="${id}"]`);
     const token = (text) =>
@@ -137,7 +138,8 @@ async function journey(type, touch = false) {
         .getByRole("button", { name: "Round", exact: true })
         .tap();
       const session = await ctx.newCDPSession(page);
-      await handle.scrollIntoViewIfNeeded();
+      // Both ends of a touch drag must be on screen, clear of the fixed action bar.
+      await handle.evaluate((el) => el.scrollIntoView({ block: "center" }));
       const h = await handle.boundingBox();
       // Scroll the destination into reach before the touch drag.
       const dest = await bucket("angular").boundingBox();
@@ -194,9 +196,13 @@ async function journey(type, touch = false) {
       "Saved on this device",
     );
     await page.reload();
-    await page
-      .getByRole("button", { name: "Continue SYNTHETIC sorting", exact: true })
-      .click();
+    // A reload returns straight to the running quiz; Today's Resume button is the fallback.
+    const resume = page.getByRole("button", {
+      name: "Resume SYNTHETIC sorting",
+      exact: true,
+    });
+    await expect(resume.or(bucket("round"))).toBeVisible();
+    if (await resume.isVisible()) await resume.click();
     await expect(
       bucket("round").getByText("Circle token", { exact: true }),
     ).toBeVisible();

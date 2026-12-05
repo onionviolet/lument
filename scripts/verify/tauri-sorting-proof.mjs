@@ -20,7 +20,7 @@ const normalize = (v) =>
           )
         : v;
 const expected = normalize(
-  JSON.parse(await readFile("work/drag-tauri/inline.json", "utf8")),
+  JSON.parse(await readFile("scripts/verify/fixtures/category-sort-v1.json", "utf8")),
 );
 for (const [field, prefix] of Object.entries({
   sets: "set",
