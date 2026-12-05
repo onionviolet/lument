@@ -1566,7 +1566,7 @@ export default function App() {
                 read={openSource}
                 readCitation={readQuizCitation}
                 note={openNote}
-                capture={beginCapture}
+                capture={() => beginCapture()}
                 addReading={() => beginCapture(true)}
                 setStudySetLink={(id, linked) => setCourseSet(courseId, id, linked)}
                 lessonFolder={window.lumenDesktop?.reader ? {
