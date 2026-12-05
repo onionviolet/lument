@@ -47,7 +47,7 @@ import {
   type ChoiceAttempt,
 } from "./assessment";
 import { MediaImage, Rich, RichInline } from "./ui";
-import { missMap } from "./miss-map";
+import { missMap, type MissEntry } from "./miss-map";
 import { NoteBox, QuizMarkControls, SavedMarks, useMarks } from "./QuizNotes";
 import {
   DOMAIN_LABEL,
@@ -242,9 +242,9 @@ function ResultsByPart({ run, lines }: { run: AssessmentRun; lines: ReturnType<t
   const parts = run.profile?.parts;
   if (!parts?.length) return null;
   return (
-    <div className="quiz-table-wrap" role="region" aria-label="Results by part" tabIndex={0}>
-      <h3>Results by part</h3>
-      <table className="quiz-table quiz-diagnostics" aria-label="Results by part">
+    <div className="quiz-table-wrap" role="region" aria-labelledby="results-by-part-title" tabIndex={0}>
+      <h3 id="results-by-part-title">Results by part</h3>
+      <table className="quiz-table quiz-diagnostics" aria-labelledby="results-by-part-title">
         <thead><tr><th scope="col">Part</th><th scope="col">Correct</th><th scope="col">Missed or unchecked</th><th scope="col">Awaiting mark</th></tr></thead>
         <tbody>
           {parts.map((p) => {
@@ -254,8 +254,8 @@ function ResultsByPart({ run, lines }: { run: AssessmentRun; lines: ReturnType<t
             return (
               <tr key={p.id}>
                 <th scope="row">{p.label}</th>
-                <td data-label="Correct">{correct} of {own.length}</td>
-                <td data-label="Missed or unchecked">{own.length - correct - pending}</td>
+                <td data-label="Correct">{!own.length ? "No questions" : pending === own.length ? "Not marked yet" : `${correct} of ${own.length - pending}`}</td>
+                <td data-label="Missed or unchecked">{!own.length ? "No questions" : pending === own.length ? "Not marked yet" : own.length - correct - pending}</td>
                 <td data-label="Awaiting mark">{pending}</td>
               </tr>
             );
@@ -268,11 +268,16 @@ function ResultsByPart({ run, lines }: { run: AssessmentRun; lines: ReturnType<t
 
 function MissesByGuide({ w, run }: { w: Workspace; run: AssessmentRun }) {
   const map = useMemo(() => missMap(w, run), [w, run]);
-  if (!map.total || !map.groups.length) return null;
+  if (!map.groups.length && !map.unlinked.length) return null;
+  const tail = (entry: MissEntry) => [
+    entry.part ? `missed in ${entry.part}` : "",
+    entry.newerRevision ? `written from ${entry.revisionUsed}; the guide has changed since` : "",
+    entry.inRevisionUsed === false ? "item not found in that revision" : "",
+  ].filter(Boolean).join(" · ");
   return (
     <section className="miss-map" aria-labelledby="miss-map-title">
       <h3 id="miss-map-title">Misses by guide section</h3>
-      <p className="muted small">Each link opens the guide item the question was made from. {map.unlinked.length} missed {map.unlinked.length === 1 ? "question is" : "questions are"} not linked to a guide.</p>
+      {map.groups.length > 0 && <p className="muted small">Each link opens the guide item the question was made from.</p>}
       {map.groups.map((group) => (
         <div key={group.guideId}>
           <h4>{group.title}</h4>
@@ -283,7 +288,7 @@ function MissesByGuide({ w, run }: { w: Workspace; run: AssessmentRun }) {
                 {section.entries.map((entry) => (
                   <li key={entry.itemId}>
                     {entry.href ? <a href={entry.href}>{entry.prompt || "Open guide item"}</a> : entry.prompt}
-                    <span className="muted small">{entry.part ? ` · missed in ${entry.part}` : ""} · written from {entry.revisionUsed}{entry.newerRevision ? ", the guide has a newer revision" : ""}{entry.inRevisionUsed ? "" : ", item not found there"}</span>
+                    {tail(entry) && <span className="muted small"> · {tail(entry)}</span>}
                   </li>
                 ))}
               </ul>
@@ -291,6 +296,14 @@ function MissesByGuide({ w, run }: { w: Workspace; run: AssessmentRun }) {
           ))}
         </div>
       ))}
+      {map.unlinked.length > 0 && <div>
+        <h4>Not linked to a guide</h4>
+        <ul>
+          {map.unlinked.map((entry) => (
+            <li key={entry.itemId}>{entry.prompt}{entry.part && <span className="muted small"> · missed in {entry.part}</span>}</li>
+          ))}
+        </ul>
+      </div>}
     </section>
   );
 }
@@ -603,7 +616,7 @@ export default function QuizRunner({
           </span>
           <p>{run!.title}</p>
           <h2 id="quiz-summary-title" tabIndex={-1} ref={summary}>
-            {graded.length ? `${correct} of ${graded.length} correct` : "Awaiting rubric marks"}
+            {graded.length ? `${correct} of ${graded.length} correct${pending ? " so far" : ""}` : "Awaiting rubric marks"}
           </h2>
           {pending > 0 && <p role="status">{pending} awaiting rubric marks</p>}
           {unfinished.length > 0 && <p className="muted">
@@ -636,8 +649,11 @@ export default function QuizRunner({
             </p>
           )}
           <div className="row wrap quiz-actions">
+            {pending > 0 && <button className="primary" onClick={() => { setReviewTopic("all"); setReviewFilter("pending"); setOpen(true); }}>
+              Mark written answers ({pending})
+            </button>}
             {!focusedPractice && <button
-              className="primary"
+              className={pending ? undefined : "primary"}
               disabled={!missed.length}
               onClick={() =>
                 act(() => {
@@ -682,9 +698,6 @@ export default function QuizRunner({
               setReviewTopic("all"); setReviewFilter("unfinished"); setOpen(true);
               requestAnimationFrame(() => answersHeading.current?.focus());
             }}>Review unfinished responses ({unfinished.length})</button>}
-            {pending > 0 && <button onClick={() => { setReviewTopic("all"); setReviewFilter("pending"); setOpen(true); }}>
-              Mark written answers ({pending})
-            </button>}
             <button onClick={exit}>{exitLabel}</button>
           </div>
           <QuizDiagnostics lines={lines} names={names} grouping={diagnosticGrouping} onGroupingChange={setDiagnosticGrouping} review={(topic, missedOnly) => {
