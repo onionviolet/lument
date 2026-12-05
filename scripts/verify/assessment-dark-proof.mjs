@@ -1,11 +1,56 @@
 import { chromium } from "playwright";
 import { expect } from "@playwright/test";
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
+import { build } from "esbuild";
 import { openSidebarPage } from "./sidebar-nav.mjs";
 const LUMEN_ORIGIN = (process.env.LUMEN_URL || "http://127.0.0.1:5181").replace(
   /\/$/,
   "",
 );
+// Synthetic backup built from the current model: one source-bound collection
+// and one submitted test scoring 1/2 (the old proof reused another proof's
+// download, which is no longer produced).
+async function fixture() {
+  const result = await build({
+    stdin: {
+      sourcefile: "assessment-dark-fixture.ts",
+      resolveDir: process.cwd(),
+      loader: "ts",
+      contents: `
+    import { blank } from './src/model';
+    import { newItem, saveCollection, startRun, answerRun, submitRun } from './src/assessment';
+    import { exportBackup } from './src/backup';
+    let w = blank();
+    const text = 'SYNTHETIC signals passage.';
+    w.sources.push({ id: 'source-a', title: 'SYNTHETIC source', location: '', author: 'fixture', kind: 'text', current: 'r1', missing: false, revisions: [{ id: 'r1', text, original: text, name: 'fixture.txt', created: 1, modified: 1 }] });
+    const binding = { id: 'source-a', revision: 'r1', title: 'SYNTHETIC source', excerpt: text };
+    const q = (id) => ({ ...newItem(binding), id, prompt: 'SYNTHETIC signals ' + id, options: [{ id: 'a', text: 'Alpha', rationale: 'Supported' }, { id: 'b', text: 'Beta', rationale: 'Wrong' }], key: ['a'], explanation: 'Alpha is supported.' });
+    const c = { id: 'collection-a', title: 'Authored signals', items: [q('q1'), q('q2')], updated: 1 };
+    w = saveCollection(w, c);
+    w = startRun(w, c, 'test', c.items, 0, 1000);
+    const run = w.assessmentRuns.at(-1);
+    w = answerRun(w, run.id, 'q1', ['a'], 1100);
+    w = answerRun(w, run.id, 'q2', ['b'], 1200);
+    w = submitRun(w, run.id, 1300);
+    export default (await exportBackup(w, async () => undefined)).blob;
+  `,
+    },
+    bundle: true,
+    platform: "node",
+    format: "esm",
+    write: false,
+  });
+  return (
+    await import(
+      "data:text/javascript;base64," +
+        Buffer.from(result.outputFiles[0].text).toString("base64")
+    )
+  ).default;
+}
+await mkdir("work", { recursive: true });
+await mkdir("outputs", { recursive: true });
+const backupPath = "work/assessment-dark-fixture.lumen.zip";
+await writeFile(backupPath, new Uint8Array(await (await fixture()).arrayBuffer()));
 const browser = await chromium.launch({
   headless: true,
   executablePath:
@@ -81,13 +126,8 @@ try {
   await saved();
   await nav("Settings & backup");
   await p
-    .getByRole("button", { name: "Clear local data", exact: true })
-    .click();
-  await saved();
-  await nav("Settings & backup");
-  await p
     .locator("input[type=file]")
-    .setInputFiles("work/assessment-proof-backup.json");
+    .setInputFiles(backupPath);
   await p.getByRole("checkbox", { name: /Also use this backup/ }).check();
   await p
     .getByRole("button", { name: "Restore validated backup", exact: true })
@@ -122,7 +162,7 @@ try {
   });
   await p.setViewportSize({ width: 1200, height: 900 });
   await p
-    .getByRole("button", { name: "Back to collections", exact: true })
+    .getByRole("button", { name: "Back to question collections", exact: true })
     .click();
   await p
     .getByRole("button", { name: "Edit questions and keys", exact: true })
