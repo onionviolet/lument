@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build && node scripts/service-worker.mjs",
     "preview": "vite preview --host 127.0.0.1 --port 5173 --strictPort",
     "test": "vitest run",
+    "hooks:install": "node scripts/hooks/install-pre-commit.mjs",
     "desktop": "tauri dev",
     "desktop:package": "npm run build && tauri build && node scripts/sign-local-tauri.mjs",
     "desktop:electron": "npm run build && node node_modules/electron/install.js && electron desktop/main.cjs",
