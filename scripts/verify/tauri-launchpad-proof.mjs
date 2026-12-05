@@ -217,7 +217,7 @@ try {
     const test = [...document.querySelectorAll('.mode-row button')].find((el) => el.innerText.includes('Feedback after submission'));
     test.click(); await go('setup'); await click('Back to set'); await go('set');
     await until(() => button('Set up Learn'), 'Canceled setup preserved Learn');
-    await click('Create set', 'header button'); await go('editor');
+    await nav('Practice'); await click('Study sets', '.hub-tabs button'); await go('sets'); await click('Create set', 'main button'); await go('editor');
     if (!button('Study set')?.disabled) throw Error('Blank set offered study');
     await click('Back to set'); await go('set'); await click('Finish set'); await go('editor');
   `);

@@ -5,6 +5,7 @@ export function CommandPalette({
   w,
   close,
   capture,
+  createSet,
   course,
   set,
   source,
@@ -15,6 +16,7 @@ export function CommandPalette({
   w: Workspace;
   close: () => void;
   capture: () => void;
+  createSet: () => void;
   course: (id: string) => void;
   set: (id: string) => void;
   source: (id: string) => void;
@@ -25,6 +27,7 @@ export function CommandPalette({
   const [query, sq] = useState("");
   const entries = [
     { kind: "Action", label: "Quick capture", run: capture },
+    { kind: "Action", label: "Create set", run: createSet },
     { kind: "Action", label: "Question collections", run: questions },
     { kind: "Action", label: "Settings & backup", run: settings },
     ...w.courses.map((c) => ({

@@ -362,7 +362,9 @@ try {
     .getByRole("button", { name: "Restore validated backup", exact: true })
     .click();
   await saved();
-  await page.getByRole("button", { name: "Create set", exact: true }).click();
+  await page.keyboard.press("Meta+k");
+  await page.getByLabel("Search commands and titles").fill("Create set");
+  await page.keyboard.press("Enter");
   await page.getByLabel("Title", { exact: true }).fill("Scale · 10,000 cards");
   await page.getByRole("button", { name: "Import", exact: true }).click();
   const rows = Array.from(

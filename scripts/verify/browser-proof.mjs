@@ -187,7 +187,9 @@ try {
     path: "outputs/lumen-dashboard.png",
     fullPage: true,
   });
-  await page.getByRole("button", { name: "Create set", exact: true }).click();
+  await page.keyboard.press("Meta+k");
+  await page.getByLabel("Search commands and titles").fill("Create set");
+  await page.keyboard.press("Enter");
   await page
     .getByLabel("Title", { exact: true })
     .fill("Verification · multilingual");
