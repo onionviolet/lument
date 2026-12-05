@@ -21,15 +21,8 @@ import { CourseGraphEditor } from "./CourseGraphEditor";
 import { CoursePractice } from "./CoursePractice";
 import { CourseIntake } from "./CourseIntake";
 import { CourseReadingSchedule } from "./CourseReadingSchedule";
+import { courseTab, courseTabsFor } from "./course-tabs";
 
-const tabs = [
-  "Overview",
-  "Reading schedule",
-  "Sources & notes",
-  "Lessons & artifacts",
-  "Practice & questions",
-  "Websites",
-];
 export function CourseHome({
   w,
   course,
@@ -56,6 +49,7 @@ export function CourseHome({
   generatePractice,
   generateIntake,
   children,
+  guide,
 }: {
   w: Workspace;
   course: Course;
@@ -89,7 +83,12 @@ export function CourseHome({
   generatePractice: (source: import("./model").ContextItem, objective: string) => void;
   generateIntake: (sources: import("./model").ContextItem[], request: string, format: string, target: "course" | "nremt-emt") => void;
   children: ReactNode;
+  // The course's study guide view. When present it is the course's home tab.
+  guide?: ReactNode;
 }) {
+  const hasGuide = !!guide;
+  const tabs = courseTabsFor(hasGuide);
+  const current = courseTab(tab, hasGuide);
   const r = courseResources(w, course),
     links = courseWebsites(w, course);
   const [filter, setFilter] = useState("");
@@ -167,15 +166,16 @@ export function CourseHome({
         {tabs.map((t) => (
           <button
             key={t}
-            aria-pressed={tab === t}
-            className={tab === t ? "active" : ""}
+            aria-pressed={current === t}
+            className={current === t ? "active" : ""}
             onClick={() => onTab(t)}
           >
             {t}
           </button>
         ))}
       </div>
-      {tab !== "Overview" && tab !== "Lessons & artifacts" && tab !== "Reading schedule" && (
+      {current === "Guide" && guide}
+      {(current === "Readings" || current === "Cards" || current === "Quizzes") && (
         <label className="course-filter">
           Find in this course
           <input
@@ -186,7 +186,7 @@ export function CourseHome({
           />
         </label>
       )}
-      {tab === "Overview" && (
+      {(current === "Overview" || (hasGuide && current === "More")) && (
         <>
           <section className="course-next panel">
             <h2>
@@ -205,7 +205,7 @@ export function CourseHome({
                   ? `${due.length} objective reviews are due, based on saved response evidence.`
                   : firstSet
                     ? "Open a linked set for a short session. Your source is always close by."
-                    : "Capture a source, note or link, or open Lessons & artifacts to work through an objective."}
+                    : "Capture a source, note or link, or open More to work through an objective."}
             </p>
             <div className="row wrap">
               {r.sessions[0] ? (
@@ -218,7 +218,7 @@ export function CourseHome({
               ) : due.length ? (
                 <button
                   className="primary"
-                  onClick={() => onTab("Lessons & artifacts")}
+                  onClick={() => onTab("More")}
                 >
                   Open due objectives
                 </button>
@@ -234,7 +234,7 @@ export function CourseHome({
               {lessonFolder?.linked && (
                 <button onClick={() => lessonFolder.open(lessonFolder.linked)}>Open course lessons</button>
               )}
-              <button onClick={() => onTab("Sources & notes")}>
+              <button onClick={() => onTab("Readings")}>
                 Browse course material
               </button>
             </div>
@@ -274,7 +274,7 @@ export function CourseHome({
                   className="panel"
                   key={n.id}
                   onClick={() => {
-                    onTab("Sources & notes");
+                    onTab("Readings");
                     note(n);
                   }}
                 >
@@ -286,21 +286,7 @@ export function CourseHome({
           </div>
         </>
       )}
-      {tab === "Reading schedule" && (
-        <CourseReadingSchedule
-          days={course.readingSchedule ?? []}
-          courseId={course.id}
-          sources={w.sources}
-          notes={w.notes}
-          read={read}
-          openNote={note}
-          save={(readingSchedule) => change({
-            ...w,
-            courses: w.courses.map((entry) => entry.id === course.id ? { ...entry, readingSchedule } : entry),
-          })}
-        />
-      )}
-      {tab === "Sources & notes" && (
+      {current === "Readings" && (
         <>
           <div className="row between wrap">
             <h2>Sources</h2>
@@ -366,9 +352,25 @@ export function CourseHome({
           )}
         </>
       )}
-      {tab === "Practice & questions" && (
+      {current === "Readings" && (
+        <CourseReadingSchedule
+          days={course.readingSchedule ?? []}
+          courseId={course.id}
+          sources={w.sources}
+          notes={w.notes}
+          read={read}
+          openNote={note}
+          save={(readingSchedule) => change({
+            ...w,
+            courses: w.courses.map((entry) => entry.id === course.id ? { ...entry, readingSchedule } : entry),
+          })}
+        />
+      )}
+      {current === "Quizzes" && (
+        <CoursePractice key={course.id} w={w} course={course} change={recordPractice} read={read} readCitation={readCitation} generate={generatePractice} {...practiceRoute} />
+      )}
+      {current === "Cards" && (
         <>
-          <CoursePractice key={course.id} w={w} course={course} change={recordPractice} read={read} readCitation={readCitation} generate={generatePractice} {...practiceRoute} />
           <h2>Study sets</h2>
           {setStudySetLink && (
             <details className="panel">
@@ -415,6 +417,16 @@ export function CourseHome({
                 </button>
               ))}
           </div>
+          {!r.sets.length && (
+            <p className="muted">
+              No study sets in this course yet. Link an existing set above, or
+              make cards from a course source.
+            </p>
+          )}
+        </>
+      )}
+      {current === "Quizzes" && (
+        <>
           <h2>Question collections</h2>
           <div className="source-grid">
             {r.collections
@@ -430,21 +442,21 @@ export function CourseHome({
                 </button>
               ))}
           </div>
-          {!r.sets.length && !r.collections.length && (
+          {!r.collections.length && (
             <p className="muted">
-              Create a source-linked set or question collection from a course
-              source to find it here.
+              Create a source-linked question collection from a course source
+              to find it here.
             </p>
           )}
         </>
       )}
-      {tab === "Practice & questions" && <details className="panel">
+      {current === "Quizzes" && <details className="panel">
         <summary>Add practice from course materials</summary>
-        <p>Save your syllabus or reading in Sources & notes, then select it here.</p>
+        <p>Save your syllabus or reading under Readings, then select it here.</p>
         <button onClick={capture}>Add course material</button>
         <CourseIntake key={course.id + ":intake"} w={w} course={course} change={change} generate={generateIntake} />
       </details>}
-      {tab === "Lessons & artifacts" && lessonFolder && (
+      {current === "More" && lessonFolder && (
         <section className="panel" aria-labelledby="course-lesson-folder">
           <h2 id="course-lesson-folder">Lesson folder</h2>
           <div className="row wrap">
@@ -463,7 +475,7 @@ export function CourseHome({
           </div>
         </section>
       )}
-      {tab === "Lessons & artifacts" && (
+      {current === "More" && (
         <>
           <div className="course-lessons">{children}</div>
           <details className="panel">
@@ -516,7 +528,7 @@ export function CourseHome({
           ))}
         </>
       )}
-      {tab === "Websites" && (
+      {current === "More" && (
         <>
           <h2>Course websites</h2>
           <p className="muted">

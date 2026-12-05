@@ -9,6 +9,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { openSidebarPage } from "./sidebar-nav.mjs";
 
 const desktopApp = process.env.LUMEN_DESKTOP_APP;
 const debugPort = Number(process.env.LUMEN_CDP_PORT || 5199);
@@ -135,7 +136,8 @@ try {
   // reject a cycle without changing the prior graph, then reject malformed JSON.
   const courseTitle = "Derivatives, from first principles";
   await page.locator(".course-rail").getByRole("button", { name: courseTitle, exact: true }).click();
-  await page.getByRole("button", { name: "Lessons & artifacts", exact: true }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  { const d = page.locator("details", { has: page.locator(":scope > summary", { hasText: "Edit course structure" }) }); await d.waitFor(); if (!await d.evaluate((e) => e.open)) await d.locator(":scope > summary").click(); }
   const structure = page.getByRole("region", { name: "Course structure" });
   await expect(structure).toBeVisible();
   await structure.getByLabel("New unit title").fill("Synthetic Unit");
@@ -192,7 +194,8 @@ try {
   await page.reload();
   await saved(page);
   await page.locator(".course-rail").getByRole("button", { name: courseTitle, exact: true }).click();
-  await page.getByRole("button", { name: "Lessons & artifacts", exact: true }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  { const d = page.locator("details", { has: page.locator(":scope > summary", { hasText: "Edit course structure" }) }); await d.waitFor(); if (!await d.evaluate((e) => e.open)) await d.locator(":scope > summary").click(); }
   const reloadedStructure = page.getByRole("region", { name: "Course structure" });
   await expect(reloadedStructure.getByRole("heading", { name: "Synthetic Graph Objective" })).toBeVisible();
   state = await idb(page);
@@ -220,7 +223,8 @@ try {
   await page.reload();
   await saved(page);
   await page.locator(".course-rail").getByRole("button", { name: courseTitle, exact: true }).click();
-  await page.getByRole("button", { name: "Lessons & artifacts", exact: true }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  { const d = page.locator("details", { has: page.locator(":scope > summary", { hasText: "Edit course structure" }) }); await d.waitFor(); if (!await d.evaluate((e) => e.open)) await d.locator(":scope > summary").click(); }
   await expect(page.getByRole("alert")).toContainText("invalid JSON");
   state = await idb(page);
   const preservedCorruptNote = state.objects[graphNoteKey];
@@ -246,7 +250,7 @@ try {
   await saved(page);
 
   // Create one synthetic note and request a reviewable organization proposal.
-  await page.locator(".sidebar").getByRole("button", { name: "Sources & notes", exact: true }).click();
+  await openSidebarPage(page, "Sources & notes");
   await page.getByRole("button", { name: "New note", exact: true }).first().click();
   let noteDialog = page.locator(".modal");
   const originalBody = "Fixture-only body. Keep this exact prose when adding organization metadata.";
@@ -279,13 +283,13 @@ try {
 
   // Change the selected note after generation; stale acceptance must be refused.
   await artifactDialog.getByRole("button", { name: "Close dialog" }).click();
-  await page.locator(".sidebar").getByRole("button", { name: "Sources & notes", exact: true }).click();
+  await openSidebarPage(page, "Sources & notes");
   await page.locator(".note-card").filter({ hasText: "Synthetic organizer target" }).click();
   noteDialog = page.getByRole("dialog", { name: "Edit note" });
   await noteDialog.locator("textarea.note-editor").fill(originalBody + " Synthetic edit after draft.");
   await noteDialog.getByRole("button", { name: "Save note", exact: true }).click();
   await saved(page);
-  await page.locator(".sidebar").getByRole("button", { name: "Learning studio", exact: true }).click();
+  await openSidebarPage(page, "Learning studio");
   await page.getByRole("button", { name: /Organize selected notes/ }).filter({ hasText: /Synthetic organizer target/ }).click();
   artifactDialog = page.getByRole("dialog", { name: "Review generated material" });
   await expect(artifactDialog.getByRole("button", { name: "Mark reviewed", exact: true })).toBeEnabled();
@@ -300,7 +304,7 @@ try {
 
   // A fresh generation can be reviewed and accepted without rewriting the prose.
   await artifactDialog.getByRole("button", { name: "Close dialog" }).click();
-  await page.locator(".sidebar").getByRole("button", { name: "Sources & notes", exact: true }).click();
+  await openSidebarPage(page, "Sources & notes");
   await page.locator(".note-card").filter({ hasText: "Synthetic organizer target" }).click();
   noteDialog = page.getByRole("dialog", { name: "Edit note" });
   await noteDialog.getByRole("button", { name: "Organize with assistance" }).click();

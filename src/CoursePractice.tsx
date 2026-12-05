@@ -49,7 +49,7 @@ export function CoursePractice({ w, course, change, read, readCitation, generate
   const preview = useMemo(() => practiceItems.length ? courseSessionItems(w, practiceItems, setup.length) : [], [w, practiceItems, setup.length]);
   const act = (fn: () => void) => { try { setError(""); fn(); } catch (e) { setError((e as Error).message); } };
   if (inRunner) return <QuizRunner key={`${runId}/${reviewItemId ?? ""}`} w={w} runId={runId!} reviewItemId={reviewItemId} glossary={glossary} change={change} openSource={read} readCitation={readCitation} openRun={setRunId} exitLabel="Back to course practice" exit={() => setRunId("")} />;
-  if (projection.error || !projection.recommendation) return <section className="panel" role="alert">Course structure needs attention: {projection.error} Open Lessons & artifacts to inspect it.</section>;
+  if (projection.error || !projection.recommendation) return <section className="panel" role="alert">Course structure needs attention: {projection.error} Open More, then Edit course structure, to inspect it.</section>;
   const { units, recommendation } = projection;
   const progress = objective ? records.get(objective.id)! : practiceProgress(w, []);
   const choices = objective ? [...objective.linked, ...objective.suggested, ...(showAll ? objective.available.filter((p) => !objective.linked.some((x) => x.q.id === p.q.id) && !objective.suggested.some((x) => x.q.id === p.q.id)) : [])] : [];
@@ -75,7 +75,7 @@ export function CoursePractice({ w, course, change, read, readCitation, generate
         })}>Start recommended practice ({recommendation.count})</button>
       </> : <p className="muted small">Choose an objective below to inspect or review its question links.</p>}
     </section>}
-    {!units.some((u) => u.objectives.length) ? <p>Add objectives in Lessons & artifacts to start a course practice map.</p> : <label>Objective
+    {!units.some((u) => u.objectives.length) ? <p>Add objectives under More, Edit course structure, to start a course practice map.</p> : <label>Objective
       <select aria-label="Course practice objective" value={selected} onChange={(e) => { updateSetup({ objective: e.target.value, history: "any" }); setShowAll(false); }}>
         <option value="">Choose an objective</option>
         {selected && !objective && <option value={selected} disabled>Saved objective unavailable</option>}

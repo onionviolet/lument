@@ -10,23 +10,16 @@ import { ChevronDown, ChevronRight, Ellipsis } from "lucide-react";
 import { alphabeticalCourses, courseTone } from "./course-workspace";
 import type { Course } from "./model";
 import { dropTarget } from "./organize";
+import { courseTab, courseTabsFor } from "./course-tabs";
 
 type Menu = { course: Course; x: number; y: number; returnTo: HTMLElement };
 
-// The course page's own tabs, in the order the sidebar lists them.
-export const courseSections = [
-  "Overview",
-  "Reading schedule",
-  "Sources & notes",
-  "Lessons & artifacts",
-  "Practice & questions",
-  "Websites",
-] as const;
 
 export function CourseRail({
   courses,
   selected,
   activeTab,
+  guided,
   pins,
   expanded,
   disabled,
@@ -46,6 +39,8 @@ export function CourseRail({
   courses: Course[];
   selected?: string;
   activeTab?: string;
+  // Courses that have a study guide; their first section is Guide.
+  guided?: Set<string>;
   pins: string[];
   expanded: string[];
   disabled: boolean;
@@ -157,8 +152,8 @@ export function CourseRail({
       </div>
       {isOpen && (
         <div className="course-sections" role="group" aria-label={`${course.title} sections`}>
-          {courseSections.map((tab) => {
-            const current = selected === course.id && activeTab === tab;
+          {courseTabsFor(!!guided?.has(course.id)).map((tab) => {
+            const current = selected === course.id && !!activeTab && courseTab(activeTab, !!guided?.has(course.id)) === tab;
             return (
               <button
                 key={tab}

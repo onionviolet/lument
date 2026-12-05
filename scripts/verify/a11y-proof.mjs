@@ -17,6 +17,7 @@ const PAGES = [
   "Courses",
   "Practice quizzes",
   "Question collections",
+  "Study guides",
   "Sources & notes",
   "Progress",
   "Learning studio",

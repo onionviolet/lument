@@ -1,28 +1,34 @@
 import type { Course, Page } from "./model";
 import { courseCode } from "./course-index";
+import { courseTab, type CourseTab } from "./course-tabs";
 
 // The course tab that holds each page. Sets and quizzes live on the course's
 // practice tab; readings on its sources tab.
-export const courseSectionOf: Partial<Record<Page, string>> = {
-  sources: "Sources & notes",
-  reader: "Lessons & artifacts",
-  ai: "Lessons & artifacts",
-  quiz: "Practice & questions",
-  questions: "Practice & questions",
-  set: "Practice & questions",
-  editor: "Practice & questions",
-  setup: "Practice & questions",
-  study: "Practice & questions",
+export const courseSectionOf: Partial<Record<Page, CourseTab>> = {
+  sources: "Readings",
+  reader: "More",
+  ai: "More",
+  quiz: "Quizzes",
+  questions: "Quizzes",
+  guides: "Guide",
+  set: "Cards",
+  editor: "Cards",
+  setup: "Cards",
+  study: "Cards",
+  decks: "Cards",
+  sets: "Cards",
 };
-const jumps = ["Sources & notes", "Practice & questions"];
+const jumps: CourseTab[] = ["Readings", "Cards", "Quizzes"];
 
 // Course › section › item on every page that belongs to a course, with the
 // course's other sections one click away. It replaces the old "← course"
 // breadcrumb, which only returned to the last tab.
 export function LocationBar({
-  course, page, tab, item, enabled, openTab,
+  course, page, tab, item, enabled, openTab, hasGuide = false,
 }: {
   course: Course;
+  // The course has a study guide, so its home section is Guide.
+  hasGuide?: boolean;
   page: Page;
   // The course page's current tab, when page is "courses".
   tab?: string;
@@ -31,10 +37,10 @@ export function LocationBar({
   enabled: boolean;
   openTab: (course: Course, tab: string) => void;
 }) {
-  const section = page === "courses" ? tab || "Overview" : courseSectionOf[page] ?? "Overview";
+  const section = page === "courses" ? courseTab(tab, hasGuide) : courseSectionOf[page] ?? courseTab(undefined, hasGuide);
   return (
     <nav className="course-breadcrumb location-bar" aria-label="You are here">
-      <button className="quiet" disabled={!enabled} onClick={() => openTab(course, "Overview")}
+      <button className="quiet" disabled={!enabled} onClick={() => openTab(course, courseTab(undefined, hasGuide))}
         data-tip={course.title}>
         {courseCode(course)}
       </button>

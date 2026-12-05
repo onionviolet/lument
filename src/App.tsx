@@ -18,7 +18,7 @@ import { buildDueQuestions } from "./weak-spots";
 import { originsOf } from "./emt";
 import { version as appVersion } from "../package.json";
 import { defaultPalette, type Page } from "./model";
-import { routes, verbs, verbOf, parseHash, toHash, isNewPlace, isPage, type Verb } from "./routes";
+import { routes, verbs, verbOf, hubTabOf, parseHash, toHash, isNewPlace, isPage, type Verb } from "./routes";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   Settings,
@@ -70,10 +70,10 @@ import {
 import { Modal, Empty, TextEntry } from "./ui-core";
 import Today from "./TodayPage";
 import { Sidebar } from "./Sidebar";
-import { StudyGuides } from "./StudyGuides";
 import { SetsPage } from "./SetsPage";
 import { SearchResults } from "./SearchResults";
 import { LocationBar } from "./LocationBar";
+import { CourseGuide, StudyGuides, hasCourseGuide } from "./StudyGuides";
 import { courseIndex } from "./course-index";
 import { copySet, filterSets, searchWorkspace } from "./set-library-data";
 import { readSetMode, writeSetMode, dueCountIn, dueReviewSession } from "./study-mode";
@@ -156,6 +156,8 @@ export default function App() {
       quizOrigin: (page === "sources" || page === "quiz") && quizRunId ? quizOrigin : undefined,
       noteId,
       mode,
+      guideId: page === "guides" || page === "courses" ? guideId : undefined,
+      guideBlock: (page === "guides" || page === "courses") && guideId ? guideBlock : undefined,
     };
   }
   function restorePosition(n?: Navigation) {
@@ -172,6 +174,8 @@ export default function App() {
     setQuizItemId(n.quizItemId);
     setQuizOrigin(n.quizOrigin);
     setNoteId(n.noteId);
+    setGuideId(n.guideId);
+    setGuideBlock(n.guideBlock);
     if (n.mode) sm(n.mode);
   }
   function resumeLockedTest(state: Workspace) {
@@ -186,6 +190,8 @@ export default function App() {
     return true;
   }
   const [quizRunId, setQuizRunId] = useState<string>();
+  const [guideId, setGuideId] = useState<string>();
+  const [guideBlock, setGuideBlock] = useState<string>();
   const [quizItemId, setQuizItemId] = useState<string>();
   const [quizOrigin, setQuizOrigin] = useState<Navigation["quizOrigin"]>();
   const [assignmentId, setAssignmentId] = useState<string>();
@@ -364,6 +370,8 @@ export default function App() {
         n.sourcePage = undefined;
       }
       if (n.noteId && !w.notes.some((x) => x.id === n.noteId)) n.noteId = undefined;
+      const guide = w.guides?.find((g) => g.id === n.guideId);
+      if (!guide || (n.page === "courses" && guide.courseId !== n.courseId)) n.guideId = n.guideBlock = undefined;
       const quiz = w.assessmentRuns?.find((run) => run.id === n.quizRunId);
       if (!quiz) n.quizRunId = n.quizItemId = undefined;
       else if (!quiz.items.some((item) => item.id === n.quizItemId)) n.quizItemId = undefined;
@@ -403,7 +411,7 @@ export default function App() {
     }
     lastHash.current = hash;
     lastPlace.current = current;
-  }, [w, hashReady, page, selected, sourceId, sourceRevision, sourcePage, assignmentId, courseId, sessionId, quizRunId, quizItemId, quizOrigin, noteId, mode]);
+  }, [w, hashReady, page, selected, sourceId, sourceRevision, sourcePage, assignmentId, courseId, sessionId, quizRunId, quizItemId, quizOrigin, noteId, mode, guideId, guideBlock]);
   useEffect(() => window.lumenDesktop?.reader?.onOpen(() => setReaderRequest((request) => request + 1)), []);
   useEffect(() => window.lumenDesktop?.reader?.onError(sNotice), []);
   const folderMenu = useContextMenu();
@@ -535,6 +543,10 @@ export default function App() {
     }
     setQuizRunId(p === "quiz" ? quizTest?.id : undefined);
     setQuizOrigin(undefined);
+    if (p !== "courses") {
+      setGuideId(undefined);
+      setGuideBlock(undefined);
+    }
     setQuizItemId(undefined);
     sp(p);
     if (p !== "ai") setAIAction(undefined);
@@ -658,10 +670,23 @@ export default function App() {
   function openCourseTab(course: Course, tab: string) {
     if (!allowed()) return;
     sCourse(course.id);
+    if (tab !== "Guide") {
+      setGuideId(undefined);
+      setGuideBlock(undefined);
+    }
     setNavigation((n) => ({
       ...n,
       tabs: { ...n.tabs, [course.id]: tab },
     }));
+    go("courses");
+  }
+  // A study guide that belongs to a course opens as that course's Guide tab.
+  function openCourseGuide(guide: { id: string; courseId?: string }, block?: string) {
+    if (!allowed() || !guide.courseId) return;
+    sCourse(guide.courseId);
+    setGuideId(guide.id);
+    setGuideBlock(block);
+    setNavigation((n) => ({ ...n, tabs: { ...n.tabs, [guide.courseId!]: "Guide" } }));
     go("courses");
   }
   function openCourse(course?: string) {
@@ -936,7 +961,7 @@ export default function App() {
   const locationItem = setPage ? w.sets.find((s) => s.id === selected)?.title
     : page === "sources" && sourceId ? w.sources.find((s) => s.id === sourceId)?.title : undefined;
   const activeVerb = inCourse ? undefined : verbOf(page);
-  const hubOf = activeVerb?.tabs?.includes(page) ? activeVerb : undefined;
+  const hubOf = activeVerb?.tabs?.includes(hubTabOf(page)) ? activeVerb : undefined;
   const reachable = (p: Page) => !routes[p].desktopOnly || !!window.lumenDesktop?.reader;
   function openPage(p: Page) {
     if (!allowed() && !routes[p].duringTest) {
@@ -1148,6 +1173,7 @@ export default function App() {
             page={page}
             tab={courseId ? navigation.tabs[courseId] : undefined}
             item={locationItem}
+            hasGuide={hasCourseGuide(w, locationCourse.id)}
             enabled={allowed()}
             openTab={openCourseTab}
           />
@@ -1165,13 +1191,20 @@ export default function App() {
                 <button
                   key={p}
                   data-warm-page={p}
-                  aria-pressed={page === p}
-                  className={page === p ? "active" : ""}
+                  aria-pressed={hubTabOf(page) === p}
+                  className={hubTabOf(page) === p ? "active" : ""}
                   onClick={() => openPage(p)}
                 >
                   {routes[p].label}
                 </button>
               ))}
+            </div>
+          )}
+          {(page === "sets" || page === "decks") && !matches && (
+            <div className="group-by" role="group" aria-label="Group cards by">
+              <span className="muted small">Group by</span>
+              <button className="quiet small" aria-pressed={page === "sets"} onClick={() => openPage("sets")}>Set</button>
+              <button className="quiet small" aria-pressed={page === "decks"} onClick={() => openPage("decks")}>Grouped decks</button>
             </div>
           )}
           {page === "set" && set && !matches && (
@@ -1216,7 +1249,7 @@ export default function App() {
             />
           ) : page === "home" ? (
             <Today w={w} now={statsNow} read={openSource} openNote={openNote} enabled={allowed()}
-              openSchedule={(course) => openCourseTab(course, "Reading schedule")}
+              openSchedule={(course) => openCourseTab(course, "Readings")}
               markRead={markReading}
               resumeStudy={resumeStudy} resumeQuiz={openQuizRun}
               review={(setId) => startReview("home", setId)}
@@ -1393,7 +1426,7 @@ export default function App() {
                   } : undefined}
               onReadingSchedule={courseId ? () => {
                 const course = w.courses.find((entry) => entry.id === courseId);
-                if (course) openCourseTab(course, "Reading schedule");
+                if (course) openCourseTab(course, "Readings");
               } : undefined}
               onAddCourseSource={courseId ? () => beginCapture(true) : undefined}
               onPageChange={setSourcePage}
@@ -1453,20 +1486,29 @@ export default function App() {
                 key={courseId}
                 w={w}
                 course={w.courses.find((c) => c.id === courseId)!}
-                tab={quizRunId ? "Practice & questions" : navigation.tabs[courseId] || "Overview"}
+                tab={quizRunId ? "Quizzes" : guideId ? "Guide" : navigation.tabs[courseId] || "Overview"}
+                guide={hasCourseGuide(w, courseId) ? (
+                  <CourseGuide w={w} change={mutate} record={record} course={w.courses.find((c) => c.id === courseId)!}
+                    guideId={guideId} block={guideBlock}
+                    choose={(id) => { setGuideId(id); setGuideBlock(undefined); }} />
+                ) : undefined}
                 practiceRoute={{
                   runId: quizRunId,
                   reviewItemId: quizItemId,
                   onRunChange: (id) => {
                     setQuizRunId(id || undefined);
                     setQuizItemId(undefined);
-                    setNavigation(n => n.tabs[courseId] === "Practice & questions" ? n : {
-                      ...n, tabs: { ...n.tabs, [courseId]: "Practice & questions" },
+                    setNavigation(n => n.tabs[courseId] === "Quizzes" ? n : {
+                      ...n, tabs: { ...n.tabs, [courseId]: "Quizzes" },
                     });
                   },
                 }}
                 onTab={(tab) => {
-                  if (tab !== "Practice & questions") {
+                  if (tab !== "Guide") {
+                    setGuideId(undefined);
+                    setGuideBlock(undefined);
+                  }
+                  if (tab !== "Quizzes") {
                     setQuizRunId(undefined);
                     setQuizItemId(undefined);
                   }
@@ -1568,7 +1610,7 @@ export default function App() {
                 else openQuizRun(id || undefined, itemId, quizOrigin === "stats" ? "stats" : undefined);
               }}
               openQuestions={() => { setCollectionId(""); setQuestionSeed(undefined); go("questions"); }}
-              openCourse={(id) => { openCourse(id); setNavigation((n) => ({ ...n, tabs: { ...n.tabs, [id]: "Practice & questions" } })); }}
+              openCourse={(id) => { openCourse(id); setNavigation((n) => ({ ...n, tabs: { ...n.tabs, [id]: "Quizzes" } })); }}
               browseSets={() => { sScope("all"); go("sets"); }}
               notify={notify}
               generateChapter={(chapter, source, objective) => {
@@ -1581,7 +1623,9 @@ export default function App() {
               }}
             />
           ) : page === "guides" ? (
-            <StudyGuides w={w} change={mutate} record={record} />
+            <StudyGuides w={w} change={mutate} record={record} guideId={guideId} block={guideBlock}
+              onOpen={(id) => { setGuideId(id || undefined); setGuideBlock(undefined); }}
+              openInCourse={openCourseGuide} />
           ) : page === "questions" ? (
             <Assessments
               key={collectionId + (questionSeed ? `|${questionSeed.id}|${questionSeed.revision}|${questionSeed.excerpt}` : "")}

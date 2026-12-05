@@ -126,7 +126,7 @@ try {
   await copied.goto(origin+'/#page=quiz&run='+encodeURIComponent(data.runId)+'&question=q23');
   await expect(copied.locator('.quiz-review').filter({has:copied.getByRole('heading',{name:/^Question 24 /})})).toContainText('SYNTHETIC frozen question 24 retained pulse');
   await copied.getByRole('button',{name:'Back to quizzes',exact:true}).click();
-  await expect(copied.getByRole('heading',{name:'Practice quizzes',exact:true})).toBeVisible();
+  await expect(copied.getByRole('heading',{name:'Questions',exact:true})).toBeVisible();
   await copied.goto(origin+'/#page=quiz&from=stats&run='+encodeURIComponent(data.runId)+'&question=q23');
   await expect(copied.locator('.quiz-review').filter({has:copied.getByRole('heading',{name:/^Question 24 /})})).toBeVisible();
   await copied.getByRole('button',{name:'Back to Progress',exact:true}).click();

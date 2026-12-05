@@ -103,13 +103,13 @@ try {
 
     await page.locator(".sidebar").getByRole("button", { name: "Practice", exact: true }).click();
     await expect(page).toHaveURL(/page=sets/);
-    const quizTab = page.locator(".hub-tabs").getByRole("button", { name: "Practice quizzes", exact: true });
+    const quizTab = page.locator(".hub-tabs").getByRole("button", { name: "Questions", exact: true });
     await tabTo(page, quizTab);
     await expect.poll(async () => loaded(await resources(session), "QuizHub")).toBe(true);
     await expect(quizTab).toBeFocused();
     await expect(page).toHaveURL(/page=sets/);
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("heading", { name: "Practice quizzes", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Questions", exact: true })).toBeVisible();
     assert.equal(await page.locator("#main-content").evaluate((main) => main.contains(document.activeElement)), true);
     await page.goBack();
     await expect(page).toHaveURL(/page=sets/);
@@ -122,7 +122,7 @@ try {
     assert.equal(loaded(report.afterIntent, "CourseHome"), false);
   }
   const direct = await fresh("#page=quiz");
-  await expect(direct.page.getByRole("heading", { name: "Practice quizzes", exact: true })).toBeVisible();
+  await expect(direct.page.getByRole("heading", { name: "Questions", exact: true })).toBeVisible();
   report.directQuiz = await resources(direct);
   assert.ok(loaded(report.directQuiz, "QuizHub"));
   await expect(direct.page).toHaveURL(/page=quiz/);

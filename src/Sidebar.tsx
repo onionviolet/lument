@@ -136,6 +136,7 @@ export function Sidebar({
         courses={w.courses}
         selected={courseId}
         activeTab={page === "courses" && courseId ? navigation.tabs[courseId] || "Overview" : undefined}
+        guided={new Set((w.guides ?? []).map((g) => g.courseId).filter((id): id is string => !!id))}
         pins={navigation.pins}
         expanded={navigation.expanded ?? []}
         disabled={!enabled}
@@ -146,8 +147,8 @@ export function Sidebar({
           setCourseExpanded(course.id, !(navigation.expanded ?? []).includes(course.id))
         }
         openTab={(course, tab) => openCourseTab(course, tab)}
-        readings={(course) => openCourseTab(course, "Sources & notes")}
-        todayReadings={(course) => openCourseTab(course, "Reading schedule")}
+        readings={(course) => openCourseTab(course, "Readings")}
+        todayReadings={(course) => openCourseTab(course, "Readings")}
         pin={toggleCoursePin}
         rename={renameCourse}
         remove={deleteCourse}

@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from "react";
-import type { Workspace } from "./model";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { Course, Workspace } from "./model";
 import {
   askedCells,
   checkHint,
@@ -23,7 +23,7 @@ import {
   type StudyGuide,
 } from "./guide";
 import { checkKeyText, inline, refText, visualDocument, type FillTable, type StudySheet, type Visual } from "./study-sheet";
-import { StudySheetView } from "./StudySheetView";
+import { StudySheetView, readSheetFile } from "./StudySheetView";
 
 // Interactive study guides (SG1-SG3, SG5 for math). Explanation first: every
 // worked step can be read without attempting anything. "Try it first" only hides
@@ -45,13 +45,27 @@ async function readText(file: File, max: number) {
   return file.text();
 }
 
-export function StudyGuides({ w, change, record }: Props) {
+export function StudyGuides({
+  w, change, record, guideId, block, onOpen, openInCourse,
+}: Props & {
+  /** The open guide when navigation owns it (hash guide=). */
+  guideId?: string;
+  /** An item to show and focus (hash block=). */
+  block?: string;
+  onOpen?: (id: string) => void;
+  /** A guide that belongs to a course opens on that course's Guide tab. */
+  openInCourse?: (guide: StudyGuide) => void;
+}) {
   const guides = w.guides || [];
-  const [openId, setOpenId] = useState("");
+  const [localId, setLocalId] = useState("");
+  const openId = onOpen ? guideId ?? "" : localId;
+  const setOpenId = (id: string) => (onOpen ? onOpen(id) : setLocalId(id));
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
   const [sheetFile, setSheetFile] = useState<File | null>(null);
   const [reviewFile, setReviewFile] = useState<File | null>(null);
   const [courseId, setCourseId] = useState("");
+  const [preview, setPreview] = useState<StudySheet | null>(null);
+  const [previewError, setPreviewError] = useState("");
   const open = guides.find((g) => g.id === openId);
 
   async function runImport() {
@@ -81,7 +95,28 @@ export function StudyGuides({ w, change, record }: Props) {
     }
   }
 
-  if (open) return <GuideView key={open.id} w={w} guide={open} change={change} record={record} close={() => setOpenId("")} message={message} />;
+  if (open) return <GuideView key={open.id} w={w} guide={open} change={change} record={record} close={() => setOpenId("")} message={message} block={block} />;
+  const loose = guides.filter((g) => !g.courseId || !w.courses.some((c) => c.id === g.courseId));
+  const inCourses = guides.filter((g) => !loose.includes(g));
+  const row = (g: StudyGuide) => {
+    const rev = currentRevision(g);
+    const course = w.courses.find((c) => c.id === g.courseId);
+    return (
+      <li key={g.id}>
+        <button className="guide-row" onClick={() => {
+          setMessage(null);
+          if (course && openInCourse) openInCourse(g);
+          else setOpenId(g.id);
+        }}>
+          <strong>{g.title}</strong>
+          <span className="muted small">
+            {rev.sheet.questions.length} items · revision {g.revisions.length}
+            {course ? ` · ${course.title}` : ""}
+          </span>
+        </button>
+      </li>
+    );
+  };
 
   return (
     <section className="study-guides" aria-labelledby="guides-title">
@@ -122,24 +157,40 @@ export function StudyGuides({ w, change, record }: Props) {
           Import study guide
         </button>
       </div>
+      <details className="panel">
+        <summary>Preview a study sheet without importing</summary>
+        <p className="muted small">View a sheet (.sheet.json) in the same illustrated format as the PDF. Nothing is stored.</p>
+        <input
+          type="file"
+          accept=".json,application/json"
+          aria-label="Study sheet file"
+          onChange={async (e) => {
+            const f = e.target.files?.[0];
+            if (!f) return;
+            try {
+              setPreview(await readSheetFile(f));
+              setPreviewError("");
+            } catch (err) {
+              setPreview(null);
+              setPreviewError((err as Error).message);
+            }
+          }}
+        />
+        {previewError && <p className="error" role="alert">{previewError}</p>}
+        {preview && <StudySheetView sheet={preview} />}
+      </details>
       {guides.length ? (
-        <ul className="guide-list" aria-label="Your study guides">
-          {guides.map((g) => {
-            const rev = currentRevision(g);
-            const course = w.courses.find((c) => c.id === g.courseId);
-            return (
-              <li key={g.id}>
-                <button className="guide-row" onClick={() => { setMessage(null); setOpenId(g.id); }}>
-                  <strong>{g.title}</strong>
-                  <span className="muted small">
-                    {rev.sheet.questions.length} items · revision {g.revisions.length}
-                    {course ? ` · ${course.title}` : ""}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+        <>
+          {loose.length > 0 && <>
+            <h2>Guides in no course</h2>
+            <ul className="guide-list" aria-label="Your study guides">{loose.map(row)}</ul>
+          </>}
+          {inCourses.length > 0 && <>
+            <h2>Guides in your courses</h2>
+            <p className="muted small">Each opens on its course's Guide tab.</p>
+            <ul className="guide-list" aria-label="Study guides in courses">{inCourses.map(row)}</ul>
+          </>}
+        </>
       ) : (
         <p className="muted">No study guides yet. Import a .sheet.json file above; the studio's examples folder has one to try.</p>
       )}
@@ -151,6 +202,31 @@ function fmtTime(t: number) {
   return new Date(t).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 
+// A course's Guide tab: the course's guides, most recently updated first.
+export function CourseGuide({
+  w, change, record, course, guideId, block, choose,
+}: Props & { course: Course; guideId?: string; block?: string; choose: (id: string) => void }) {
+  const guides = (w.guides || []).filter((g) => g.courseId === course.id).sort((a, b) => b.updated - a.updated);
+  const guide = guides.find((g) => g.id === guideId) ?? guides[0];
+  if (!guide) return null;
+  return (
+    <>
+      {guides.length > 1 && (
+        <label className="course-guide-pick">
+          Study guide
+          <select value={guide.id} onChange={(e) => choose(e.target.value)}>
+            {guides.map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}
+          </select>
+        </label>
+      )}
+      <GuideView key={guide.id} w={w} guide={guide} change={change} record={record} close={() => {}} message={null}
+        block={guide.id === guideId ? block : undefined} embedded />
+    </>
+  );
+}
+
+export const hasCourseGuide = (w: Workspace, courseId: string) => !!w.guides?.some((g) => g.courseId === courseId);
+
 function GuideView({
   w,
   guide,
@@ -158,7 +234,9 @@ function GuideView({
   record,
   close,
   message,
-}: Props & { guide: StudyGuide; close: () => void; message: { text: string; error?: boolean } | null }) {
+  block,
+  embedded = false,
+}: Props & { guide: StudyGuide; close: () => void; message: { text: string; error?: boolean } | null; block?: string; embedded?: boolean }) {
   const rev = currentRevision(guide);
   const sheet = rev.sheet;
   const policy = policyFor(w, guide);
@@ -170,13 +248,35 @@ function GuideView({
   const diff = useMemo(() => (previous ? diffSheets(previous.sheet, sheet) : undefined), [previous, sheet]);
   const course = w.courses.find((c) => c.id === guide.courseId);
   const src = sheet.source;
+  const Title = embedded ? "h2" : "h1";
+  const [missing, setMissing] = useState("");
+  // A link to one item (Today, a quiz miss) lands on that item, or says why not.
+  useEffect(() => {
+    if (!block) return setMissing("");
+    if (lock) return;
+    const item = document.getElementById(`guide-item-${block}`);
+    if (!item) {
+      setMissing(sheet.questions.some((q) => q.id === block) ? "" : block);
+      return;
+    }
+    setMissing("");
+    item.scrollIntoView?.({ block: "start" });
+    item.focus?.({ preventScroll: true });
+  }, [block, rev.id, !!lock]);
 
   return (
     <section className="study-guides" aria-labelledby="guide-title">
-      <button className="quiet" onClick={close}>
-        ← All study guides
-      </button>
-      <h1 id="guide-title">{sheet.title}</h1>
+      {!embedded && (
+        <button className="quiet" onClick={close}>
+          ← All study guides
+        </button>
+      )}
+      <Title id="guide-title">{sheet.title}</Title>
+      {missing && (
+        <p className="notice" role="status">
+          Item {missing} is not in the current revision of this guide. It may have been removed or renumbered; the changes below list what moved.
+        </p>
+      )}
       {sheet.subtitle && <p className="muted">{sheet.subtitle}</p>}
       {message && (
         <p role={message.error ? "alert" : "status"} className={message.error ? "error" : "notice"}>
@@ -386,7 +486,7 @@ function GuideItem({
   const last = attempts.at(-1);
 
   return (
-    <article className={`guide-item${view.collected ? " collected" : ""}`} id={`guide-item-${q.id}`} aria-labelledby={`guide-q-${q.id}`}>
+    <article tabIndex={-1} className={`guide-item${view.collected ? " collected" : ""}`} id={`guide-item-${q.id}`} aria-labelledby={`guide-q-${q.id}`}>
       <header className="guide-item-head" id={`guide-q-${q.id}`}>
         <span className="badge">{q.id}</span>
         {q.ref ? <span className="guide-ref">Source {refText(q.ref)}</span> : <span className="guide-ref draft">Draft: no source location</span>}

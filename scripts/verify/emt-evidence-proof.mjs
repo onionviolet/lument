@@ -136,7 +136,7 @@ try {
       })
       .click();
     await expect(
-      page.getByRole("heading", { name: "Question collections", exact: true }),
+      page.getByRole("heading", { name: "Make questions", exact: true }),
     ).toBeVisible();
     await emt(page);
   }

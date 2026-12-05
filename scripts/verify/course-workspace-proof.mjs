@@ -1,7 +1,7 @@
 import { chromium } from "playwright";
 import { expect } from "@playwright/test";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
-const base = "http://127.0.0.1:5173";
+const base = process.env.LUMEN_PROOF_ORIGIN || "http://127.0.0.1:5173";
 await mkdir("outputs", { recursive: true });
 await mkdir("work", { recursive: true });
 const browser = await chromium.launch({
@@ -115,21 +115,21 @@ try {
     .getByRole("button", { name: "Save capture", exact: true })
     .click();
   await saved();
-  await page.getByRole("button", { name: "Websites", exact: true }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await expect(
     page.getByRole("link", { name: /Synthetic course site/ }),
   ).toHaveAttribute("href", "https://example.org/course");
   await page.reload();
   await saved();
   await expect(
-    page.getByRole("button", { name: "Websites", exact: true }),
+    page.getByRole("button", { name: "More", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
   await expect(
     page.getByRole("button", { name: "Unpin course", exact: true }),
   ).toBeVisible();
   pass("course homes, captured links, pinned course and section restore");
   await page
-    .getByRole("button", { name: "Sources & notes", exact: true })
+    .getByRole("button", { name: "Readings", exact: true })
     .last()
     .click();
   await page
@@ -212,7 +212,7 @@ try {
   );
   await page.locator(".course-breadcrumb button").first().click();
   await page
-    .getByRole("button", { name: "Lessons & artifacts", exact: true })
+    .getByRole("button", { name: "More", exact: true })
     .click();
   const beforeEvidence = (await data()).history;
   await page
@@ -345,7 +345,7 @@ try {
   await nav("Courses", p2);
   await p2.locator(".course-card").first().click();
   await p2
-    .getByRole("button", { name: "Lessons & artifacts", exact: true })
+    .getByRole("button", { name: "More", exact: true })
     .click();
   await expect(
     p2.getByRole("slider", { name: "Horizontal distance h" }),
@@ -430,12 +430,12 @@ try {
   await page.setViewportSize({ width: 1440, height: 1000 });
   if (
     !(await page
-      .getByRole("button", { name: "Practice & questions", exact: true })
+      .getByRole("button", { name: "Quizzes", exact: true })
       .count())
   )
     await page.locator(".course-breadcrumb button").first().click();
   await page
-    .getByRole("button", { name: "Practice & questions", exact: true })
+    .getByRole("button", { name: "Quizzes", exact: true })
     .click();
   await page.locator(".course-home .source-grid button").first().click();
   await page

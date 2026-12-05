@@ -267,7 +267,7 @@ export default function QuizHub({
   return (
     <>
       <div className="page-top">
-        <h1>Practice quizzes</h1>
+        <h1>Questions</h1>
         <p>
           {eligible} reviewed or verified question{eligible === 1 ? "" : "s"}{" "}
           ready. Drafts, disputed and retired items never run.
@@ -398,7 +398,7 @@ export default function QuizHub({
                 {source && <button onClick={() => openSource(source.id, source.revision, source.page)}>Read selected source</button>}{" "}
                 <button disabled={!matches.length || !validLength} onClick={() => act(() => launch(`Chapter ${chapter} practice`, `chapter-${chapter}`, buildPractice(w, { chapters: [chapter] }, count, "even"), "practice", 0))}>Start chapter practice{validLength && ` (${Math.min(matches.length, count)})`}</button>{" "}
                 <button disabled={!source} onClick={() => source && generateChapter(chapter, { kind: "source", id: source.id, title: source.title, text: source.excerpt, revision: source.revision, ...(source.page ? { sourcePage: source.page } : {}) })}>Draft more from this chapter</button>
-                {!source && <p className="muted">No saved source with this chapter tag or title was found. Open Learning studio to select one.</p>}
+                {!source && <p className="muted">No saved source with this chapter tag or title was found. Add the chapter under Library › Sources & notes, then draft from it.</p>}
                 {(() => {
                   if (!map) return <p>No extractable knowledge objectives found in a saved chapter outline. Add the course outline to the library.</p>;
                   const objective = map.objectives.find((o) => o.id === objectiveId);

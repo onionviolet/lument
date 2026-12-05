@@ -321,7 +321,7 @@ const shot = (page, name) => page.screenshot({ path: `${OUT}/${name}.png` });
   async function openObjectivePractice() {
     await openSidebarPage(page, "Courses");
     await page.locator(".course-card").filter({ hasText: "Synthetic course" }).click();
-    await page.getByRole("button", { name: "Practice & questions", exact: true }).click();
+    await page.getByRole("button", { name: "Quizzes", exact: true }).click();
   }
   await openObjectivePractice();
   const plan = page.getByRole("region", { name: "Recommended objective practice" });

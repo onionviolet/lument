@@ -72,7 +72,7 @@ try {
   async function openCourse(title='SYNTHETIC setup course') {
     await openSidebarPage(page,'Courses');
     await page.locator('.course-card').filter({hasText:title}).click();
-    await page.getByRole('button',{name:'Practice & questions',exact:true}).click();
+    await page.getByRole('button',{name:'Quizzes',exact:true}).click();
   }
   await openCourse();
   const objective=page.getByRole('combobox',{name:'Course practice objective',exact:true});
