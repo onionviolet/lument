@@ -1552,7 +1552,8 @@ export default function QuizRunner({
           </div>
           <div className="row">
             <QuizClock started={run!.started} deadline={run!.deadline} expire={finishTimedRun} announce={setAnnounce} />
-            <button onClick={exit} aria-label="Leave this quiz">
+            <button onClick={exit} aria-label="Leave this quiz"
+              data-tip={run!.deadline ? "Your answers are saved. The exam clock keeps running while you are away." : undefined}>
               <X size={16} aria-hidden="true" /> Leave
             </button>
           </div>

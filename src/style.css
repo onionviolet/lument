@@ -5596,7 +5596,7 @@ button.diagram-marker {
 .guide-teach { background: var(--soft); border-radius: var(--r-s); padding: 6px 10px; font-size: 13px; }
 .guide-table input { width: 72px; }
 .guide-table td.guide-cell-ok input { border-color: var(--ok); }
-.guide-table td.guide-cell-miss input { border-color: #c2410c; }
+.guide-table td.guide-cell-miss input { border-color: var(--bad); }
 .guide-item-foot { justify-content: space-between; margin-top: 8px; }
 .guide-readings { margin: 8px 0; }
 .guide-readings button[aria-pressed="true"] { border-color: var(--accent); background: var(--soft); }
