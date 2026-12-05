@@ -664,9 +664,9 @@ export default function Assessments({
             const tiles = (
               <div className="source-grid">
                 {g.collections.map((c) => (
-                  <div key={c.id}>
+                  <div key={c.id} className="collection-card">
                   <button
-                    className="panel"
+                    className="collection-open"
                     onClick={() => {
                       setSelected(c.id);
                       setSubset([]);
@@ -683,7 +683,9 @@ export default function Assessments({
                     </p>
                   </button>
                   {w.courses.some((x) => x.questionCollectionIds?.includes(c.id)) && (
-                    <button className="quiet small" onClick={() => (organize ?? change)(unfileCollection(w, c.id))}>Remove from course</button>
+                    <div className="collection-card-foot">
+                      <button className="quiet small" onClick={() => (organize ?? change)(unfileCollection(w, c.id))}>Remove from course</button>
+                    </div>
                   )}
                   </div>
                 ))}
@@ -692,12 +694,12 @@ export default function Assessments({
             const heading = label;
             return g.collections.length > 6 ? (
               <details key={g.kind + label} className="collection-group" open={gi === 0}>
-                <summary>{heading} ({g.collections.length}){g.kind === "course" ? " · In your courses" : ""}</summary>
+                <summary><h3>{heading} <span className="muted">({g.collections.length})</span></h3>{g.kind === "course" && <span className="badge">In your courses</span>}</summary>
                 <section aria-label={`${label} collections`}>{tiles}</section>
               </details>
             ) : (
               <section key={g.kind + label} className="collection-group" aria-label={`${label} collections`}>
-                <h3>{heading} <span className="muted">({g.collections.length}){g.kind === "course" ? " · In your courses" : ""}</span></h3>
+                <div className="collection-group-head"><h3>{heading} <span className="muted">({g.collections.length})</span></h3>{g.kind === "course" && <span className="badge">In your courses</span>}</div>
                 {tiles}
               </section>
             );
