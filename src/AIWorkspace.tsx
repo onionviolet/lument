@@ -2,7 +2,7 @@ import { draftFormats } from "./formats";
 import { activeTest, MENTAL_ACTIONS, NREMT_DOMAINS } from "./assessment";
 import { lintItems } from "./emt";
 import StructuredDraftEditor from "./StructuredDraftEditor";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   actions,
   acceptArtifact,
@@ -27,6 +27,7 @@ import {
 import { Modal, Rich } from "./ui";
 import { download } from "./storage";
 import { primitives } from "./primitives";
+import { aiPolicyReason } from "./ai-policy";
 import { StudySheetView } from "./StudySheetView";
 import type { StudySheet } from "./study-sheet";
 import {
@@ -143,6 +144,7 @@ export default function AIWorkspace({
     )
       setSelected([...selected, item]);
   }
+  const policyReason = useMemo(() => aiPolicyReason(w, selected), [w, selected]);
   function prepare() {
     if (activeTest(w))
       throw new Error(
@@ -168,6 +170,7 @@ export default function AIWorkspace({
       throw new Error("Enable optional AI in Settings first.");
     if (!selected.length)
       throw new Error("Select a passage or saved object first.");
+    if (policyReason) throw new Error(policyReason);
     if (action === "annotate") {
       const [source] = selected;
       const saved = w.sources.find((item) => item.id === source.id)?.revisions.find((r) => r.id === source.revision);
@@ -218,6 +221,7 @@ export default function AIWorkspace({
   }
   async function generate() {
     if (!preview || busy) return;
+    if (policyReason) return setError(policyReason);
     if (preview.needsApproval && !approvedOffDevice) return;
     const approved = preview;
     setBusy(true);
@@ -660,7 +664,7 @@ export default function AIWorkspace({
           </p>
           <button
             className="primary"
-            disabled={!w.preferences.aiEnabled}
+            disabled={!w.preferences.aiEnabled || !!policyReason}
             onClick={() => {
               try {
                 setError("");
@@ -673,6 +677,11 @@ export default function AIWorkspace({
           >
             Preview request
           </button>
+          {policyReason && (
+            <p role="status" className="muted small">
+              {policyReason}
+            </p>
+          )}
           {error && (
             <p role="alert" className="error">
               {error}
