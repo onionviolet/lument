@@ -1,6 +1,5 @@
 import { chromium } from "playwright";
 import { expect } from "@playwright/test";
-import { openSidebarPage } from "./sidebar-nav.mjs";
 import { writeFile, rm } from "node:fs/promises";
 import { resolve } from "node:path";
 const LUMEN_ORIGIN = (process.env.LUMEN_URL || "http://127.0.0.1:5181").replace(
@@ -28,7 +27,10 @@ const result = {
 };
 try {
   await page.goto(`${LUMEN_ORIGIN}/`);
-  await openSidebarPage(page, "Settings & backup");
+  await page
+    .locator(".sidebar")
+    .getByRole("button", { name: "Settings & backup", exact: true })
+    .click();
   await page.getByLabel("Enable AI assistance").check();
   await page
     .getByRole("button", { name: "Configure Local model", exact: true })
@@ -42,7 +44,10 @@ try {
     .getByLabel("Endpoint", { exact: true })
     .fill("http://127.0.0.1:11434/api/chat");
   await page.getByRole("button", { name: "Save model configuration" }).click();
-  await openSidebarPage(page, "Learning studio");
+  await page
+    .locator(".sidebar")
+    .getByRole("button", { name: "Learning studio", exact: true })
+    .click();
   await page.getByLabel("Search your saved material").fill("derivative");
   await page
     .getByRole("button", { name: "Include this passage", exact: true })
@@ -85,7 +90,10 @@ try {
   await expect(page.locator(".save-bar")).toContainText("Saved on this device");
   await page.waitForTimeout(500);
   await page.reload();
-  await openSidebarPage(page, "Learning studio");
+  await page
+    .locator(".sidebar")
+    .getByRole("button", { name: "Learning studio", exact: true })
+    .click();
   await expect(page.locator(".note-card").first()).toContainText("accepted");
   result.status = "passed";
   result.elapsedMs = Date.now() - start;

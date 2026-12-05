@@ -1,6 +1,5 @@
 import { chromium } from "playwright";
 import { expect } from "@playwright/test";
-import { openSidebarPage } from "./sidebar-nav.mjs";
 import JSZip from "jszip";
 import { mkdir, writeFile, readFile, rm } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -114,13 +113,18 @@ async function data() {
   );
 }
 async function nav(label) {
-  await openSidebarPage(page, label);
+  if (await page.getByRole("button", { name: "Toggle navigation" }).isVisible())
+    await page.getByRole("button", { name: "Toggle navigation" }).click();
+  await page
+    .locator(".sidebar")
+    .getByRole("button", { name: label, exact: true })
+    .click();
 }
 async function upload(name, buffer, mimeType, revision = false) {
   if (!revision)
     await page.getByRole("button", { name: "Add source", exact: true }).click();
   await page
-    .locator(revision ? "input[type=file]" : ".modal input[type=file]")
+    .locator("input[type=file]")
     .first()
     .setInputFiles({ name, buffer, mimeType });
 }

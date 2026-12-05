@@ -2,7 +2,6 @@
 // Timed set test auto-submits at its deadline; edits are undoable; evidence clears undo.
 import { chromium } from "playwright";
 import { expect } from "@playwright/test";
-import { openSidebarPage } from "./sidebar-nav.mjs";
 import { writeFile } from "node:fs/promises";
 const base = process.env.LUMEN_URL || "http://127.0.0.1:5181/";
 const browser = await chromium.launch({
@@ -21,7 +20,8 @@ const saved = async () => {
   await p.waitForTimeout(350);
   await expect(p.locator(".save-bar")).toContainText("Saved on this device");
 };
-const nav = (name) => openSidebarPage(p, name);
+const nav = (name) =>
+  p.locator(".sidebar").getByRole("button", { name, exact: true }).click();
 const undo = () =>
   p.getByRole("button", { name: "Undo last change", exact: true });
 const openSet = async (title) => {
