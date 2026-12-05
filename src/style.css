@@ -5769,6 +5769,20 @@ button.diagram-marker {
 .collection-group { margin: 1rem 0; }
 .collection-group > summary { cursor: pointer; font-weight: 600; margin-bottom: 0.5rem; }
 
+/* Rehearsal part bar (XR3): where this question sits, and a jump between parts. */
+.quiz-part { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin: 2px 0 12px; }
+.quiz-part p { margin: 0; }
+.quiz-part label { flex-direction: row; align-items: center; gap: 8px; }
+
+/* File collections into a course (stage 3 S4). */
+.file-collections fieldset { border: 1px solid var(--line); border-radius: var(--r-s); padding: 8px 12px 10px; margin: 0 0 10px; display: grid; gap: 6px; }
+.file-collections legend { padding: 0 4px; font-weight: 600; }
+.file-collections fieldset > p { margin: 0; }
+.file-collections-pick { flex-direction: row; align-items: center; gap: 8px; font-weight: 400; }
+.file-collections legend .file-collections-pick { font-weight: 600; }
+.file-collections-pick .muted { margin-left: auto; }
+.file-collections-apply { align-items: end; gap: 12px; margin-top: 4px; }
+
 .miss-map { margin-top: 16px; }
 .miss-map ul { margin: 4px 0 12px; padding-left: 20px; }
 .miss-map li { margin: 4px 0; }

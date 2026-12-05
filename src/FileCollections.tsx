@@ -32,7 +32,7 @@ export default function FileCollections({ w, groups, change }: {
     setTicked(new Set());
   };
   return (
-    <details className="collection-group file-collections">
+    <details className="panel collection-group file-collections">
       <summary>File collections into a course ({open.reduce((n, g) => n + g.collections.length, 0)} not in a course)</summary>
       <p className="muted">Tick the collections to file, pick a course and review. Nothing moves until you press the button.</p>
       {open.map((g) => {
@@ -41,24 +41,26 @@ export default function FileCollections({ w, groups, change }: {
         return (
           <fieldset key={g.kind + g.label}>
             <legend>
-              <label>
+              <label className="file-collections-pick">
                 <input type="checkbox" checked={all} onChange={(e) => {
                   toggle(ids, e.target.checked);
                   if (e.target.checked && !courseId && suggestion) setCourseId(suggestion.id);
-                }} /> {g.label} ({ids.length})
+                }} />
+                <span>{g.label} ({ids.length})</span>
               </label>
-              {suggestion && <span className="muted"> · Suggested course: {suggestion.title}</span>}
             </legend>
+            {suggestion && <p className="muted small">Suggested course: {suggestion.title}</p>}
             {g.collections.map((c) => (
-              <label key={c.id} className="row">
-                <input type="checkbox" checked={ticked.has(c.id)} onChange={(e) => toggle([c.id], e.target.checked)} />{" "}
-                {c.title} <span className="muted">· {c.items.length} questions</span>
+              <label key={c.id} className="file-collections-pick">
+                <input type="checkbox" checked={ticked.has(c.id)} onChange={(e) => toggle([c.id], e.target.checked)} />
+                <span>{c.title}</span>
+                <span className="muted small">{c.items.length} questions</span>
               </label>
             ))}
           </fieldset>
         );
       })}
-      <div className="row wrap">
+      <div className="row wrap file-collections-apply">
         <label>
           Course
           <select value={courseId} onChange={(e) => setCourseId(e.target.value)}>

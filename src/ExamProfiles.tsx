@@ -95,16 +95,16 @@ function ProfileDetails({ w, change, profile, blocked, remove }: {
             <dt>Aids</dt><dd><Fact k={profile.aids} show={(a) => a} /></dd>
           </dl>
           <div className="quiz-table-wrap">
-            <table>
+            <table className="quiz-table quiz-diagnostics">
               <caption>Parts</caption>
               <thead><tr><th scope="col">Part</th><th scope="col">Format</th><th scope="col">Questions</th><th scope="col">Points</th></tr></thead>
               <tbody>
                 {profile.parts.map((x) => (
                   <tr key={x.id}>
                     <th scope="row">{x.label}</th>
-                    <td><Fact k={x.format} show={(f) => EXAM_FORMATS[f]} /></td>
-                    <td><Fact k={x.count} show={String} /></td>
-                    <td><Fact k={x.points} show={String} /></td>
+                    <td data-label="Format"><Fact k={x.format} show={(f) => EXAM_FORMATS[f]} /></td>
+                    <td data-label="Questions"><Fact k={x.count} show={String} /></td>
+                    <td data-label="Points"><Fact k={x.points} show={String} /></td>
                   </tr>
                 ))}
               </tbody>

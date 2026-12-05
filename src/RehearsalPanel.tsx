@@ -27,7 +27,7 @@ export default function RehearsalPanel({ w, profile, blocked, launch }: {
         {plan.built.items.some((p) => p.q.format === "short-answer") && " You mark short answers against their rubric after you submit."}
       </p>
       <div className="quiz-table-wrap">
-        <table>
+        <table className="quiz-table quiz-diagnostics">
           <caption>Rehearsal parts</caption>
           <thead><tr><th scope="col">Part</th><th scope="col">Format</th><th scope="col">Questions</th><th scope="col">Points</th></tr></thead>
           <tbody>
@@ -37,9 +37,10 @@ export default function RehearsalPanel({ w, profile, blocked, launch }: {
               return (
                 <tr key={p.partId}>
                   <th scope="row">{p.label}</th>
-                  <td>{format}</td>
-                  <td>{p.skipped ? <span className="exam-unknown">{p.skipped}</span> : `${p.drawn} of ${p.wanted}`}</td>
-                  <td>{p.points ?? <span className="exam-unknown">Unknown</span>}</td>
+                  <td data-label="Format">{format}</td>
+                  {/* The reason a part is skipped is listed once, in the notes below. */}
+                  <td data-label="Questions">{p.skipped ? <span className="exam-unknown">Skipped</span> : `${p.drawn} of ${p.wanted}`}</td>
+                  <td data-label="Points">{p.points ?? <span className="exam-unknown">Unknown</span>}</td>
                 </tr>
               );
             })}
