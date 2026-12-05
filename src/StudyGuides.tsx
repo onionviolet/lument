@@ -23,6 +23,7 @@ import {
   type StudyGuide,
 } from "./guide";
 import { checkKeyText, inline, refText, visualDocument, type FillTable, type StudySheet, type Visual } from "./study-sheet";
+import { draftQuestionFromGuideItem } from "./guide-question";
 import { StudySheetView, readSheetFile } from "./StudySheetView";
 
 // Interactive study guides (SG1-SG3, SG5 for math). Explanation first: every
@@ -477,6 +478,7 @@ function GuideItem({
   const q = view.item;
   const [answer, setAnswer] = useState("");
   const [result, setResult] = useState<{ correct: boolean; text: string } | null>(null);
+  const [drafted, setDrafted] = useState(false);
   const revealed = Math.min(progress.revealed[view.key] ?? 0, view.steps.length);
   const hidden = progress.tryFirst && revealed === 0 && attempts.length === 0;
   const learnerCollected = policy.collected.includes(`${guide.id}/${q.id}`);
@@ -615,6 +617,23 @@ function GuideItem({
                 ? `${attempts.length} attempt${attempts.length === 1 ? "" : "s"} on this revision · last ${last!.correct === null ? "unmarked" : last!.correct ? "correct" : "missed"} (${markLabel(last!)}${last!.scored ? "" : ", not scored"})`
                 : "No attempts yet"}
             </span>
+            {!q.collected && (
+              <button
+                className="quiet"
+                data-tip="Starts an unreviewed question draft linked to this item, so a miss on it can open this block."
+                onClick={() => {
+                  try {
+                    change(draftQuestionFromGuideItem(w, guide, q.id));
+                    setDrafted(true);
+                  } catch (e) {
+                    setDrafted(false);
+                  }
+                }}
+              >
+                Draft a question from {q.id}
+              </button>
+            )}
+            {drafted && <span role="status" className="muted small">Draft saved. Finish it under Make questions.</span>}
             {q.ref && (
               <button className="quiet" onClick={() => setCollected(true)}>
                 Mark {q.id} as collected work
