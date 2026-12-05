@@ -990,7 +990,8 @@ export default function App() {
   } = stats || noStats;
   const unfinished = w.sessions.filter((s) => !s.done && s.questions.length);
   const sets = filterSets(w, scope, query, sort);
-  const matches = query.trim() && !activeTest(w) && !openSetTest ? searchWorkspace(w, query) : null;
+  const searching = !!query.trim() && !activeTest(w) && !openSetTest;
+  const matches = useMemo(() => (searching ? searchWorkspace(w, query) : null), [w, query, searching]);
   const folderItems = (f: Folder) => [
     { label: "Open", action: () => { sScope(f.id); go("sets"); } },
     { label: "Rename…", action: () => setFolderPrompt({ action: "rename", id: f.id, initial: f.title }) },
@@ -1290,6 +1291,23 @@ export default function App() {
                 go("ai");
               }}
               openCourse={openCourse}
+              openQuestion={(m) => {
+                if (!allowed()) return;
+                sq("");
+                setCollectionId(m.collection.id);
+                setQuestionSeed(undefined);
+                go("questions");
+              }}
+              openGuide={(m) => {
+                if (!allowed()) return;
+                sq("");
+                if (m.guide.courseId && w.courses.some((c) => c.id === m.guide.courseId)) openCourseGuide(m.guide, m.blockId);
+                else {
+                  setGuideId(m.guide.id);
+                  setGuideBlock(m.blockId);
+                  go("guides");
+                }
+              }}
             />
           ) : page === "home" ? (
             <Today w={w} now={statsNow} read={openSource} openNote={openNote} enabled={allowed()}
