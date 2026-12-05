@@ -1360,6 +1360,13 @@ summary {
 .settings-grid .panel {
   margin-bottom: 0;
 }
+/* The grid gap spaces panels; the global section + section margin would push every panel after the first out of line. */
+.settings-grid > section + section {
+  margin-top: 0;
+}
+.ai-setup > summary {
+  margin: 12px 0 4px;
+}
 .settings-grid label {
   margin: 20px 0;
 }
