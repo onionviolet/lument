@@ -20,7 +20,9 @@ const saved = async () => {
 };
 try {
   await p.goto(`${LUMEN_ORIGIN}/`);
-  await p.getByRole("button", { name: "Create set", exact: true }).click();
+  await p.keyboard.press("Meta+k");
+  await p.getByLabel("Search commands and titles").fill("Create set");
+  await p.keyboard.press("Enter");
   await p
     .getByLabel("Title", { exact: true })
     .fill("Assessment baseline synthetic");

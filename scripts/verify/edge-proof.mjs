@@ -416,7 +416,8 @@ try {
   await page.keyboard.press("Meta+k");
   await expect(page.locator("#workspace-search")).toBeFocused();
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Create set", exact: true }).focus();
+  await page.keyboard.press("Meta+k");
+  await page.getByLabel("Search commands and titles").fill("Create set");
   await page.keyboard.press("Enter");
   await page.getByLabel("Title", { exact: true }).focus();
   await page.keyboard.type("Keyboard-only set");

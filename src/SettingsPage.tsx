@@ -9,7 +9,8 @@ import { download } from "./storage";
 import { deleteBlobs, listBlobs, storageMode } from "./db";
 import { mediaRefs, refHash } from "./media";
 import { exportBackup, readBackup, type ReadBackup } from "./backup";
-import { backupStatus, recordBackup } from "./backup-reminder";
+import { backupStatus } from "./backup-reminder";
+import { downloadCompleteBackup } from "./backup-now";
 import { AutoBackupSettings } from "./AutoBackup";
 export default function SettingsPage({
   w,
@@ -140,20 +141,7 @@ export default function SettingsPage({
           <button
             className="primary"
             onClick={async () => {
-              try {
-                notify("Preparing backup…");
-                const b = await exportBackup(w);
-                if (!await download(b.name, b.blob)) { notify("Backup save cancelled or failed. No new backup was confirmed."); return; }
-                recordBackup();
-                setBackupTick((n) => n + 1);
-                notify(
-                  b.missing.length
-                    ? `Backup downloaded. ${b.missing.length} media files were already missing from this device and are listed in the backup.`
-                    : "Backup downloaded with all media.",
-                );
-              } catch (e) {
-                notify((e as Error).message);
-              }
+              if (await downloadCompleteBackup(w, notify)) setBackupTick((n) => n + 1);
             }}
           >
             <Download size={18} />

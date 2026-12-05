@@ -25,7 +25,6 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   Settings,
   Search,
-  Plus,
   Sun,
   Moon,
   Check,
@@ -52,6 +51,8 @@ import { download, merge } from "./storage";
 import { getBlob, putBlobs, storageMode, storageNotice } from "./db";
 import { exportBackup, inlineMedia, type ReadBackup } from "./backup";
 import { backupStatus } from "./backup-reminder";
+import { downloadCompleteBackup } from "./backup-now";
+import { quizInProgress } from "./quiz-chrome";
 import { useClock } from "./useCountdown";
 import { useAutoBackup } from "./AutoBackup";
 import { createSession, lockedSetTest, studyableCard } from "./engine";
@@ -108,6 +109,7 @@ export default function App() {
   const sidebarWidth = usePanelWidth("lumen.sidebar.width", 238, 176, 360);
   const [readerState, setReaderState] = useState<ReaderState>({ folder: null, last: null });
   const [readerRequest, setReaderRequest] = useState(0);
+  const [, setBackupTick] = useState(0); // re-render the save bar after a backup is recorded
   const [readerFocus, setReaderFocus] = useState(false);
   const [navigation, setNavigation] = useState(readNavigation);
   // The last tab used in each sidebar hub, so Practice reopens where you were.
@@ -1155,10 +1157,6 @@ export default function App() {
                 <Sun size={19} />
               )}
             </button>
-            <button className="primary" aria-label="Create set" disabled={!allowed()} onClick={create}>
-              <Plus size={17} />
-              <span>Create set</span>
-            </button>
             <span className="avatar" aria-label="Personal workspace">
               W
             </span>
@@ -1170,7 +1168,13 @@ export default function App() {
             {status}
           </span>
           {allowed() && backupStatus(w).stale && (
-            <button className="quiet small" onClick={() => go("settings")}>
+            <button
+              className="quiet small"
+              onClick={async () => {
+                await downloadCompleteBackup(w, notify);
+                setBackupTick((n) => n + 1);
+              }}
+            >
               {backupStatus(w).label}. Back up
             </button>
           )}
@@ -1240,7 +1244,7 @@ export default function App() {
           </div>
         )}
         <main id="main-content" tabIndex={-1}>
-          {hubOf && !matches && (
+          {hubOf && !matches && !quizInProgress(w, page, activeTest(w)?.id ?? quizRunId) && (
             <div className="hub-tabs" role="group" aria-label={`${hubOf.label} sections`}>
               {hubOf.tabs!.filter(reachable).map((p) => (
                 <button
@@ -1832,6 +1836,7 @@ export default function App() {
           w={w}
           close={() => setPalette(false)}
           capture={beginCapture}
+          createSet={create}
           course={openCourse}
           set={(id) => openSet(w.sets.find((s) => s.id === id)!)}
           source={openSource}

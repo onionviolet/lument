@@ -505,8 +505,12 @@ await saved(page);
 await saved(page); await page.reload(); await saved(page);
 await expect(page.getByRole("heading", { name: /Question \d of 4|Review before/ })).toBeVisible();
 record("An open exam reopens in the runner after reload (active test redirect)");
-await nav(page, "Practice quizzes");
+// A running exam owns the page: the Practice tabs are hidden, so the way back is the sidebar verb.
+const practiceVerb = page.locator(".sidebar").getByRole("button", { name: "Practice", exact: true });
+if (await page.getByRole("button", { name: "Toggle navigation" }).isVisible()) await page.getByRole("button", { name: "Toggle navigation" }).click();
+await practiceVerb.click();
 await expect(page.getByRole("heading", { name: /Question \d of 4|Review before/ })).toBeVisible();
+await expect(page.locator(".hub-tabs")).toHaveCount(0);
 if (await page.getByRole("button", { name: "Review", exact: true }).count()) await page.getByRole("button", { name: "Review", exact: true }).click();
 await page.getByRole("button", { name: "Submit exam" }).click();
 await expect(page.getByRole("alertdialog", { name: "Submit with incomplete answers?" })).toBeVisible();
