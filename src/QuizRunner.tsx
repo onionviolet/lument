@@ -254,9 +254,9 @@ function ResultsByPart({ run, lines }: { run: AssessmentRun; lines: ReturnType<t
             return (
               <tr key={p.id}>
                 <th scope="row">{p.label}</th>
-                <td>{correct} of {own.length}</td>
-                <td>{own.length - correct - pending}</td>
-                <td>{pending}</td>
+                <td data-label="Correct">{correct} of {own.length}</td>
+                <td data-label="Missed or unchecked">{own.length - correct - pending}</td>
+                <td data-label="Awaiting mark">{pending}</td>
               </tr>
             );
           })}
