@@ -49,7 +49,7 @@
     "rules": [
       { "name": "The Variable-Only Rule", "body": "Component colors come from the variables; tints use color-mix.", "section": "colors" },
       { "name": "The One Accent Rule", "body": "One accent hue per palette; status colors only for answer state.", "section": "colors" },
-      { "name": "The Han Measure Rule", "body": "Han text measures about 34 characters per line.", "section": "typography" },
+      { "name": "The Han Measure Rule", "body": "Han text measures about 34 characters per line; Latin reading holds about 70 (33em, or 33 times --reading-size in the source reader).", "section": "typography" },
       { "name": "The Flat-At-Rest Rule", "body": "Rows and tables never carry a shadow; hover shifts the background.", "section": "elevation" }
     ],
     "dos": ["Use --r-s, --r-m, --r-l for corners", "Build tints with color-mix", "Add hover rules with new clickable rows"],

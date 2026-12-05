@@ -187,21 +187,21 @@ A warm neutral ground with one saturated accent per palette. Names below are for
 - **Body** (400, 14px, lh 1.65 on `p`): interface copy. Rich text runs 1.7 to 1.8.
 - **Label** (600, 13px, ls 0.01em): form labels. Buttons are 14px at weight 550.
 - **Small / caption** (12px; save bar and chips 10 to 11px): meta lines.
-- **Eyebrow** (12px, 600, ls 0.02em, no uppercase): a small true label above a title. The raw `.eyebrow` rule at `style.css:165` is uppercase 10px, but a later override at `style.css:4916` turns it into sentence case; the override is the shipped look.
-- **Reader Latin** (Georgia 18px, lh 1.85 to 1.9): `.source-reader .rich`. Size is a user setting; non-Han text is scaled to 0.76 of the Han size (`FolderReader.tsx:855`).
+- **Eyebrow** (12px, 600, ls 0.02em, no uppercase): a small true label above a title. The raw `.eyebrow` rule at `style.css:165` is uppercase 10px, but a later override at `style.css:4934` turns it into sentence case; the override is the shipped look.
+- **Reader Latin** (Georgia 18px, lh 1.85 to 1.9): `.source-reader .rich` and Latin lesson pages (`.lesson-reader:not([data-han]) .lesson-page-text`, `style.css:3699-3713`). Reader paragraphs inherit the reader's leading instead of the global `p` 1.65, and use `text-wrap: pretty`. Size is a user setting; non-Han text is scaled to 0.76 of the Han size (`FolderReader.tsx:855`).
 - **Reader Han** (Songti, lh 1.9, 2em first-line indent after the first `h2`): `.lesson-reader[data-han]`. Reader `h1` is `clamp(1.85rem, 1.25rem + 2vw, 3rem)` at lh 1.28, balanced.
 
 ### Named Rules
 **The Display-Is-For-Titles Rule.** `--display` is for headings and big counts only. Body, labels and buttons stay in the interface face (UI-FEEL-RULES, Look).
 
-**The Han Measure Rule.** Han text measures about 34 characters per line (`max-inline-size: 34em`, `style.css:3699` and `4271`), centered. Latin prose caps near 65 to 76ch (`style.css:2322`, `2446`, `3283`).
+**The Han Measure Rule.** Han text measures about 34 characters per line (`max-inline-size: 34em`, `style.css:3717` and `4289`), centered. Latin reading holds about 70 characters per line: lessons at `33em` of Georgia, sources at `calc(33 * var(--reading-size))` so the measure follows the reader's size setting (`style.css:4262-4267`; `Library.tsx` sets `--reading-size`). Use em or the size variable, not `ch`, which is the width of "0" and lets Georgia run near 85 characters. Other Latin prose caps near 65 to 76ch (`style.css:2322`, `2446`, `3283`).
 
 ## Layout
 
 - **Shell:** fixed 238px left sidebar (brand, search and capture, four verbs, expandable course rail, backup state at foot), `main-shell` offset by the sidebar, 85px header, then a centered `main` (max 1380px, padding 25px 44px 70px). Below 800px the sidebar becomes a drawer; breakpoints at 1500, 1150, 900, 800, 760, 600, 480 and 1050px.
 - **Rhythm:** there are no spacing variables. Observed steps are 8, 12, 14, 18, 24 and 44px (gaps, panel margin, panel padding, page gutter). Use these and keep gaps on the 4px grid.
 - **Operate pages:** card and tile grids use `repeat(auto-fit, minmax(200px, 1fr))`; settings and setup pages cap near 850px; the guide page caps at 860px (`.study-guides`).
-- **Read pages:** the reader is one centered sheet, padding `clamp(1.25rem, 4vw, 3.25rem)`, with an optional section list on the side (`.folder-reader-layout:has(.lesson-sectioned)`, max 72rem). Han text is a 34em column; paragraph focus dims other blocks to opacity .32.
+- **Read pages:** the reader is one centered sheet, padding `clamp(1.25rem, 4vw, 3.25rem)`, with an optional section list on the side (`.folder-reader-layout:has(.lesson-sectioned)`, max 72rem). Han text is a 34em column and Latin text a 33em one, both centered; paragraph focus dims other blocks to opacity .32.
 - **Touch:** quiz controls and reader toolbar use 44px (2.5rem to 2.75rem) minimum height.
 - **Navigation:** a location bar (course, section, item) with the course's other sections; course tabs scroll horizontally.
 
@@ -267,7 +267,7 @@ Tokens: `--ease: cubic-bezier(0.23, 1, 0.32, 1)`, `--fast` 120ms, `--base` 200ms
 - **Do** use `--r-s`, `--r-m`, `--r-l` and nothing else for corners on new controls.
 - **Do** build tints with `color-mix` on `--accent`, `--surface` and `--text`.
 - **Do** add a hover rule in the same change as any new clickable row or card, inside `(hover: hover)`.
-- **Do** put reading content inside the reader sheet variables and keep Han at a 34em measure.
+- **Do** put reading content inside the reader sheet variables and keep Han at a 34em measure and Latin at 33em (never `ch`).
 - **Do** name buttons by action and object, and write empty states as what is missing plus the next step (UI-FEEL-RULES, Words).
 
 ### Don't:
@@ -282,9 +282,9 @@ Recorded, not repaired. All in `src/style.css` unless noted. These are not part 
 
 1. **Dead and duplicated root tokens.** The first `:root` (lines 1-18, indigo #5353c9) is overridden by a second `:root` (2155-2186, indigo #4b51bd). Dark is also declared twice (1485-1493 and 2172-2186). Several first-pass values (`.set-tile` hover `#d6d3f1`, line 620; `.badge` ground `#f1f1f9`, line 624) belong to the old indigo.
 2. **Hard-coded lavender outside tokens.** `.avatar` (357-364, #f2effb/#7670ae), `.empty-icon` (1089, #a8a1dd), `.brand-mark` shadow (249, #5353c922), `.dashboard-hero` gradient (437, overridden only for forest and parchment at 3632) and its dark overrides (1502-1509). They stay indigo under a parchment palette.
-3. **Fonts outside `--display` and the reader stack.** Georgia is repeated at 1360, 1429, 2282, 2310, 2373 and 4259; the Songti stack is repeated at 3696, 3737 and 4270. `Inter` is named at line 3 with no bundled font file.
+3. **Fonts outside `--display` and the reader stack.** Georgia is repeated at 1360, 1429, 2282, 2310, 2373, 3704 and 4277 (3704 and 4277 are the reader stack itself, set per rule rather than through a variable); the Songti stack is repeated at 3696, 3752 and 4288. `Inter` is named at line 3 with no bundled font file.
 4. **Focus outlines are fixed lilac.** `#8b85f8` (61, 975, 2763, 2793) and `#817be6` (78), not the accent, so parchment and forest show indigo rings.
-5. **Radius bypasses.** `.5rem` and `.9rem` at 3288, 3643, 3659, 4000, 4115 and 16 other raw `px` radii that skip `--r-*`; shadows with literal hex at 249, 485, 621, 803, 3661, 3688, 3912.
+5. **Radius bypasses.** `.5rem` and `.9rem` at 3288, 3643, 3659, 4015, 4130 and 16 other raw `px` radii that skip `--r-*`; shadows with literal hex at 249, 485, 621, 803, 3661, 3688, 3927.
 6. **Undefined token.** `var(--border)` at `style.css:3288` (`.medical-terms`) has no definition.
-7. **Uppercase labels remain.** `text-transform: uppercase` at 173, 3383, 3801 and 5287 despite R4; 173 is neutralised by the override at 4916, but 3383 (11px, accent), 3801 (reader nav `h2`) and 5287 are live. `ui-feel.test.ts` R4 does not catch them.
-8. **Reader and guide one-offs.** Star mark `#d08a1c` (`.chinese-word[data-unsure]`), `.guide-visual` background `#fff` (5589) and `.save-bar.failed` #fff1ed (394) are literal; roughly 240 lines of `style.css` contain a hex color.
+7. **Uppercase labels remain.** `text-transform: uppercase` at 173, 3383, 3816 and 5305 despite R4; 173 is neutralised by the override at 4934, but 3383 (11px, accent), 3816 (reader nav `h2`) and 5305 are live. `ui-feel.test.ts` R4 does not catch them.
+8. **Reader and guide one-offs.** Star mark `#d08a1c` (`.chinese-word[data-unsure]`), `.guide-visual` background `#fff` (5607) and `.save-bar.failed` #fff1ed (394) are literal; roughly 240 lines of `style.css` contain a hex color.
