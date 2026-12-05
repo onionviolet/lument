@@ -147,11 +147,11 @@ it("shows a Coming up forecast with text counts and hides it when nothing is sch
   const rv = (c: Card, due: number): Review => ({ cardId: c.id, revision: c.revision, correct: 1, wrong: 0, known: 0, streak: 1, due, last: now, interval: 1 });
   const day = 86_400_000;
   const withSet = { ...w, sets: [set], reviews: [rv(a, now - 3 * day), rv(b, now + day)] };
-  const html = render(withSet);
+  const html = render(withSet, { reviews: withSet.reviews });
   expect(html).toContain('aria-label="Coming up"');
   expect(html).toContain("2 card reviews scheduled in the next 7 days");
   expect(html).toContain("Today");
   expect(html).toContain("Tomorrow");
-  expect(render({ ...withSet, sets: [{ ...set, archived: true }] })).not.toContain("Coming up");
+  expect(render({ ...withSet, sets: [{ ...set, archived: true }] }, { reviews: withSet.reviews })).not.toContain("Coming up");
   expect(render(w)).not.toContain("Coming up");
 });
