@@ -5576,6 +5576,7 @@ button.diagram-marker {
 .guide-prov { margin-top: 0; }
 .guide-toolbar { margin: 12px 0; }
 .guide-style h2 { margin-top: 26px; }
+.guide-collapsed-line { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 6px 0 0; padding: 8px 14px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--soft); font-size: 13px; }
 .guide-lesson { background: var(--soft); border-radius: var(--r-m); padding: 10px 14px; margin-bottom: 12px; font-size: 13px; }
 .guide-lesson p { margin: 4px 0; }
 .guide-item { border: 1px solid var(--line); border-radius: var(--r-l); background: var(--surface); padding: 14px 16px; margin: 12px 0; }
