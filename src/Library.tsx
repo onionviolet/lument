@@ -27,7 +27,7 @@ import {
   noteSummary,
   type NoteFilter,
 } from "./course-workspace";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Plus, ArrowLeft, BookOpen, FileText, Save } from "lucide-react";
 import {
   type Workspace,
@@ -942,7 +942,7 @@ export function Sources({
                 <article
                   ref={container}
                   className="panel source-reader"
-                  style={{ fontSize: readingSize }}
+                  style={{ fontSize: readingSize, "--reading-size": `${readingSize}px` } as CSSProperties}
                 >
                   {chineseReading && r?.text ? (
                     <ChineseReader

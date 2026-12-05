@@ -4259,10 +4259,11 @@ kbd {
   padding: .25rem .55rem;
 }
 
-/* One measure for the column and its headings so they share a left edge:
-   37rem holds about 70 characters of 18px Georgia (ch would allow about 85). */
+/* One measure for the column and its headings so they share a left edge: 33
+   times the reader's text size holds about 70 characters of Georgia at any
+   size setting (ch would allow about 85). */
 .source-reader > :is(h1, h2, .document-text, .rich) {
-  max-inline-size: 37rem;
+  max-inline-size: calc(33 * var(--reading-size, 18px));
   margin-inline: auto;
 }
 .source-reader > h2 {
