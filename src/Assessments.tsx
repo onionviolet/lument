@@ -33,6 +33,7 @@ import { QuestionObjectiveSelect } from "./QuestionObjectiveSelect";
 import QuizRunner from "./QuizRunner";
 import ItemMetaEditor from "./ItemMetaEditor";
 import { importDraftBody, lintItems } from "./emt";
+import { questionDueState } from "./weak-spots";
 import { FORMAT_LABEL } from "./emt";
 import { importItembankBank } from "./itembank-import";
 import { Rich, date } from "./ui";
@@ -106,6 +107,7 @@ export default function Assessments({
   const source = w.sources.find((s) => s.id === sourceId),
     rev = source?.revisions.find((r) => r.id === (revision || source.current));
   const now = useClock(60000, !run);
+  const dueState = useMemo(() => questionDueState(w, [], now), [w, now]);
   function act(fn: () => void) {
     try {
       setError("");
@@ -675,11 +677,11 @@ export default function Assessments({
                     <h3>{c.title}</h3>
                     <p>
                       {c.items.length} questions ·{" "}
-                      {
-                        c.items.filter((q) => questionReview(w, q, now).isDue)
-                          .length
-                      }{" "}
-                      due
+                      {c.items.filter((q) => dueState.dueIds.has(q.id)).length} due
+                      {(() => {
+                        const n = c.items.filter((q) => runnable(q) && !dueState.tried(q)).length;
+                        return n ? ` · ${n} not tried` : "";
+                      })()}
                     </p>
                   </button>
                   {w.courses.some((x) => x.questionCollectionIds?.includes(c.id)) && (
@@ -844,7 +846,7 @@ export default function Assessments({
                 <button
                   disabled={
                     !c.items.some(
-                      (q) => runnable(q) && questionReview(w, q, now).isDue,
+                      (q) => runnable(q) && dueState.dueIds.has(q.id),
                     )
                   }
                   onClick={() =>
@@ -853,7 +855,7 @@ export default function Assessments({
                         c,
                         "practice",
                         c.items.filter(
-                          (q) => runnable(q) && questionReview(w, q, now).isDue,
+                          (q) => runnable(q) && dueState.dueIds.has(q.id),
                         ),
                       ),
                     )
@@ -871,7 +873,7 @@ export default function Assessments({
                   <article className="panel" key={q.id}>
                     <h3>{q.prompt}</h3>
                     <p>
-                      {review.isDue ? "Due now" : "Due " + date(review.due)} ·
+                      {!dueState.tried(q) ? "Not tried" : dueState.dueIds.has(q.id) ? "Due now" : "Due " + date(review.due)} ·
                       streak {review.streak} · {review.independent} independent
                       correct
                     </p>
