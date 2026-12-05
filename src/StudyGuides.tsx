@@ -5,6 +5,7 @@ import {
   checkHint,
   currentRevision,
   diffSheets,
+  revisionMarks,
   examLock,
   gradeCheck,
   gradeTable,
@@ -247,6 +248,7 @@ function GuideView({
   const earlier = attempts.filter((a) => a.revisionId !== rev.id).length;
   const previous = guide.revisions.length > 1 ? guide.revisions[guide.revisions.length - 2] : undefined;
   const diff = useMemo(() => (previous ? diffSheets(previous.sheet, sheet) : undefined), [previous, sheet]);
+  const revMarks = useMemo(() => revisionMarks(previous?.sheet, sheet), [previous, sheet]);
   const course = w.courses.find((c) => c.id === guide.courseId);
   const src = sheet.source;
   const Title = embedded ? "h2" : "h1";
@@ -291,9 +293,14 @@ function GuideView({
       </p>
       {diff && (
         <p className="notice" aria-label="Changes from the previous revision">
-          Changes from the previous revision: {diff.added.length} added{diff.added.length ? ` (${diff.added.join(", ")})` : ""}, {diff.changed.length} changed
-          {diff.changed.length ? ` (${diff.changed.join(", ")})` : ""}, {diff.removed.length} removed{diff.removed.length ? ` (${diff.removed.join(", ")})` : ""}.
+          Changes from the previous revision: {diff.added.length} new, {diff.changed.length} changed, {diff.removed.length} removed.
           {earlier > 0 && ` ${earlier} attempt${earlier === 1 ? "" : "s"} on earlier revisions kept.`}
+          {revMarks.removed.length > 0 && (
+            <>
+              {" "}
+              Removed: {revMarks.removed.map((r) => r.title).join("; ")}.
+            </>
+          )}
         </p>
       )}
       <PolicyPanel guide={guide} policy={policy} change={(p) => change(savePolicy(w, p))} />
@@ -348,6 +355,7 @@ function GuideView({
                     guide={guide}
                     revisionId={rev.id}
                     view={itemView(guide, rev.id, q, policy, progress)}
+                    mark={revMarks.marks.get(q.id)}
                     progress={progress}
                     policy={policy}
                     attempts={attempts.filter((a) => a.revisionId === rev.id && a.itemId === q.id)}
@@ -462,12 +470,14 @@ function GuideItem({
   progress,
   policy,
   attempts,
+  mark,
   change,
   record,
 }: {
   w: Workspace;
   guide: StudyGuide;
   revisionId: string;
+  mark?: "new" | "changed";
   view: ItemView;
   progress: GuideProgress;
   policy: CoursePolicy;
@@ -491,6 +501,7 @@ function GuideItem({
     <article tabIndex={-1} className={`guide-item${view.collected ? " collected" : ""}`} id={`guide-item-${q.id}`} aria-labelledby={`guide-q-${q.id}`}>
       <header className="guide-item-head" id={`guide-q-${q.id}`}>
         <span className="badge">{q.id}</span>
+        {mark && <span className="guide-chip guide-mark">{mark === "new" ? "New in this revision" : "Changed in this revision"}</span>}
         {q.ref ? <span className="guide-ref">Source {refText(q.ref)}</span> : <span className="guide-ref draft">Draft: no source location</span>}
         {view.status === "collected" && <span className="guide-chip">Collected work</span>}
         {view.status === "disputed" && <span className="guide-chip">Disputed</span>}
