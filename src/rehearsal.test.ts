@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { answerRun, blankFor, checkPractice, markTestRubric, newItem, ruleFor, rubricPending, saveCollection, startRun, submitRun, type ChoiceItem, type ItemStatus } from "./assessment";
-import { buildMock } from "./emt";
+import { buildMock, runLines } from "./emt";
 import { UNKNOWN, newExamProfile, type ExamPart, type ExamProfile } from "./exam-profile";
 import { emtPreset } from "./exam-profile-emt";
 import { blank, type Workspace } from "./model";
@@ -91,19 +91,19 @@ describe("rehearsal builder (XR2)", () => {
     expect(got).toEqual([qs[2].id, qs[3].id].sort());
   });
 
-  it("skips unknown-format, unknown-count and essay parts with a reason and never fills them", () => {
+  it("skips unknown-format, unknown-count and other-format parts with a reason and never fills them", () => {
     const w = withItems(Array.from({ length: 10 }, () => item()));
     const p = profile([
       part("a", UNKNOWN, known(3), known(5)),
       part("b", known("single-choice"), UNKNOWN, known(5)),
-      part("c", known("essay"), known(1), known(20)),
+      part("c", known("other"), known(1), known(20)),
       single(2),
     ]);
     const r = buildRehearsal(w, p, { seed: 3 });
     expect(r.built.items).toHaveLength(2);
     expect(r.parts[0]).toMatchObject({ partId: "a", wanted: 3, drawn: 0, skipped: "Format unknown" });
     expect(r.parts[1]).toMatchObject({ partId: "b", wanted: "unknown", drawn: 0, skipped: "Count unknown" });
-    expect(r.parts[2]).toMatchObject({ partId: "c", drawn: 0, skipped: "Essay parts are self-marked later" });
+    expect(r.parts[2]).toMatchObject({ partId: "c", drawn: 0, skipped: "Other formats are not run by the choice runner" });
     expect(r.parts[3].skipped).toBeUndefined();
     expect(r.notes.join("\n")).toContain("Format unknown");
   });
@@ -251,9 +251,46 @@ describe("short-answer parts (XR3 self-marking)", () => {
     expect(w.questionAttempts!.some((a) => a.runId === id && a.snapshot.id === q.id && a.correct)).toBe(true);
   });
 
-  it("still skips essay and translation parts with the reason", () => {
-    const w = withItems([written()]);
-    const r = buildRehearsal(w, profile([part("e", known("essay"), known(1)), part("t", known("translation"), known(1))]), { seed: 1, now: T0 });
-    expect(r.parts.map((p) => p.skipped)).toEqual(["Essay parts are self-marked later", "Translation parts are self-marked later"]);
+  it("runs essay and translation parts from short-answer questions, never reusing one", () => {
+    const ws = [written(), written(), written()];
+    const w = withItems([...ws, item()]);
+    const r = buildRehearsal(w, profile([part("e", known("essay"), known(1)), part("t", known("translation"), known(2))]), { seed: 1, now: T0 });
+    expect(r.parts.map((p) => p.skipped)).toEqual([undefined, undefined]);
+    expect(r.parts.map((p) => p.drawn)).toEqual([1, 2]);
+    expect(ids(r).sort()).toEqual(ws.map((q) => q.id).sort());
+    expect(new Set(ids(r)).size).toBe(3);
+    expect(r.built.profile.parts!.map((p) => p.id)).toEqual(["e", "t"]);
+    expect(r.built.short).toBe(0);
+  });
+
+  it("names a shortfall when too few written questions exist, and still needs a known count", () => {
+    const w = withItems([written(), item()]);
+    const r = buildRehearsal(w, profile([part("e", known("essay"), known(3)), part("t", known("translation"), UNKNOWN)]), { seed: 1, now: T0 });
+    expect(r.parts[0]).toMatchObject({ wanted: 3, drawn: 1 });
+    expect(r.notes).toContain("e: 1 of 3 available");
+    expect(r.built.short).toBe(2);
+    expect(r.parts[1].skipped).toBe("Count unknown");
+  });
+
+  it("marks essay questions after submit and counts them as awaiting mark until then", () => {
+    const q = written();
+    let w = withItems([q]);
+    const plan = buildRehearsal(w, profile([part("e", known("essay"), known(1))]), { seed: 1, now: T0 });
+    w = startRun(w, w.questionCollections![0], "test", plan.built.items.map((p) => p.q), 0, T0, { profile: plan.built.profile });
+    const id = w.assessmentRuns!.at(-1)!.id;
+    w = submitRun(answerRun(w, id, q.id, ["SYNTHETIC my essay"]), id, T0 + 10);
+    const awaiting = (x: Workspace) => runLines(x, x.assessmentRuns!.at(-1)!).filter((l) => l.pending).length;
+    expect(awaiting(w)).toBe(1);
+    w = markTestRubric(w, id, q.id, ["pt"], T0 + 20);
+    expect(awaiting(w)).toBe(0);
+  });
+
+  it("leaves a profile without essay or translation parts unchanged", () => {
+    const w = withItems([written(), item(), item()]);
+    const r = buildRehearsal(w, profile([part("mc", known("single-choice"), known(2))]), { seed: 1, now: T0 });
+    expect(r.parts[0]).toMatchObject({ drawn: 2 });
+    expect(r.built.items.every((p) => p.q.format === "single-choice")).toBe(true);
+    const other = buildRehearsal(w, profile([part("o", known("other"), known(1))]), { seed: 1, now: T0 });
+    expect(other.parts[0].skipped).toBe("Other formats are not run by the choice runner");
   });
 });

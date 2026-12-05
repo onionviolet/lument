@@ -35,16 +35,20 @@ export function seededRng(seed: number): Rng {
 }
 
 // The runner formats a part can draw from. Short answers are self-marked
-// against their rubric after the rehearsal is submitted.
+// against their rubric after the rehearsal is submitted; essay and translation
+// parts use the same path.
 const PART_FORMATS: Record<string, ChoiceFormat[]> = {
   "single-choice": ["single-choice"],
   "multiple-response": ["multiple-response"],
   "mixed-choice": ["single-choice", "multiple-response"],
   "short-answer": ["short-answer"],
+  // There is no stored essay or translation question format. The only written,
+  // rubric-marked format is short-answer, so long written parts draw from it and
+  // the learner marks them against the rubric after submitting.
+  essay: ["short-answer"],
+  translation: ["short-answer"],
 };
 const NOT_RUNNABLE: Record<string, string> = {
-  essay: "Essay parts are self-marked later",
-  translation: "Translation parts are self-marked later",
   other: "Other formats are not run by the choice runner",
 };
 
