@@ -60,3 +60,24 @@ LUMEN_URL=http://127.0.0.1:5242/ node scripts/verify/start-timing.mjs work/emt-x
 ```
 
 Build the scale fixture with the command in the header of `scripts/verify/scale-fixture.ts`.
+
+## Search (SR1), December 6, 2026
+
+**Result: no code change.** Typing in workspace search is not slow enough at 15,300 questions to justify memoising `searchWorkspace`.
+
+Method: production build, `vite preview` on port 5250, headless Chrome, the 15,300-question fixture restored through Settings & backup. A temporary in-page counter and timer wrapped `searchWorkspace` (removed afterwards). Keystroke-to-paint is measured in page: `keydown` timestamp to a task queued after the next `requestAnimationFrame`. Queries typed into "Search your workspace": "patient" (7 keys), "airway management" (17 keys), "zzzz" (4 keys, no matches), at 150 ms and 20 ms per key, 3 runs each.
+
+Before (current code):
+
+| Measure | Result |
+|---|---|
+| `searchWorkspace` runs per keystroke | exactly 1 (7/7, 17/17, 4/4 in every run), also at 20 ms per key |
+| Cost of one run | 5 to 13 ms (a run-to-run spread on the same build; most runs 11 to 13 ms at 150 ms per key, 5 to 8 ms at 20 ms per key) |
+| Keystroke to paint, median | 6.7 to 18.7 ms across runs (the same build swung this much between runs; it sits at one frame) |
+| Keystroke to paint, first key | 26 to 30 ms in every run |
+
+The first-key cost is mounting the results view, not the scan: it is identical when the scan is memoised.
+
+Tried and reverted: `useMemo` on `[w, query]` plus `useDeferredValue(query)` inside `SearchResults`, with `App` passing only a boolean. Runs per keystroke stayed at 1 (each keystroke at 20 ms spacing still got its own deferred render), medians stayed inside the same 7 to 18 ms noise band, and the first key stayed at 26 ms. No measurable gain, so it was not kept.
+
+Why it is not worth fixing now: one run per keystroke, and the scan (5 to 13 ms) fits inside one frame at this size. It grows linearly with the bank, so re-measure at 50,000 questions or more (about 40 ms per key by extrapolation). Then the fix to try is the same memo plus a debounced query, since `useDeferredValue` alone did not reduce the number of scans.
