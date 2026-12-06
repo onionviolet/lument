@@ -5482,6 +5482,12 @@ button.diagram-marker {
 @media (max-width: 600px) {
   .guide-pattern .quiz-table th, .guide-pattern .quiz-table td { min-width: 6.5rem; padding: 6px; }
 }
+.guide-model { margin: 8px 0; }
+.guide-model textarea { width: 100%; box-sizing: border-box; display: block; margin-top: 4px; }
+.guide-model-shown { margin: 8px 0; }
+.guide-model-shown:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.guide-model-parts { border: 0; margin: 8px 0; padding: 0; }
+.guide-model-part { margin: 4px 0; }
 .guide-item-foot { justify-content: space-between; margin-top: 8px; }
 .guide-readings { margin: 8px 0; }
 .guide-readings button[aria-pressed="true"] { border-color: var(--accent); background: var(--soft); }

@@ -14,6 +14,7 @@ import {
   validateStudySheet,
   type CheckSpec,
   type FillTable,
+  type ModelAnswer,
   type PatternTable,
   type Reading,
   type SheetQuestion,
@@ -233,6 +234,7 @@ export interface ItemView {
   check?: CheckSpec;
   table?: FillTable;
   patternTable?: PatternTable;
+  modelAnswer?: ModelAnswer;
   steps: string[];
   teach: string;
   readings: Reading[];
@@ -259,6 +261,7 @@ export function itemView(g: StudyGuide, revisionId: string, item: SheetQuestion,
     check,
     table: item.table,
     patternTable: item.patternTable,
+    modelAnswer: item.modelAnswer,
     steps: item.steps,
     teach: item.teach,
     readings,
@@ -452,18 +455,68 @@ export function validateGuideWorkspace(w: Workspace) {
       fail("exam windows");
   }
 }
-// Pattern tables exist only from backup envelope 11: builds that read 8 to 10 would accept the
-// field and drop its widget, so they must refuse the backup instead. Detected from the stored
-// sheets' structure (every revision, and sheet-kind study files), never from text.
-const sheetUsesPattern = (s: unknown) => isObj(s) && Array.isArray(s.questions) && s.questions.some((q: unknown) => isObj(q) && q.patternTable !== undefined);
-const bodyUsesPattern = (c: unknown) => {
+// ---------- SG5: short answer with a model answer and a checklist ----------
+/** The typed answer is kept in widget entries (200 characters each, 200 entries per key at most).
+ *  It is capped at 2000 characters, ten entries, with a visible counter, so it can never reach the
+ *  stored limit and the workspace stays small. */
+export const MODEL_ANSWER_MAX = 2000;
+const CHUNK = 200;
+export const answerKey = (viewKey: string) => viewKey + "#answer";
+/** Reveal flag and ticked parts: `shown`, then `t:<index>` for each part the learner says they covered. */
+export const modelKey = (viewKey: string) => viewKey + "#model";
+export const readAnswer = (saved: string[] = []) => saved.join("").slice(0, MODEL_ANSWER_MAX);
+export function writeAnswer(text: string): string[] {
+  const chars = [...text.slice(0, MODEL_ANSWER_MAX)];
+  const out: string[] = [];
+  for (let i = 0, cur = ""; i < chars.length; i++) {
+    if (cur.length + chars[i].length > CHUNK) { out.push(cur); cur = ""; }
+    cur += chars[i];
+    if (i === chars.length - 1) out.push(cur);
+  }
+  return out;
+}
+export interface ModelState {
+  shown: boolean;
+  ticked: number[];
+}
+/** Entries that do not fit the checklist (stale or edited) are ignored rather than trusted. */
+export function readModelState(m: ModelAnswer, saved: string[] = []): ModelState {
+  const ticked = new Set<number>();
+  for (const e of saved) {
+    const t = /^t:(\d{1,2})$/.exec(e);
+    if (t && +t[1] < m.checklist.length) ticked.add(+t[1]);
+  }
+  return { shown: saved.includes("shown"), ticked: [...ticked].sort((a, b) => a - b) };
+}
+const encodeModel = (st: ModelState) => [...(st.shown ? ["shown"] : []), ...[...st.ticked].sort((a, b) => a - b).map((i) => "t:" + i)];
+export const revealModelAnswer = (m: ModelAnswer, saved: string[] | undefined): string[] => encodeModel({ ...readModelState(m, saved), shown: true });
+export function toggleModelPart(m: ModelAnswer, saved: string[] | undefined, index: number): string[] {
+  const st = readModelState(m, saved);
+  if (!st.shown || index < 0 || index >= m.checklist.length) return encodeModel(st);
+  return encodeModel({ ...st, ticked: st.ticked.includes(index) ? st.ticked.filter((i) => i !== index) : [...st.ticked, index] });
+}
+/** Only a suggestion for the self-mark: every part ticked suggests "I had it", otherwise "I missed it". */
+export const suggestedMark = (m: ModelAnswer, st: ModelState): boolean => st.ticked.length === m.checklist.length;
+/** Attempt response for a self-mark made with a model answer: the parts the learner ticked. */
+export const modelResponse = (m: ModelAnswer, st: ModelState): string[] => st.ticked.map((i) => m.checklist[i].slice(0, 200));
+
+// Study-sheet fields added after envelope 10 (pattern tables, model answers) exist only from
+// backup envelope 11: builds that read 8 to 10 would accept the field and drop its widget, so
+// they must refuse the backup instead. Detected from the stored sheets' structure (every
+// revision, and sheet-kind study files), never from text.
+const sheetUsesField = (field: string) => (s: unknown) => isObj(s) && Array.isArray(s.questions) && s.questions.some((q: unknown) => isObj(q) && q[field] !== undefined);
+const bodyUsesField = (field: string) => (c: unknown) => {
   if (!isObj(c) || c.kind !== "sheet" || typeof c.body !== "string") return false;
-  try { return sheetUsesPattern(JSON.parse(c.body.replace(/^\uFEFF/, ""))); } catch { return false; }
+  try { return sheetUsesField(field)(JSON.parse(c.body.replace(/^\uFEFF/, ""))); } catch { return false; }
 };
-export const usesPatternTable = (w: Pick<Workspace, "guides" | "studyFiles" | "studyFileProposals">) =>
-  (w.guides || []).some((g) => Array.isArray(g?.revisions) && g.revisions.some((r) => sheetUsesPattern(r?.sheet))) ||
-  (w.studyFiles || []).some((f) => (Array.isArray(f?.revisions) ? f.revisions : []).some(bodyUsesPattern)) ||
-  (w.studyFileProposals || []).some((p) => p?.status === "pending" && bodyUsesPattern(p.content));
+const usesSheetField = (field: string) => (w: Pick<Workspace, "guides" | "studyFiles" | "studyFileProposals">) =>
+  (w.guides || []).some((g) => Array.isArray(g?.revisions) && g.revisions.some((r) => sheetUsesField(field)(r?.sheet))) ||
+  (w.studyFiles || []).some((f) => (Array.isArray(f?.revisions) ? f.revisions : []).some(bodyUsesField(field))) ||
+  (w.studyFileProposals || []).some((p) => p?.status === "pending" && bodyUsesField(field)(p.content));
+export const usesPatternTable = usesSheetField("patternTable");
+export const usesModelAnswer = usesSheetField("modelAnswer");
+/** Any study-sheet field that needs envelope 11. */
+export const usesLateSheetFields = (w: Pick<Workspace, "guides" | "studyFiles" | "studyFileProposals">) => usesPatternTable(w) || usesModelAnswer(w);
 export const GUIDE_FIELDS = ["guides", "guideAttempts", "guideProgress", "coursePolicies"] as const;
 export const hasGuideRecords = (w: Workspace) => GUIDE_FIELDS.some((k) => (w[k]?.length ?? 0) > 0);
 

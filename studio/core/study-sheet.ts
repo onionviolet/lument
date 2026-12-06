@@ -43,6 +43,15 @@ export interface PatternTable {
   rows: string[][];
   caption?: string;
 }
+/**
+ * A short-answer model answer with the parts a good answer must cover. The learner writes an
+ * answer, reveals this, ticks the parts they covered and marks themselves. It is never graded:
+ * the self-mark is the only mark. v2 only.
+ */
+export interface ModelAnswer {
+  text: string;
+  checklist: string[];
+}
 /** The source's own number for an item and where it sits in the source. */
 export interface ItemRef {
   label: string;
@@ -98,6 +107,7 @@ export interface SheetQuestion {
   check?: CheckSpec;
   table?: FillTable;
   patternTable?: PatternTable;
+  modelAnswer?: ModelAnswer;
   /** Collected or graded work: shown for its location only, never solved or keyed. */
   collected?: boolean;
   /** Selected source or note this question is grounded in (AI-drafted sheets). */
@@ -256,6 +266,16 @@ export function patternTableProblem(t: unknown): string | null {
   return null;
 }
 
+/** Shape of a model answer. Checked wherever it appears, so a restored backup cannot carry a malformed one. */
+export function modelAnswerProblem(m: unknown): string | null {
+  const o = m as Record<string, any>;
+  if (!o || typeof o !== "object" || Array.isArray(o) || !onlyKeys(o, ["text", "checklist"])) return "modelAnswer must have text and checklist";
+  if (!isStr(o.text, 4000) || !o.text.trim()) return "modelAnswer.text must be non-empty text of at most 4000 characters";
+  if (!(Array.isArray(o.checklist) && o.checklist.length >= 1 && o.checklist.length <= 8 && o.checklist.every((c: unknown) => isStr(c, 200) && (c as string).trim())))
+    return "modelAnswer.checklist must be 1 to 8 short, non-empty required parts";
+  return null;
+}
+
 function questionV2Problems(q: SheetQuestion): string[] {
   const errs: string[] = [];
   const at = (m: string) => errs.push(`${q.id}: ${m}`);
@@ -273,7 +293,7 @@ function questionV2Problems(q: SheetQuestion): string[] {
     if (!q.ref) at("a collected item needs ref, its place in the source");
     if (Array.isArray(q.steps) && q.steps.length) at("collected work is never solved: remove its steps");
     if (q.teach) at("collected work is never solved: remove its Teach line");
-    if (q.check || q.table || q.patternTable || q.readings?.length) at("collected work is never keyed: remove its check, table, patternTable and readings");
+    if (q.check || q.table || q.patternTable || q.modelAnswer || q.readings?.length) at("collected work is never keyed: remove its check, table, patternTable, modelAnswer and readings");
     return errs;
   }
   if (q.check !== undefined) {
@@ -283,6 +303,11 @@ function questionV2Problems(q: SheetQuestion): string[] {
   if (q.table !== undefined) {
     const p = tableProblem(q.table);
     if (p) at(p);
+  }
+  if (q.modelAnswer !== undefined) {
+    const p = modelAnswerProblem(q.modelAnswer);
+    if (p) at(p);
+    else if (q.check || q.table || q.readings?.length) at("a model answer is self-marked: remove its check, table and readings");
   }
   if (Array.isArray(q.readings) && q.readings.length) {
     if (q.readings.length < 2) at("readings list two or more interpretations");
@@ -340,6 +365,7 @@ export function validateStudySheet(sheet: unknown): string[] {
       if (p) errs.push(`${q.id}: ${p}`);
       if (!v2) errs.push(`${q.id}: patternTable needs schema ${STUDY_SHEET_SCHEMA_V2}`);
     }
+    if (q.modelAnswer !== undefined && !v2) errs.push(`${q.id}: modelAnswer needs schema ${STUDY_SHEET_SCHEMA_V2}`);
     if (!collected && (!Array.isArray(q.steps) || !q.steps.length)) errs.push(`${q.id}: at least one step is required`);
     if (!collected && (!isStr(q.teach, 4000) || !q.teach)) errs.push(`${q.id}: a Teach line is required`);
     if (Array.isArray(q.steps) && !q.steps.every((t) => isStr(t, 8000))) errs.push(`${q.id}: steps must be text`);
@@ -612,6 +638,7 @@ function renderQuestionV2(q: SheetQuestion): string {
   else {
     if (q.table) body += renderFillTable(q.table, false);
     if (q.patternTable) body += renderPatternTable(q.patternTable);
+    if (q.modelAnswer) body += '<p class="ansline">Your answer: <span>&nbsp;</span></p>';
     if (q.readings?.length)
       body += `<p class="rh">Possible readings</p><ol class="rdlist">${q.readings.map((r) => `<li>${inline(r.reading)}</li>`).join("")}</ol>`;
     if (q.check || q.readings?.some((r) => r.check)) body += '<p class="ansline">Answer: <span>&nbsp;</span></p>';
@@ -628,6 +655,8 @@ function renderAnswerV2(q: SheetQuestion): string {
   h += q.steps.map((s) => `<p>${inline(s)}</p>`).join("");
   if (q.table) h += renderFillTable(q.table, true);
   if (q.readings?.length) h += renderReadings(q.readings);
+  if (q.modelAnswer)
+    h += `<p><b>Model answer.</b> ${inline(q.modelAnswer.text)}</p><p><b>Required parts.</b></p><ul>${q.modelAnswer.checklist.map((c) => `<li>${inline(c)}</li>`).join("")}</ul>`;
   if (q.check) h += `<p class="key">Key: ${esc(checkKeyText(q.check))}</p>`;
   return h + `<p class="teach"><b>Teach:</b> ${inline(q.teach)}</p></div>`;
 }
