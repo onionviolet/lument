@@ -10,6 +10,7 @@ import type {
   ChoiceMark,
 } from "./assessment";
 import type { CoursePolicy, GuideAttempt, GuideProgress, StudyGuide } from "./guide";
+import type { DrillAttempt } from "./recognition-drill";
 export const id = () => crypto.randomUUID();
 export type Mode =
   "Flashcards" | "Learn" | "Test" | "Write" | "Spell" | "Match";
@@ -246,6 +247,8 @@ export interface Workspace {
   coursePolicies?: CoursePolicy[];
   // Exam profiles (XR1). Backup envelope 10.
   examProfiles?: ExamProfile[];
+  // Recognition drill answers (src/recognition-drill.ts). Backup envelope 12.
+  drillAttempts?: DrillAttempt[];
   ai?: AIConfiguration;
   artifacts?: AIArtifact[];
   schema: 1;

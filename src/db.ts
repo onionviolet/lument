@@ -62,6 +62,7 @@ const KINDS: {
   { field: "examProfiles", store: "objects", prefix: "exam-profile", key: (x) => x.id, optional: true },
   { field: "sessions", store: "history", prefix: "session", key: (x) => x.id },
   { field: "guideAttempts", store: "history", prefix: "gattempt", key: (x) => x.id, optional: true },
+  { field: "drillAttempts", store: "history", prefix: "dattempt", key: (x) => x.id, optional: true },
   {
     field: "assessmentRuns",
     store: "history",

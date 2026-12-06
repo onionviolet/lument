@@ -30,8 +30,11 @@ docs/*
 !docs/AGENT_VERIFICATION.md
 !docs/STUDY-GUIDES-AND-EXAM-REHEARSAL.md
 !docs/REIMAGINE-2026-12-04.md
+!docs/RECOGNITION-DRILL.md
 outputs/*
 !outputs/.gitkeep
 studio/examples/math1400*
+# Real recognition drill decks stay local; only synthetic samples are committed.
+.local/
 scripts/study-sheet/
 !docs/assets/
