@@ -40,10 +40,12 @@ a.button {
   line-height: 1.35;
   text-decoration: none;
 }
+@media (hover: hover) {
 button:hover,
 a.button:hover {
   background: var(--soft);
   border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+}
 }
 button:disabled,
 button[aria-disabled="true"] {
@@ -147,9 +149,11 @@ a {
   border-color: var(--accent);
   color: white;
 }
+@media (hover: hover) {
 .primary:hover {
   background: #4342b1;
   border-color: #4342b1;
+}
 }
 .quiet {
   border-color: transparent;
@@ -543,9 +547,11 @@ main {
   flex-direction: column;
   min-height: 188px;
 }
+@media (hover: hover) {
 .set-tile:hover {
   border-color: #d6d3f1;
   box-shadow: 0 5px 20px #44408209;
+}
 }
 .set-tile .badge {
   font-size: 11px;
@@ -564,8 +570,10 @@ main {
   background: transparent;
   flex: 1;
 }
+@media (hover: hover) {
 .set-title-button:hover {
   background: transparent;
+}
 }
 .set-title-button h3 {
   font-size: 15px;
@@ -1947,7 +1955,8 @@ summary {
   font-family: inherit;
 }
 .chinese-word { position: relative; cursor: pointer; border-radius: 3px; }
-.chinese-word:hover, .chinese-word:focus, .chinese-word.active { background: var(--word-hi-bg); color: var(--word-hi-text); outline: 2px solid var(--word-hi-line); }
+.chinese-word:focus, .chinese-word.active { background: var(--word-hi-bg); color: var(--word-hi-text); outline: 2px solid var(--word-hi-line); }
+@media (hover: hover) { .chinese-word:hover { background: var(--word-hi-bg); color: var(--word-hi-text); outline: 2px solid var(--word-hi-line); } }
 .word-card {
   position: fixed; left: 0; top: 0; z-index: 2000; box-sizing: border-box;
   width: max-content; max-width: min(21rem, calc(100vw - 16px)); margin: 0; padding: 8px 11px;
@@ -2116,8 +2125,13 @@ summary {
   justify-content: flex-start;
   padding: 7px 10px;
 }
-.course-context-menu > button:is(:hover, :focus-visible) {
+.course-context-menu > button:focus-visible {
   background: var(--soft);
+}
+@media (hover: hover) {
+.course-context-menu > button:hover {
+  background: var(--soft);
+}
 }
 .course-context-menu > button:last-child {
   color: var(--bad);
@@ -2271,9 +2285,11 @@ summary {
   justify-content: space-between;
   gap: 15px;
 }
+@media (hover: hover) {
 .course-site:hover {
   border-color: var(--accent);
   background: var(--soft);
+}
 }
 .capture-targets {
   display: grid;
@@ -3162,8 +3178,9 @@ kbd {
 .note-preview { padding: clamp(1rem, 3vw, 1.75rem); border-radius: var(--r-l); background: var(--surface); }
 .note-preview .rich { max-width: 72ch; line-height: 1.75; }
 .course-home .source-grid > button, .note-card { transition: border-color 120ms ease, transform 120ms ease; }
-.course-home .source-grid > button:hover, .note-card:hover { border-color: var(--accent); transform: translateY(-2px); }
-@media (prefers-reduced-motion: reduce) { .course-home .source-grid > button, .note-card { transition: none; } .course-home .source-grid > button:hover, .note-card:hover { transform: none; } }
+@media (hover: hover) { .course-home .source-grid > button:hover, .note-card:hover { border-color: var(--accent); transform: translateY(-2px); } }
+@media (prefers-reduced-motion: reduce) { .course-home .source-grid > button, .note-card { transition: none; } }
+@media (prefers-reduced-motion: reduce) and (hover: hover) { .course-home .source-grid > button:hover, .note-card:hover { transform: none; } }
 
 .medical-terms { margin: .75rem 0; padding: .6rem .8rem; border: 1px solid var(--line); border-radius: var(--r-s); }
 .medical-terms p { margin: 0 0 .35rem; font-size: .9rem; }
@@ -3452,8 +3469,13 @@ kbd {
   display: none;
   user-select: none;
 }
-.reading-mark:not([data-dismissed]):is(:hover, :focus-within, [data-open]) > .reading-mark-tooltip {
+.reading-mark:not([data-dismissed]):is(:focus-within, [data-open]) > .reading-mark-tooltip {
   display: block;
+}
+@media (hover: hover) {
+.reading-mark:not([data-dismissed]):hover > .reading-mark-tooltip {
+  display: block;
+}
 }
 
 :root[data-palette="forest"] {
@@ -3504,9 +3526,11 @@ kbd {
   background: var(--palette-button);
   border-color: var(--palette-button);
 }
+@media (hover: hover) {
 :root:is([data-palette="forest"], [data-palette="parchment"]) .primary:hover {
   background: var(--palette-hover);
   border-color: var(--palette-hover);
+}
 }
 .lesson-toolbar {
   gap: .5rem;
@@ -3808,9 +3832,13 @@ kbd {
 .pinyin-book-hotspot {
   position: absolute;
 }
-.pinyin-book-hotspot:focus-within,
+.pinyin-book-hotspot:focus-within {
+  z-index: 1;
+}
+@media (hover: hover) {
 .pinyin-book-hotspot:hover {
   z-index: 1;
+}
 }
 .pinyin-book-hotspot .chinese-word {
   display: block;
@@ -3819,10 +3847,17 @@ kbd {
   color: transparent;
   font-size: 0;
 }
-.pinyin-book-hotspot .chinese-word:is(:hover, :focus, .active) {
+.pinyin-book-hotspot .chinese-word:is(:focus, .active) {
   background: #83cfa840;
   color: transparent;
   outline-width: 1px;
+}
+@media (hover: hover) {
+.pinyin-book-hotspot .chinese-word:hover {
+  background: #83cfa840;
+  color: transparent;
+  outline-width: 1px;
+}
 }
 .course-reading-schedule {
   display: grid;
@@ -3933,8 +3968,13 @@ kbd {
   width: 2px;
   background: var(--line);
 }
-.panel-resize:is(:hover, :focus-visible)::before {
+.panel-resize:focus-visible::before {
   background: var(--accent);
+}
+@media (hover: hover) {
+.panel-resize:hover::before {
+  background: var(--accent);
+}
 }
 .sidebar-resize,
 .notes-resize {
@@ -4216,10 +4256,12 @@ kbd {
   border-radius: var(--r-m);
   font-size: 14px;
 }
+@media (hover: hover) {
 .sidebar-nav button:not(.nav-active):hover,
 .course-sections button:not(.active):hover {
   background: var(--soft);
   color: var(--text);
+}
 }
 .course-rail-head {
   display: flex;
@@ -4531,8 +4573,10 @@ body[data-quiz-focus] .app-header {
   font-size: 13px;
   white-space: nowrap;
 }
+@media (hover: hover) {
 .selection-toolbar button:hover {
   background: #ffffff1f;
+}
 }
 .selection-toolbar button.primary {
   background: var(--accent);
@@ -5745,9 +5789,11 @@ button.diagram-marker {
   border-color: var(--line);
   padding: 7px 14px;
 }
+@media (hover: hover) {
 .today-more button.quiet:hover:not(:disabled) {
   background: var(--soft);
   border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+}
 }
 .collection-group > summary,
 .collection-group-head {
@@ -5803,7 +5849,7 @@ button.diagram-marker {
   padding: 6px 12px;
 }
 .collection-card-foot button.quiet { padding: 4px 8px; color: var(--muted); }
-.collection-card-foot button.quiet:hover:not(:disabled) { color: var(--text); }
+@media (hover: hover) { .collection-card-foot button.quiet:hover:not(:disabled) { color: var(--text); } }
 .today-plans li {
   display: flex;
   align-items: center;
