@@ -97,9 +97,6 @@ export function ModelAnswerWidget({
               </label>
             ))}
           </fieldset>
-          <p role="status" className="muted small">
-            {st.ticked.length} of {model.checklist.length} required parts ticked. Suggestion: {suggest ? "I had it" : "I missed it"}. The mark is yours.
-          </p>
           <div className="row wrap">
             <span className="small">Mark yourself:</span>
             {[true, false].map((ok) => (
@@ -110,6 +107,10 @@ export function ModelAnswerWidget({
           </div>
         </div>
       )}
+      {/* Mounted before it has text, so the first message is announced. */}
+      <p role="status" className="muted small guide-model-status">
+        {st.shown ? `${st.ticked.length} of ${model.checklist.length} required parts ticked. Suggestion: ${suggest ? "I had it" : "I missed it"}. The mark is yours.` : ""}
+      </p>
     </div>
   );
 }

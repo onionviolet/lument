@@ -102,6 +102,9 @@ try {
   await expect(card(page).getByText("SYNTHETIC model")).toHaveCount(0);
   await expect(card(page).getByRole("button", { name: "Reveal model answer for M1" })).toBeVisible();
   await expect(card(page).getByText("Mark yourself")).toHaveCount(0);
+  // The live region is in the page, empty, before the reveal.
+  await expect(card(page).getByRole("status").filter({ hasText: /^$/ }).first()).toBeAttached();
+  assert.equal(await card(page).locator(".guide-model-status").evaluate((e) => e.textContent), "", "status region is mounted empty");
   await page.screenshot({ path: join(OUT, "desktop-1-write.png"), fullPage: true });
   pass("an imported guide offers a text box and no model answer, checklist or mark before the reveal");
 
@@ -111,6 +114,7 @@ try {
   await expect(card(page).getByText("SYNTHETIC model: Judicial review")).toBeVisible();
   await expect(card(page).getByRole("group", { name: "Model answer for M1" })).toBeFocused();
   await expect(card(page).getByRole("checkbox")).toHaveCount(3);
+  assert.ok((await card(page).locator(".guide-model-part").first().evaluate((e) => e.getBoundingClientRect().height)) >= 24, "checklist row is at least 24px high");
   pass("revealing with the keyboard shows the model answer and the three required parts and moves focus to them");
 
   const boxes = card(page).getByRole("checkbox");

@@ -101,15 +101,19 @@ try {
   pass("an imported guide shows its pattern table with every column showing");
 
   // Keyboard: focus the Hide toggle for Pinyin and press Space.
+  const region = card().getByRole("region", { name: /SYNTHETIC grammar patterns/ });
+  await expect(region).toHaveAttribute("tabindex", "0");
+  await expect(card().getByRole("button", { name: "Hide Pinyin", exact: true })).not.toHaveAttribute("aria-pressed", /.*/);
+  assert.ok((await card().getByRole("button", { name: "Hide Pinyin", exact: true }).evaluate((b) => parseFloat(getComputedStyle(b).borderTopWidth))) >= 1, "Hide toggle has a visible border");
   await card().getByRole("button", { name: "Hide Pinyin", exact: true }).focus();
   await page.keyboard.press("Space");
-  await expect(card().getByRole("button", { name: "Hide Pinyin", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(card().getByRole("button", { name: "Show Pinyin", exact: true })).toBeVisible();
   await expect(card().getByText("wǒ bǎ shū fàng hǎo le")).toHaveCount(0);
   await expect(card().getByRole("button", { name: /^Show Pinyin, row/ })).toHaveCount(3);
   await expect(card().getByText("I put the book away")).toBeVisible();
   pass("hiding a column with the keyboard removes its text and leaves one Show button per cell");
 
-  await card().getByRole("button", { name: "Show Pinyin, row 2 of P1" }).focus();
+  await card().getByRole("button", { name: "Show Pinyin, row 2, item P1" }).focus();
   await page.keyboard.press("Enter");
   await expect(card().getByText("shū bèi tā ná zǒu le")).toBeVisible();
   await expect(card().getByRole("button", { name: /^Show Pinyin, row/ })).toHaveCount(2);
@@ -121,7 +125,7 @@ try {
   await page.reload();
   await saved(page);
   await openGuide(page, "SYNTHETIC grammar patterns");
-  await expect(card().getByRole("button", { name: "Hide Pinyin", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(card().getByRole("button", { name: "Show Pinyin", exact: true })).toBeVisible();
   await expect(card().getByText("shū bèi tā ná zǒu le")).toBeVisible();
   await expect(card().getByText("wǒ bǎ shū fàng hǎo le")).toHaveCount(0);
   await expect(card().getByRole("button", { name: /^Show Pinyin, row/ })).toHaveCount(2);
@@ -145,7 +149,7 @@ try {
   await page.getByRole("button", { name: "Restore validated backup", exact: true }).click();
   await saved(page);
   await openGuide(page, "SYNTHETIC grammar patterns");
-  await expect(card().getByRole("button", { name: "Hide Meaning", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(card().getByRole("button", { name: "Show Meaning", exact: true })).toBeVisible();
   await expect(card().getByText("I put the book away")).toBeVisible();
   await expect(card().getByText("The book was taken by him")).toHaveCount(0);
   await expect(card().getByRole("button", { name: /^Show Meaning, row/ })).toHaveCount(2);
@@ -161,6 +165,17 @@ try {
   await openGuide(page, "SYNTHETIC grammar patterns");
   await card().scrollIntoViewIfNeeded();
   await page.screenshot({ path: join(OUT, "phone-restored.png"), fullPage: true });
+  const wrap = card().getByRole("region", { name: /SYNTHETIC grammar patterns/ });
+  assert.ok(await wrap.evaluate((e) => e.scrollWidth > e.clientWidth), "phone table overflows its wrapper");
+  await expect(card().locator(".guide-scroll-hint")).toBeVisible();
+  const first = card().locator(".guide-pattern tbody tr").first().locator("td").first();
+  assert.equal(await first.evaluate((e) => getComputedStyle(e).position), "sticky", "first column is sticky");
+  await wrap.evaluate((e) => { e.scrollLeft = 200; });
+  const left = await first.evaluate((e) => e.getBoundingClientRect().left);
+  const wl = await wrap.evaluate((e) => e.getBoundingClientRect().left);
+  assert.ok(Math.abs(left - wl) < 2, "first column stays at the left edge after scrolling");
+  const minH = await card().getByRole("button", { name: "Show Meaning", exact: true }).evaluate((b) => b.getBoundingClientRect().height);
+  assert.ok(minH >= 43.5, "phone toggle is at least 44px high, got " + minH);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   assert.ok(overflow <= 1, "page scrolls sideways by " + overflow);
   pass("on a 390px phone the page does not scroll sideways and the table scrolls inside its wrapper");

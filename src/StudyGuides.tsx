@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ScrollRegion } from "./ScrollRegion";
+import { cellResultMessage, cellStates, ResultCell } from "./cell-results";
 import type { Course, Workspace } from "./model";
 import {
   askedCells,
@@ -840,7 +842,7 @@ function GuideItem({
                 Draft a question from {q.id}
               </button>
             )}
-            {drafted && <span role="status" className="muted small">Draft saved. Finish it under Make questions.</span>}
+            <span role="status" className="muted small">{drafted ? "Draft saved. Finish it under Make questions." : ""}</span>
             {q.ref && (
               <button className="quiet" onClick={() => setCollected(true)}>
                 Mark {q.id} as collected work
@@ -881,9 +883,13 @@ function FillTableWidget({
   };
   let n = 0;
   const trace = table.trace === true;
+  const labelOf = (ri: number, ci: number) => (trace ? traceLabel(table, ri, ci, view.item.id) : `${view.item.id} row ${ri + 1}, ${table.head[ci]}`);
+  const asked: string[] = [];
+  table.rows.forEach((r, ri) => r.forEach((c, ci) => { if (c && typeof c === "object") asked.push(labelOf(ri, ci)); }));
+  const states = cells ? cellStates(entries, cells) : null;
   return (
     <div className={`guide-table${trace ? " guide-trace" : ""}`}>
-      <div className="quiz-table-wrap">
+      <ScrollRegion label={`${table.caption ?? (trace ? "Trace table" : "Table")} (${view.item.id})`}>
       <table className="quiz-table">
         <thead>
           <tr>
@@ -898,10 +904,12 @@ function FillTableWidget({
               {r.map((c, ci) => {
                 if (!c || typeof c !== "object") return trace && ci === 0 ? <th key={ci} scope="row" data-label={table.head[ci]}>{String(c)}</th> : <td key={ci} data-label={table.head[ci]}>{String(c)}</td>;
                 const i = n++;
+                const state = states ? states[i] : null;
                 return (
-                  <td key={ci} data-label={table.head[ci]} className={cells ? (cells[i] ? "guide-cell-ok" : "guide-cell-miss") : undefined}>
-                    <input
-                      aria-label={trace ? traceLabel(table, ri, ci, view.item.id) : `${view.item.id} row ${ri + 1}, ${table.head[ci]}`}
+                  <td key={ci} data-label={table.head[ci]} className={state ? `guide-cell-${state}` : undefined}>
+                    <ResultCell
+                      state={state}
+                      aria-label={labelOf(ri, ci)}
                       value={entries[i]}
                       {...(trace ? { maxLength: 200, autoComplete: "off", autoCapitalize: "off", spellCheck: false } : { inputMode: "decimal" as const })}
                       onChange={(e) => {
@@ -919,7 +927,7 @@ function FillTableWidget({
           ))}
         </tbody>
       </table>
-      </div>
+      </ScrollRegion>
       {trace && <p className="muted small">Type each value as the code holds it at that step. Case and digits must match the guide's key, so 3.0 is not 3. Lumen does not run the code.</p>}
       {table.caption && <p className="muted small">{table.caption}</p>}
       <button
@@ -933,11 +941,10 @@ function FillTableWidget({
       >
         Check table for {view.item.id}
       </button>
-      {cells && (
-        <p role="status" className={`feedback ${cells.every(Boolean) ? "good" : "wrong"}`}>
-          {cells.every(Boolean) ? "Every cell matches the key." : `${cells.filter((x) => !x).length} of ${cells.length} cells do not match yet; they are marked.`}
-        </p>
-      )}
+      {/* Mounted before it has text, so the result is announced. */}
+      <p role="status" className={cells ? `feedback ${cells.every(Boolean) ? "good" : "wrong"}` : "sr-only"}>
+        {states ? cellResultMessage(asked, states) : ""}
+      </p>
     </div>
   );
 }

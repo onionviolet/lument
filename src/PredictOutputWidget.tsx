@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { checkPredictState, currentPredictCheck, gradePredict, predictDifference, readPredictState, revealPredict } from "./guide";
 import { PREDICT_MAX, normalizeOutput, type PredictOutput } from "./study-sheet";
 
@@ -57,6 +57,7 @@ export function PredictOutputWidget({
   const check = currentPredictCheck(predict, st, text);
   const stale = st.checked !== null && check === null;
   const diff = st.shown ? predictDifference(predict, text) : null;
+  const hintId = useId();
   const typed = normalizeOutput(text).trim() !== "";
   return (
     <div className="guide-predict">
@@ -86,6 +87,7 @@ export function PredictOutputWidget({
         <button
           type="button"
           disabled={!typed}
+          aria-describedby={typed ? undefined : hintId}
           onClick={() => {
             dirty.current = false;
             onCheck(text, checkPredictState(saved, text), gradePredict(predict, text).correct, st.shown);
@@ -106,6 +108,11 @@ export function PredictOutputWidget({
           </button>
         )}
       </div>
+      {!typed && (
+        <p id={hintId} className="muted small guide-predict-hint">
+          Type your output to turn on Check prediction.
+        </p>
+      )}
       <p role="status" className={`small ${check === null ? "muted" : check ? "feedback good" : "feedback wrong"}`}>
         {check === null
           ? stale
