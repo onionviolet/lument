@@ -2315,6 +2315,13 @@ summary {
 .command-results button > span:last-child {
   margin-left: auto;
 }
+.command-results button > .palette-enter {
+  margin-left: auto;
+  font-size: 0.75rem;
+}
+.command-results button > .palette-enter + span {
+  margin-left: 0;
+}
 .interactive-example .rich {
   max-width: 76ch;
 }
