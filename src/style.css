@@ -5875,3 +5875,5 @@ button.diagram-marker {
     border-color: color-mix(in srgb, var(--accent) 45%, transparent);
   }
 }
+.today-plans-skipped { list-style: none; margin: 10px 0 0; padding: 0; }
+.today-plans-skipped li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 2px 0; }

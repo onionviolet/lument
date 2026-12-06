@@ -9,6 +9,11 @@ import { examProfiles, presetFixed, profileForChoice } from "./exam-profile-emt"
 
 // Practice › Questions: choose an exam profile, read what is known about the
 // exam, and fill in the rest with where it says so. Unknown stays unknown.
+// One-shot hand-off from Today: open this profile's editor on arrival. Tab storage only.
+const EDIT_KEY = "lumen.exam-profile-edit.v1";
+export function requestProfileEdit(id: string) { try { sessionStorage.setItem(EDIT_KEY, id); } catch { /* the editor opens by hand */ } }
+const editRequested = (id: string) => { try { return sessionStorage.getItem(EDIT_KEY) === id; } catch { return false; } };
+
 export default function ExamProfiles({ w, change, choice, choose, blocked }: {
   w: Workspace;
   change: (w: Workspace) => void;
@@ -81,7 +86,8 @@ const showWindow = (v: { start: string; end?: string }) => (v.end && v.end !== v
 function ProfileDetails({ w, change, profile, blocked, remove }: {
   w: Workspace; change: (w: Workspace) => void; profile: ExamProfile; blocked: boolean; remove: () => void;
 }) {
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(() => editRequested(profile.id));
+  useEffect(() => { try { sessionStorage.removeItem(EDIT_KEY); } catch { /* nothing to clear */ } }, []);
   const stored = (w.examProfiles || []).some((p) => p.id === profile.id);
   const course = profile.courseId ? w.courses.find((c) => c.id === profile.courseId) : undefined;
   const unknown = unknownCount(profile);

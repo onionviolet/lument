@@ -73,7 +73,8 @@ try {
   await openSidebarPage(page, "Study");
   const plans = page.getByRole("region", { name: "Before your exams" });
   await expect(plans).toContainText("Exam in 3 days. 2 questions not tried yet.");
-  await expect(plans).not.toContainText("SYNTHETIC midterm");
+  await expect(plans).toContainText("SYNTHETIC midterm: the exam window has started, so practice suggestions pause.");
+  await expect(plans.getByRole("listitem").filter({ hasText: "Exam in" })).toHaveCount(1);
   await page.screenshot({ path: join(output, "xr5-today.png") });
   await plans.getByRole("button", { name: "Rehearse SYNTHETIC final" }).click();
   await expect(page.getByLabel("Exam profile")).toHaveValue("p2");

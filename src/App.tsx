@@ -1,4 +1,5 @@
 import { decideReadingImport, setReadingDone, type OpenSource } from "./reading-intake";
+import { requestProfileEdit } from "./ExamProfiles";
 import { readQuizHubSetup, writeQuizHubSetup } from "./quiz-hub-setup";
 import { ReadingReview } from "./ReadingReview";
 import type { SavedStudyFile } from "./study-files";
@@ -1417,6 +1418,12 @@ export default function App() {
               rehearse={(profileId) => {
                 if (!allowed()) return;
                 writeQuizHubSetup({ ...readQuizHubSetup(w), target: profileId, tab: "start" });
+                go("quiz");
+              }}
+              editProfile={(profileId) => {
+                if (!allowed()) return;
+                writeQuizHubSetup({ ...readQuizHubSetup(w), target: profileId, tab: "start" });
+                requestProfileEdit(profileId);
                 go("quiz");
               }} />
           ) : page === "decks" ? (
