@@ -9,6 +9,9 @@ import {
   gradeTable,
   guideSheetProblems,
   importGuide,
+  guideImportMessage,
+  moveGuideToCourse,
+  guideLock,
   itemView,
   itemStanding,
   sectionStanding,
@@ -32,6 +35,7 @@ const example = (): StudySheet => JSON.parse(read("studio/examples/number-theory
 const review = () => ({ name: "number-theory-review.md", text: read("studio/examples/number-theory-review.md") });
 const q = (s: StudySheet, id: string) => s.questions.find((x) => x.id === id)!;
 const T0 = Date.UTC(2026, 11, 4, 12);
+const currentRevisionOf = (g: { revisions: { id: string; sheet: StudySheet }[]; current: string }) => g.revisions.find((r) => r.id === g.current)!.sheet;
 
 function imported(w = blank()) {
   const r = importGuide(w, example(), { now: T0, review: review() });
@@ -347,5 +351,90 @@ describe("weak spots and settled sections (SG6)", () => {
     w = attempt(w, "Q2", true, T0 + 2);
     const moved = { ...w, guideAttempts: w.guideAttempts!.map((a) => ({ ...a, revisionId: "old" })) };
     expect(standing(moved, "Q1")).toBe("open");
+  });
+});
+
+describe("moving a guide between courses (GD1a)", () => {
+  const course = (id: string, title: string) => ({ id, title, subject: "x", description: "", objectives: [] }) as unknown as Workspace["courses"][number];
+  const base = () => {
+    const w = blank();
+    w.courses = [course("ca", "SYN 1000 A"), course("cb", "SYN 2000 B")];
+    return w;
+  };
+
+  it("changes only the course; attempts and progress stay with the guide", () => {
+    const first = importGuide(base(), example(), { now: T0, courseId: "ca" });
+    let w = first.workspace;
+    const g0 = w.guides![0];
+    w = recordAttempt(w, g0, g0.current, itemView(g0, g0.current, q(currentRevisionOf(g0), "Q1"), policyFor(w, g0), progressFor(w, g0)), { part: "check", response: ["4"], correct: true, mark: "computed-key", now: T0 });
+    expect(w.guideAttempts).toHaveLength(1);
+    w = saveProgress(w, w.guides![0], () => ({ tryFirst: true }), T0);
+    const moved = moveGuideToCourse(w, first.guideId, "cb", T0 + 1);
+    expect(moved.guides![0].courseId).toBe("cb");
+    expect(moved.guides![0].revisions).toBe(w.guides![0].revisions);
+    expect(moved.guideAttempts).toBe(w.guideAttempts);
+    expect(progressFor(moved, moved.guides![0]).tryFirst).toBe(true);
+    expect(moved.guideAttempts![0].guideId).toBe(first.guideId);
+    const none = moveGuideToCourse(moved, first.guideId, undefined, T0 + 2);
+    expect("courseId" in none.guides![0]).toBe(false);
+  });
+
+  it("ignores a no-op, an unknown guide and an unknown course", () => {
+    const w = importGuide(base(), example(), { now: T0, courseId: "ca" }).workspace;
+    expect(moveGuideToCourse(w, "sheet-id-that-is-not-here", "cb")).toBe(w);
+    expect(moveGuideToCourse(w, w.guides![0].id, "ca")).toBe(w);
+    expect(moveGuideToCourse(w, w.guides![0].id, "nope")).toBe(w);
+  });
+
+  it("carries collected-work marks with the guide, so graded work stays unsolvable", () => {
+    let w = importGuide(base(), example(), { now: T0, courseId: "ca" }).workspace;
+    const g = w.guides![0];
+    const pol = policyFor(w, g);
+    w = savePolicy(w, { ...pol, collected: [`${g.id}/Q1`, "other-guide/Q9"] }, T0);
+    const moved = moveGuideToCourse(w, g.id, "cb", T0 + 1);
+    expect(policyFor(moved, moved.guides![0]).collected).toEqual([`${g.id}/Q1`]);
+    expect(policyFor(moved, { id: "x", courseId: "ca" }  as never).collected).toEqual(["other-guide/Q9"]);
+    expect(view(moved, "Q1").status).toBe("collected");
+    const loose = moveGuideToCourse(moved, g.id, undefined, T0 + 2);
+    expect(view(loose, "Q1").status).toBe("collected");
+  });
+
+  it("follows the new course's exam window and refuses to move a locked guide", () => {
+    let w = importGuide(base(), example(), { now: T0, courseId: "ca" }).workspace;
+    const g = w.guides![0];
+    w = savePolicy(w, { ...policyFor(w, { id: "x", courseId: "cb" } as never), examWindows: [{ id: "f", start: T0 - 1000, end: T0 + 1000, label: "Final" }] }, T0);
+    const moved = moveGuideToCourse(w, g.id, "cb", T0);
+    expect(guideLock(moved, moved.guides![0], T0)?.label).toBe("Final");
+    expect(moveGuideToCourse(moved, g.id, "ca", T0)).toBe(moved);
+    expect(moveGuideToCourse(moved, g.id, "ca", T0 + 5000).guides![0].courseId).toBe("ca");
+  });
+});
+
+describe("import message (GD1a)", () => {
+  const w0 = () => {
+    const w = blank();
+    w.courses = [{ id: "ca", title: "SYN 1000 A" }, { id: "cb", title: "SYN 2000 B" }] as never;
+    return w;
+  };
+  it("says nothing was added only when the guide is already where it was asked to go", () => {
+    const w = w0();
+    const first = importGuide(w, example(), { now: T0, courseId: "ca" });
+    const same = importGuide(first.workspace, example(), { now: T0 + 1, courseId: "ca" });
+    expect(guideImportMessage(first.workspace, same, "T", "ca")).toContain("Nothing was added.");
+    const other = importGuide(first.workspace, example(), { now: T0 + 1, courseId: "cb" });
+    const msg = guideImportMessage(first.workspace, other, "T", "cb");
+    expect(other.workspace.guides![0].courseId).toBe("ca");
+    expect(msg).not.toContain("Nothing was added");
+    expect(msg).toContain('"SYN 1000 A"');
+    expect(msg).toContain('"SYN 2000 B"');
+    expect(msg).toContain("Course control");
+    const none = guideImportMessage(first.workspace, other, "T", undefined);
+    expect(none).toContain("to no course");
+  });
+  it("names a loose guide and still reports added", () => {
+    const first = importGuide(w0(), example(), { now: T0 });
+    const again = importGuide(first.workspace, example(), { now: T0 + 1, courseId: "ca" });
+    expect(guideImportMessage(first.workspace, again, "T", "ca")).toContain("stays in no course");
+    expect(guideImportMessage(first.workspace, first, "T")).toBe('Imported "T".');
   });
 });

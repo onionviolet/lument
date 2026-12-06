@@ -5683,6 +5683,7 @@ button.diagram-marker {
   color: var(--accent);
   font-weight: 600;
 }
+.guide-course { display: flex; flex-direction: column; gap: 4px; max-width: 420px; margin: 8px 0 12px; font-size: 13px; }
 .course-guide-pick {
   max-width: 420px;
   margin-bottom: 12px;
