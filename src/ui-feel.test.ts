@@ -59,6 +59,26 @@ describe("UI feel rules", () => {
     expect(css).toContain("prefers-reduced-motion: reduce");
   });
 
+  it("R2: every :hover rule sits inside @media (hover: hover), so phones keep no stuck hover", () => {
+    const stray: string[] = [];
+    for (const f of readdirSync("src").filter((n) => n.endsWith(".css"))) {
+      const text = readFileSync("src/" + f, "utf8").replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "));
+      const stack: { sel: string; start: number }[] = [];
+      let from = 0;
+      for (let i = 0; i < text.length; i++) {
+        if (text[i] === "{") { stack.push({ sel: text.slice(from, i).trim(), start: from }); from = i + 1; }
+        else if (text[i] === "}") {
+          const rule = stack.pop()!;
+          if (!rule.sel.startsWith("@") && /:hover/.test(rule.sel) && !stack.some((p) => /hover:\s*hover/.test(p.sel))) {
+            stray.push(`${f}:${where(text, text.indexOf(rule.sel, rule.start))} ${rule.sel.replace(/\s+/g, " ")} (wrap in @media (hover: hover); keep :focus-visible outside)`);
+          }
+          from = i + 1;
+        } else if (text[i] === ";" && stack.length === 0) from = i + 1;
+      }
+    }
+    expect(stray).toEqual([]);
+  });
+
   it("R3: no browser tooltips; use data-tip", () => {
     const native = views.flatMap(({ file, text }) =>
       [...text.matchAll(/(?<![\w-])title=/g)]
