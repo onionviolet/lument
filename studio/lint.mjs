@@ -11,7 +11,7 @@ export function lintStudySheet(sheet) {
     if (sheet?.schema === "lumen-study-sheet-2") {
       if (q?.collected === true) continue;
       if (!q?.ref) w.push({ question: id, gate: "G9", message: "No ref (the source's own number and page). The item stays a draft in Lumen." });
-      if (!q?.check && !q?.table && !q?.patternTable && !q?.modelAnswer && !q?.translation && !(q?.readings || []).some((r) => r?.check)) w.push({ question: id, gate: "G10", message: "No check. The learner can only self-mark it." });
+      if (!q?.check && !q?.table && !q?.patternTable && !q?.modelAnswer && !q?.translation && !q?.predict && !(q?.readings || []).some((r) => r?.check)) w.push({ question: id, gate: "G10", message: "No check. The learner can only self-mark it." });
     }
     if (q?.translation && translationProblem(q.translation) === null)
       for (const m of translationModelProblems(q.translation)) w.push({ question: id, gate: "TB1", message: m + " Fix the pattern or the model." });
