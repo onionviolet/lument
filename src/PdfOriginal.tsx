@@ -7,6 +7,24 @@ import { bindPdfGestures, PDF_MAX_ZOOM, PDF_MIN_ZOOM } from "./pdf-gestures";
 import { readPdfZoom, writePdfZoom } from "./pdf-resume";
 import { nextZoom, useReaderZoom } from "./reader-zoom";
 import { dismissOnOutside } from "./dismiss-details";
+import { PdfRenderStatus } from "./PdfRenderStatus";
+import {
+  emptyPdfRender,
+  pdfRenderPhase,
+  renderFinished,
+  renderSettled,
+  renderStarted,
+  resumeRendering,
+  retryPage,
+  stopRendering,
+} from "./pdf-render-state";
+
+// A page that draws faster than this is not worth announcing or interrupting.
+// RenderingStates.FINISHED in pdf.js.
+const RENDER_FINISHED = 3;
+const SLOW_PAGE_MS = 400;
+// With no new page for this long, the viewer's queue counts as idle.
+const SETTLE_MS = 300;
 
 const zoomLevels = Array.from(
   { length: (PDF_MAX_ZOOM - PDF_MIN_ZOOM) / 0.25 + 1 },
@@ -27,10 +45,15 @@ export function PdfOriginal({
   original,
   page,
   onPage,
+  hasText = false,
+  onReadText,
 }: {
   original: string;
   page: number;
   onPage: (page: number) => void;
+  /** Whether the saved source has extracted text to offer as a fallback. */
+  hasText?: boolean;
+  onReadText?: () => void;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const viewerElement = useRef<HTMLDivElement>(null);
@@ -47,6 +70,24 @@ export function PdfOriginal({
   const [error, setError] = useState("");
   const [horizontal, setHorizontal] = useState(false);
   const [scale, setScale] = useState("page-width");
+  const [render, setRender] = useState(() => emptyPdfRender());
+  const [slow, setSlow] = useState(false);
+  // Stop holds back new pages without ending the viewer, so drawn pages stay.
+  const stopped = useRef(false);
+  const activePage = useRef<number | null>(null);
+  // A page reset by Stop must not report itself drawn if its task resolves late.
+  const abandoned = useRef<number | null>(null);
+  const phase = pdfRenderPhase(render);
+  activePage.current = render.active;
+
+  useEffect(() => {
+    if (phase !== "rendering") {
+      setSlow(false);
+      return;
+    }
+    const timer = setTimeout(() => setSlow(true), SLOW_PAGE_MS);
+    return () => clearTimeout(timer);
+  }, [phase]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -85,6 +126,61 @@ export function PdfOriginal({
           maxCanvasPixels: 4_194_304,
         };
         viewer = new PDFViewer(options);
+        stopped.current = false;
+        setRender(emptyPdfRender(doc.numPages));
+        const gated = viewer as unknown as {
+          forceRendering: (visible?: unknown) => boolean;
+        };
+        // forceRendering is pdf.js internal; if a later pdf.js renames it, the
+        // viewer keeps working and only Stop loses its effect.
+        if (typeof gated.forceRendering === "function") {
+          const forceRendering = gated.forceRendering.bind(viewer);
+          gated.forceRendering = (visible) =>
+            stopped.current ? false : forceRendering(visible);
+        }
+        let settle: ReturnType<typeof setTimeout> | undefined;
+        signal.addEventListener("abort", () => clearTimeout(settle), { once: true });
+        eventBus.on(
+          "pagerender",
+          ({ pageNumber, isDetailView }: { pageNumber: number; isDetailView?: boolean }) => {
+            if (isDetailView) return;
+            clearTimeout(settle);
+            setRender((state) => renderStarted(state, pageNumber));
+          },
+          { signal },
+        );
+        eventBus.on(
+          "pagerendered",
+          ({
+            pageNumber,
+            isDetailView,
+            error,
+          }: {
+            pageNumber: number;
+            isDetailView?: boolean;
+            error?: unknown;
+          }) => {
+            if (isDetailView) return;
+            if (abandoned.current === pageNumber) {
+              abandoned.current = null;
+              return;
+            }
+            clearTimeout(settle);
+            settle = setTimeout(() => setRender(renderSettled), SETTLE_MS);
+            setRender((state) =>
+              renderFinished(
+                state,
+                pageNumber,
+                error
+                  ? error instanceof Error && error.message
+                    ? error.message
+                    : "The page could not be drawn."
+                  : undefined,
+              ),
+            );
+          },
+          { signal },
+        );
         linkService.setViewer(viewer);
         linkService.setDocument(doc);
         directionModes.current = ScrollMode;
@@ -177,6 +273,38 @@ export function PdfOriginal({
   useEffect(() => {
     if (ready && isRef(original)) writePdfZoom(original, scale);
   }, [ready, original, scale]);
+
+  function stopDrawing() {
+    const viewer = current.current;
+    stopped.current = true;
+    const inFlight = activePage.current;
+    // Abandon the page in flight; its half-built canvas would otherwise linger.
+    // The active page may already be done; only a page still drawing is abandoned.
+    const view = inFlight ? viewer?.getPageView(inFlight - 1) : undefined;
+    if (view && view.renderingState !== RENDER_FINISHED) {
+      abandoned.current = inFlight;
+      view.reset();
+    }
+    setRender(stopRendering);
+  }
+
+  function drawTheRest() {
+    stopped.current = false;
+    abandoned.current = null;
+    setRender(resumeRendering);
+    current.current?.update();
+  }
+
+  function retry(failedPage: number) {
+    const viewer = current.current;
+    stopped.current = false;
+    abandoned.current = null;
+    setRender((state) => resumeRendering(retryPage(state, failedPage)));
+    if (!viewer) return;
+    viewer.getPageView(failedPage - 1)?.reset();
+    viewer.currentPageNumber = failedPage;
+    viewer.update();
+  }
 
   function changeDirection(next: boolean) {
     const viewer = current.current;
@@ -279,6 +407,15 @@ export function PdfOriginal({
           </div>
         </details>
       </div>
+      <PdfRenderStatus
+        state={render}
+        slow={slow}
+        hasText={hasText}
+        onStop={stopDrawing}
+        onResume={drawTheRest}
+        onRetry={retry}
+        onReadText={() => onReadText?.()}
+      />
       {error && <p role="alert">{error}</p>}
       {!ready && !error && <p role="status">Opening original PDF…</p>}
       <div className="pdf-scroll-frame" hidden={!!error}>
