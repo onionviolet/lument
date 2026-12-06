@@ -14,6 +14,8 @@ import {
   gradeCheck,
   gradeTable,
   importGuide,
+  guideImportMessage,
+  moveGuideToCourse,
   itemView,
   keyMark,
   answerKey,
@@ -111,15 +113,7 @@ export function StudyGuides({
       const review = reviewFile ? { name: reviewFile.name, text: await readText(reviewFile, 2_000_000) } : undefined;
       const result = importGuide(w, sheet, { courseId: courseId || undefined, review });
       if (result.workspace !== w) change(result.workspace);
-      const d = result.diff;
-      setMessage({
-        text:
-          result.status === "added"
-            ? `Imported "${sheet.title}".`
-            : result.status === "unchanged"
-              ? `"${sheet.title}" is already here with this exact content. Nothing was added.`
-              : `New revision of "${sheet.title}": ${d!.added.length} added, ${d!.changed.length} changed, ${d!.removed.length} removed. Earlier attempts stay with their revision.`,
-      });
+      setMessage({ text: guideImportMessage(w, result, sheet.title, courseId || undefined) });
       setOpenId(result.guideId);
     } catch (e) {
       setMessage({ text: (e as Error).message, error: true });
@@ -331,6 +325,24 @@ function GuideView({
         {[src.author, src.file, src.posted && `posted ${src.posted}`, src.retrieved && `retrieved ${src.retrieved}`].filter(Boolean).map((t) => ` · ${t}`)}
         {course ? ` · ${course.title}` : ""} · revision {guide.revisions.length} imported {fmtTime(rev.imported)}
       </p>
+      {(w.courses.length > 0 || course) && (
+        <label className="guide-course">
+          Course
+          <select
+            value={course ? course.id : ""}
+            disabled={!!lock}
+            data-tip={lock ? "Locked for an exam window" : "Attempts and progress stay with the guide"}
+            onChange={(e) => change(moveGuideToCourse(w, guide.id, e.target.value || undefined))}
+          >
+            <option value="">No course</option>
+            {w.courses.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.title}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {diff && (
         <p className="notice" aria-label="Changes from the previous revision">
           Changes from the previous revision: {diff.added.length} new, {diff.changed.length} changed, {diff.removed.length} removed.

@@ -776,6 +776,12 @@ export default function App() {
     }));
     go("courses");
   }
+  // A guide moved to another course (or undone back) follows its course instead of staying on the old tab.
+  useEffect(() => {
+    if (!w || page !== "courses" || !guideId) return;
+    const g = w.guides?.find((x) => x.id === guideId);
+    if (g && g.courseId !== courseId) openGuideAt(g, guideBlock);
+  }, [w?.guides, page, guideId, courseId]);
   // A study guide that belongs to a course opens as that course's Guide tab.
   function openCourseGuide(guide: { id: string; courseId?: string }, block?: string) {
     if (!allowed() || !guide.courseId) return;

@@ -232,6 +232,47 @@ export function importGuide(
   return { workspace: withSources({ ...w, guides: [...guides, g] }), status: "added", guideId: g.id };
 }
 
+/**
+ * Moves a guide to another course, or to none. Only `courseId` changes: attempts and progress
+ * are keyed by the guide, so they stay. The guide's collected-work marks live in its course's
+ * policy, so they travel with it; a move never makes graded work solvable. Exam windows and AI
+ * rules belong to the course and are not copied. Moving a locked guide, or to a course that is
+ * not in the workspace, changes nothing.
+ */
+export function moveGuideToCourse(w: Workspace, guideId: string, courseId: string | undefined, now = Date.now()): Workspace {
+  const g = w.guides?.find((x) => x.id === guideId);
+  if (!g || (g.courseId || "") === (courseId || "")) return w;
+  if (courseId && !w.courses.some((c) => c.id === courseId)) return w;
+  if (guideLock(w, g, now)) return w;
+  const moved: StudyGuide = { ...g, updated: now };
+  if (courseId) moved.courseId = courseId;
+  else delete moved.courseId;
+  let next: Workspace = { ...w, guides: w.guides!.map((x) => (x === g ? moved : x)) };
+  const from = policyId(g), to = policyId(moved);
+  const mine = (policyFor(w, g).collected || []).filter((k) => k.startsWith(g.id + "/"));
+  if (mine.length && from !== to) {
+    const old = policyFor(w, g);
+    next = savePolicy(next, { ...old, collected: old.collected.filter((k) => !mine.includes(k)) }, now);
+    const dest = policyFor(next, moved);
+    next = savePolicy(next, { ...dest, collected: [...new Set([...dest.collected, ...mine])] }, now);
+  }
+  return next;
+}
+
+/** What the learner is told after importing: honest when the sheet is already here in another course. */
+export function guideImportMessage(w: Workspace, result: GuideImport, title: string, requestedCourseId?: string): string {
+  const g = result.workspace.guides?.find((x) => x.id === result.guideId);
+  const have = g?.courseId && w.courses.some((c) => c.id === g.courseId) ? g.courseId : undefined;
+  const where = (id?: string) => (id ? `"${w.courses.find((c) => c.id === id)?.title ?? "its course"}"` : "no course");
+  const elsewhere = result.status !== "added" && (requestedCourseId || "") !== (have || "");
+  const pointer = elsewhere ? ` It stays in ${where(have)}; importing does not move it. Use the Course control on the guide page to move it to ${where(requestedCourseId)}.` : "";
+  if (result.status === "added") return `Imported "${title}".`;
+  if (result.status === "unchanged")
+    return elsewhere ? `"${title}" is already imported with this exact content.${pointer}` : `"${title}" is already here with this exact content. Nothing was added.`;
+  const d = result.diff!;
+  return `New revision of "${title}": ${d.added.length} added, ${d.changed.length} changed, ${d.removed.length} removed. Earlier attempts stay with their revision.${pointer}`;
+}
+
 // ---------- GL4, GL5: what an item may show ----------
 export type ItemStatus = "collected" | "disputed" | "draft" | "ready";
 export interface ItemView {
