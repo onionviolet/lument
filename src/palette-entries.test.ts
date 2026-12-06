@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { blank, newCard, newSet, type Course, type Note, type Source, type Workspace } from "./model";
 import type { QuestionCollection } from "./assessment";
 import type { StudyGuide } from "./guide";
-import { PALETTE_CAP, paletteEntries } from "./palette-entries";
+import { newExamProfile } from "./exam-profile";
+import { PALETTE_CAP, paletteActionPage, paletteEntries } from "./palette-entries";
 
 const course = (id: string, title: string, extra: Partial<Course> = {}): Course =>
   ({ id, title, subject: "x", description: "", objectives: [], ...extra }) as Course;
@@ -32,6 +33,7 @@ function fixture(): Workspace {
     artifacts: [artifact("a1", "Tone sheet", ["c1"]), artifact("a2", "Loose sheet")],
     questionCollections: [collection("qc1", "Tone questions"), collection("qc2", "Free questions")],
     guides: [guide("g1", "Tone guide", "c1"), guide("g2", "Loose guide")],
+    examProfiles: [{ ...newExamProfile("Midterm tones", "c1", 1, "xp1") }, { ...newExamProfile("Loose final", undefined, 1, "xp2") }],
   };
 }
 
@@ -41,7 +43,7 @@ describe("paletteEntries", () => {
   it("lists every kind", () => {
     const kinds = new Set(paletteEntries(w, "").map((e) => e.kind));
     expect([...kinds].sort()).toEqual(
-      ["Action", "AI artifact", "Course", "Note", "Question collection", "Set", "Source", "Study guide"].sort(),
+      ["Action", "AI artifact", "Course", "Exam profile", "Note", "Question collection", "Set", "Source", "Study guide"].sort(),
     );
     const hit = (q: string) => paletteEntries(w, q).map((e) => `${e.kind}:${e.id}`);
     expect(hit("tone sheet")).toEqual(["AI artifact:a1"]);
@@ -93,5 +95,26 @@ describe("paletteEntries", () => {
     const many = { ...w, notes: Array.from({ length: 80 }, (_, i) => note("n" + i, "Note " + i)) };
     expect(paletteEntries(many, "").length).toBe(PALETTE_CAP);
     expect(paletteEntries(many, "note").length).toBe(PALETTE_CAP);
+  });
+
+  it("offers Go to actions for the main pages, found by page name", () => {
+    const hit = (q: string) => paletteEntries(w, q).filter((e) => e.kind === "Action").map((e) => e.label);
+    expect(hit("progress")).toEqual(["Go to Progress"]);
+    expect(hit("today")).toEqual(["Go to Today"]);
+    expect(hit("guides")).toEqual(["Go to Study guides"]);
+    expect(hit("practice")).toEqual(["Go to Practice"]);
+    expect(hit("library")).toEqual(["Go to Library"]);
+    const first = paletteEntries(w, "progress")[0];
+    expect(paletteActionPage(first.id)).toBe("stats");
+    expect(paletteActionPage("capture")).toBeUndefined();
+    const keys = ["home", "sets", "sources", "stats", "guides"];
+    expect(paletteEntries(w, "go to").map((e) => paletteActionPage(e.id))).toEqual(keys);
+  });
+
+  it("lists saved exam profiles by name with their course code", () => {
+    const hit = (q: string) => paletteEntries(w, q).map((e) => `${e.kind}:${e.id}:${e.course ?? ""}`);
+    expect(hit("midterm")).toEqual(["Exam profile:xp1:CHIN 3101"]);
+    expect(hit("loose final")).toEqual(["Exam profile:xp2:"]);
+    expect(paletteEntries(w, "exam profile").filter((e) => e.kind === "Exam profile")).toHaveLength(2);
   });
 });

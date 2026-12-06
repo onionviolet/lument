@@ -1862,6 +1862,12 @@ export default function App() {
           note={(id) => openNote(w.notes.find((n) => n.id === id)!)}
           questions={() => go("questions")}
           settings={() => go("settings")}
+          page={openPage}
+          rehearse={(profileId) => {
+            if (!allowed()) return;
+            writeQuizHubSetup({ ...readQuizHubSetup(w), target: profileId, tab: "start" });
+            go("quiz");
+          }}
           artifact={openArtifactById}
           collection={openCollectionById}
           guide={(id) => {

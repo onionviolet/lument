@@ -1,6 +1,7 @@
 // Entries for the command palette (Cmd/Ctrl+K). Pure: the palette component
 // only renders them and maps each kind and id to a navigation callback.
-import type { Course, Workspace } from "./model";
+import type { Course, Page, Workspace } from "./model";
+import { profileChoice } from "./exam-profile";
 import { courseCode, courseIndex } from "./course-index";
 import { courseResources } from "./course-workspace";
 
@@ -14,7 +15,8 @@ export type PaletteKind =
   | "Note"
   | "AI artifact"
   | "Question collection"
-  | "Study guide";
+  | "Study guide"
+  | "Exam profile";
 
 export type PaletteEntry = {
   kind: PaletteKind;
@@ -28,9 +30,18 @@ export type PaletteEntry = {
 export const PALETTE_ACTIONS = [
   { id: "capture", label: "Quick capture" },
   { id: "create-set", label: "Create set" },
+  { id: "go:home", label: "Go to Today" },
+  { id: "go:sets", label: "Go to Practice" },
+  { id: "go:sources", label: "Go to Library" },
+  { id: "go:stats", label: "Go to Progress" },
+  { id: "go:guides", label: "Go to Study guides" },
   { id: "questions", label: "Question collections" },
   { id: "settings", label: "Settings & backup" },
 ] as const;
+
+/** The page a "go:" action opens, using the page keys the sidebar uses. */
+export const paletteActionPage = (id: string): Page | undefined =>
+  id.startsWith("go:") ? (id.slice(3) as Page) : undefined;
 
 // Who owns what, worked out once per workspace object so each keystroke in the
 // palette reuses it.
@@ -90,6 +101,8 @@ export function paletteEntries(w: Workspace, query: string): PaletteEntry[] {
       course: codeOf(index.ofCollection.get(c.id)),
     })),
     ...(w.guides || []).map((g) => ({ kind: "Study guide" as const, id: g.id, label: g.title, course: code(g.courseId) })),
+    // The id is the choice Practice > Questions uses for the profile, so it opens there.
+    ...(w.examProfiles || []).map((p) => ({ kind: "Exam profile" as const, id: profileChoice(p), label: p.title, course: code(p.courseId) })),
   ];
   const ranked: { e: PaletteEntry; tier: number; at: number }[] = [];
   all.forEach((e, at) => {

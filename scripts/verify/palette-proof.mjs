@@ -1,6 +1,6 @@
 // Run after npm run build. UX1: the command palette (Cmd/Ctrl+K) reaches study guides, question
 // collections and AI artifacts, shows the owning course, ranks title prefixes first and opens each
-// result on the right page. Synthetic backup restored through the UI. Port 5242 (never 5173, 5192,
+// result on the right page. PAL1: Go to page actions, saved exam profiles, and a visible Enter target. Synthetic backup restored through the UI. Port 5242 (never 5173, 5192,
 // 5195). Output: work/proof-output/palette/.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -28,6 +28,7 @@ async function fixture() {
     import { blank } from './src/model';
     import { importGuide } from './src/guide';
     import { exportBackup } from './src/backup';
+    import { newExamProfile } from './src/exam-profile';
     import { blankFor, newItem, saveCollection } from './src/assessment';
     const sheet = JSON.parse(readFileSync('studio/examples/number-theory-review.sheet.json', 'utf8'));
     const first = importGuide(blank(), { ...sheet, title: 'Zephyr guide in a course' }, { now: 1, courseId: 'course-1' });
@@ -41,6 +42,7 @@ async function fixture() {
     w.courses = [{ id: 'course-1', title: 'SYN 9001 · Palette course', subject: 'x', description: '', objectives: [], questionCollectionIds: ['zq'] }];
     w.artifacts = [{ id: 'zart', title: 'Zephyr study sheet', body: 'SYNTHETIC artifact body.', action: 'explain', status: 'accepted', created: 1, updated: 1,
       provider: { id: 'p', name: 'Synthetic', model: 'm', adapter: 'ollama', locality: 'device' }, context: [], request: 'SYNTHETIC request', original: 'SYNTHETIC artifact body.', versions: [], targetIds: ['course-1'] }];
+    w.examProfiles = [newExamProfile('Qualifier exam', 'course-1', 1, 'xp-1')];
     export default (await exportBackup(w, async () => undefined)).blob;
   ` }, bundle: true, platform: "node", format: "esm", write: false, external: ["node:*"] });
   return (await import("data:text/javascript;base64," + Buffer.from(bundled.outputFiles[0].text).toString("base64"))).default;
@@ -87,6 +89,14 @@ try {
     assert.ok(has("Question collection · SYN 9001", "Zephyr question bank"), labels.join("|"));
     assert.ok(has("AI artifact · SYN 9001", "Zephyr study sheet"), labels.join("|"));
     await page.screenshot({ path: join(OUT, `${tag}-1-results.png`) });
+    // The first result is the Enter target: a visible hint and a description for screen readers.
+    await expect(results.first().locator("kbd.palette-enter")).toHaveText("Enter");
+    await expect(results.locator("kbd.palette-enter")).toHaveCount(1);
+    const describedBy = await results.first().getAttribute("aria-describedby");
+    assert.ok(describedBy, "first result has no aria-describedby");
+    assert.match(await page.locator(`#${describedBy}`).innerText(), /Enter/);
+    assert.equal(await results.nth(1).getAttribute("aria-describedby"), null);
+    pass(`${tag}: the first result shows an Enter hint and is described as the Enter target`);
     pass(`${tag}: guides, question collections and artifacts appear, with the course next to those that have one`);
 
     // 2. A title that starts with the query outranks one that contains it; Actions stay first.
@@ -113,6 +123,33 @@ try {
     pass(`${tag}: ArrowDown and ArrowUp move between results and the input, Escape closes`);
 
     // 4. Enter opens each kind on the page the matching search result opens.
+    // 3b. Page actions: typing a page name then Enter opens that page.
+    await openPalette("progress");
+    assert.match((await results.first().innerText()).replace(/\s+/g, " "), /^Action Go to Progress/);
+    await page.screenshot({ path: join(OUT, `${tag}-1c-go-to-progress.png`) });
+    await page.keyboard.press("Enter");
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Progress", exact: true }).first()).toBeVisible();
+    await page.screenshot({ path: join(OUT, `${tag}-1d-progress-page.png`) });
+    pass(`${tag}: "progress" then Enter opens Progress`);
+    await openPalette("today");
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("heading", { name: "Today", exact: true }).first()).toBeVisible();
+    await openPalette("guides");
+    assert.match((await results.first().innerText()).replace(/\s+/g, " "), /^Action Go to Study guides/);
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("heading", { name: "Study guides" }).first()).toBeVisible();
+    pass(`${tag}: "today" and "guides" then Enter open Today and Study guides`);
+
+    // 3c. An exam profile is searchable by name, shows its course, and opens its rehearsal.
+    await openPalette("qualifier");
+    assert.match((await results.first().innerText()).replace(/\s+/g, " "), /^Exam profile · SYN 9001 Qualifier exam/);
+    await page.keyboard.press("Enter");
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Rehearse Qualifier exam" })).toBeVisible();
+    await page.screenshot({ path: join(OUT, `${tag}-1e-exam-profile.png`) });
+    pass(`${tag}: Enter on an exam profile opens its rehearsal in Practice > Questions`);
+
     await openPalette("Zephyr guide in a course");
     await page.keyboard.press("Enter");
     await expect(dialog).toHaveCount(0);

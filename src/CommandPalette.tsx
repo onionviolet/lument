@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
-import type { Workspace } from "./model";
+import type { Page, Workspace } from "./model";
 import { Modal } from "./ui-core";
-import { paletteEntries, type PaletteEntry } from "./palette-entries";
+import { paletteActionPage, paletteEntries, type PaletteEntry } from "./palette-entries";
 export function CommandPalette({
   w,
   close,
@@ -16,6 +16,8 @@ export function CommandPalette({
   artifact,
   collection,
   guide,
+  page,
+  rehearse,
 }: {
   w: Workspace;
   close: () => void;
@@ -30,6 +32,8 @@ export function CommandPalette({
   artifact: (id: string) => void;
   collection: (id: string) => void;
   guide: (id: string) => void;
+  page: (p: Page) => void;
+  rehearse: (profileId: string) => void;
 }) {
   const [query, sq] = useState("");
   const input = useRef<HTMLInputElement>(null);
@@ -37,13 +41,16 @@ export function CommandPalette({
   const run = (e: PaletteEntry) => {
     close();
     if (e.kind === "Action") {
-      ({ capture, "create-set": createSet, questions, settings } as Record<string, () => void>)[e.id]();
+      const target = paletteActionPage(e.id);
+      if (target) page(target);
+      else ({ capture, "create-set": createSet, questions, settings } as Record<string, () => void>)[e.id]();
     } else if (e.kind === "Course") course(e.id);
     else if (e.kind === "Set") set(e.id);
     else if (e.kind === "Source") source(e.id);
     else if (e.kind === "Note") note(e.id);
     else if (e.kind === "AI artifact") artifact(e.id);
     else if (e.kind === "Question collection") collection(e.id);
+    else if (e.kind === "Exam profile") rehearse(e.id);
     else guide(e.id);
   };
   return (
@@ -66,10 +73,15 @@ export function CommandPalette({
           }}
         />
       </label>
+      <p id="palette-enter-hint" className="sr-only">
+        Press Enter in the search box to open the first result.
+      </p>
       <div className="command-results">
         {entries.map((e, i) => (
           <button
             key={e.kind + e.id + i}
+            aria-describedby={i === 0 ? "palette-enter-hint" : undefined}
+            data-enter-target={i === 0 || undefined}
             onClick={() => run(e)}
             onKeyDown={(event) => {
               if (event.key === "ArrowDown") {
@@ -88,6 +100,7 @@ export function CommandPalette({
           >
             <span className="badge">{e.course ? `${e.kind} · ${e.course}` : e.kind}</span>
             {e.label}
+            {i === 0 && <kbd className="palette-enter" aria-hidden="true">Enter</kbd>}
             <span aria-hidden="true">↗</span>
           </button>
         ))}
