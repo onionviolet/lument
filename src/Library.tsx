@@ -937,6 +937,8 @@ export function Sources({
                   original={r.original}
                   page={pageNumber}
                   onPage={jumpPdfPage}
+                  hasText={!!pdfPages?.some((p) => p.text.trim())}
+                  onReadText={() => setPdfView("text")}
                 />
               ) : (
                 <article
