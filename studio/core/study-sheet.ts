@@ -52,6 +52,25 @@ export interface ModelAnswer {
   text: string;
   checklist: string[];
 }
+/**
+ * A translation box: the learner translates `source` and Lumen checks that each required
+ * pattern appears in what they wrote. A pattern is an ordered list of literal tokens that must
+ * appear in that order with anything between ("把", "了" means 把 ... 了). It is never raw regex.
+ * The check only suggests; meaning is never scored and the learner's self-mark is the only mark.
+ * `from` and `to` are short language tags (for example zh, en) used to mark the text's language.
+ * v2 only.
+ */
+export interface TranslationPattern {
+  label: string;
+  pattern: string[];
+}
+export interface TranslationBox {
+  source: string;
+  from?: string;
+  to?: string;
+  required: TranslationPattern[];
+  model?: string;
+}
 /** The source's own number for an item and where it sits in the source. */
 export interface ItemRef {
   label: string;
@@ -108,6 +127,7 @@ export interface SheetQuestion {
   table?: FillTable;
   patternTable?: PatternTable;
   modelAnswer?: ModelAnswer;
+  translation?: TranslationBox;
   /** Collected or graded work: shown for its location only, never solved or keyed. */
   collected?: boolean;
   /** Selected source or note this question is grounded in (AI-drafted sheets). */
@@ -276,6 +296,109 @@ export function modelAnswerProblem(m: unknown): string | null {
   return null;
 }
 
+// ---------- Translation box: the pattern matcher ----------
+// Why literal tokens and not regex: sheet text is untrusted (AI drafts, imports, restored
+// backups), so nothing in it may become a regular expression. Matching scans with indexOf, so
+// its cost is bounded by the typed text times the token count and a pattern cannot hang the page.
+const SEP = "\u0001";
+const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+const WORDCH = /[\p{L}\p{N}\p{M}]/u;
+/**
+ * Text as the matcher sees it: full-width forms become half-width (NFKC), case is ignored,
+ * apostrophes drop out, every run of punctuation or symbols becomes one separator no token may
+ * span, and whitespace collapses to one space or disappears next to a CJK character (so
+ * "把 书 放 了" and "把书放了" match alike).
+ */
+export function normalizeTranslation(text: string): string {
+  const t = text.normalize("NFKC").toLowerCase().replace(/['\u2019\u2018`]/g, "");
+  let out = "";
+  let prev = "";
+  let gap = "";
+  for (const ch of t) {
+    if (/\s/u.test(ch)) {
+      if (!gap) gap = " ";
+    } else if (WORDCH.test(ch)) {
+      if (out) {
+        if (gap === SEP) out += SEP;
+        else if (gap === " " && !CJK.test(ch) && !CJK.test(prev)) out += " ";
+      }
+      out += ch;
+      prev = ch;
+      gap = "";
+    } else gap = SEP;
+  }
+  return out;
+}
+/** A letter, digit or mark outside CJK text: the characters that make a word, so a token must not start or end inside one. */
+const insideWord = (ch: string | undefined) => !!ch && WORDCH.test(ch) && !CJK.test(ch);
+function findToken(hay: string, tok: string, from: number): number {
+  const first = [...tok][0];
+  const last = [...tok].at(-1);
+  for (let i = hay.indexOf(tok, from); i >= 0; i = hay.indexOf(tok, i + 1)) {
+    const before = [...hay.slice(Math.max(0, i - 2), i)].at(-1);
+    const after = [...hay.slice(i + tok.length, i + tok.length + 2)][0];
+    if (insideWord(first) && insideWord(before)) continue;
+    if (insideWord(last) && insideWord(after)) continue;
+    return i;
+  }
+  return -1;
+}
+/** True when every token appears in the text, in order, with anything between. */
+export function matchesPattern(text: string, pattern: string[]): boolean {
+  const hay = normalizeTranslation(text);
+  let from = 0;
+  for (const raw of pattern) {
+    const tok = normalizeTranslation(raw);
+    if (!tok) return false;
+    const at = findToken(hay, tok, from);
+    if (at < 0) return false;
+    from = at + tok.length;
+  }
+  return true;
+}
+/** Found or not found for each required pattern, in the sheet's order. */
+export const checkTranslation = (box: TranslationBox, text: string): boolean[] => box.required.map((r) => matchesPattern(text, r.pattern));
+/** Short stable fingerprint of the text as matched, to tell whether a saved check still describes what is typed. */
+export function translationHash(text: string): string {
+  let h = 0x811c9dc5;
+  for (const ch of normalizeTranslation(text)) {
+    h ^= ch.codePointAt(0)!;
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, "0");
+}
+const LANG_TAG = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/;
+/** Shape of a translation box. Shape only: it never runs the matcher, so a later matcher change cannot make an old backup unrestorable. */
+export function translationProblem(t: unknown): string | null {
+  const o = t as Record<string, any>;
+  if (!o || typeof o !== "object" || Array.isArray(o) || !onlyKeys(o, ["source", "from", "to", "required", "model"])) return "translation must have source and required, and optional from, to and model";
+  if (!isStr(o.source, 400) || !o.source.trim()) return "translation.source must be non-empty text of at most 400 characters";
+  for (const k of ["from", "to"])
+    if (o[k] !== undefined && !(typeof o[k] === "string" && o[k].length <= 20 && LANG_TAG.test(o[k]))) return `translation.${k} must be a short language tag such as zh or en`;
+  if (o.model !== undefined && (!isStr(o.model, 1000) || !o.model.trim())) return "translation.model must be non-empty text of at most 1000 characters";
+  if (!(Array.isArray(o.required) && o.required.length >= 1 && o.required.length <= 8)) return "translation.required must list 1 to 8 required patterns";
+  const labels = new Set<string>();
+  for (const r of o.required) {
+    if (!r || typeof r !== "object" || Array.isArray(r) || !onlyKeys(r, ["label", "pattern"])) return "each required pattern needs a label and a pattern";
+    if (!isStr(r.label, 80) || !r.label.trim()) return "each pattern label must be non-empty text of at most 80 characters";
+    if (labels.has(r.label.trim())) return `pattern label "${r.label}" is used twice`;
+    labels.add(r.label.trim());
+    if (!(Array.isArray(r.pattern) && r.pattern.length >= 1 && r.pattern.length <= 6)) return `pattern "${r.label}" must be a list of 1 to 6 literal tokens, not a regular expression`;
+    for (const tok of r.pattern) {
+      if (!isStr(tok, 40)) return `pattern "${r.label}": each token must be text of at most 40 characters`;
+      // Words only: a token with punctuation or symbols (a regular expression, an ellipsis) is refused rather than silently trimmed.
+      if ([...tok.normalize("NFKC")].some((ch) => !(/\s/u.test(ch) || /['\u2019\u2018`]/.test(ch) || WORDCH.test(ch)))) return `pattern "${r.label}": tokens are plain words, so "${tok}" cannot be a token; punctuation is ignored when matching`;
+      const n = normalizeTranslation(tok);
+      if (!n) return `pattern "${r.label}": a token needs at least one letter or digit`;
+      if (n.includes(SEP)) return `pattern "${r.label}": tokens are plain words; punctuation is ignored when matching, so split "${tok}" into separate tokens`;
+    }
+  }
+  return null;
+}
+/** Authoring warnings (not validation): a model translation that fails its own patterns. */
+export const translationModelProblems = (t: TranslationBox): string[] =>
+  t.model === undefined ? [] : t.required.filter((r) => !matchesPattern(t.model!, r.pattern)).map((r) => `The model translation does not satisfy the pattern "${r.label}".`);
+
 function questionV2Problems(q: SheetQuestion): string[] {
   const errs: string[] = [];
   const at = (m: string) => errs.push(`${q.id}: ${m}`);
@@ -293,7 +416,7 @@ function questionV2Problems(q: SheetQuestion): string[] {
     if (!q.ref) at("a collected item needs ref, its place in the source");
     if (Array.isArray(q.steps) && q.steps.length) at("collected work is never solved: remove its steps");
     if (q.teach) at("collected work is never solved: remove its Teach line");
-    if (q.check || q.table || q.patternTable || q.modelAnswer || q.readings?.length) at("collected work is never keyed: remove its check, table, patternTable, modelAnswer and readings");
+    if (q.check || q.table || q.patternTable || q.modelAnswer || q.translation || q.readings?.length) at("collected work is never keyed: remove its check, table, patternTable, modelAnswer, translation and readings");
     return errs;
   }
   if (q.check !== undefined) {
@@ -308,6 +431,11 @@ function questionV2Problems(q: SheetQuestion): string[] {
     const p = modelAnswerProblem(q.modelAnswer);
     if (p) at(p);
     else if (q.check || q.table || q.readings?.length) at("a model answer is self-marked: remove its check, table and readings");
+  }
+  if (q.translation !== undefined) {
+    const p = translationProblem(q.translation);
+    if (p) at(p);
+    else if (q.check || q.table || q.readings?.length || q.modelAnswer) at("a translation box is self-marked: remove its check, table, readings and modelAnswer");
   }
   if (Array.isArray(q.readings) && q.readings.length) {
     if (q.readings.length < 2) at("readings list two or more interpretations");
@@ -366,6 +494,7 @@ export function validateStudySheet(sheet: unknown): string[] {
       if (!v2) errs.push(`${q.id}: patternTable needs schema ${STUDY_SHEET_SCHEMA_V2}`);
     }
     if (q.modelAnswer !== undefined && !v2) errs.push(`${q.id}: modelAnswer needs schema ${STUDY_SHEET_SCHEMA_V2}`);
+    if (q.translation !== undefined && !v2) errs.push(`${q.id}: translation needs schema ${STUDY_SHEET_SCHEMA_V2}`);
     if (!collected && (!Array.isArray(q.steps) || !q.steps.length)) errs.push(`${q.id}: at least one step is required`);
     if (!collected && (!isStr(q.teach, 4000) || !q.teach)) errs.push(`${q.id}: a Teach line is required`);
     if (Array.isArray(q.steps) && !q.steps.every((t) => isStr(t, 8000))) errs.push(`${q.id}: steps must be text`);
@@ -639,6 +768,11 @@ function renderQuestionV2(q: SheetQuestion): string {
     if (q.table) body += renderFillTable(q.table, false);
     if (q.patternTable) body += renderPatternTable(q.patternTable);
     if (q.modelAnswer) body += '<p class="ansline">Your answer: <span>&nbsp;</span></p>';
+    if (q.translation) {
+      const t = q.translation;
+      body += `<p><b>Translate${t.from ? ` (${esc(t.from)}` + (t.to ? ` to ${esc(t.to)}` : "") + ")" : ""}.</b> <span${t.from ? ` lang="${esc(t.from)}"` : ""}>${esc(t.source)}</span></p>`;
+      body += '<p class="ansline">Your translation: <span>&nbsp;</span></p>';
+    }
     if (q.readings?.length)
       body += `<p class="rh">Possible readings</p><ol class="rdlist">${q.readings.map((r) => `<li>${inline(r.reading)}</li>`).join("")}</ol>`;
     if (q.check || q.readings?.some((r) => r.check)) body += '<p class="ansline">Answer: <span>&nbsp;</span></p>';
@@ -657,6 +791,11 @@ function renderAnswerV2(q: SheetQuestion): string {
   if (q.readings?.length) h += renderReadings(q.readings);
   if (q.modelAnswer)
     h += `<p><b>Model answer.</b> ${inline(q.modelAnswer.text)}</p><p><b>Required parts.</b></p><ul>${q.modelAnswer.checklist.map((c) => `<li>${inline(c)}</li>`).join("")}</ul>`;
+  if (q.translation) {
+    const t = q.translation;
+    h += `<p><b>Required patterns.</b></p><ul>${t.required.map((r) => `<li>${esc(r.label)}: <span${t.to ? ` lang="${esc(t.to)}"` : ""}>${esc(r.pattern.join(" … "))}</span></li>`).join("")}</ul>`;
+    if (t.model) h += `<p><b>Model translation.</b> <span${t.to ? ` lang="${esc(t.to)}"` : ""}>${esc(t.model)}</span></p>`;
+  }
   if (q.check) h += `<p class="key">Key: ${esc(checkKeyText(q.check))}</p>`;
   return h + `<p class="teach"><b>Teach:</b> ${inline(q.teach)}</p></div>`;
 }

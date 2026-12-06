@@ -20,6 +20,12 @@ import {
   patternKey,
   readAnswer,
   readModelState,
+  readTranslationState,
+  currentCheck,
+  translationKey,
+  translationResponse,
+  translationStateKey,
+  TRANSLATION_MAX,
   writeAnswer,
   policyFor,
   progressFor,
@@ -37,6 +43,7 @@ import { checkKeyText, inline, refText, visualDocument, type FillTable, type Stu
 import { draftQuestionFromGuideItem } from "./guide-question";
 import { ModelAnswerWidget } from "./ModelAnswerWidget";
 import { PatternTableWidget } from "./PatternTableWidget";
+import { TranslationBoxWidget } from "./TranslationBoxWidget";
 import { StudySheetView, readSheetFile } from "./StudySheetView";
 
 // Interactive study guides (SG1-SG3, SG5 for math). Explanation first: every
@@ -656,6 +663,33 @@ function GuideItem({
               }
             />
           )}
+          {view.translation && (
+            <TranslationBoxWidget
+              id={q.id}
+              box={view.translation}
+              draft={readAnswer(progress.widgets[translationKey(view.key)], TRANSLATION_MAX)}
+              saved={progress.widgets[translationStateKey(view.key)] ?? []}
+              onDraft={(text) => {
+                const next = writeAnswer(text, TRANSLATION_MAX);
+                change(
+                  saveProgress(w, guide, (p) => {
+                    const { [translationKey(view.key)]: _old, ...rest } = p.widgets;
+                    return { widgets: next.length ? { ...rest, [translationKey(view.key)]: next } : rest };
+                  }),
+                );
+              }}
+              onSave={(text, state) => {
+                const next = writeAnswer(text, TRANSLATION_MAX);
+                change(
+                  saveProgress(w, guide, (p) => {
+                    const { [translationKey(view.key)]: _t, [translationStateKey(view.key)]: _s, ...rest } = p.widgets;
+                    return { widgets: { ...rest, ...(next.length ? { [translationKey(view.key)]: next } : {}), ...(state.length ? { [translationStateKey(view.key)]: state } : {}) } };
+                  }),
+                );
+              }}
+              onMark={(ok, response) => record(recordAttempt(w, guide, revisionId, view, { part: "self", response, correct: ok, mark: "self" }))}
+            />
+          )}
           {view.table && <FillTableWidget w={w} guide={guide} revisionId={revisionId} view={view} table={view.table} progress={progress} record={record} change={change} />}
           {view.check && (
             <form
@@ -717,7 +751,7 @@ function GuideItem({
                     )}
                     {view.check && <p className="small">Key: {checkKeyText(view.check)}</p>}
                     <Html as="p" className="guide-teach" text={"**Teach:** " + view.teach} />
-                    {!view.check && !view.table && !view.modelAnswer && (
+                    {!view.check && !view.table && !view.modelAnswer && !view.translation && (
                       <div className="row wrap">
                         <span className="small">Mark yourself:</span>
                         {[true, false].map((ok) => (
