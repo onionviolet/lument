@@ -1,7 +1,11 @@
-import { decideReadingImport, setReadingDone, type OpenSource } from "./reading-intake";
-import { requestProfileEdit } from "./ExamProfiles";
+// App is the hub: it owns all state and every handler.
+// Which page shows: search this file for "const renderPage". It is one switch
+// on `page` (the Page ids are in model.ts; routes.ts holds labels and URL hashes).
+// The big page bodies (home, sources, courses, quiz, ai, stats) are in
+// AppPages.tsx and receive what they use as props. Read the state, then
+// `go()`, then `renderPage()`.
+import { setReadingDone, type OpenSource } from "./reading-intake";
 import { readQuizHubSetup, writeQuizHubSetup } from "./quiz-hub-setup";
-import { ReadingReview } from "./ReadingReview";
 import type { SavedStudyFile } from "./study-files";
 import { dismissFolderFile, knownFileNames, newFolderFiles, type FolderEntry } from "./folder-notice";
 import type { FolderImport } from "./StudyFiles";
@@ -24,7 +28,7 @@ import { originsOf } from "./emt";
 import { version as appVersion } from "../package.json";
 import { defaultPalette, type Page } from "./model";
 import { routes, verbs, verbOf, hubTabOf, parseHash, toHash, isNewPlace, isPage, type Verb } from "./routes";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   Settings,
   Search,
@@ -46,7 +50,6 @@ import {
   type ContextItem,
   type AIAction,
   newSet,
-  newCard,
   id,
   defaults,
 } from "./model";
@@ -71,22 +74,19 @@ import { workspaceStats, noStats } from "./stats";
 import type { ReaderState } from "./FolderReader";
 import { StudySetup } from "./StudySetup";
 import {
-  StudyDecks, SetPage, Editor, Study, FolderReader, Sources, CourseHome, Courses,
-  QuizHub, Assessments, AIWorkspace, ActivityPage, SettingsPage, preloadPage,
+  StudyDecks, SetPage, Editor, Study, FolderReader,
+  Assessments, SettingsPage, preloadPage,
 } from "./pages";
 import { Modal, Empty, TextEntry } from "./ui-core";
-import Today from "./TodayPage";
 import { Sidebar } from "./Sidebar";
 import { SetsPage } from "./SetsPage";
 import { SearchResults } from "./SearchResults";
 import { LocationBar } from "./LocationBar";
-import { CourseGuide, StudyGuides, hasCourseGuide } from "./StudyGuides";
+import { StudyGuides, hasCourseGuide } from "./StudyGuides";
+import { HomePage, SourcesPage, CoursesPage, QuizPage, AIPage, StatsPage } from "./AppPages";
 import { courseIndex } from "./course-index";
 import { copySet, filterSets, searchWorkspace } from "./set-library-data";
 import { readSetMode, writeSetMode, dueCountIn, dueReviewSession } from "./study-mode";
-
-const StudyFiles = lazy(() => import("./StudyFiles").then((module) => ({ default: module.StudyFiles })));
-const SavedStudyFileView = lazy(() => import("./StudyFiles").then((module) => ({ default: module.SavedStudyFileView })));
 
 export default function App() {
   const [page, sp] = useState<Page>("home"),
@@ -1141,6 +1141,312 @@ export default function App() {
   }
   const backup = backupStatus(w);
   const rail = !!navigation.collapsed;
+  // Where each page is chosen: one case per page id (see the `Page` union in model.ts).
+  // A case whose data is missing (no set, no session) falls through to the "no longer available" screen.
+  const renderPage = () => {
+    switch (page) {
+    case "home":
+      return (
+        <HomePage
+        w={w} statsNow={statsNow} openSource={openSource} openNote={openNote} allowed={allowed}
+        openCourseTab={openCourseTab} markReading={markReading}
+        resumeStudy={resumeStudy} openQuizRun={openQuizRun}
+        startReview={startReview} startQuestionReview={startQuestionReview}
+        openPage={openPage} beginCapture={beginCapture} openGuideAt={openGuideAt}
+        folderNotices={folderNotices} openCourse={openCourse} go={go}
+      />
+      );
+    case "decks":
+      return (
+        <StudyDecks w={w} change={record} start={start}
+          resumeSession={(id) => {
+            const session = w.sessions.find((s) => s.id === id);
+            if (session) resumeStudy(session);
+          }}
+          openSource={openSource} readCitation={readQuizCitation}
+          openCourse={openCourse} manage={() => openPage("questions")} add={() => beginCapture()} />
+      );
+    case "sets":
+      return (
+        <SetsPage
+          w={w}
+          sets={sets}
+          scope={scope}
+          setScope={sScope}
+          sort={sort}
+          setSort={sSort}
+          enabled={allowed()}
+          create={create}
+          duplicateFolder={(folderId, initial) => setFolderPrompt({ action: "duplicate", id: folderId, initial })}
+          archiveFolder={archiveFolder}
+          deleteFolder={(folderId) => void deleteFolder(folderId)}
+          actions={{
+            open: openSet,
+            study: (s) => setup(readSetMode(s.id), s.id),
+            edit: (s) => {
+              ss(s.id);
+              go("editor");
+            },
+            favorite: (ids, favorite) => changeSets(ids, () => ({ favorite })),
+            duplicate,
+            archive: (ids, archived) => {
+              changeSets(ids, () => ({ archived }));
+              notify(archived ? `Archived ${named(ids)}.` : `Restored ${named(ids)} from the archive.`);
+            },
+            remove: (ids) => void deleteSets(ids),
+            move: moveSets,
+            newFolder: (ids) => setFolderPrompt({ action: "new", moveSets: ids }),
+            drop: dropSets,
+            reorder: reorderSets,
+          }}
+        />
+      );
+    case "set":
+      if (set) return (
+        <SetPage
+          set={set}
+          w={w}
+          unfinished={unfinished}
+          setup={setup}
+          go={go}
+          resumeStudy={resumeStudy}
+          updateSet={updateSet}
+          duplicate={duplicate}
+          deleteSet={deleteSet}
+          notify={notify}
+        />
+      );
+      break;
+    case "editor":
+      if (set) return (
+        <Editor
+          set={set}
+          w={w}
+          updateLatest={(setId, fn, separateUndo = false) =>
+            mutateLatest((current) => ({
+              ...current,
+              sets: current.sets.map((x) => (x.id === setId ? fn(x) : x)),
+            }), separateUndo)
+          }
+          back={() => go("set")}
+          study={() => setup(readSetMode(set.id))}
+          notify={notify}
+        />
+      );
+      break;
+    case "setup":
+      return (
+        <StudySetup
+          key={mode + selected}
+          w={w}
+          setIds={[selected]}
+          mode={mode}
+          start={start}
+          back={() => go(set ? "set" : "sets")}
+        />
+      );
+    case "study":
+      if (session) return (
+        <Study
+          key={session.id}
+          s={session}
+          backLabel={session.reviewFrom === "home" ? "Today" : session.reviewFrom === "stats" ? "Progress" : "set"}
+          w={w}
+          change={changeSession}
+          abandon={() => abandonSetTest(session)}
+          back={() => {
+            if (session.reviewFrom) {
+              openPage(session.reviewFrom);
+              return;
+            }
+            ss(session.setIds[0] || "");
+            go(
+              w.sets.some((s) => s.id === session.setIds[0])
+                ? "set"
+                : "sets",
+            );
+          }}
+          retry={(cards) => {
+            const s = createSession(
+              w,
+              session.setIds,
+              cards.length ? "Write" : session.mode,
+              { ...session.options, filter: "all" },
+            );
+            if (cards.length) {
+              const qs = session.questions
+                .filter((q) => cards.includes(q.card.id))
+                .filter(
+                  (q, i, qs) =>
+                    qs.findIndex((x) => x.card.id === q.card.id) === i,
+                )
+                .map((q) => ({ ...q, id: id(), kind: "typed" as const }));
+              s.questions = qs;
+            }
+            if (s.questions.length) start({ ...s, reviewFrom: session.reviewFrom });
+            else
+              notify(
+                "The original cards are unavailable. Restore them or create a new set.",
+              );
+          }}
+          reviewDue={() => {
+            const next = dueReviewSession(w, session.setIds);
+            if (next) start({ ...next, reviewFrom: session.reviewFrom });
+          }}
+          dueCount={dueCountIn(w, session.setIds)}
+          today={() => go("home")}
+          source={openSource}
+          star={(cardId) =>
+            mutate({
+              ...w,
+              sets: w.sets.map((s) => ({
+                ...s,
+                cards: s.cards.map((c) =>
+                  c.id === cardId ? { ...c, starred: !c.starred } : c,
+                ),
+              })),
+            })
+          }
+        />
+      );
+      break;
+    case "reader":
+      if (window.lumenDesktop?.reader) return (
+        <FolderReader
+          key={readerState.folder}
+          state={readerState}
+          change={(state) => {
+            if (courseId && navigation.lessonFolders?.[courseId] !== state.folder) sCourse(undefined);
+            setReaderState(state);
+          }}
+          focused={readerFocus}
+          toggleFocus={() => setReaderFocus((focused) => !focused)}
+          starredSet={{ add: addStarred, open: openSet }}
+        />
+      );
+      break;
+    case "sources":
+      return (
+      <SourcesPage
+              w={w} studyFileId={studyFileId} studyFileRevisionId={studyFileRevisionId} setStudyFileId={setStudyFileId}
+              openSource={openSource} mutate={mutate} mutateLatest={mutateLatest} external={external}
+              openSet={openSet} courseId={courseId} openStudyFile={openStudyFile}
+              folderImport={folderImport} setFolderImport={setFolderImport}
+              sourceId={sourceId} noteId={noteId} setNoteId={setNoteId}
+              quizRunId={quizRunId} quizItemId={quizItemId} quizOrigin={quizOrigin}
+              assignmentId={assignmentId} sourceRevision={sourceRevision}
+              sourcePage={sourcePage} setSourcePage={setSourcePage}
+              allowed={allowed} openQuizRun={openQuizRun} restorePosition={restorePosition}
+              openCourseTab={openCourseTab} beginCapture={beginCapture} markReading={markReading}
+              assist={assist} setQuestionSeed={setQuestionSeed} setCollectionId={setCollectionId}
+              go={go} notify={notify} ss={ss}
+            />
+      );
+    case "courses":
+      return (
+      <CoursesPage
+              w={w} courseId={courseId} quizRunId={quizRunId} quizItemId={quizItemId}
+              guideId={guideId} guideBlock={guideBlock}
+              navigation={navigation} setNavigation={setNavigation}
+              setGuideId={setGuideId} setGuideBlock={setGuideBlock}
+              setQuizRunId={setQuizRunId} setQuizItemId={setQuizItemId}
+              mutate={mutate} record={record} toggleCoursePin={toggleCoursePin}
+              openSource={openSource} readQuizCitation={readQuizCitation} openNote={openNote}
+              beginCapture={beginCapture} setCourseSet={setCourseSet} readerState={readerState}
+              setCourseLessonFolder={setCourseLessonFolder} openCourseLessons={openCourseLessons}
+              openPage={openPage} folderNotices={folderNotices}
+              importFolderFile={importFolderFile} dismissFolderNotice={dismissFolderNotice}
+              deleteCourse={deleteCourse}
+              setAISeed={setAISeed} setAIChapter={setAIChapter} setAIObjective={setAIObjective}
+              setAIBatch={setAIBatch} setAIFormat={setAIFormat} setAITarget={setAITarget}
+              setAIArtifact={setAIArtifact}
+              go={go} setup={setup} ss={ss} resumeStudy={resumeStudy}
+              setCollectionId={setCollectionId} setQuestionSeed={setQuestionSeed}
+              openStudyFile={openStudyFile} openCourse={openCourse} assist={assist}
+            />
+      );
+    case "quiz":
+      return (
+        <QuizPage
+        w={w} record={record} openSource={openSource} readQuizCitation={readQuizCitation}
+        quizRunId={quizRunId} quizItemId={quizItemId} quizOrigin={quizOrigin}
+        openQuizRun={openQuizRun} go={go} setCollectionId={setCollectionId}
+        setQuestionSeed={setQuestionSeed} openCourse={openCourse} setNavigation={setNavigation}
+        sScope={sScope} notify={notify}
+        setAISeed={setAISeed} setAIChapter={setAIChapter} setAIObjective={setAIObjective}
+        setAIBatch={setAIBatch} setAIFormat={setAIFormat} setAITarget={setAITarget}
+        setAIArtifact={setAIArtifact}
+      />
+      );
+    case "guides":
+      return (
+        <StudyGuides w={w} change={mutate} record={record} guideId={guideId} block={guideBlock}
+          onOpen={(id) => { setGuideId(id || undefined); setGuideBlock(undefined); }}
+          openInCourse={openCourseGuide} />
+      );
+    case "questions":
+      return (
+        <Assessments
+          key={collectionId + (questionSeed ? `|${questionSeed.id}|${questionSeed.revision}|${questionSeed.excerpt}` : "")}
+          initialCollectionId={collectionId}
+          runId={quizRunId}
+          reviewItemId={quizItemId}
+          onRunChange={(id) => { setQuizRunId(id || undefined); setQuizItemId(undefined); }}
+          w={w}
+          change={record}
+          organize={mutate}
+          seed={questionSeed}
+          openSource={openSource}
+          readCitation={readQuizCitation}
+          assist={assist}
+        />
+      );
+    case "ai":
+      return (
+        <AIPage
+        w={w} mutate={mutate} update={update} openSource={openSource} openCourse={openCourse} go={go} ss={ss}
+        aiSeed={aiSeed} aiArtifact={aiArtifact} aiChapter={aiChapter} aiObjective={aiObjective}
+        aiBatch={aiBatch} aiFormat={aiFormat} aiTarget={aiTarget} aiAction={aiAction}
+      />
+      );
+    case "trash":
+      return (
+        <TrashPage w={w} mutateLatest={mutateLatest} notify={notify} />
+      );
+    case "stats":
+      return (
+      <StatsPage
+              w={w} openQuizRun={openQuizRun}
+              allAttempts={allAttempts} checked={checked} correct={correct} known={known}
+              due={due} reviews={reviews} activeCards={activeCards}
+              resumeStudy={resumeStudy} go={go} startReview={startReview} allowed={allowed}
+              ss={ss} openSource={openSource} openGuideAt={openGuideAt}
+            />
+      );
+    case "settings":
+      return (
+        <SettingsPage
+          w={w}
+          due={due}
+          estimate={estimate}
+          persistent={persistent}
+          sPersistent={sPersistent}
+          mutate={mutate}
+          mutateLatest={mutateLatest}
+          sRestore={sRestore}
+          notify={notify}
+          go={go}
+          undo={undo}
+        />
+      );
+    }
+    return (
+        <Empty title="This item is no longer available">
+          <button onClick={() => go("home")}>Return to overview</button>
+        </Empty>
+    );
+  };
+
   return (
     <div className="app-shell" onPointerOverCapture={warmIntent} onFocusCapture={warmIntent} style={{ "--sidebar-width": `${sidebarWidth.width}px` } as React.CSSProperties} data-reading-focus={page === "reader" && readerFocus && !matches && !!readerState.last || undefined} data-rail={rail || undefined}>
       <Tooltips />
@@ -1405,504 +1711,7 @@ export default function App() {
                 openGuideAt(m.guide, m.blockId);
               }}
             />
-          ) : page === "home" ? (
-            <Today w={w} now={statsNow} read={openSource} openNote={openNote} enabled={allowed()}
-              openSchedule={(course) => openCourseTab(course, "Readings")}
-              markRead={markReading}
-              resumeStudy={resumeStudy} resumeQuiz={openQuizRun}
-              review={(setId) => startReview("home", setId)}
-              reviewQuestions={startQuestionReview}
-              browse={() => openPage("sets")} add={() => beginCapture()} openGuide={openGuideAt}
-              folderNotices={w.courses.filter((c) => folderNotices[c.id]).map((course) => ({ course, count: folderNotices[course.id].length }))}
-              openFolderCourse={(course) => openCourse(course.id)}
-              rehearse={(profileId) => {
-                if (!allowed()) return;
-                writeQuizHubSetup({ ...readQuizHubSetup(w), target: profileId, tab: "start" });
-                go("quiz");
-              }}
-              editProfile={(profileId) => {
-                if (!allowed()) return;
-                writeQuizHubSetup({ ...readQuizHubSetup(w), target: profileId, tab: "start" });
-                requestProfileEdit(profileId);
-                go("quiz");
-              }} />
-          ) : page === "decks" ? (
-            <StudyDecks w={w} change={record} start={start}
-              resumeSession={(id) => {
-                const session = w.sessions.find((s) => s.id === id);
-                if (session) resumeStudy(session);
-              }}
-              openSource={openSource} readCitation={readQuizCitation}
-              openCourse={openCourse} manage={() => openPage("questions")} add={() => beginCapture()} />
-          ) : page === "sets" ? (
-            <SetsPage
-              w={w}
-              sets={sets}
-              scope={scope}
-              setScope={sScope}
-              sort={sort}
-              setSort={sSort}
-              enabled={allowed()}
-              create={create}
-              duplicateFolder={(folderId, initial) => setFolderPrompt({ action: "duplicate", id: folderId, initial })}
-              archiveFolder={archiveFolder}
-              deleteFolder={(folderId) => void deleteFolder(folderId)}
-              actions={{
-                open: openSet,
-                study: (s) => setup(readSetMode(s.id), s.id),
-                edit: (s) => {
-                  ss(s.id);
-                  go("editor");
-                },
-                favorite: (ids, favorite) => changeSets(ids, () => ({ favorite })),
-                duplicate,
-                archive: (ids, archived) => {
-                  changeSets(ids, () => ({ archived }));
-                  notify(archived ? `Archived ${named(ids)}.` : `Restored ${named(ids)} from the archive.`);
-                },
-                remove: (ids) => void deleteSets(ids),
-                move: moveSets,
-                newFolder: (ids) => setFolderPrompt({ action: "new", moveSets: ids }),
-                drop: dropSets,
-                reorder: reorderSets,
-              }}
-            />
-          ) : page === "set" && set ? (
-            <SetPage
-              set={set}
-              w={w}
-              unfinished={unfinished}
-              setup={setup}
-              go={go}
-              resumeStudy={resumeStudy}
-              updateSet={updateSet}
-              duplicate={duplicate}
-              deleteSet={deleteSet}
-              notify={notify}
-            />
-          ) : page === "editor" && set ? (
-            <Editor
-              set={set}
-              w={w}
-              updateLatest={(setId, fn, separateUndo = false) =>
-                mutateLatest((current) => ({
-                  ...current,
-                  sets: current.sets.map((x) => (x.id === setId ? fn(x) : x)),
-                }), separateUndo)
-              }
-              back={() => go("set")}
-              study={() => setup(readSetMode(set.id))}
-              notify={notify}
-            />
-          ) : page === "setup" ? (
-            <StudySetup
-              key={mode + selected}
-              w={w}
-              setIds={[selected]}
-              mode={mode}
-              start={start}
-              back={() => go(set ? "set" : "sets")}
-            />
-          ) : page === "study" && session ? (
-            <Study
-              key={session.id}
-              s={session}
-              backLabel={session.reviewFrom === "home" ? "Today" : session.reviewFrom === "stats" ? "Progress" : "set"}
-              w={w}
-              change={changeSession}
-              abandon={() => abandonSetTest(session)}
-              back={() => {
-                if (session.reviewFrom) {
-                  openPage(session.reviewFrom);
-                  return;
-                }
-                ss(session.setIds[0] || "");
-                go(
-                  w.sets.some((s) => s.id === session.setIds[0])
-                    ? "set"
-                    : "sets",
-                );
-              }}
-              retry={(cards) => {
-                const s = createSession(
-                  w,
-                  session.setIds,
-                  cards.length ? "Write" : session.mode,
-                  { ...session.options, filter: "all" },
-                );
-                if (cards.length) {
-                  const qs = session.questions
-                    .filter((q) => cards.includes(q.card.id))
-                    .filter(
-                      (q, i, qs) =>
-                        qs.findIndex((x) => x.card.id === q.card.id) === i,
-                    )
-                    .map((q) => ({ ...q, id: id(), kind: "typed" as const }));
-                  s.questions = qs;
-                }
-                if (s.questions.length) start({ ...s, reviewFrom: session.reviewFrom });
-                else
-                  notify(
-                    "The original cards are unavailable. Restore them or create a new set.",
-                  );
-              }}
-              reviewDue={() => {
-                const next = dueReviewSession(w, session.setIds);
-                if (next) start({ ...next, reviewFrom: session.reviewFrom });
-              }}
-              dueCount={dueCountIn(w, session.setIds)}
-              today={() => go("home")}
-              source={openSource}
-              star={(cardId) =>
-                mutate({
-                  ...w,
-                  sets: w.sets.map((s) => ({
-                    ...s,
-                    cards: s.cards.map((c) =>
-                      c.id === cardId ? { ...c, starred: !c.starred } : c,
-                    ),
-                  })),
-                })
-              }
-            />
-          ) : page === "reader" && window.lumenDesktop?.reader ? (
-            <FolderReader
-              key={readerState.folder}
-              state={readerState}
-              change={(state) => {
-                if (courseId && navigation.lessonFolders?.[courseId] !== state.folder) sCourse(undefined);
-                setReaderState(state);
-              }}
-              focused={readerFocus}
-              toggleFocus={() => setReaderFocus((focused) => !focused)}
-              starredSet={{ add: addStarred, open: openSet }}
-            />
-          ) : page === "sources" ? (
-            <>
-            {studyFileId && w.studyFiles?.find((file) => file.id === studyFileId) ? (
-              <SavedStudyFileView
-                key={[studyFileId, studyFileRevisionId].join("/")}
-                file={w.studyFiles.find((file) => file.id === studyFileId)!}
-                w={w}
-                initialRevision={studyFileRevisionId}
-                read={openSource}
-                close={() => setStudyFileId(undefined)}
-                change={mutateLatest}
-                openSet={openSet}
-              />
-            ) : <>
-            {!sourceId && !noteId && <StudyFiles key={courseId ?? ""} w={w} initialCourseId={courseId} change={external} open={openStudyFile} read={openSource} folderImport={folderImport} folderImportDone={() => setFolderImport(undefined)} />}
-            <ReadingReview drafts={w.readingImports ?? []} courses={w.courses} decide={(id, accept) => {
-              if (!allowed()) return;
-              external((current) => decideReadingImport(current, id, accept));
-            }} />
-            <Sources
-              quizCitation={w.assessmentRuns?.find((run) => run.id === quizRunId)?.items.find((item) => item.id === quizItemId)?.source}
-              activeCourseId={courseId}
-              onMarkReading={markReading}
-              onReturnToQuiz={quizRunId && w.assessmentRuns?.some((run) => run.id === quizRunId)
-                ? () => {
-                    if (history.state?.returnToQuiz === quizRunId) history.back();
-                    else if (quizOrigin === "stats") openQuizRun(quizRunId, quizItemId, "stats");
-                    else if (quizOrigin && (quizOrigin === "questions" || w.courses.some(course => course.id === courseId)) && allowed()) {
-                      restorePosition({ page: quizOrigin, courseId, quizRunId, quizItemId });
-                    } else openQuizRun(quizRunId, quizItemId);
-                  } : undefined}
-              onReadingSchedule={courseId ? () => {
-                const course = w.courses.find((entry) => entry.id === courseId);
-                if (course) openCourseTab(course, "Readings");
-              } : undefined}
-              onAddCourseSource={courseId ? () => beginCapture(true) : undefined}
-              onPageChange={setSourcePage}
-              key={
-                (courseId || "") +
-                (sourceId || "") +
-                (sourceRevision || "") +
-                (assignmentId || "") +
-                (noteId || "")
-              }
-              onNoteClose={() => setNoteId(undefined)}
-              initialNoteId={noteId}
-              initialRevision={sourceRevision}
-              initialAssignmentId={assignmentId}
-              initialPage={sourcePage}
-              w={w}
-              assist={assist}
-              createQuestions={(source) => {
-                setQuestionSeed(source);
-                setCollectionId("");
-                go("questions");
-              }}
-              selected={sourceId}
-              change={mutate}
-              changeLatest={mutateLatest}
-              open={openSource}
-              notify={notify}
-              createCards={(n) => {
-                const s = newSet(n.title);
-                s.cards = [
-                  {
-                    ...newCard(),
-                    term: n.excerpt || n.title,
-                    definition: n.body,
-                    sourceId: n.sourceId,
-                    authorship: n.authorship,
-                    noteId: n.id,
-                    sourceRevision: n.sourceRevision,
-                    sourcePage: n.sourcePage,
-                  },
-                ];
-                mutate({
-                  ...w,
-                  sets: [...w.sets, s],
-                  notes: w.notes.some((x) => x.id === n.id)
-                    ? w.notes.map((x) => (x.id === n.id ? n : x))
-                    : [...w.notes, n],
-                });
-                ss(s.id);
-                go("editor");
-              }}
-            />
-            </>}
-            </>
-          ) : page === "courses" ? (
-            courseId && w.courses.find((c) => c.id === courseId) ? (
-              <CourseHome
-                key={courseId}
-                w={w}
-                course={w.courses.find((c) => c.id === courseId)!}
-                tab={quizRunId ? "Quizzes" : guideId ? "Guide" : navigation.tabs[courseId] || "Overview"}
-                guide={hasCourseGuide(w, courseId) ? (
-                  <CourseGuide w={w} change={mutate} record={record} course={w.courses.find((c) => c.id === courseId)!}
-                    guideId={guideId} block={guideBlock}
-                    choose={(id) => { setGuideId(id); setGuideBlock(undefined); }} />
-                ) : undefined}
-                practiceRoute={{
-                  runId: quizRunId,
-                  reviewItemId: quizItemId,
-                  onRunChange: (id) => {
-                    setQuizRunId(id || undefined);
-                    setQuizItemId(undefined);
-                    setNavigation(n => n.tabs[courseId] === "Quizzes" ? n : {
-                      ...n, tabs: { ...n.tabs, [courseId]: "Quizzes" },
-                    });
-                  },
-                }}
-                onTab={(tab) => {
-                  if (tab !== "Guide") {
-                    setGuideId(undefined);
-                    setGuideBlock(undefined);
-                  }
-                  if (tab !== "Quizzes") {
-                    setQuizRunId(undefined);
-                    setQuizItemId(undefined);
-                  }
-                  setNavigation((n) => ({
-                    ...n,
-                    tabs: { ...n.tabs, [courseId]: tab },
-                  }));
-                }}
-                pinned={navigation.pins.includes(courseId)}
-                onPin={() => toggleCoursePin(w.courses.find((c) => c.id === courseId)!)}
-                read={openSource}
-                readCitation={readQuizCitation}
-                note={openNote}
-                capture={() => beginCapture()}
-                addReading={() => beginCapture(true)}
-                setStudySetLink={(id, linked) => setCourseSet(courseId, id, linked)}
-                lessonFolder={window.lumenDesktop?.reader ? {
-                  linked: navigation.lessonFolders?.[courseId] ?? "",
-                  folders: [...new Set([
-                    ...(readerState.folder ? [readerState.folder] : []),
-                    ...(readerState.recent ?? []).map((entry) => entry.folder),
-                  ])],
-                  link: (folder) => setCourseLessonFolder(courseId, folder),
-                  open: (folder) => void openCourseLessons(courseId, folder),
-                  browse: () => openPage("reader"),
-                } : undefined}
-                folderNotice={folderNotices[courseId] && navigation.lessonFolders?.[courseId] ? {
-                  folder: navigation.lessonFolders[courseId],
-                  files: folderNotices[courseId],
-                  importFile: (name) => importFolderFile(courseId, name),
-                  dismiss: (name) => dismissFolderNotice(courseId, name),
-                } : undefined}
-                onDelete={deleteCourse}
-                change={mutate}
-                recordPractice={record}
-                generatePractice={(source, objective) => {
-                  setAISeed([source]);
-                  setAIChapter("");
-                  setAIObjective(objective);
-                  setAIBatch(""); setAIFormat("both"); setAITarget("course");
-                  setAIArtifact("");
-                  go("ai");
-                }}
-                generateIntake={(sources, request, format, target) => {
-                  setAISeed(sources); setAIChapter(""); setAIObjective("");
-                  setAIBatch(request); setAIFormat(format); setAITarget(target);
-                  setAIArtifact(""); go("ai");
-                }}
-                study={(s) => setup("Learn", s.id)}
-                openSet={(s) => { ss(s.id); go("set"); }}
-                resume={resumeStudy}
-                questions={(id) => {
-                  setCollectionId(id);
-                  setQuestionSeed(undefined);
-                  go("questions");
-                }}
-                artifact={(id) => {
-                  setAIArtifact(id);
-                  setAISeed([]);
-                  setAIChapter(""); setAIObjective(""); setAIBatch(""); setAIFormat("both"); setAITarget("course");
-                  go("ai");
-                }}
-                studyFile={openStudyFile}
-              >
-                <Courses
-                  embedded
-                  w={w}
-                  selected={courseId}
-                  assist={assist}
-                  change={(next) => {
-                    // Recorded course evidence must not be erased by an earlier snapshot.
-                    if (next.evidence !== w.evidence) record(next);
-                    else mutate(next);
-                  }}
-                  open={openCourse}
-                  read={openSource}
-                  study={(setId) => setup("Learn", setId)}
-                />
-              </CourseHome>
-            ) : (
-              <Courses
-                w={w}
-                selected={courseId}
-                assist={assist}
-                change={(next) => {
-                  // Recorded course evidence must not be erased by an earlier snapshot.
-                  if (next.evidence !== w.evidence) record(next);
-                  else mutate(next);
-                }}
-                open={openCourse}
-                read={openSource}
-                study={(setId) => setup("Learn", setId)}
-              />
-            )
-          ) : page === "quiz" ? (
-            <QuizHub
-              w={w}
-              change={record}
-              openSource={openSource}
-              readCitation={readQuizCitation}
-              runId={activeTest(w)?.id ?? quizRunId ?? ""}
-              reviewItemId={quizItemId}
-              exitLabel={quizOrigin === "stats" ? "Back to Progress" : undefined}
-              onRunChange={(id, itemId) => {
-                if (!id && quizOrigin === "stats") go("stats");
-                else openQuizRun(id || undefined, itemId, quizOrigin === "stats" ? "stats" : undefined);
-              }}
-              openQuestions={() => { setCollectionId(""); setQuestionSeed(undefined); go("questions"); }}
-              openCourse={(id) => { openCourse(id); setNavigation((n) => ({ ...n, tabs: { ...n.tabs, [id]: "Quizzes" } })); }}
-              browseSets={() => { sScope("all"); go("sets"); }}
-              notify={notify}
-              generateChapter={(chapter, source, objective) => {
-                setAISeed([source]);
-                setAIChapter(String(chapter));
-                setAIObjective(objective || "");
-                setAIBatch(""); setAIFormat("both"); setAITarget("course");
-                setAIArtifact("");
-                go("ai");
-              }}
-            />
-          ) : page === "guides" ? (
-            <StudyGuides w={w} change={mutate} record={record} guideId={guideId} block={guideBlock}
-              onOpen={(id) => { setGuideId(id || undefined); setGuideBlock(undefined); }}
-              openInCourse={openCourseGuide} />
-          ) : page === "questions" ? (
-            <Assessments
-              key={collectionId + (questionSeed ? `|${questionSeed.id}|${questionSeed.revision}|${questionSeed.excerpt}` : "")}
-              initialCollectionId={collectionId}
-              runId={quizRunId}
-              reviewItemId={quizItemId}
-              onRunChange={(id) => { setQuizRunId(id || undefined); setQuizItemId(undefined); }}
-              w={w}
-              change={record}
-              organize={mutate}
-              seed={questionSeed}
-              openSource={openSource}
-              readCitation={readQuizCitation}
-              assist={assist}
-            />
-          ) : page === "ai" ? (
-            <AIWorkspace
-              key={JSON.stringify(aiSeed) + aiArtifact + aiChapter + aiObjective + aiBatch + aiFormat + aiTarget + aiAction}
-              w={w}
-              change={mutate}
-              saveArtifact={(a) =>
-                update((current) => ({
-                  ...current,
-                  artifacts: [...(current.artifacts || []), a],
-                }))
-              }
-              seed={aiSeed}
-              initialArtifact={aiArtifact}
-              initialChapter={aiChapter}
-              initialRequest={aiBatch || (aiObjective ? `Create questions for this objective: ${aiObjective}` : "")}
-              initialAction={aiAction}
-              initialFormat={aiFormat}
-              initialTarget={aiTarget}
-              openSource={openSource}
-              openSet={(id) => {
-                ss(id);
-                go("set");
-              }}
-              openCourse={openCourse}
-              openQuestions={() => go("questions")}
-              openSettings={() => go("settings")}
-            />
-          ) : page === "trash" ? (
-            <TrashPage w={w} mutateLatest={mutateLatest} notify={notify} />
-          ) : page === "stats" ? (
-            <ActivityPage
-              w={w}
-              openQuizResult={(id) => openQuizRun(id, undefined, "stats")}
-              allAttempts={allAttempts}
-              checked={checked}
-              correct={correct}
-              known={known}
-              due={due}
-              reviews={reviews}
-              activeCards={activeCards}
-              resumeStudy={resumeStudy}
-              go={go}
-              review={allowed() ? () => startReview("stats") : undefined}
-              openCard={(setId) => {
-                if (!allowed()) return;
-                ss(setId);
-                go("editor");
-              }}
-              openSource={openSource}
-              openGuide={openGuideAt}
-            />
-          ) : page === "settings" ? (
-            <SettingsPage
-              w={w}
-              due={due}
-              estimate={estimate}
-              persistent={persistent}
-              sPersistent={sPersistent}
-              mutate={mutate}
-              mutateLatest={mutateLatest}
-              sRestore={sRestore}
-              notify={notify}
-              go={go}
-              undo={undo}
-            />
-          ) : (
-            <Empty title="This item is no longer available">
-              <button onClick={() => go("home")}>Return to overview</button>
-            </Empty>
-          )}
+          ) : renderPage()}
           </Suspense>
         </main>
         <footer>
