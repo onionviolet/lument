@@ -31,6 +31,7 @@ import {
   tableRule,
   traceLabel,
   traceResponse,
+  tableResponse,
   writeAnswer,
   policyFor,
   progressFor,
@@ -926,7 +927,7 @@ function FillTableWidget({
         onClick={() => {
           const g = gradeTable(table, entries);
           const withState = saveProgress(w, guide, (p) => ({ widgets: { ...p.widgets, [view.key]: entries } }));
-          record(recordAttempt(withState, guide, revisionId, view, { part: "table", response: trace ? traceResponse(table, entries) : entries, correct: g.correct, rule: tableRule(table), mark: keyMark(table.key) }));
+          record(recordAttempt(withState, guide, revisionId, view, { part: "table", response: trace ? traceResponse(table, entries) : tableResponse(table, entries), correct: g.correct, rule: tableRule(table), mark: keyMark(table.key) }));
           setCells(g.cells);
         }}
       >
