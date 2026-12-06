@@ -12,7 +12,7 @@ import type { StudyGuide } from "./guide";
 
 export default function Today({
   w, now: time, enabled, read, openNote, openSchedule, markRead,
-  resumeStudy, resumeQuiz, review, reviewQuestions, browse, add, openGuide, rehearse,
+  resumeStudy, resumeQuiz, review, reviewQuestions, browse, add, openGuide, rehearse, folderNotices, openFolderCourse,
 }: {
   w: Workspace;
   now: number;
@@ -31,6 +31,9 @@ export default function Today({
   openGuide?: (guide: StudyGuide, block?: string) => void;
   /** Opens Practice › Questions with this exam profile chosen. */
   rehearse?: (profileId: string) => void;
+  /** Courses with new files in a linked folder. Shown as one count line. */
+  folderNotices?: { course: Course; count: number }[];
+  openFolderCourse?: (course: Course) => void;
 }) {
   const now = new Date(time);
   const today = todayOf(w, now);
@@ -202,6 +205,16 @@ export default function Today({
           <button className={emptyNext === "add" ? "primary small" : "quiet small"} onClick={add} disabled={!enabled}>Quick capture</button>
         </p>
       </section>
+      {folderNotices && folderNotices.length > 0 && (
+        <p className="today-folder muted small" role="status">
+          {folderNotices.reduce((n, item) => n + item.count, 0)} new files in linked folders.{" "}
+          {folderNotices.map(({ course, count }) => (
+            <button key={course.id} className="quiet small" disabled={!enabled} onClick={() => openFolderCourse?.(course)}>
+              Review {count} in {course.title}
+            </button>
+          ))}
+        </p>
+      )}
       {plans.length > 0 && (
         <section className="panel today-plans" aria-labelledby="today-plans">
           <h2 id="today-plans">Before your exams</h2>

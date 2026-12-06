@@ -418,6 +418,8 @@ fn main() {
             reader::reader_switch,
             reader::reader_forget,
             reader::reader_list,
+            reader::reader_scan,
+            reader::reader_scan_read,
             reader::reader_open,
             reader::reader_read,
             requests::requests_take,

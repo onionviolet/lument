@@ -16,6 +16,10 @@ interface Window {
       switchFolder?: (folder: string) => Promise<import("./FolderReader").ReaderState>;
       forget?: (folder: string) => Promise<import("./FolderReader").ReaderState>;
       list: (directory: string) => Promise<import("./FolderReader").ReaderEntry[]>;
+      // Names and modified times (ms) of study files in a linked folder. Never contents.
+      scan?: (folder: string) => Promise<import("./folder-notice").FolderEntry[]>;
+      // Reads one study file by name, only after the learner presses Import.
+      readStudyFile?: (folder: string, name: string) => Promise<string>;
       open: (path: string) => Promise<import("./FolderReader").ReaderState>;
       read: (path: string) => Promise<string>;
       onOpen: (callback: () => void) => () => void;

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { SetData, Workspace } from "./model";
 import type { OpenSource } from "./reading-intake";
 import { StudySheetView } from "./StudySheetView";
@@ -8,6 +8,7 @@ import {
   createLessonStudySet,
   decideStudyFile,
   fileStandaloneStudyFile,
+  parseStudyFile,
   readStudyFile,
   saveStudyFile,
   studyFileCitation,
@@ -117,12 +118,17 @@ function StudyFilePassage({ citation, read }: {
   );
 }
 
-export function StudyFiles({ w, initialCourseId, change, open, read }: {
+// One file the learner chose to import from a linked folder. It is read here, after that choice.
+export type FolderImport = { folder: string; name: string };
+
+export function StudyFiles({ w, initialCourseId, change, open, read, folderImport, folderImportDone }: {
   w: Workspace;
   initialCourseId?: string;
   change: Change;
   open: Open;
   read: OpenSource;
+  folderImport?: FolderImport;
+  folderImportDone?: () => void;
 }) {
   const [content, setContent] = useState<StudyFileContent | null>(null);
   const [proposalId, setProposalId] = useState("");
@@ -155,6 +161,19 @@ export function StudyFiles({ w, initialCourseId, change, open, read }: {
     setResolveConflict(false);
     setError("");
   }
+
+  useEffect(() => {
+    if (!folderImport) return;
+    let active = true;
+    const bridge = window.lumenDesktop?.reader?.readStudyFile;
+    if (!bridge) { folderImportDone?.(); return; }
+    bridge(folderImport.folder, folderImport.name)
+      .then((body) => parseStudyFile(folderImport.name, body))
+      .then((file) => { if (active) selectContent(file); })
+      .catch((reason) => { if (active) { setContent(null); setError(String(reason?.message ?? reason)); } })
+      .finally(() => folderImportDone?.());
+    return () => { active = false; };
+  }, [folderImport]);
 
   function save() {
     if (!content || !plan) return;

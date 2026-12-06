@@ -5847,3 +5847,30 @@ button.diagram-marker {
   .suggest-chip:hover { border-color: var(--accent); }
   .suggest-chip button:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
 }
+
+.folder-notice ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.folder-notice li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--r-m);
+  border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+}
+.folder-notice-name {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+@media (hover: hover) {
+  .folder-notice li:hover {
+    border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+}

@@ -2,6 +2,8 @@ import { decideReadingImport, setReadingDone, type OpenSource } from "./reading-
 import { readQuizHubSetup, writeQuizHubSetup } from "./quiz-hub-setup";
 import { ReadingReview } from "./ReadingReview";
 import type { SavedStudyFile } from "./study-files";
+import { dismissFolderFile, knownFileNames, newFolderFiles, type FolderEntry } from "./folder-notice";
+import type { FolderImport } from "./StudyFiles";
 import { PanelResize, usePanelWidth } from "./PanelResize";
 import { addStarredSet } from "./starred-set";
 import type { StarredEntry } from "./starred-cards";
@@ -113,6 +115,9 @@ export default function App() {
   const [, setBackupTick] = useState(0); // re-render the save bar after a backup is recorded
   const [readerFocus, setReaderFocus] = useState(false);
   const [navigation, setNavigation] = useState(readNavigation);
+  // Names and times of files in each course's linked folder. Never contents.
+  const [folderScans, setFolderScans] = useState<Record<string, FolderEntry[]>>({});
+  const [folderImport, setFolderImport] = useState<FolderImport | undefined>();
   // The last tab used in each sidebar hub, so Practice reopens where you were.
   const [hubTabs, setHubTabs] = useState<Partial<Record<Verb["id"], Page>>>({});
   function setCourseExpanded(id: string, open: boolean) {
@@ -662,10 +667,66 @@ export default function App() {
     if (!allowed()) return;
     setNavigation((n) => {
       const lessonFolders = { ...n.lessonFolders };
-      if (folder) lessonFolders[courseId] = folder;
-      else delete lessonFolders[courseId];
-      return { ...n, lessonFolders };
+      const folderNotice = { ...n.folderNotice };
+      if (folder) {
+        lessonFolders[courseId] = folder;
+        // A newly linked folder starts watching now, so older files never show as new.
+        if (n.lessonFolders?.[courseId] !== folder) folderNotice[courseId] = { since: Date.now(), dismissed: [] };
+      } else {
+        delete lessonFolders[courseId];
+        delete folderNotice[courseId];
+      }
+      return { ...n, lessonFolders, folderNotice };
     });
+  }
+  // Detection only: ask for names and times of the linked folders. Nothing is read.
+  const linkedFolders = JSON.stringify(navigation.lessonFolders ?? {});
+  useEffect(() => {
+    const scan = window.lumenDesktop?.reader?.scan;
+    const folders = navigation.lessonFolders ?? {};
+    if (!scan || !w || !Object.keys(folders).length) { setFolderScans({}); return; }
+    // A folder linked before this feature started watching when first seen.
+    setNavigation((n) => {
+      const missing = Object.keys(folders).filter((id) => !n.folderNotice?.[id]);
+      if (!missing.length) return n;
+      const folderNotice = { ...n.folderNotice };
+      for (const id of missing) folderNotice[id] = { since: Date.now(), dismissed: [] };
+      return { ...n, folderNotice };
+    });
+    let active = true;
+    const run = () => void Promise.all(Object.entries(folders).map(async ([id, folder]) =>
+      [id, await scan(folder).catch(() => [] as FolderEntry[])] as const))
+      .then((rows) => { if (active) setFolderScans(Object.fromEntries(rows)); });
+    run();
+    window.addEventListener("focus", run);
+    return () => { active = false; window.removeEventListener("focus", run); };
+  }, [!!w, linkedFolders]);
+  const folderNotices = useMemo(() => {
+    if (!w) return {};
+    const known = knownFileNames(w);
+    return Object.fromEntries(Object.entries(folderScans)
+      .filter(([id]) => navigation.lessonFolders?.[id] && w.courses.some((course) => course.id === id))
+      .map(([id, entries]) => [id, newFolderFiles(entries, known, navigation.folderNotice?.[id])] as const)
+      .filter(([, files]) => files.length));
+  }, [w?.studyFiles, w?.studyFileProposals, w?.sources, w?.courses, folderScans, navigation.folderNotice, navigation.lessonFolders]);
+  function dismissFolderNotice(courseId: string, name: string) {
+    setNavigation((n) => {
+      const notice = n.folderNotice?.[courseId];
+      return notice ? { ...n, folderNotice: { ...n.folderNotice, [courseId]: dismissFolderFile(notice, name) } } : n;
+    });
+  }
+  function importFolderFile(courseId: string, name: string) {
+    const folder = navigation.lessonFolders?.[courseId];
+    if (!allowed() || !folder) return;
+    setFolderImport({ folder, name });
+    sCourse(courseId);
+    sSource(undefined);
+    setSourceRevision(undefined);
+    setSourcePage(undefined);
+    setNoteId(undefined);
+    setStudyFileId(undefined);
+    setStudyFileRevisionId(undefined);
+    go("sources");
   }
   async function openCourseLessons(courseId: string, folder: string) {
     if (!allowed()) return;
@@ -1345,6 +1406,8 @@ export default function App() {
               review={(setId) => startReview("home", setId)}
               reviewQuestions={startQuestionReview}
               browse={() => openPage("sets")} add={() => beginCapture()} openGuide={openGuideAt}
+              folderNotices={w.courses.filter((c) => folderNotices[c.id]).map((course) => ({ course, count: folderNotices[course.id].length }))}
+              openFolderCourse={(course) => openCourse(course.id)}
               rehearse={(profileId) => {
                 if (!allowed()) return;
                 writeQuizHubSetup({ ...readQuizHubSetup(w), target: profileId, tab: "start" });
@@ -1515,7 +1578,7 @@ export default function App() {
                 openSet={openSet}
               />
             ) : <>
-            {!sourceId && !noteId && <StudyFiles key={courseId ?? ""} w={w} initialCourseId={courseId} change={external} open={openStudyFile} read={openSource} />}
+            {!sourceId && !noteId && <StudyFiles key={courseId ?? ""} w={w} initialCourseId={courseId} change={external} open={openStudyFile} read={openSource} folderImport={folderImport} folderImportDone={() => setFolderImport(undefined)} />}
             <ReadingReview drafts={w.readingImports ?? []} courses={w.courses} decide={(id, accept) => {
               if (!allowed()) return;
               external((current) => decideReadingImport(current, id, accept));
@@ -1643,6 +1706,12 @@ export default function App() {
                   link: (folder) => setCourseLessonFolder(courseId, folder),
                   open: (folder) => void openCourseLessons(courseId, folder),
                   browse: () => openPage("reader"),
+                } : undefined}
+                folderNotice={folderNotices[courseId] && navigation.lessonFolders?.[courseId] ? {
+                  folder: navigation.lessonFolders[courseId],
+                  files: folderNotices[courseId],
+                  importFile: (name) => importFolderFile(courseId, name),
+                  dismiss: (name) => dismissFolderNotice(courseId, name),
                 } : undefined}
                 onDelete={deleteCourse}
                 change={mutate}
