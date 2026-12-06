@@ -5769,3 +5769,13 @@ button.diagram-marker {
   display: block;
   margin-top: 2px;
 }
+.guide-translation { margin: 8px 0; }
+.guide-translation-source, .guide-translation-model { margin: 4px 0 8px; padding: 8px 12px; border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 6%, var(--surface)); font-size: 1.15em; }
+.guide-translation-required { margin: 4px 0 8px; padding-left: 20px; }
+.guide-translation-required li { margin: 4px 0; line-height: 1.5; }
+.guide-translation-found, .guide-translation-missing { font-weight: 600; }
+.guide-translation [role="status"] { margin: 10px 0 8px; }
+.guide-translation .row { margin-top: 8px; }
+.guide-translation textarea { width: 100%; box-sizing: border-box; display: block; margin-top: 4px; }
+/* Typed text is normal weight: the label's bold must not reach the box. */
+.guide-model textarea, .guide-translation textarea { font-weight: 400; }

@@ -10,7 +10,9 @@ import { id, type Source, type Workspace } from "./model";
 import { polynomialCoefficients } from "./polynomial";
 import { profileWindows } from "./exam-profile";
 import {
+  checkTranslation,
   isSheetV2,
+  translationHash,
   validateStudySheet,
   type CheckSpec,
   type FillTable,
@@ -19,6 +21,7 @@ import {
   type Reading,
   type SheetQuestion,
   type StudySheet,
+  type TranslationBox,
 } from "./study-sheet";
 
 export interface GuideRevision {
@@ -235,6 +238,7 @@ export interface ItemView {
   table?: FillTable;
   patternTable?: PatternTable;
   modelAnswer?: ModelAnswer;
+  translation?: TranslationBox;
   steps: string[];
   teach: string;
   readings: Reading[];
@@ -262,6 +266,7 @@ export function itemView(g: StudyGuide, revisionId: string, item: SheetQuestion,
     table: item.table,
     patternTable: item.patternTable,
     modelAnswer: item.modelAnswer,
+    translation: item.translation,
     steps: item.steps,
     teach: item.teach,
     readings,
@@ -464,9 +469,9 @@ const CHUNK = 200;
 export const answerKey = (viewKey: string) => viewKey + "#answer";
 /** Reveal flag and ticked parts: `shown`, then `t:<index>` for each part the learner says they covered. */
 export const modelKey = (viewKey: string) => viewKey + "#model";
-export const readAnswer = (saved: string[] = []) => saved.join("").slice(0, MODEL_ANSWER_MAX);
-export function writeAnswer(text: string): string[] {
-  const chars = [...text.slice(0, MODEL_ANSWER_MAX)];
+export const readAnswer = (saved: string[] = [], max = MODEL_ANSWER_MAX) => saved.join("").slice(0, max);
+export function writeAnswer(text: string, max = MODEL_ANSWER_MAX): string[] {
+  const chars = [...text.slice(0, max)];
   const out: string[] = [];
   for (let i = 0, cur = ""; i < chars.length; i++) {
     if (cur.length + chars[i].length > CHUNK) { out.push(cur); cur = ""; }
@@ -500,7 +505,46 @@ export const suggestedMark = (m: ModelAnswer, st: ModelState): boolean => st.tic
 /** Attempt response for a self-mark made with a model answer: the parts the learner ticked. */
 export const modelResponse = (m: ModelAnswer, st: ModelState): string[] => st.ticked.map((i) => m.checklist[i].slice(0, 200));
 
-// Study-sheet fields added after envelope 10 (pattern tables, model answers) exist only from
+// ---------- SG5: translation box ----------
+/** The typed translation: at most 1000 characters in widget entries, with a visible counter. */
+export const TRANSLATION_MAX = 1000;
+export const translationKey = (viewKey: string) => viewKey + "#translation";
+/** Last check and reveal flag: `c:<hash of the checked text>`, `f:<index>` for each pattern found, and `shown`. */
+export const translationStateKey = (viewKey: string) => viewKey + "#tcheck";
+export interface TranslationState {
+  /** The fingerprint of the text that was checked, or null when no check was made. */
+  checked: string | null;
+  /** Indexes of the patterns the last check found. */
+  found: number[];
+  shown: boolean;
+}
+/** Entries that do not fit the box (stale or edited) are ignored rather than trusted. */
+export function readTranslationState(t: TranslationBox, saved: string[] = []): TranslationState {
+  const found = new Set<number>();
+  let checked: string | null = null;
+  for (const e of saved) {
+    const c = /^c:([0-9a-f]{8})$/.exec(e);
+    if (c) checked = c[1];
+    const f = /^f:(\d{1,2})$/.exec(e);
+    if (f && +f[1] < t.required.length) found.add(+f[1]);
+  }
+  return { checked, found: checked ? [...found].sort((a, b) => a - b) : [], shown: saved.includes("shown") };
+}
+const encodeTranslation = (st: TranslationState) => [...(st.checked ? ["c:" + st.checked, ...st.found.map((i) => "f:" + i)] : []), ...(st.shown ? ["shown"] : [])];
+/** Check the typed text against every required pattern and keep the result with the text it describes. */
+export const checkTranslationState = (t: TranslationBox, saved: string[] | undefined, text: string): string[] =>
+  encodeTranslation({ ...readTranslationState(t, saved), checked: translationHash(text), found: checkTranslation(t, text).flatMap((ok, i) => (ok ? [i] : [])) });
+export const revealTranslation = (t: TranslationBox, saved: string[] | undefined): string[] => encodeTranslation({ ...readTranslationState(t, saved), shown: true });
+/** What the saved check says about the text now typed: null when no check was made or the text has changed since. */
+export const currentCheck = (t: TranslationBox, st: TranslationState, text: string): boolean[] | null =>
+  st.checked && st.checked === translationHash(text) ? t.required.map((_, i) => st.found.includes(i)) : null;
+/** Only a suggestion for the self-mark: every pattern found suggests "I had it". */
+export const suggestedTranslationMark = (check: boolean[] | null): boolean | null => (check ? check.every(Boolean) : null);
+/** Attempt response for a self-mark made in a translation box: what the last check found, by label. */
+export const translationResponse = (t: TranslationBox, check: boolean[] | null): string[] =>
+  check ? t.required.map((r, i) => `${check[i] ? "Found" : "Not found"}: ${r.label}`.slice(0, 200)) : [];
+
+// Study-sheet fields added after envelope 10 (pattern tables, model answers, translation boxes) exist only from
 // backup envelope 11: builds that read 8 to 10 would accept the field and drop its widget, so
 // they must refuse the backup instead. Detected from the stored sheets' structure (every
 // revision, and sheet-kind study files), never from text.
@@ -515,8 +559,9 @@ const usesSheetField = (field: string) => (w: Pick<Workspace, "guides" | "studyF
   (w.studyFileProposals || []).some((p) => p?.status === "pending" && bodyUsesField(field)(p.content));
 export const usesPatternTable = usesSheetField("patternTable");
 export const usesModelAnswer = usesSheetField("modelAnswer");
+export const usesTranslation = usesSheetField("translation");
 /** Any study-sheet field that needs envelope 11. */
-export const usesLateSheetFields = (w: Pick<Workspace, "guides" | "studyFiles" | "studyFileProposals">) => usesPatternTable(w) || usesModelAnswer(w);
+export const usesLateSheetFields = (w: Pick<Workspace, "guides" | "studyFiles" | "studyFileProposals">) => usesPatternTable(w) || usesModelAnswer(w) || usesTranslation(w);
 export const GUIDE_FIELDS = ["guides", "guideAttempts", "guideProgress", "coursePolicies"] as const;
 export const hasGuideRecords = (w: Workspace) => GUIDE_FIELDS.some((k) => (w[k]?.length ?? 0) > 0);
 
