@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { patternCellShown, readPatternState, revealPatternCell, showAllPattern, togglePatternColumn } from "./guide";
+import { ScrollRegion } from "./ScrollRegion";
 import type { PatternTable } from "./study-sheet";
 
 /**
@@ -26,10 +27,11 @@ export function PatternTableWidget({
     root.current?.querySelector<HTMLElement>(`[data-focus="${focus}"]`)?.focus();
     setFocus(null);
   }, [focus]);
+  const statusId = useId();
   const hiddenLeft = st.hidden.length * table.rows.length - st.revealed.length;
   return (
     <div className="guide-pattern" ref={root}>
-      <div className="quiz-table-wrap">
+      <ScrollRegion label={`${table.caption ?? "Pattern table"} (${id})`}>
         <table className="quiz-table">
           {table.caption && <caption>{table.caption}</caption>}
           <thead>
@@ -39,13 +41,11 @@ export function PatternTableWidget({
                   <span className="guide-pattern-head">{h}</span>
                   <button
                     type="button"
-                    className="quiet small"
+                    className="small guide-pattern-toggle"
                     data-focus={"c" + ci}
-                    aria-pressed={st.hidden.includes(ci)}
-                    aria-label={`Hide ${h}`}
                     onClick={() => onChange(togglePatternColumn(table, saved, ci))}
                   >
-                    Hide
+                    {st.hidden.includes(ci) ? "Show" : "Hide"} {h}
                   </button>
                 </th>
               ))}
@@ -64,7 +64,7 @@ export function PatternTableWidget({
                       <button
                         type="button"
                         className="small"
-                        aria-label={`Show ${table.head[ci]}, row ${ri + 1} of ${id}`}
+                        aria-label={`Show ${table.head[ci]}, row ${ri + 1}, item ${id}`}
                         onClick={() => {
                           onChange(revealPatternCell(table, saved, ri, ci));
                           setFocus(`${ri}:${ci}`);
@@ -79,11 +79,12 @@ export function PatternTableWidget({
             ))}
           </tbody>
         </table>
-      </div>
+      </ScrollRegion>
       <div className="row wrap">
         <button
           type="button"
           disabled={!st.hidden.length}
+          aria-describedby={statusId}
           onClick={() => {
             onChange(showAllPattern());
             setFocus("c0");
@@ -91,7 +92,7 @@ export function PatternTableWidget({
         >
           Show all of {id}
         </button>
-        <span role="status" className="muted small">
+        <span role="status" id={statusId} className="muted small">
           {st.hidden.length ? `${hiddenLeft} hidden cell${hiddenLeft === 1 ? "" : "s"} left to recall.` : "Every column is showing. Hide one to recall it."}
         </span>
       </div>

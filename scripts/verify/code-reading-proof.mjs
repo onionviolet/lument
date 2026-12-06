@@ -147,6 +147,8 @@ try {
   assert.equal(await region.evaluate((el) => getComputedStyle(el).fontFamily.includes("monospace")), true, "code is monospace");
   await expect(p1(page).getByText("Expected output")).toHaveCount(0);
   await expect(p1(page).getByText("2 3")).toHaveCount(0);
+  await expect(p1(page).getByRole("button", { name: "Check prediction for P1" })).toBeDisabled();
+  await expect(p1(page).getByRole("button", { name: "Check prediction for P1" })).toHaveAccessibleDescription(/Type your output to turn on Check prediction/);
   await page.screenshot({ path: join(OUT, "desktop-1-predict.png"), fullPage: true });
   pass("an imported guide shows a read-only, focusable, named code block with its language, a predict box and no expected output");
 
@@ -197,6 +199,12 @@ try {
   await p2(page).getByRole("button", { name: "Check table for P2" }).click();
   await expect(p2(page).locator(".guide-table [role=status]")).toContainText("1 of 9 cells do not match yet");
   await expect(cell(page, "Value of total at Step 3, P2").locator("xpath=..")).toHaveClass(/guide-cell-miss/);
+  await expect(p2(page).locator(".guide-table [role=status]")).toContainText("Not matching: Value of total at Step 3, P2.");
+  await expect(cell(page, "Value of total at Step 3, P2")).toHaveAttribute("aria-invalid", "true");
+  await expect(cell(page, "Value of i at Step 1, P2")).not.toHaveAttribute("aria-invalid", /.*/);
+  await expect(cell(page, "Value of total at Step 3, P2").locator("xpath=..").locator(".guide-cell-mark")).toHaveText(/not yet/);
+  assert.equal(await cell(page, "Value of total at Step 3, P2").evaluate((el) => getComputedStyle(el).borderTopStyle), "dashed", "a wrong cell has a dashed border, not only a colour");
+  assert.equal(await cell(page, "Value of i at Step 1, P2").evaluate((el) => getComputedStyle(el).borderTopStyle), "solid");
   await expect(p2(page).getByText(/1 attempt on this revision · last missed \(computed key from the guide, code not run/)).toBeVisible();
   await page.screenshot({ path: join(OUT, "desktop-4-trace-wrong.png"), fullPage: true });
   await cell(page, "Value of total at Step 3, P2").fill("6");
@@ -250,6 +258,9 @@ try {
   await openGuide(page);
   const box1 = await p1(page).getByRole("region", { name: "Code for P1, python" }).evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
   assert.ok(box1.scroll > box1.client + 20, `code block does not overflow its box (${box1.scroll} vs ${box1.client}), so the scroll check proves nothing`);
+  await expect(p2(page).getByRole("region", { name: /\(P2\)$/ })).toHaveAttribute("tabindex", "0");
+  assert.equal(await p2(page).locator(".guide-trace tbody th").first().evaluate((el) => getComputedStyle(el).position), "sticky", "trace row header is sticky");
+  await expect(p2(page).locator(".guide-scroll-hint")).toBeVisible();
   const tw = await p2(page).locator(".quiz-table-wrap").evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
   assert.ok(tw.scroll > tw.client + 100, `trace table does not overflow its wrapper (${tw.scroll} vs ${tw.client})`);
   assert.ok((await overflowX(page)) <= 1, "page scrolls sideways by " + (await overflowX(page)));

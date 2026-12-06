@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { exportBackup, readBackup } from "./backup";
@@ -52,6 +53,8 @@ import {
   type StudySheet,
 } from "./study-sheet";
 import { CodeBlock } from "./CodeBlock";
+import { cellResultMessage, cellStates, ResultCell } from "./cell-results";
+import { ScrollRegion } from "./ScrollRegion";
 import { PredictOutputWidget } from "./PredictOutputWidget";
 import { buildZip } from "./zip";
 // @ts-expect-error plain JS module
@@ -393,9 +396,23 @@ describe("code block and predict widget render", () => {
     expect(render(revealPredict([]), "")).toContain("Type your output to compare it line by line.");
     expect(render(revealPredict([]), "1 1")).toMatch(/line 2\.<\/strong> Expected <code>2 3<\/code>\. You typed <code>no line<\/code>/);
   });
-  it("disables Check until something is typed", () => {
-    expect(render([], "")).toMatch(/<button type="button" disabled="">Check prediction for/);
+  it("disables Check until something is typed, and says why next to it", () => {
+    const empty = render([], "");
+    const id = /aria-describedby="([^"]+)"/.exec(empty)?.[1];
+    expect(id).toBeTruthy();
+    expect(empty).toMatch(/<button type="button" disabled="" aria-describedby="[^"]+">Check prediction for/);
+    expect(empty).toContain(`id="${id}"`);
+    expect(empty).toContain("Type your output to turn on Check prediction.");
     expect(render([], "1")).not.toMatch(/disabled="">Check prediction/);
+    expect(render([], "1")).not.toContain("turn on Check prediction");
+  });
+  it("keeps the status region mounted and empty before any check", () => {
+    expect(render([], "")).toMatch(/<p role="status" class="small muted"><\/p>/);
+  });
+  it("hides nothing from the line numbers in the markup: they are CSS content with empty alt text", () => {
+    const css = readFileSync("src/style.css", "utf8");
+    expect(css).toMatch(/\.guide-code-line::before \{[^}]*content: counter\(code-line\) \/ ""/);
+    expect(renderToStaticMarkup(<CodeBlock id="P1" code={code()} />)).not.toMatch(/>\s*[1-4]\s*</);
   });
 });
 
@@ -475,5 +492,38 @@ describe("backup envelope", () => {
     expect(usesCode(file(JSON.stringify(plain())))).toBe(false);
     expect(usesTrace(file(JSON.stringify(plain())))).toBe(false);
     expect(usesCode(file(JSON.stringify(sheet()), "lesson"))).toBe(false);
+  });
+});
+
+describe("table result marks", () => {
+  const labels = ["Value of i at Step 1, P2", "Value of i at Step 2, P2", "Value of total at Step 2, P2", "Value of total at Step 3, P2"];
+  it("separates a wrong cell from a blank one and names each failing cell", () => {
+    const states = cellStates(["1", "", "x", "6"], [true, false, false, true]);
+    expect(states).toEqual(["ok", "empty", "miss", "ok"]);
+    const msg = cellResultMessage(labels, states);
+    expect(msg).toContain("2 of 4 cells do not match yet.");
+    expect(msg).toContain("Not matching: Value of total at Step 2, P2.");
+    expect(msg).toContain("Left blank: Value of i at Step 2, P2.");
+    expect(cellResultMessage(labels, ["ok", "ok", "ok", "ok"])).toBe("Every cell matches the key.");
+  });
+  it("shortens a long list of failing cells", () => {
+    const many = Array.from({ length: 9 }, (_, i) => `c${i}`);
+    expect(cellResultMessage(many, many.map(() => "miss" as const))).toContain("c5; and 3 more");
+  });
+  it("sets aria-invalid and a written mark on a wrong cell only", () => {
+    const r = (state: "ok" | "miss" | "empty" | null) => renderToStaticMarkup(<ResultCell state={state} aria-label="x" defaultValue="" />);
+    expect(r("miss")).toContain('aria-invalid="true"');
+    expect(r("miss")).toContain("not yet");
+    expect(r("empty")).not.toContain("aria-invalid");
+    expect(r("empty")).toContain("blank");
+    expect(r("ok")).not.toContain("aria-invalid");
+    expect(r("ok")).toContain("matches");
+    expect(r(null)).not.toContain("guide-cell-mark");
+  });
+  it("labels a scrolling table as a focusable region", () => {
+    const html = renderToStaticMarkup(<ScrollRegion label="Trace of total (P2)"><table /></ScrollRegion>);
+    expect(html).toContain('role="region"');
+    expect(html).toContain('aria-label="Trace of total (P2)"');
+    expect(html).toContain('tabindex="0"');
   });
 });

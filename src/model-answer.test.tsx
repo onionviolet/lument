@@ -162,6 +162,8 @@ describe("model answer widget", () => {
     expect(html).not.toContain("Mark yourself");
     expect(html).toContain(`maxLength="${MODEL_ANSWER_MAX}"`);
     expect(html).toContain("8 of 2000 characters");
+    // The live region is in the page, empty, before the answer is revealed.
+    expect(html).toMatch(/<p role="status" class="muted small guide-model-status"><\/p>/);
   });
   it("shows the model answer, the checklist with saved ticks and a suggestion that is not the mark", () => {
     const html = render(["shown", "t:0", "t:1"]);

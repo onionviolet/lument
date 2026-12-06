@@ -145,9 +145,14 @@ describe("pattern table widget", () => {
   it("shows every cell and offers a toggle per column when nothing is hidden", () => {
     const html = render([]);
     expect(html).toContain("wǒ bǎ shū fàng hǎo le");
-    expect(html.match(/aria-pressed="false"/g)).toHaveLength(4);
-    expect(html).toContain('aria-label="Hide Pinyin"');
+    // The toggle is named by its action and object as visible text, with no aria-pressed pairing.
+    expect(html).not.toContain("aria-pressed");
+    expect(html).not.toContain('aria-label="Hide Pinyin"');
+    expect(html).toMatch(/<button[^>]*guide-pattern-toggle[^>]*>Hide Pinyin<\/button>/);
+    expect(html.match(/guide-pattern-toggle/g)).toHaveLength(4);
     expect(html).toContain("quiz-table-wrap");
+    expect(html).toMatch(/role="region" aria-label="SYNTHETIC grammar patterns \(P1\)" tabindex="0"/);
+    expect(html).toMatch(/aria-describedby="[^"]+"[^>]*>Show all of P1|<button[^>]*disabled=""[^>]*aria-describedby=/);
     expect(html).toContain('data-label="Pinyin"');
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Show all of P1/);
   });
@@ -157,10 +162,11 @@ describe("pattern table widget", () => {
     expect(html).not.toContain("tā lián shuǐ dōu bù hē");
     expect(html).toContain("shū bèi tā ná zǒu le");
     expect(html).toContain("SYNTHETIC 我把书放好了");
-    expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
-    expect(html).toContain('aria-label="Show Pinyin, row 1 of P1"');
-    expect(html).toContain('aria-label="Show Pinyin, row 3 of P1"');
-    expect(html).not.toContain('aria-label="Show Pinyin, row 2 of P1"');
+    expect(html).toContain(">Show Pinyin</button>");
+    expect(html).not.toContain(">Hide Pinyin</button>");
+    expect(html).toContain('aria-label="Show Pinyin, row 1, item P1"');
+    expect(html).toContain('aria-label="Show Pinyin, row 3, item P1"');
+    expect(html).not.toContain('aria-label="Show Pinyin, row 2, item P1"');
     expect(html).toContain("2 hidden cells left");
   });
 });
