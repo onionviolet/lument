@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { Workspace } from "./model";
 import { Rich } from "./ui";
 import type { SavedStudyFile, StudyFileRevision } from "./study-files";
@@ -19,8 +19,9 @@ export function dueText(s: TypeStanding | undefined, now: number) {
   return `In ${Math.round(wait / (24 * 60 * MINUTE))} days`;
 }
 
-const typing = (target: EventTarget | null) =>
-  target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+// Keys that belong to the focused control: typing, links, disclosure rows and buttons keep their own Enter.
+const ownsKeys = (target: EventTarget | null) =>
+  target instanceof HTMLElement && (target.isContentEditable || !!target.closest("a, summary, button, input, select, textarea"));
 
 /** A short summary of a deck for a pending import preview. */
 export function RecognitionDeckSummary({ deck }: { deck: RecognitionDeck }) {
@@ -44,8 +45,10 @@ export function RecognitionDeckSummary({ deck }: { deck: RecognitionDeck }) {
  * Read a stem, name its question type and method, then see the cue, the steps and the worked
  * answer. Each answer is stored as a raw attempt; missed types come back sooner.
  */
-export function RecognitionDrill({ file, revision, w, change }: {
-  file: SavedStudyFile; revision: StudyFileRevision; w: Workspace; change: Change;
+export function RecognitionDrill({ file, revision, w, record }: {
+  file: SavedStudyFile; revision: StudyFileRevision; w: Workspace;
+  /** An answer is learning history: it clears Undo rather than being undoable. */
+  record: Change;
 }) {
   const deck = useMemo(() => parseRecognitionDeck(revision.body), [revision.body]);
   const attempts = w.drillAttempts || [];
@@ -74,39 +77,40 @@ export function RecognitionDrill({ file, revision, w, change }: {
       setCurrent({ typeId, item: itemFor(type, attempts, file.id, fresh && canGenerate, seed) });
       setChosen(null);
       setError("");
-      requestAnimationFrame(() => stemRef.current?.focus());
     } catch (reason) { setError((reason as Error).message); }
   }
 
   function choose(typeId: string) {
     if (!current || chosen) return;
     try {
-      change((cur) => recordDrillAttempt(cur, {
+      record((cur) => recordDrillAttempt(cur, {
         fileId: file.id, revisionId: revision.id, typeId: current.typeId, chosenTypeId: typeId, time: Date.now(), item: current.item.ref,
       }));
     } catch (reason) { setError((reason as Error).message); return; }
     setChosen(typeId);
     setSession((s) => [...s, { typeId: current.typeId, correct: typeId === current.typeId }]);
-    requestAnimationFrame(() => feedbackRef.current?.focus());
   }
+
+  // After React commits: a new stem focuses its heading, an answer focuses its feedback.
+  useEffect(() => {
+    if (current) (chosen ? feedbackRef : stemRef).current?.focus();
+  }, [current, chosen]);
 
   const unit = current ? unitOfType(deck, current.typeId) : undefined;
   const options = unit?.types ?? [];
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (!current || typing(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
-      if (!chosen && /^[1-9]$/.test(event.key) && options[+event.key - 1]) {
-        event.preventDefault();
-        choose(options[+event.key - 1].id);
-      } else if (chosen && event.key === "Enter" && !(event.target instanceof HTMLButtonElement)) {
-        event.preventDefault();
-        pick(session);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  });
+  // Scoped to the drill: focus sits on the stem heading after a pick and on the feedback after a choice.
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (!current || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (!chosen && /^[1-9]$/.test(event.key) && options[+event.key - 1] &&
+        !(event.target instanceof HTMLElement && event.target.closest("input, select, textarea"))) {
+      event.preventDefault();
+      choose(options[+event.key - 1].id);
+    } else if (chosen && event.key === "Enter" && !ownsKeys(event.target)) {
+      event.preventDefault();
+      pick(session);
+    }
+  };
 
   const right = session.filter((e) => e.correct).length;
   const answer = current && chosen ? deckTypes(deck).find((t) => t.type.id === current.typeId)!.type : undefined;
@@ -115,7 +119,7 @@ export function RecognitionDrill({ file, revision, w, change }: {
     .sort((a, b) => b.misses - a.misses).slice(0, 3);
 
   return (
-    <section className="panel recognition-drill" aria-label="Recognition drill">
+    <section className="panel recognition-drill" aria-label="Recognition drill" onKeyDown={onKeyDown}>
       <h3>{deck.title}</h3>
       <p className="muted small">
         Name the question type and method from the stem, then check the cue and worked answer.

@@ -40,8 +40,11 @@ export function StudyFileList({ files, open }: { files: SavedStudyFile[]; open: 
   );
 }
 
-export function SavedStudyFileView({ file, w, initialRevision, read, close, change, openSet }: {
-  file: SavedStudyFile; w: Workspace; initialRevision?: string; read: OpenSource; close: () => void; change: Change; openSet: (set: SetData) => void;
+export function SavedStudyFileView({ file, w, initialRevision, read, close, change, record, openSet }: {
+  file: SavedStudyFile; w: Workspace; initialRevision?: string; read: OpenSource; close: () => void; change: Change;
+  /** Writes learning history: applied to the latest state and never undone. */
+  record: Change;
+  openSet: (set: SetData) => void;
 }) {
   const [revisionId, setRevisionId] = useState(initialRevision ?? "");
   const [courseId, setCourseId] = useState("");
@@ -83,7 +86,7 @@ export function SavedStudyFileView({ file, w, initialRevision, read, close, chan
       )}
       <StudyFilePassage citation={revision.citation} read={read} />
       {revision.kind === "drill"
-        ? <RecognitionDrill file={file} revision={revision} w={w} change={change} />
+        ? <RecognitionDrill file={file} revision={revision} w={w} record={record} />
         : <StudyFilePreview content={revision} />}
       {revision.kind === "lesson" && glossaryRows(revision.body).length > 0 && (
         <button onClick={() => {

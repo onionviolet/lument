@@ -39,7 +39,7 @@ Each generated stem comes with its worked steps. A seed rebuilds the same stem, 
 
 ## Scheduling
 
-Answers are stored raw in `drillAttempts` (file, revision, type, chosen type, time, and the example ID or generator seed). Standing is derived on every read and nothing else is written. No card reviews, evidence or mastery records change.
+Answers are stored raw in `drillAttempts` (file, revision, type, chosen type, time, and the example ID or generator seed). Standing is derived on every read and nothing else is written. No card reviews, evidence or mastery records change. An answer is learning history, so it clears Undo rather than being undoable.
 
 - Per type, across a sitting: a missed type comes back after two other stems. The type just shown is not repeated when another is available.
 - Across days, the same documented shape as card review: a miss is due in 10 minutes; correct answers wait 1 day, then 3, then double to 180 days; a correct answer before the type is due counts but does not grow the interval.
@@ -64,5 +64,5 @@ This repository is public. Commit only synthetic decks. Keep a real course deck 
 ## Checks
 
 - `src/recognition-drill.test.ts`: validation, generator fuzzing, scheduling, attempt records, study file intake, the MCP request path, envelope 12 round trip and refusal under 11, and static render.
-- `node scripts/verify/recognition-drill-proof.mjs` (after `npm run build`, port 5271, isolated headless Chrome, synthetic sample only): file-picker import, keyboard answers, the missed type's return after two stems, a generated stem with its seed and worked steps, and answers persisting after reload. Evidence goes to Git-ignored `work/recognition-drill-proof-*`.
+- `node scripts/verify/recognition-drill-proof.mjs` (after `npm run build`, port 5271, isolated headless Chrome, synthetic sample only): file-picker import, keyboard answers, an answer clearing Undo, Enter on a disclosure row not advancing, the missed type's return after two stems, a generated stem with its seed and worked steps, and answers persisting after reload. Evidence goes to Git-ignored `work/recognition-drill-proof-*`.
 - Not checked: the installed desktop app, the live MCP transport into a native build, screen readers and phone layout.

@@ -245,6 +245,7 @@ export function SourcesPage(p: SourcesPageProps) {
         read={openSource}
         close={() => setStudyFileId(undefined)}
         change={mutateLatest}
+        record={external}
         openSet={openSet}
       />
     ) : <>

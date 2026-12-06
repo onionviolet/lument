@@ -51,6 +51,10 @@ try {
   await expect(drill.getByRole("button", { name: "Start recognition drill" })).toBeVisible();
   pass("the saved study file opens on the drill");
 
+  // An undoable edit first: filing the deck into a course offers Undo.
+  await page.getByLabel("File in course").selectOption({ index: 1 });
+  await page.getByRole("button", { name: "Attach study file", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Undo last change" })).toHaveCount(1);
   await drill.getByLabel("Unit").selectOption("counting");
   await drill.getByRole("button", { name: "Start recognition drill" }).click();
   const stem = drill.locator(".recognition-item > .panel");
@@ -74,9 +78,20 @@ try {
   await expect(feedback).toContainText(missed.method);
   pass("a wrong keyboard choice shows the cue, the chosen method's cue, the method and the worked answer");
   let w = await snapshot(page, 1);
+  // An answer is learning history: filing left Undo available, the answer clears it.
+  await expect(page.getByRole("button", { name: "Undo last change" })).toHaveCount(0);
+  pass("an answer clears Undo, so the generic Undo cannot remove a recorded answer");
   assert.equal(w.drillAttempts[0].correct, false);
   assert.equal(w.drillAttempts[0].typeId, missed.id);
 
+  // Enter on a disclosure row toggles it and does not advance the drill.
+  const standing = drill.locator("summary", { hasText: "Standing by question type" });
+  await standing.focus();
+  await page.keyboard.press("Enter");
+  await expect(drill.getByRole("status")).toHaveClass(/wrong/);
+  await expect(drill.getByRole("columnheader", { name: "Often mistaken for" })).toBeVisible();
+  pass("Enter on the standing row opens it without skipping the feedback");
+  await drill.getByRole("status").focus();
   const seen = [];
   for (let i = 0; i < 2; i++) {
     await page.keyboard.press("Enter");

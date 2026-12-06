@@ -386,7 +386,7 @@ describe("drill view", () => {
   it("opens on the start control with standing and the method list", async () => {
     const w = await drillWorkspace();
     const file = w.studyFiles![0];
-    const html = renderToStaticMarkup(createElement(RecognitionDrill, { file, revision: file.revisions[0], w, change: () => {} }));
+    const html = renderToStaticMarkup(createElement(RecognitionDrill, { file, revision: file.revisions[0], w, record: () => {} }));
     expect(html).toContain("Start recognition drill");
     expect(html).toContain("Most missed: Stars and bars (1)");
     expect(html).toContain("Often mistaken for");
