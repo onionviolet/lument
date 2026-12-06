@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Workspace } from "./model";
 import { Modal } from "./ui-core";
+import { paletteEntries, type PaletteEntry } from "./palette-entries";
 export function CommandPalette({
   w,
   close,
@@ -12,6 +13,9 @@ export function CommandPalette({
   note,
   questions,
   settings,
+  artifact,
+  collection,
+  guide,
 }: {
   w: Workspace;
   close: () => void;
@@ -23,41 +27,31 @@ export function CommandPalette({
   note: (id: string) => void;
   questions: () => void;
   settings: () => void;
+  artifact: (id: string) => void;
+  collection: (id: string) => void;
+  guide: (id: string) => void;
 }) {
   const [query, sq] = useState("");
-  const entries = [
-    { kind: "Action", label: "Quick capture", run: capture },
-    { kind: "Action", label: "Create set", run: createSet },
-    { kind: "Action", label: "Question collections", run: questions },
-    { kind: "Action", label: "Settings & backup", run: settings },
-    ...w.courses.map((c) => ({
-      kind: "Course",
-      label: c.title,
-      run: () => course(c.id),
-    })),
-    ...w.sets
-      .filter((s) => !s.archived)
-      .map((s) => ({ kind: "Set", label: s.title, run: () => set(s.id) })),
-    ...w.sources.map((s) => ({
-      kind: "Source",
-      label: s.title,
-      run: () => source(s.id),
-    })),
-    ...w.notes.map((n) => ({
-      kind: "Note",
-      label: n.title,
-      run: () => note(n.id),
-    })),
-  ]
-    .filter((e) =>
-      (e.kind + " " + e.label).toLowerCase().includes(query.toLowerCase()),
-    )
-    .slice(0, 40);
+  const input = useRef<HTMLInputElement>(null);
+  const entries = paletteEntries(w, query);
+  const run = (e: PaletteEntry) => {
+    close();
+    if (e.kind === "Action") {
+      ({ capture, "create-set": createSet, questions, settings } as Record<string, () => void>)[e.id]();
+    } else if (e.kind === "Course") course(e.id);
+    else if (e.kind === "Set") set(e.id);
+    else if (e.kind === "Source") source(e.id);
+    else if (e.kind === "Note") note(e.id);
+    else if (e.kind === "AI artifact") artifact(e.id);
+    else if (e.kind === "Question collection") collection(e.id);
+    else guide(e.id);
+  };
   return (
     <Modal title="Go to saved work" close={close}>
       <label>
         Search commands and titles
         <input
+          ref={input}
           value={query}
           onChange={(e) => sq(e.target.value)}
           placeholder="A course, note, source or action"
@@ -68,21 +62,15 @@ export function CommandPalette({
                 .querySelector<HTMLButtonElement>(".command-results button")
                 ?.focus();
             }
-            if (e.key === "Enter" && entries[0]) {
-              close();
-              entries[0].run();
-            }
+            if (e.key === "Enter" && entries[0]) run(entries[0]);
           }}
         />
       </label>
       <div className="command-results">
         {entries.map((e, i) => (
           <button
-            key={e.kind + e.label + i}
-            onClick={() => {
-              close();
-              e.run();
-            }}
+            key={e.kind + e.id + i}
+            onClick={() => run(e)}
             onKeyDown={(event) => {
               if (event.key === "ArrowDown") {
                 event.preventDefault();
@@ -93,12 +81,12 @@ export function CommandPalette({
               if (event.key === "ArrowUp") {
                 event.preventDefault();
                 (
-                  event.currentTarget.previousElementSibling as HTMLElement
+                  (event.currentTarget.previousElementSibling as HTMLElement | null) ?? input.current
                 )?.focus();
               }
             }}
           >
-            <span className="badge">{e.kind}</span>
+            <span className="badge">{e.course ? `${e.kind} · ${e.course}` : e.kind}</span>
             {e.label}
             <span aria-hidden="true">↗</span>
           </button>

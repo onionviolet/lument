@@ -731,6 +731,20 @@ export default function App() {
     setGuideId(guide.id);
     setGuideBlock(block);
   }
+  function openArtifactById(artifactId: string) {
+    sq("");
+    setAISeed([]);
+    setAIChapter(""); setAIObjective(""); setAIBatch(""); setAIFormat("both"); setAITarget("course");
+    setAIArtifact(artifactId);
+    go("ai");
+  }
+  function openCollectionById(id: string) {
+    if (!allowed()) return;
+    sq("");
+    setCollectionId(id);
+    setQuestionSeed(undefined);
+    go("questions");
+  }
   function openCourse(course?: string) {
     if (!allowed()) return;
     const saved = course ? readNavigation().positions[course] : undefined;
@@ -1297,21 +1311,9 @@ export default function App() {
               studySet={(s) => setup(readSetMode(s.id), s.id)}
               openSource={openSource}
               openNote={openNote}
-              openArtifact={(artifactId) => {
-                sq("");
-                setAISeed([]);
-                setAIChapter(""); setAIObjective(""); setAIBatch(""); setAIFormat("both"); setAITarget("course");
-                setAIArtifact(artifactId);
-                go("ai");
-              }}
+              openArtifact={openArtifactById}
               openCourse={openCourse}
-              openQuestion={(m) => {
-                if (!allowed()) return;
-                sq("");
-                setCollectionId(m.collection.id);
-                setQuestionSeed(undefined);
-                go("questions");
-              }}
+              openQuestion={(m) => openCollectionById(m.collection.id)}
               openGuide={(m) => {
                 if (!allowed()) return;
                 sq("");
@@ -1843,13 +1845,19 @@ export default function App() {
           note={(id) => openNote(w.notes.find((n) => n.id === id)!)}
           questions={() => go("questions")}
           settings={() => go("settings")}
+          artifact={openArtifactById}
+          collection={openCollectionById}
+          guide={(id) => {
+            const g = w.guides?.find((x) => x.id === id);
+            if (g) openGuideAt(g);
+          }}
         />
       )}
       {shortcuts && (
         <Modal title="Keyboard shortcuts" close={() => setShortcuts(false)}>
           <dl className="shortcut-list">
             {[
-              ["⌘/Ctrl K", "Search courses, sets, sources and notes"],
+              ["⌘/Ctrl K", "Search courses, sets, sources, notes, artifacts, question collections and guides"],
               ["⌘/Ctrl Shift C", "Quick capture"],
               ["?", "This list (outside text fields)"],
               ["Esc", "Close a dialog or menu"],

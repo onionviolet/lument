@@ -18,7 +18,7 @@ describe("header", () => {
     const app = readFileSync("src/App.tsx", "utf8");
     const header = app.slice(app.indexOf('<header className="app-header">'), app.indexOf("</header>"));
     expect(header).not.toMatch(/Create set/);
-    expect(readFileSync("src/CommandPalette.tsx", "utf8")).toMatch(/label: "Create set"/);
+    expect(readFileSync("src/palette-entries.ts", "utf8")).toMatch(/label: "Create set"/);
   });
   it("save bar Back up uses the shared export, not a Settings detour", () => {
     const app = readFileSync("src/App.tsx", "utf8");
