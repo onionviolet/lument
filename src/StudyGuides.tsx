@@ -14,6 +14,7 @@ import {
   importGuide,
   itemView,
   keyMark,
+  patternKey,
   policyFor,
   progressFor,
   recordAttempt,
@@ -28,6 +29,7 @@ import {
 import { profileWindows, type ProfileWindow } from "./exam-profile";
 import { checkKeyText, inline, refText, visualDocument, type FillTable, type StudySheet, type Visual } from "./study-sheet";
 import { draftQuestionFromGuideItem } from "./guide-question";
+import { PatternTableWidget } from "./PatternTableWidget";
 import { StudySheetView, readSheetFile } from "./StudySheetView";
 
 // Interactive study guides (SG1-SG3, SG5 for math). Explanation first: every
@@ -596,6 +598,21 @@ function GuideItem({
                 ))}
               </div>
             </div>
+          )}
+          {view.patternTable && (
+            <PatternTableWidget
+              id={q.id}
+              table={view.patternTable}
+              saved={progress.widgets[patternKey(view.key)] ?? []}
+              onChange={(next) =>
+                change(
+                  saveProgress(w, guide, (p) => {
+                    const { [patternKey(view.key)]: _old, ...rest } = p.widgets;
+                    return { widgets: next.length ? { ...rest, [patternKey(view.key)]: next } : rest };
+                  }),
+                )
+              }
+            />
           )}
           {view.table && <FillTableWidget w={w} guide={guide} revisionId={revisionId} view={view} table={view.table} progress={progress} record={record} change={change} />}
           {view.check && (

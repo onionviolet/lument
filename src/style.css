@@ -5474,6 +5474,14 @@ button.diagram-marker {
 .guide-table input { width: 72px; }
 .guide-table td.guide-cell-ok input { border-color: var(--ok); }
 .guide-table td.guide-cell-miss input { border-color: var(--bad); }
+.guide-pattern { margin: 8px 0; }
+.guide-pattern .quiz-table th { vertical-align: bottom; }
+.guide-pattern-head { display: block; margin-bottom: 4px; }
+.guide-pattern th button[aria-pressed="true"] { border-color: var(--accent); background: var(--soft); }
+.guide-pattern td:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (max-width: 600px) {
+  .guide-pattern .quiz-table th, .guide-pattern .quiz-table td { min-width: 6.5rem; padding: 6px; }
+}
 .guide-item-foot { justify-content: space-between; margin-top: 8px; }
 .guide-readings { margin: 8px 0; }
 .guide-readings button[aria-pressed="true"] { border-color: var(--accent); background: var(--soft); }

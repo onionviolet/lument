@@ -33,6 +33,16 @@ export interface FillTable {
   caption?: string;
   key: KeySource;
 }
+/**
+ * A pattern table (for example a grammar pattern with Pattern, Example, Pinyin and Meaning
+ * columns). The learner hides a column and recalls it, revealing cells one at a time. It has
+ * no key and is never scored: the cells are the answer. v2 only.
+ */
+export interface PatternTable {
+  head: string[];
+  rows: string[][];
+  caption?: string;
+}
 /** The source's own number for an item and where it sits in the source. */
 export interface ItemRef {
   label: string;
@@ -87,6 +97,7 @@ export interface SheetQuestion {
   ref?: ItemRef;
   check?: CheckSpec;
   table?: FillTable;
+  patternTable?: PatternTable;
   /** Collected or graded work: shown for its location only, never solved or keyed. */
   collected?: boolean;
   /** Selected source or note this question is grounded in (AI-drafted sheets). */
@@ -233,6 +244,18 @@ function tableProblem(t: unknown): string | null {
   return null;
 }
 
+/** Shape of a pattern table. Checked wherever it appears, so a restored backup cannot carry a malformed one. */
+export function patternTableProblem(t: unknown): string | null {
+  const o = t as Record<string, any>;
+  if (!o || typeof o !== "object" || Array.isArray(o) || !onlyKeys(o, ["head", "rows", "caption"])) return "patternTable must have head, rows and an optional caption";
+  if (!(Array.isArray(o.head) && o.head.length >= 2 && o.head.length <= 8 && o.head.every((h: unknown) => isStr(h, 80) && (h as string).trim())))
+    return "patternTable.head must be 2 to 8 short headings";
+  if (o.caption !== undefined && !isStr(o.caption, 200)) return "patternTable.caption must be short text";
+  if (!(Array.isArray(o.rows) && o.rows.length >= 1 && o.rows.length <= 20 && o.rows.every((r: unknown) => Array.isArray(r) && r.length === o.head.length && r.every((c) => isStr(c, 200) && (c as string).trim()))))
+    return "patternTable.rows must be 1 to 20 rows of non-empty text, one cell per heading";
+  return null;
+}
+
 function questionV2Problems(q: SheetQuestion): string[] {
   const errs: string[] = [];
   const at = (m: string) => errs.push(`${q.id}: ${m}`);
@@ -250,7 +273,7 @@ function questionV2Problems(q: SheetQuestion): string[] {
     if (!q.ref) at("a collected item needs ref, its place in the source");
     if (Array.isArray(q.steps) && q.steps.length) at("collected work is never solved: remove its steps");
     if (q.teach) at("collected work is never solved: remove its Teach line");
-    if (q.check || q.table || q.readings?.length) at("collected work is never keyed: remove its check, table and readings");
+    if (q.check || q.table || q.patternTable || q.readings?.length) at("collected work is never keyed: remove its check, table, patternTable and readings");
     return errs;
   }
   if (q.check !== undefined) {
@@ -312,6 +335,11 @@ export function validateStudySheet(sheet: unknown): string[] {
     // A v2 collected item is shown for its location only: no steps, Teach line or key.
     const collected = v2 && q.collected === true;
     if (v2) errs.push(...questionV2Problems(q));
+    if (q.patternTable !== undefined) {
+      const p = patternTableProblem(q.patternTable);
+      if (p) errs.push(`${q.id}: ${p}`);
+      if (!v2) errs.push(`${q.id}: patternTable needs schema ${STUDY_SHEET_SCHEMA_V2}`);
+    }
     if (!collected && (!Array.isArray(q.steps) || !q.steps.length)) errs.push(`${q.id}: at least one step is required`);
     if (!collected && (!isStr(q.teach, 4000) || !q.teach)) errs.push(`${q.id}: a Teach line is required`);
     if (Array.isArray(q.steps) && !q.steps.every((t) => isStr(t, 8000))) errs.push(`${q.id}: steps must be text`);
@@ -556,6 +584,14 @@ export function checkKeyText(c: CheckSpec): string {
   return `${c.accepted[0]}${c.accepted.length > 1 ? ` (also: ${c.accepted.slice(1).join(", ")})` : ""} · ${src}`;
 }
 
+/** Print shows every cell: hiding is a screen-only recall aid. */
+export function renderPatternTable(t: PatternTable): string {
+  return (
+    '<table class="vt"><tr>' + t.head.map((x) => `<th>${esc(x)}</th>`).join("") + "</tr>" +
+    t.rows.map((r) => "<tr>" + r.map((c) => `<td>${esc(c)}</td>`).join("") + "</tr>").join("") + "</table>" + capt(t.caption)
+  );
+}
+
 export function renderFillTable(t: FillTable, withKey: boolean): string {
   const cell = (c: FillCell) =>
     typeof c === "object"
@@ -575,6 +611,7 @@ function renderQuestionV2(q: SheetQuestion): string {
   if (q.collected) body = '<p class="coll">Collected work. This guide does not solve or key it.</p>';
   else {
     if (q.table) body += renderFillTable(q.table, false);
+    if (q.patternTable) body += renderPatternTable(q.patternTable);
     if (q.readings?.length)
       body += `<p class="rh">Possible readings</p><ol class="rdlist">${q.readings.map((r) => `<li>${inline(r.reading)}</li>`).join("")}</ol>`;
     if (q.check || q.readings?.some((r) => r.check)) body += '<p class="ansline">Answer: <span>&nbsp;</span></p>';

@@ -14,6 +14,7 @@ import {
   validateStudySheet,
   type CheckSpec,
   type FillTable,
+  type PatternTable,
   type Reading,
   type SheetQuestion,
   type StudySheet,
@@ -231,6 +232,7 @@ export interface ItemView {
   /** Present only when the learner may check an answer. */
   check?: CheckSpec;
   table?: FillTable;
+  patternTable?: PatternTable;
   steps: string[];
   teach: string;
   readings: Reading[];
@@ -256,6 +258,7 @@ export function itemView(g: StudyGuide, revisionId: string, item: SheetQuestion,
     disputed,
     check,
     table: item.table,
+    patternTable: item.patternTable,
     steps: item.steps,
     teach: item.teach,
     readings,
@@ -350,6 +353,46 @@ export function savePolicy(w: Workspace, policy: CoursePolicy, now = Date.now())
   return { ...w, coursePolicies: list.some((p) => p.id === policy.id) ? list.map((p) => (p.id === policy.id ? next : p)) : [...list, next] };
 }
 
+// ---------- SG5: pattern tables with hideable columns ----------
+/** Where a pattern table keeps its state in `GuideProgress.widgets`. Distinct from the fill table's key. */
+export const patternKey = (viewKey: string) => viewKey + "#pattern";
+export interface PatternState {
+  /** Hidden column indexes. */
+  hidden: number[];
+  /** Revealed cells in hidden columns, as `row:col`. */
+  revealed: string[];
+}
+/** Entries are `h:<col>` for a hidden column and `r:<row>:<col>` for a revealed cell. Anything
+ *  that does not fit the table (a stale or edited entry) is ignored rather than trusted. */
+export function readPatternState(t: PatternTable, saved: string[] = []): PatternState {
+  const hidden = new Set<number>();
+  for (const e of saved) {
+    const m = /^h:(\d{1,2})$/.exec(e);
+    if (m && +m[1] < t.head.length) hidden.add(+m[1]);
+  }
+  const revealed = new Set<string>();
+  for (const e of saved) {
+    const m = /^r:(\d{1,2}):(\d{1,2})$/.exec(e);
+    if (m && +m[1] < t.rows.length && hidden.has(+m[2])) revealed.add(`${+m[1]}:${+m[2]}`);
+  }
+  return { hidden: [...hidden].sort((a, b) => a - b), revealed: [...revealed] };
+}
+const encodePattern = (st: PatternState) => [...st.hidden.map((c) => "h:" + c), ...st.revealed.map((k) => "r:" + k)];
+export const patternCellShown = (st: PatternState, row: number, col: number) => !st.hidden.includes(col) || st.revealed.includes(`${row}:${col}`);
+/** Hide a shown column, or show a hidden one. Either way its revealed cells start over. */
+export function togglePatternColumn(t: PatternTable, saved: string[] | undefined, col: number): string[] {
+  const st = readPatternState(t, saved);
+  const hidden = st.hidden.includes(col) ? st.hidden.filter((c) => c !== col) : [...st.hidden, col].sort((a, b) => a - b);
+  return encodePattern({ hidden, revealed: st.revealed.filter((k) => +k.split(":")[1] !== col) });
+}
+export function revealPatternCell(t: PatternTable, saved: string[] | undefined, row: number, col: number): string[] {
+  const st = readPatternState(t, saved);
+  if (!st.hidden.includes(col) || row < 0 || row >= t.rows.length || st.revealed.includes(`${row}:${col}`)) return encodePattern(st);
+  return encodePattern({ ...st, revealed: [...st.revealed, `${row}:${col}`] });
+}
+/** Show all: every column visible again. */
+export const showAllPattern = (): string[] => [];
+
 // ---------- backup validation ----------
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === "object" && !Array.isArray(v);
 const str = (v: unknown, max = 400) => typeof v === "string" && v.length <= max;
@@ -409,6 +452,18 @@ export function validateGuideWorkspace(w: Workspace) {
       fail("exam windows");
   }
 }
+// Pattern tables exist only from backup envelope 11: builds that read 8 to 10 would accept the
+// field and drop its widget, so they must refuse the backup instead. Detected from the stored
+// sheets' structure (every revision, and sheet-kind study files), never from text.
+const sheetUsesPattern = (s: unknown) => isObj(s) && Array.isArray(s.questions) && s.questions.some((q: unknown) => isObj(q) && q.patternTable !== undefined);
+const bodyUsesPattern = (c: unknown) => {
+  if (!isObj(c) || c.kind !== "sheet" || typeof c.body !== "string") return false;
+  try { return sheetUsesPattern(JSON.parse(c.body.replace(/^\uFEFF/, ""))); } catch { return false; }
+};
+export const usesPatternTable = (w: Pick<Workspace, "guides" | "studyFiles" | "studyFileProposals">) =>
+  (w.guides || []).some((g) => Array.isArray(g?.revisions) && g.revisions.some((r) => sheetUsesPattern(r?.sheet))) ||
+  (w.studyFiles || []).some((f) => (Array.isArray(f?.revisions) ? f.revisions : []).some(bodyUsesPattern)) ||
+  (w.studyFileProposals || []).some((p) => p?.status === "pending" && bodyUsesPattern(p.content));
 export const GUIDE_FIELDS = ["guides", "guideAttempts", "guideProgress", "coursePolicies"] as const;
 export const hasGuideRecords = (w: Workspace) => GUIDE_FIELDS.some((k) => (w[k]?.length ?? 0) > 0);
 

@@ -1,7 +1,7 @@
 import { requestIdPattern, validReadingAssignments, importReadingItem } from "./reading-intake";
 import { validReadingSchedule } from "./reading-schedule";
 import { usesGuideRef, usesRunParts, validateAssessmentWorkspace } from "./assessment";
-import { GUIDE_FIELDS, validateGuideWorkspace } from "./guide";
+import { GUIDE_FIELDS, usesPatternTable, validateGuideWorkspace } from "./guide";
 import { validateExamProfiles } from "./exam-profile";
 import { hasFiledCollections, validateCollectionFilings } from "./collection-filing";
 import { validArtifact, validConfiguration } from "./ai-validation";
@@ -79,7 +79,7 @@ let refs: Set<string> = new Set();
 const mediaAllowed = (x: string) => isRef(x) && refs.has(refHash(x));
 export function validate(
   value: unknown,
-  { version = 1, media = [] }: { version?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10; media?: string[] } = {},
+  { version = 1, media = [] }: { version?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11; media?: string[] } = {},
 ): Workspace {
   refs = new Set(media);
   const fail = () => {
@@ -440,6 +440,8 @@ export function validate(
     // Guide records exist only from envelope 8; an older envelope carrying them is not ours.
     if (version < 8 && GUIDE_FIELDS.some((k) => (w[k]?.length ?? 0) > 0)) return fail();
     validateGuideWorkspace(w as Workspace);
+    // Pattern tables on guide sheets exist only from envelope 11.
+    if (version < 11 && usesPatternTable(w as Workspace)) return fail();
   } catch {
     return fail();
   }
