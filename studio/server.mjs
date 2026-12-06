@@ -34,12 +34,13 @@ const SCHEMA_HELP = {
   v2: {
     schema: "lumen-study-sheet-2 (an interactive study guide; same fields as v1 plus the ones below)",
     source: "{ label, note?, file?, author?, posted?: YYYY-MM-DD, retrieved?: YYYY-MM-DD }",
-    question: "adds ref?:{label (the source's own number), page?, locator?}, check?: Check, table?: FillTable, patternTable?: PatternTable, collected?: true. Items without ref stay drafts.",
+    question: "adds ref?:{label (the source's own number), page?, locator?}, check?: Check, table?: FillTable, patternTable?: PatternTable, modelAnswer?: ModelAnswer, collected?: true. Items without ref stay drafts.",
     check: "{kind:'numeric', answer:number, tolerance?, unit?, key} | {kind:'expression', answer:'polynomial in x, integer coefficients', key} | {kind:'text', accepted:[...], key}; key is 'computed' (you worked and checked it) or 'printed' (the source prints it)",
     table: "{ head:[...], rows:[[cell...]], caption?, key } where a cell is text, a number or {ask: answer} for a blank the learner fills",
     patternTable: "{ head:[2 to 8 headings], rows:[[text...]] (1 to 20 rows, one non-empty cell per heading), caption? }. The learner hides a column on screen and recalls it, revealing cells one at a time. It has no key and is never scored; print shows every cell. Uses backup envelope 11.",
+    modelAnswer: "{ text (up to 4000 characters), checklist:[1 to 8 required parts, each up to 200 characters] }. For a short answer: the learner writes an answer (kept up to 2000 characters), reveals the model answer, ticks the parts they covered and marks themselves. No key, never auto-graded; print shows the model answer and the parts in the answers section. Cannot be combined with check, table or readings. Uses backup envelope 11.",
     readings: "two or more readings make the item disputed; give each reading its own check and no question-level check",
-    collected: "collected or graded work: ref only, no steps, teach, check, table, patternTable or readings",
+    collected: "collected or graded work: ref only, no steps, teach, check, table, patternTable, modelAnswer or readings",
   },
   note: "Call validate_study_sheet for exact limits per visual. Read teaching_guidance before drafting.",
 };

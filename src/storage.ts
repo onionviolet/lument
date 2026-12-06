@@ -1,7 +1,7 @@
 import { requestIdPattern, validReadingAssignments, importReadingItem } from "./reading-intake";
 import { validReadingSchedule } from "./reading-schedule";
 import { usesGuideRef, usesRunParts, validateAssessmentWorkspace } from "./assessment";
-import { GUIDE_FIELDS, usesPatternTable, validateGuideWorkspace } from "./guide";
+import { GUIDE_FIELDS, usesLateSheetFields, validateGuideWorkspace } from "./guide";
 import { validateExamProfiles } from "./exam-profile";
 import { hasFiledCollections, validateCollectionFilings } from "./collection-filing";
 import { validArtifact, validConfiguration } from "./ai-validation";
@@ -440,8 +440,8 @@ export function validate(
     // Guide records exist only from envelope 8; an older envelope carrying them is not ours.
     if (version < 8 && GUIDE_FIELDS.some((k) => (w[k]?.length ?? 0) > 0)) return fail();
     validateGuideWorkspace(w as Workspace);
-    // Pattern tables on guide sheets exist only from envelope 11.
-    if (version < 11 && usesPatternTable(w as Workspace)) return fail();
+    // Pattern tables and model answers on guide sheets exist only from envelope 11.
+    if (version < 11 && usesLateSheetFields(w as Workspace)) return fail();
   } catch {
     return fail();
   }

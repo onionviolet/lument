@@ -14,7 +14,13 @@ import {
   importGuide,
   itemView,
   keyMark,
+  answerKey,
+  modelKey,
+  modelResponse,
   patternKey,
+  readAnswer,
+  readModelState,
+  writeAnswer,
   policyFor,
   progressFor,
   recordAttempt,
@@ -29,6 +35,7 @@ import {
 import { profileWindows, type ProfileWindow } from "./exam-profile";
 import { checkKeyText, inline, refText, visualDocument, type FillTable, type StudySheet, type Visual } from "./study-sheet";
 import { draftQuestionFromGuideItem } from "./guide-question";
+import { ModelAnswerWidget } from "./ModelAnswerWidget";
 import { PatternTableWidget } from "./PatternTableWidget";
 import { StudySheetView, readSheetFile } from "./StudySheetView";
 
@@ -614,6 +621,41 @@ function GuideItem({
               }
             />
           )}
+          {view.modelAnswer && (
+            <ModelAnswerWidget
+              id={q.id}
+              model={view.modelAnswer}
+              draft={readAnswer(progress.widgets[answerKey(view.key)])}
+              saved={progress.widgets[modelKey(view.key)] ?? []}
+              onDraft={(text) => {
+                const next = writeAnswer(text);
+                change(
+                  saveProgress(w, guide, (p) => {
+                    const { [answerKey(view.key)]: _old, ...rest } = p.widgets;
+                    return { widgets: next.length ? { ...rest, [answerKey(view.key)]: next } : rest };
+                  }),
+                );
+              }}
+              onState={(next) =>
+                change(
+                  saveProgress(w, guide, (p) => {
+                    const { [modelKey(view.key)]: _old, ...rest } = p.widgets;
+                    return { widgets: next.length ? { ...rest, [modelKey(view.key)]: next } : rest };
+                  }),
+                )
+              }
+              onMark={(ok) =>
+                record(
+                  recordAttempt(w, guide, revisionId, view, {
+                    part: "self",
+                    response: modelResponse(view.modelAnswer!, readModelState(view.modelAnswer!, progress.widgets[modelKey(view.key)])),
+                    correct: ok,
+                    mark: "self",
+                  }),
+                )
+              }
+            />
+          )}
           {view.table && <FillTableWidget w={w} guide={guide} revisionId={revisionId} view={view} table={view.table} progress={progress} record={record} change={change} />}
           {view.check && (
             <form
@@ -675,7 +717,7 @@ function GuideItem({
                     )}
                     {view.check && <p className="small">Key: {checkKeyText(view.check)}</p>}
                     <Html as="p" className="guide-teach" text={"**Teach:** " + view.teach} />
-                    {!view.check && !view.table && (
+                    {!view.check && !view.table && !view.modelAnswer && (
                       <div className="row wrap">
                         <span className="small">Mark yourself:</span>
                         {[true, false].map((ok) => (
