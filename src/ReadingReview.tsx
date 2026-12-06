@@ -2,6 +2,19 @@ import { useState } from "react";
 import type { Course } from "./model";
 import type { ReadingImport } from "./reading-intake";
 import { Modal, useMediaUrl } from "./ui-core";
+import { PreviewNote } from "./preview-note";
+
+const READING_PREVIEW_CHARS = 1400;
+
+export function ReadingTextPreview({ text }: { text: string }) {
+  return (
+    <details>
+      <summary>Preview extracted text</summary>
+      <p>{text.slice(0, READING_PREVIEW_CHARS)}</p>
+      <PreviewNote total={text.length} shown={READING_PREVIEW_CHARS} />
+    </details>
+  );
+}
 
 type Pending = Extract<ReadingImport, { status: "pending" }>;
 
@@ -48,7 +61,7 @@ export function ReadingReview({ drafts, courses, decide }: {
           </ul>
           {original && original !== "missing:" && <p><a href={original} download={revision?.name}>Download original PDF</a></p>}
           {original === "missing:" && <p role="alert">The original PDF is missing. Decline this import and queue the file again with a new request ID.</p>}
-          {revision?.text && <details><summary>Preview extracted text</summary><p>{revision.text.slice(0, 1400)}</p></details>}
+          {revision?.text && <ReadingTextPreview text={revision.text} />}
           {!!revision?.extraction?.warnings.length && <ul>{revision.extraction.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>}
           <div className="row wrap">
             <button onClick={() => select(undefined)}>Review later</button>

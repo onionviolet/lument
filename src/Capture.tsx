@@ -8,6 +8,7 @@ import { sourceFileAccept, supportedSourceFile } from "./document-contract";
 import { storeMedia } from "./db";
 import { addDateLine, captureSuggestions } from "./capture-suggest";
 import { CaptureSuggestions } from "./CaptureSuggestions";
+import { PreviewNote } from "./preview-note";
 
 export function Capture({
   initialFile,
@@ -365,7 +366,10 @@ export function Capture({
                 alt="Selected photo preview"
               />
             ) : (
-              <pre className="capture-preview">{file.text.slice(0, 5000)}</pre>
+              <>
+                <pre className="capture-preview">{file.text.slice(0, 5000)}</pre>
+                <PreviewNote total={file.text.length} shown={5000} />
+              </>
             )}
             {file.extraction?.warnings.map((s, i) => (
               <p className="warning small" key={i}>
