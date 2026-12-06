@@ -11,13 +11,20 @@ import { polynomialCoefficients } from "./polynomial";
 import { profileWindows } from "./exam-profile";
 import {
   checkTranslation,
+  firstDifference,
   isSheetV2,
+  outputHash,
+  outputMatches,
+  traceCellMatches,
   translationHash,
   validateStudySheet,
   type CheckSpec,
+  type CodeListing,
   type FillTable,
+  type LineDifference,
   type ModelAnswer,
   type PatternTable,
+  type PredictOutput,
   type Reading,
   type SheetQuestion,
   type StudySheet,
@@ -53,7 +60,7 @@ export interface GuideAttempt {
   mode: "read" | "practice" | "timed";
   part: "check" | "table" | "self";
   /** The answer-format rule that graded it, for computed and printed keys. */
-  rule?: ChoiceRule | "fill-table-v1";
+  rule?: ChoiceRule | "fill-table-v1" | "trace-table-v1" | "predict-output-v1";
   response: string[];
   correct: boolean | null;
   mark: MarkSource;
@@ -239,6 +246,8 @@ export interface ItemView {
   patternTable?: PatternTable;
   modelAnswer?: ModelAnswer;
   translation?: TranslationBox;
+  code?: CodeListing;
+  predict?: PredictOutput;
   steps: string[];
   teach: string;
   readings: Reading[];
@@ -267,6 +276,8 @@ export function itemView(g: StudyGuide, revisionId: string, item: SheetQuestion,
     patternTable: item.patternTable,
     modelAnswer: item.modelAnswer,
     translation: item.translation,
+    code: item.code,
+    predict: item.predict,
     steps: item.steps,
     teach: item.teach,
     readings,
@@ -309,10 +320,58 @@ export const askedCells = (t: FillTable) => t.rows.flatMap((r) => r.filter((c): 
 export function gradeTable(t: FillTable, entries: string[]) {
   const cells = askedCells(t).map((c, i) => {
     const e = entries[i] ?? "";
+    // A trace table compares typed text exactly (case matters, 3.0 is not 3); a plain table folds case and reads numbers as numbers.
+    if (t.trace) return !!e.trim() && traceCellMatches(c.ask, e);
     return typeof c.ask === "number" ? parseNumber(e) === c.ask : !!e.trim() && optionText(e) === optionText(c.ask);
   });
   return { cells, correct: cells.every(Boolean) };
 }
+/** The rule that graded a table, so a trace table is told apart from a plain one. */
+export const tableRule = (t: FillTable) => (t.trace ? ("trace-table-v1" as const) : ("fill-table-v1" as const));
+/** A trace table's attempt response: one entry per row (at most 30, each under the 2000-character limit), blanks joined with " | ". */
+export const traceResponse = (t: FillTable, entries: string[]): string[] => {
+  let n = 0;
+  return t.rows.flatMap((r) => {
+    const vals = r.filter((c) => c && typeof c === "object").map(() => (entries[n++] ?? "").slice(0, 80));
+    return vals.length ? [`${String(r[0]).slice(0, 80)}: ${vals.join(" | ")}`] : [];
+  });
+};
+/** A trace cell's label: "Value of i at Step 3, Q1". */
+export function traceLabel(t: FillTable, ri: number, ci: number, itemId: string): string {
+  const step = String(t.rows[ri][0]).trim();
+  const head = t.head[0].trim();
+  const at = step.toLowerCase().startsWith(head.toLowerCase()) ? step : `${head} ${step}`;
+  return `Value of ${t.head[ci].trim()} at ${at}, ${itemId}`;
+}
+
+// ---------- SG5: predict the output ----------
+/** The typed prediction: at most PREDICT_MAX characters in widget entries, with a visible counter. */
+export const predictKey = (viewKey: string) => viewKey + "#predict";
+/** Last check and reveal flag: `c:<hash of the checked text>` and `shown`. */
+export const predictStateKey = (viewKey: string) => viewKey + "#pstate";
+export interface PredictState {
+  /** Fingerprint of the output that was last checked, or null. */
+  checked: string | null;
+  shown: boolean;
+}
+export function readPredictState(saved: string[] = []): PredictState {
+  let checked: string | null = null;
+  for (const e of saved) {
+    const c = /^c:([0-9a-f]{8})$/.exec(e);
+    if (c) checked = c[1];
+  }
+  return { checked, shown: saved.includes("shown") };
+}
+const encodePredict = (st: PredictState) => [...(st.checked ? ["c:" + st.checked] : []), ...(st.shown ? ["shown"] : [])];
+export const checkPredictState = (saved: string[] | undefined, text: string): string[] => encodePredict({ ...readPredictState(saved), checked: outputHash(text) });
+export const revealPredict = (saved: string[] | undefined): string[] => encodePredict({ ...readPredictState(saved), shown: true });
+/** What the last check says about the text now typed: null when no check was made or the text changed since. */
+export const currentPredictCheck = (p: PredictOutput, st: PredictState, text: string): boolean | null =>
+  st.checked && st.checked === outputHash(text) ? outputMatches(p.expected, text) : null;
+/** The learner's output against the guide's key. The code is never run. */
+export const gradePredict = (p: PredictOutput, text: string): { correct: boolean; rule: "predict-output-v1" } => ({ correct: !!text.trim() && outputMatches(p.expected, text), rule: "predict-output-v1" });
+/** The first differing line, for after the learner asks to see the answer. */
+export const predictDifference = (p: PredictOutput, text: string): LineDifference | null => firstDifference(p.expected, text);
 
 // ---------- GL3: one attempt history ----------
 export function recordAttempt(
@@ -320,7 +379,7 @@ export function recordAttempt(
   g: StudyGuide,
   revisionId: string,
   view: ItemView,
-  a: { part: GuideAttempt["part"]; response: string[]; correct: boolean | null; rule?: GuideAttempt["rule"]; mark: MarkSource; proposal?: string; now?: number },
+  a: { part: GuideAttempt["part"]; response: string[]; correct: boolean | null; rule?: GuideAttempt["rule"]; mark: MarkSource; proposal?: string; now?: number; assisted?: boolean },
 ): Workspace {
   if (view.collected) throw new Error("Collected work is not checked or marked in Lumen.");
   if (a.mark === "ai-proposal" && a.correct !== null) throw new Error("AI feedback is a proposal, never a mark.");
@@ -340,7 +399,7 @@ export function recordAttempt(
     ...(a.proposal ? { proposal: a.proposal } : {}),
     ...(view.reading !== undefined ? { reading: view.reading } : {}),
     scored: !view.disputed && a.mark !== "ai-proposal",
-    assisted: (progress.revealed[view.key] ?? 0) > 0,
+    assisted: (progress.revealed[view.key] ?? 0) > 0 || a.assisted === true,
     time: a.now ?? Date.now(),
   };
   return { ...w, guideAttempts: [...(w.guideAttempts || []), attempt] };
@@ -544,7 +603,7 @@ export const suggestedTranslationMark = (check: boolean[] | null): boolean | nul
 export const translationResponse = (t: TranslationBox, check: boolean[] | null): string[] =>
   check ? t.required.map((r, i) => `${check[i] ? "Found" : "Not found"}: ${r.label}`.slice(0, 200)) : [];
 
-// Study-sheet fields added after envelope 10 (pattern tables, model answers, translation boxes) exist only from
+// Study-sheet fields added after envelope 10 (pattern tables, model answers, translation boxes, code listings, predict blocks, trace tables) exist only from
 // backup envelope 11: builds that read 8 to 10 would accept the field and drop its widget, so
 // they must refuse the backup instead. Detected from the stored sheets' structure (every
 // revision, and sheet-kind study files), never from text.
@@ -560,8 +619,19 @@ const usesSheetField = (field: string) => (w: Pick<Workspace, "guides" | "studyF
 export const usesPatternTable = usesSheetField("patternTable");
 export const usesModelAnswer = usesSheetField("modelAnswer");
 export const usesTranslation = usesSheetField("translation");
+/** Code listings (and so predict blocks, which need one) and trace tables (a `trace` flag inside a question's table). */
+export const usesCode = (w: Pick<Workspace, "guides" | "studyFiles" | "studyFileProposals">) => usesSheetField("code")(w) || usesSheetField("predict")(w);
+const sheetUsesTrace = (s: unknown) => isObj(s) && Array.isArray(s.questions) && s.questions.some((q: unknown) => isObj(q) && isObj(q.table) && q.table.trace !== undefined);
+const bodyUsesTrace = (c: unknown) => {
+  if (!isObj(c) || c.kind !== "sheet" || typeof c.body !== "string") return false;
+  try { return sheetUsesTrace(JSON.parse(c.body.replace(/^\uFEFF/, ""))); } catch { return false; }
+};
+export const usesTrace = (w: Pick<Workspace, "guides" | "studyFiles" | "studyFileProposals">) =>
+  (w.guides || []).some((g) => Array.isArray(g?.revisions) && g.revisions.some((r) => sheetUsesTrace(r?.sheet))) ||
+  (w.studyFiles || []).some((f) => (Array.isArray(f?.revisions) ? f.revisions : []).some(bodyUsesTrace)) ||
+  (w.studyFileProposals || []).some((p) => p?.status === "pending" && bodyUsesTrace(p.content));
 /** Any study-sheet field that needs envelope 11. */
-export const usesLateSheetFields = (w: Pick<Workspace, "guides" | "studyFiles" | "studyFileProposals">) => usesPatternTable(w) || usesModelAnswer(w) || usesTranslation(w);
+export const usesLateSheetFields = (w: Pick<Workspace, "guides" | "studyFiles" | "studyFileProposals">) => usesPatternTable(w) || usesModelAnswer(w) || usesTranslation(w) || usesCode(w) || usesTrace(w);
 export const GUIDE_FIELDS = ["guides", "guideAttempts", "guideProgress", "coursePolicies"] as const;
 export const hasGuideRecords = (w: Workspace) => GUIDE_FIELDS.some((k) => (w[k]?.length ?? 0) > 0);
 

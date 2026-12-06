@@ -26,6 +26,11 @@ import {
   translationResponse,
   translationStateKey,
   TRANSLATION_MAX,
+  predictKey,
+  predictStateKey,
+  tableRule,
+  traceLabel,
+  traceResponse,
   writeAnswer,
   policyFor,
   progressFor,
@@ -39,10 +44,12 @@ import {
   type StudyGuide,
 } from "./guide";
 import { profileWindows, type ProfileWindow } from "./exam-profile";
-import { checkKeyText, inline, refText, visualDocument, type FillTable, type StudySheet, type Visual } from "./study-sheet";
+import { PREDICT_MAX, checkKeyText, inline, refText, visualDocument, type FillTable, type StudySheet, type Visual } from "./study-sheet";
 import { draftQuestionFromGuideItem } from "./guide-question";
 import { ModelAnswerWidget } from "./ModelAnswerWidget";
+import { CodeBlock } from "./CodeBlock";
 import { PatternTableWidget } from "./PatternTableWidget";
+import { PredictOutputWidget } from "./PredictOutputWidget";
 import { TranslationBoxWidget } from "./TranslationBoxWidget";
 import { StudySheetView, readSheetFile } from "./StudySheetView";
 
@@ -529,8 +536,11 @@ function VisualFrame({ visual, label }: { visual: Visual | Visual[]; label: stri
   );
 }
 
-const markLabel = (a: GuideAttempt) =>
-  a.mark === "self" ? "self-marked" : a.mark === "printed-key" ? "printed key" : a.mark === "computed-key" ? "computed key" : "AI proposal, not a mark";
+const markLabel = (a: GuideAttempt) => {
+  const base = a.mark === "self" ? "self-marked" : a.mark === "printed-key" ? "printed key" : a.mark === "computed-key" ? "computed key" : "AI proposal, not a mark";
+  // A key on a code item is the guide's own: Lumen never runs the code.
+  return a.rule === "predict-output-v1" || a.rule === "trace-table-v1" ? `${base} from the guide, code not run` : base;
+};
 
 function GuideItem({
   w,
@@ -566,6 +576,13 @@ function GuideItem({
   const setCollected = (on: boolean) =>
     change(savePolicy(w, { ...policy, collected: on ? [...policy.collected, `${guide.id}/${q.id}`] : policy.collected.filter((k) => k !== `${guide.id}/${q.id}`) }));
   const last = attempts.at(-1);
+  // The typed output and the check or reveal state are written together, so neither overwrites the other.
+  const savePredict = (base: Workspace, text: string, state: string[]) =>
+    saveProgress(base, guide, (p) => {
+      const { [predictKey(view.key)]: _t, [predictStateKey(view.key)]: _s, ...rest } = p.widgets;
+      const next = writeAnswer(text, PREDICT_MAX);
+      return { widgets: { ...rest, ...(next.length ? { [predictKey(view.key)]: next } : {}), ...(state.length ? { [predictStateKey(view.key)]: state } : {}) } };
+    });
 
   return (
     <article tabIndex={-1} className={`guide-item${view.collected ? " collected" : ""}`} id={`guide-item-${q.id}`} aria-labelledby={`guide-q-${q.id}`}>
@@ -613,6 +630,7 @@ function GuideItem({
               </div>
             </div>
           )}
+          {view.code && <CodeBlock id={q.id} code={view.code} />}
           {view.patternTable && (
             <PatternTableWidget
               id={q.id}
@@ -690,6 +708,36 @@ function GuideItem({
               onMark={(ok, response) => record(recordAttempt(w, guide, revisionId, view, { part: "self", response, correct: ok, mark: "self" }))}
             />
           )}
+          {view.predict && (
+            <PredictOutputWidget
+              id={q.id}
+              predict={view.predict}
+              draft={readAnswer(progress.widgets[predictKey(view.key)], PREDICT_MAX)}
+              saved={progress.widgets[predictStateKey(view.key)] ?? []}
+              onDraft={(text) => {
+                const next = writeAnswer(text, PREDICT_MAX);
+                change(
+                  saveProgress(w, guide, (p) => {
+                    const { [predictKey(view.key)]: _old, ...rest } = p.widgets;
+                    return { widgets: next.length ? { ...rest, [predictKey(view.key)]: next } : rest };
+                  }),
+                );
+              }}
+              onSave={(text, state) => change(savePredict(w, text, state))}
+              onCheck={(text, state, correct, assisted) =>
+                record(
+                  recordAttempt(savePredict(w, text, state), guide, revisionId, view, {
+                    part: "check",
+                    response: [text.slice(0, PREDICT_MAX)],
+                    correct,
+                    rule: "predict-output-v1",
+                    mark: keyMark(view.predict!.key),
+                    assisted,
+                  }),
+                )
+              }
+            />
+          )}
           {view.table && <FillTableWidget w={w} guide={guide} revisionId={revisionId} view={view} table={view.table} progress={progress} record={record} change={change} />}
           {view.check && (
             <form
@@ -751,7 +799,7 @@ function GuideItem({
                     )}
                     {view.check && <p className="small">Key: {checkKeyText(view.check)}</p>}
                     <Html as="p" className="guide-teach" text={"**Teach:** " + view.teach} />
-                    {!view.check && !view.table && !view.modelAnswer && !view.translation && (
+                    {!view.check && !view.table && !view.modelAnswer && !view.translation && !view.predict && (
                       <div className="row wrap">
                         <span className="small">Mark yourself:</span>
                         {[true, false].map((ok) => (
@@ -831,13 +879,15 @@ function FillTableWidget({
     if (next.join("\u0000") !== saved.join("\u0000")) change(saveProgress(w, guide, (p) => ({ widgets: { ...p.widgets, [view.key]: next } })));
   };
   let n = 0;
+  const trace = table.trace === true;
   return (
-    <div className="guide-table">
+    <div className={`guide-table${trace ? " guide-trace" : ""}`}>
+      <div className="quiz-table-wrap">
       <table className="quiz-table">
         <thead>
           <tr>
             {table.head.map((h, i) => (
-              <th key={i}>{h}</th>
+              <th key={i} scope="col">{h}</th>
             ))}
           </tr>
         </thead>
@@ -845,14 +895,14 @@ function FillTableWidget({
           {table.rows.map((r, ri) => (
             <tr key={ri}>
               {r.map((c, ci) => {
-                if (!c || typeof c !== "object") return <td key={ci}>{String(c)}</td>;
+                if (!c || typeof c !== "object") return trace && ci === 0 ? <th key={ci} scope="row" data-label={table.head[ci]}>{String(c)}</th> : <td key={ci} data-label={table.head[ci]}>{String(c)}</td>;
                 const i = n++;
                 return (
-                  <td key={ci} className={cells ? (cells[i] ? "guide-cell-ok" : "guide-cell-miss") : undefined}>
+                  <td key={ci} data-label={table.head[ci]} className={cells ? (cells[i] ? "guide-cell-ok" : "guide-cell-miss") : undefined}>
                     <input
-                      aria-label={`${view.item.id} row ${ri + 1}, ${table.head[ci]}`}
+                      aria-label={trace ? traceLabel(table, ri, ci, view.item.id) : `${view.item.id} row ${ri + 1}, ${table.head[ci]}`}
                       value={entries[i]}
-                      inputMode="decimal"
+                      {...(trace ? { maxLength: 200, autoComplete: "off", autoCapitalize: "off", spellCheck: false } : { inputMode: "decimal" as const })}
                       onChange={(e) => {
                         const next = entries.slice();
                         next[i] = e.target.value;
@@ -868,13 +918,15 @@ function FillTableWidget({
           ))}
         </tbody>
       </table>
+      </div>
+      {trace && <p className="muted small">Type each value as the code holds it at that step. Case and digits must match the guide's key, so 3.0 is not 3. Lumen does not run the code.</p>}
       {table.caption && <p className="muted small">{table.caption}</p>}
       <button
         disabled={entries.every((e) => !e.trim())}
         onClick={() => {
           const g = gradeTable(table, entries);
           const withState = saveProgress(w, guide, (p) => ({ widgets: { ...p.widgets, [view.key]: entries } }));
-          record(recordAttempt(withState, guide, revisionId, view, { part: "table", response: entries, correct: g.correct, rule: "fill-table-v1", mark: keyMark(table.key) }));
+          record(recordAttempt(withState, guide, revisionId, view, { part: "table", response: trace ? traceResponse(table, entries) : entries, correct: g.correct, rule: tableRule(table), mark: keyMark(table.key) }));
           setCells(g.cells);
         }}
       >

@@ -32,6 +32,30 @@ export interface FillTable {
   rows: FillCell[][];
   caption?: string;
   key: KeySource;
+  /**
+   * A trace table: rows are steps, columns are variables, and the first column names the step
+   * (given, never a blank). Up to 12 columns and 30 rows. Blanks are typed text and are compared
+   * exactly after `normalizeOutput` (case matters, "3.0" is not "3"), against the author's key.
+   * The code is never run. Needs a `code` listing. v2 only.
+   */
+  trace?: true;
+}
+/**
+ * A read-only code listing shown with a question. It is only displayed, never run or parsed:
+ * `language` is a label for the learner. v2 only.
+ */
+export interface CodeListing {
+  language: string;
+  text: string;
+}
+/**
+ * Predict the output: the learner types what the `code` prints and Lumen compares it with
+ * `expected`, the output the guide's author worked out (or the source prints). The code is never
+ * run; the key is the guide's. Compared after `normalizeOutput`. Needs `code`. v2 only.
+ */
+export interface PredictOutput {
+  expected: string;
+  key: KeySource;
 }
 /**
  * A pattern table (for example a grammar pattern with Pattern, Example, Pinyin and Meaning
@@ -128,6 +152,8 @@ export interface SheetQuestion {
   patternTable?: PatternTable;
   modelAnswer?: ModelAnswer;
   translation?: TranslationBox;
+  code?: CodeListing;
+  predict?: PredictOutput;
   /** Collected or graded work: shown for its location only, never solved or keyed. */
   collected?: boolean;
   /** Selected source or note this question is grounded in (AI-drafted sheets). */
@@ -260,17 +286,28 @@ export function checkProblem(c: unknown): string | null {
 
 function tableProblem(t: unknown): string | null {
   const o = t as Record<string, any>;
-  if (!o || typeof o !== "object" || !onlyKeys(o, ["head", "rows", "caption", "key"])) return "table must have head, rows, key and an optional caption";
+  if (!o || typeof o !== "object" || !onlyKeys(o, ["head", "rows", "caption", "key", "trace"])) return "table must have head, rows, key and an optional caption";
   if (!KEY_SOURCES.has(o.key)) return "table.key must be computed or printed";
-  if (!(Array.isArray(o.head) && o.head.length >= 1 && o.head.length <= 8 && o.head.every((h: unknown) => isStr(h, 80)))) return "table.head must be 1 to 8 short headings";
+  if (o.trace !== undefined && o.trace !== true) return "table.trace must be true";
+  const trace = o.trace === true;
+  const cols = trace ? TRACE_COLS : 8;
+  const maxRows = trace ? TRACE_ROWS : 20;
+  if (!(Array.isArray(o.head) && o.head.length >= (trace ? 2 : 1) && o.head.length <= cols && o.head.every((h: unknown) => isStr(h, 80) && (!trace || (h as string).trim()))))
+    return trace ? `a trace table's head must be 2 to ${TRACE_COLS} short headings: the step, then each variable` : "table.head must be 1 to 8 short headings";
   if (o.caption !== undefined && !isStr(o.caption, 200)) return "table.caption must be short text";
   const cell = (c: any) =>
     (typeof c === "number" && Number.isFinite(c)) ||
     isStr(c, 200) ||
     (c && typeof c === "object" && onlyKeys(c, ["ask"]) && ((typeof c.ask === "number" && Number.isFinite(c.ask)) || (isStr(c.ask, 200) && c.ask.trim())));
-  if (!(Array.isArray(o.rows) && o.rows.length >= 1 && o.rows.length <= 20 && o.rows.every((r: unknown) => Array.isArray(r) && r.length === o.head.length && r.every(cell))))
-    return "table.rows must be 1 to 20 rows, one cell per heading";
-  if (!o.rows.some((r: any[]) => r.some((c) => c && typeof c === "object"))) return "table needs at least one { ask } cell";
+  if (!(Array.isArray(o.rows) && o.rows.length >= 1 && o.rows.length <= maxRows && o.rows.every((r: unknown) => Array.isArray(r) && r.length === o.head.length && r.every(cell))))
+    return trace ? `a trace table's rows must be 1 to ${TRACE_ROWS} rows, one cell per heading` : "table.rows must be 1 to 20 rows, one cell per heading";
+  const blanks = o.rows.reduce((n: number, r: any[]) => n + r.filter((c) => c && typeof c === "object").length, 0);
+  if (!blanks) return "table needs at least one { ask } cell";
+  if (trace) {
+    if (blanks > TRACE_BLANKS) return `a trace table takes at most ${TRACE_BLANKS} blank cells`;
+    if (o.rows.some((r: any[]) => (r[0] && typeof r[0] === "object") || (typeof r[0] === "string" && !r[0].trim()))) return "a trace table's first column names the step and is always given";
+    if (o.rows.some((r: any[]) => r.some((c) => c && typeof c === "object" && !traceCellText(String(c.ask))))) return "a trace table's blank cells need a non-empty key";
+  }
   return null;
 }
 
@@ -293,6 +330,81 @@ export function modelAnswerProblem(m: unknown): string | null {
   if (!isStr(o.text, 4000) || !o.text.trim()) return "modelAnswer.text must be non-empty text of at most 4000 characters";
   if (!(Array.isArray(o.checklist) && o.checklist.length >= 1 && o.checklist.length <= 8 && o.checklist.every((c: unknown) => isStr(c, 200) && (c as string).trim())))
     return "modelAnswer.checklist must be 1 to 8 short, non-empty required parts";
+  return null;
+}
+
+// ---------- Code reading: output normalisation and shape ----------
+export const CODE_MAX = 4000;
+export const CODE_LINES = 100;
+export const EXPECTED_MAX = 1000;
+export const EXPECTED_LINES = 40;
+/** The typed prediction is kept up to this many characters (never below EXPECTED_MAX, never above one stored entry set). */
+export const PREDICT_MAX = 2000;
+export const TRACE_COLS = 12;
+export const TRACE_ROWS = 30;
+export const TRACE_BLANKS = 200;
+/**
+ * Output as compared: CRLF and CR become LF, trailing whitespace on each line goes, and trailing
+ * blank lines (the final newline) go. Nothing else: case, leading spaces, inner blank lines and
+ * punctuation all count, because they are part of what a program prints. Nothing is run.
+ */
+export function normalizeOutput(text: string): string {
+  const lines = text.normalize("NFC").replace(/\r\n?/g, "\n").split("\n").map((l) => l.replace(/\s+$/u, ""));
+  while (lines.length && lines[lines.length - 1] === "") lines.pop();
+  return lines.join("\n");
+}
+export const outputMatches = (expected: string, got: string) => normalizeOutput(expected) === normalizeOutput(got);
+/** A trace cell is one typed line, so it is compared with outer spaces ignored as well. */
+export const traceCellText = (text: string) => normalizeOutput(text).trim();
+export const traceCellMatches = (key: string | number, got: string) => traceCellText(String(key)) === traceCellText(got);
+export interface LineDifference {
+  /** 1-based line of the first difference. */
+  line: number;
+  /** Null when the expected output has no such line. */
+  expected: string | null;
+  /** Null when the typed output has no such line. */
+  got: string | null;
+}
+/** First differing line of two outputs after normalisation, or null when they match. */
+export function firstDifference(expected: string, got: string): LineDifference | null {
+  const a = normalizeOutput(expected).split("\n");
+  const b = normalizeOutput(got).split("\n");
+  const ea = a.length === 1 && a[0] === "" ? [] : a;
+  const eb = b.length === 1 && b[0] === "" ? [] : b;
+  for (let i = 0; i < Math.max(ea.length, eb.length); i++) if (ea[i] !== eb[i]) return { line: i + 1, expected: ea[i] ?? null, got: eb[i] ?? null };
+  return null;
+}
+/** Short fingerprint of the output as compared, to tell whether a saved check still describes what is typed. */
+export function outputHash(text: string): string {
+  let h = 0x811c9dc5;
+  for (const ch of normalizeOutput(text)) {
+    h ^= ch.codePointAt(0)!;
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, "0");
+}
+const lineCount = (t: string) => t.split(/\r\n|\r|\n/).length;
+// eslint-disable-next-line no-control-regex
+const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+const LANGUAGE = /^[A-Za-z][A-Za-z0-9+#._-]{0,19}$/;
+/** Shape of a code listing. Checked wherever it appears, so a restored backup cannot carry a malformed one. */
+export function codeProblem(c: unknown): string | null {
+  const o = c as Record<string, any>;
+  if (!o || typeof o !== "object" || Array.isArray(o) || !onlyKeys(o, ["language", "text"])) return "code must have language and text";
+  if (!isStr(o.language, 20) || !LANGUAGE.test(o.language)) return "code.language must be a short name such as python";
+  if (!isStr(o.text, CODE_MAX) || !o.text.trim()) return `code.text must be non-empty text of at most ${CODE_MAX} characters`;
+  if (lineCount(o.text) > CODE_LINES) return `code.text must be at most ${CODE_LINES} lines`;
+  if (CONTROL.test(o.text)) return "code.text must not hold control characters";
+  return null;
+}
+/** Shape of a predict-the-output block. Shape only: it never runs anything. */
+export function predictProblem(p: unknown): string | null {
+  const o = p as Record<string, any>;
+  if (!o || typeof o !== "object" || Array.isArray(o) || !onlyKeys(o, ["expected", "key"])) return "predict must have expected and key";
+  if (!KEY_SOURCES.has(o.key)) return "predict.key must be computed or printed";
+  if (!isStr(o.expected, EXPECTED_MAX) || !normalizeOutput(o.expected).trim()) return `predict.expected must be non-empty text of at most ${EXPECTED_MAX} characters`;
+  if (lineCount(normalizeOutput(o.expected)) > EXPECTED_LINES) return `predict.expected must be at most ${EXPECTED_LINES} lines`;
+  if (CONTROL.test(o.expected)) return "predict.expected must not hold control characters";
   return null;
 }
 
@@ -416,7 +528,7 @@ function questionV2Problems(q: SheetQuestion): string[] {
     if (!q.ref) at("a collected item needs ref, its place in the source");
     if (Array.isArray(q.steps) && q.steps.length) at("collected work is never solved: remove its steps");
     if (q.teach) at("collected work is never solved: remove its Teach line");
-    if (q.check || q.table || q.patternTable || q.modelAnswer || q.translation || q.readings?.length) at("collected work is never keyed: remove its check, table, patternTable, modelAnswer, translation and readings");
+    if (q.check || q.table || q.patternTable || q.modelAnswer || q.translation || q.code || q.predict || q.readings?.length) at("collected work is never keyed: remove its check, table, patternTable, modelAnswer, translation, code, predict and readings");
     return errs;
   }
   if (q.check !== undefined) {
@@ -426,6 +538,17 @@ function questionV2Problems(q: SheetQuestion): string[] {
   if (q.table !== undefined) {
     const p = tableProblem(q.table);
     if (p) at(p);
+  }
+  if (q.code !== undefined) {
+    const p = codeProblem(q.code);
+    if (p) at(p);
+  }
+  if (q.table?.trace === true && q.code === undefined) at("a trace table needs the code listing it traces: add code");
+  if (q.predict !== undefined) {
+    const p = predictProblem(q.predict);
+    if (p) at(p);
+    else if (q.code === undefined) at("predict needs the code listing: add code");
+    else if (q.check || q.table || q.readings?.length || q.modelAnswer || q.translation) at("a predict block is keyed on its own: remove its check, table, readings, modelAnswer and translation");
   }
   if (q.modelAnswer !== undefined) {
     const p = modelAnswerProblem(q.modelAnswer);
@@ -495,6 +618,8 @@ export function validateStudySheet(sheet: unknown): string[] {
     }
     if (q.modelAnswer !== undefined && !v2) errs.push(`${q.id}: modelAnswer needs schema ${STUDY_SHEET_SCHEMA_V2}`);
     if (q.translation !== undefined && !v2) errs.push(`${q.id}: translation needs schema ${STUDY_SHEET_SCHEMA_V2}`);
+    for (const f of ["code", "predict"] as const) if (q[f] !== undefined && !v2) errs.push(`${q.id}: ${f} needs schema ${STUDY_SHEET_SCHEMA_V2}`);
+    if ((q.table as FillTable | undefined)?.trace !== undefined && !v2) errs.push(`${q.id}: a trace table needs schema ${STUDY_SHEET_SCHEMA_V2}`);
     if (!collected && (!Array.isArray(q.steps) || !q.steps.length)) errs.push(`${q.id}: at least one step is required`);
     if (!collected && (!isStr(q.teach, 4000) || !q.teach)) errs.push(`${q.id}: a Teach line is required`);
     if (Array.isArray(q.steps) && !q.steps.every((t) => isStr(t, 8000))) errs.push(`${q.id}: steps must be text`);
@@ -726,6 +851,8 @@ const CSS_V2 = `.ref{display:inline-block;background:#eef1f5;color:#333;border-r
 .ansline{margin:4pt 0 0;color:#555}.ansline span{display:inline-block;min-width:1.6in;border-bottom:.8pt solid #888}
 .coll{color:#a63c06;font-size:8.5pt;margin:3pt 0 0}.vt td.ask{min-width:28pt}.vt td.ask.key{background:#d3f9d8;font-weight:700}
 .ans{border-left:3pt solid #2b5bd7;padding:2pt 8pt;margin:6pt 0;break-inside:avoid}.ans .key{font-weight:700}.ans p{margin:2pt 0}
+.cd{margin:4pt 0}.cd .cl{font-size:8pt;color:#555}.cd pre{white-space:pre-wrap;overflow-wrap:anywhere;font:8.5pt/1.35 ui-monospace,Menlo,monospace;border:.8pt solid #888;padding:3pt 6pt;margin:2pt 0}
+.outbox{border:.8pt solid #888;min-height:.8in;margin:3pt 0}.ans pre{white-space:pre-wrap;overflow-wrap:anywhere;font:8.5pt/1.35 ui-monospace,Menlo,monospace;margin:2pt 0}
 .ans p.teach{color:#0b3b5c;background:#eef6fb;border-radius:4pt;padding:2pt 6pt}.rdlist{margin:2pt 0 0 14pt;padding:0}`;
 
 /** The source's own label and page, e.g. "Review 3 · p. 2". */
@@ -747,6 +874,9 @@ export function renderPatternTable(t: PatternTable): string {
   );
 }
 
+/** Print shows the listing as plain escaped text in a wrapping monospace box. */
+export const renderCode = (c: CodeListing) => `<div class="cd"><span class="cl">${esc(c.language)}</span><pre>${esc(c.text)}</pre></div>`;
+
 export function renderFillTable(t: FillTable, withKey: boolean): string {
   const cell = (c: FillCell) =>
     typeof c === "object"
@@ -765,6 +895,8 @@ function renderQuestionV2(q: SheetQuestion): string {
   let body = "";
   if (q.collected) body = '<p class="coll">Collected work. This guide does not solve or key it.</p>';
   else {
+    if (q.code) body += renderCode(q.code);
+    if (q.predict) body += '<p class="ansline">Output:</p><div class="outbox"></div>';
     if (q.table) body += renderFillTable(q.table, false);
     if (q.patternTable) body += renderPatternTable(q.patternTable);
     if (q.modelAnswer) body += '<p class="ansline">Your answer: <span>&nbsp;</span></p>';
@@ -788,6 +920,7 @@ function renderAnswerV2(q: SheetQuestion): string {
   let h = `<div class="ans"><p><b>${esc(q.id)}</b>${q.ref ? ` (${esc(refText(q.ref))})` : ""}</p>`;
   h += q.steps.map((s) => `<p>${inline(s)}</p>`).join("");
   if (q.table) h += renderFillTable(q.table, true);
+  if (q.predict) h += `<p><b>Expected output</b> (${q.predict.key === "printed" ? "printed key" : "computed key"}, code not run):</p><pre>${esc(normalizeOutput(q.predict.expected))}</pre>`;
   if (q.readings?.length) h += renderReadings(q.readings);
   if (q.modelAnswer)
     h += `<p><b>Model answer.</b> ${inline(q.modelAnswer.text)}</p><p><b>Required parts.</b></p><ul>${q.modelAnswer.checklist.map((c) => `<li>${inline(c)}</li>`).join("")}</ul>`;

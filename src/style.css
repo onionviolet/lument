@@ -5779,3 +5779,19 @@ button.diagram-marker {
 .guide-translation textarea { width: 100%; box-sizing: border-box; display: block; margin-top: 4px; }
 /* Typed text is normal weight: the label's bold must not reach the box. */
 .guide-model textarea, .guide-translation textarea { font-weight: 400; }
+/* SG5 code reading: a read-only listing and a predicted-output box share the code face used elsewhere; both scroll inside their own box. */
+.guide-code, .guide-predict { margin: 8px 0; min-width: 0; }
+.guide-code-lang { margin: 0 0 4px; color: var(--muted); }
+.guide-code pre, .guide-output-key { margin: 0; max-width: 100%; box-sizing: border-box; overflow: auto; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--soft); font-family: ui-monospace, SFMono-Regular, monospace; font-size: 13px; line-height: 1.6; text-align: left; white-space: pre; tab-size: 4; }
+.guide-code pre { counter-reset: code-line; }
+.guide-code pre:focus-visible, .guide-output-key:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.guide-code pre code { font-family: inherit; background: transparent; padding: 0; }
+.guide-code-line { display: block; min-height: 1.6em; }
+.guide-code-line::before { counter-increment: code-line; content: counter(code-line); display: inline-block; min-width: 2em; margin-right: 12px; text-align: right; color: var(--muted); user-select: none; }
+.guide-predict textarea { width: 100%; box-sizing: border-box; display: block; margin-top: 4px; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 13px; font-weight: 400; white-space: pre; overflow: auto; }
+.guide-predict [role="status"] { margin: 8px 0; }
+.guide-predict-shown { margin: 8px 0; }
+.guide-predict-shown:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.guide-predict-shown code { font-family: ui-monospace, SFMono-Regular, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.guide-trace .quiz-table th, .guide-trace .quiz-table td { white-space: nowrap; }
+.guide-trace input { width: 7em; font-family: ui-monospace, SFMono-Regular, monospace; }
