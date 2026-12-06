@@ -96,6 +96,8 @@ export function StudyGuides({
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
   const [sheetFile, setSheetFile] = useState<File | null>(null);
   const [reviewFile, setReviewFile] = useState<File | null>(null);
+  // Bumped after every import attempt so both file pickers remount empty and the same file can be picked again.
+  const [pickerKey, setPickerKey] = useState(0);
   const [courseId, setCourseId] = useState("");
   const [preview, setPreview] = useState<StudySheet | null>(null);
   const [previewError, setPreviewError] = useState("");
@@ -117,6 +119,10 @@ export function StudyGuides({
       setOpenId(result.guideId);
     } catch (e) {
       setMessage({ text: (e as Error).message, error: true });
+    } finally {
+      setSheetFile(null);
+      setReviewFile(null);
+      setPickerKey((k) => k + 1);
     }
   }
 
@@ -157,11 +163,11 @@ export function StudyGuides({
         <div className="guide-import-fields">
           <label>
             Guide file (.sheet.json)
-            <input type="file" accept=".json,application/json" aria-label="Guide file" onChange={(e) => setSheetFile(e.target.files?.[0] ?? null)} />
+            <input key={"sheet" + pickerKey} type="file" accept=".json,application/json" aria-label="Guide file" onChange={(e) => { setSheetFile(e.target.files?.[0] ?? null); setMessage(null); }} />
           </label>
           <label>
             Original review, optional (.md or .txt)
-            <input type="file" accept=".md,.markdown,.txt,text/plain,text/markdown" aria-label="Original review file" onChange={(e) => setReviewFile(e.target.files?.[0] ?? null)} />
+            <input key={"review" + pickerKey} type="file" accept=".md,.markdown,.txt,text/plain,text/markdown" aria-label="Original review file" onChange={(e) => { setReviewFile(e.target.files?.[0] ?? null); setMessage(null); }} />
           </label>
           {w.courses.length > 0 && (
             <label>
@@ -217,7 +223,9 @@ export function StudyGuides({
           </>}
         </>
       ) : (
-        <p className="muted">No study guides yet. Import a .sheet.json file above; the studio's examples folder has one to try.</p>
+        <p className="muted">
+          No study guides yet. A study sheet is a worked review saved as a .sheet.json file: each question comes with its steps and an answer you can check. To get one, ask your AI assistant to turn a review or practice set into a study sheet and save the file, then import it above.
+        </p>
       )}
     </section>
   );
