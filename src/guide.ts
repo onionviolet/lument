@@ -336,6 +336,21 @@ export const traceResponse = (t: FillTable, entries: string[]): string[] => {
     return vals.length ? [`${String(r[0]).slice(0, 80)}: ${vals.join(" | ")}`] : [];
   });
 };
+/** Most response entries one attempt keeps. Builds before December 5, 2026 refuse more than 40,
+ * so a plain table with more than 40 blanks records one entry per row instead (at most 20 rows),
+ * which every build can restore. */
+export const ATTEMPT_RESPONSES = 40;
+/** The most a stored attempt may hold when read back. Older builds recorded one entry per blank
+ * (up to 20 rows of 14 cells), so restore accepts those instead of refusing the whole backup. */
+export const ATTEMPT_RESPONSES_READ = 280;
+export const tableResponse = (t: FillTable, entries: string[]): string[] => {
+  if (entries.length <= ATTEMPT_RESPONSES) return entries;
+  let n = 0;
+  return t.rows.flatMap((r, ri) => {
+    const vals = r.filter((c) => c && typeof c === "object").map(() => (entries[n++] ?? "").slice(0, 120));
+    return vals.length ? [`Row ${ri + 1}: ${vals.join(" | ")}`.slice(0, 2000)] : [];
+  });
+};
 /** A trace cell's label: "Value of i at Step 3, Q1". */
 export function traceLabel(t: FillTable, ri: number, ci: number, itemId: string): string {
   const step = String(t.rows[ri][0]).trim();
@@ -503,7 +518,7 @@ export function validateGuideWorkspace(w: Workspace) {
     if ((a.mark === "self") !== (a.part === "self")) fail("self-marks must be labeled");
     if (a.proposal !== undefined && !str(a.proposal, 8000)) fail("attempt proposal");
     if (a.rule !== undefined && !nonempty(a.rule)) fail("attempt rule");
-    if (!Array.isArray(a.response) || a.response.length > 40 || !a.response.every((t) => str(t, 2000))) fail("attempt response");
+    if (!Array.isArray(a.response) || a.response.length > ATTEMPT_RESPONSES_READ || !a.response.every((t) => str(t, 2000))) fail("attempt response");
     if (a.reading !== undefined && !(Number.isSafeInteger(a.reading) && q!.readings?.[a.reading])) fail("attempt reading");
     if (typeof a.scored !== "boolean" || typeof a.assisted !== "boolean" || !fin(a.time)) fail("attempt flags");
   }
