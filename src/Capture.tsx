@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Workspace, Note, Source } from "./model";
 import { id } from "./model";
 import { Modal } from "./ui-core";
@@ -6,6 +6,8 @@ import { courseLink, safeWebsite } from "./course-workspace";
 import { readSourceFile, type ImportedDocument } from "./documents";
 import { sourceFileAccept, supportedSourceFile } from "./document-contract";
 import { storeMedia } from "./db";
+import { addDateLine, captureSuggestions } from "./capture-suggest";
+import { CaptureSuggestions } from "./CaptureSuggestions";
 
 export function Capture({
   initialFile,
@@ -39,6 +41,18 @@ export function Capture({
     [busy, setBusy] = useState(""),
     [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [dismissed, setDismissed] = useState<string[]>([]);
+  const courseField = useRef<HTMLSelectElement>(null),
+    noteField = useRef<HTMLTextAreaElement>(null);
+  const suggestions = useMemo(
+    () =>
+      captureSuggestions(
+        w.courses,
+        { title, body, link, fileName: file?.name },
+        { courseChosen: !!course, dismissed },
+      ),
+    [w.courses, title, body, link, file?.name, course, dismissed],
+  );
   const controller = useRef<AbortController | null>(null),
     captureId = useRef(id()),
     fileId = useRef(id()),
@@ -95,6 +109,9 @@ export function Capture({
   useEffect(() => {
     if (initialFile) void read(initialFile);
   }, [initialFile]);
+  function settle(key: string) {
+    setDismissed((d) => (d.includes(key) ? d : [...d, key]));
+  }
   async function save() {
     if (pending.current || (reading && !file)) return;
     if (link && !safeWebsite(link)) {
@@ -239,6 +256,7 @@ export function Capture({
           <label>
             Course
             <select
+              ref={courseField}
               value={course}
               onChange={(e) => {
                 setCourse(e.target.value);
@@ -283,6 +301,7 @@ export function Capture({
         <label>
           Note
           <textarea
+            ref={noteField}
             value={body}
             onChange={(e) => setBody(e.target.value)}
             placeholder="Your own words, questions or next step"
@@ -297,6 +316,26 @@ export function Capture({
             onChange={(e) => setLink(e.target.value)}
           />
         </label>
+        {suggestions.length > 0 && (
+          <CaptureSuggestions
+            suggestions={suggestions}
+            apply={(s) => {
+              settle(s.key);
+              if (s.kind === "course") {
+                setCourse(s.courseId);
+                setSource("");
+                setTimeout(() => courseField.current?.focus());
+              } else {
+                setBody((b) => addDateLine(b, s.line));
+                setTimeout(() => noteField.current?.focus());
+              }
+            }}
+            dismiss={(s) => {
+              settle(s.key);
+              setTimeout(() => noteField.current?.focus());
+            }}
+          />
+        )}
         {!reading && attachment}
         {busy && (
           <p role="status">
