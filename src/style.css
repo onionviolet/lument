@@ -951,6 +951,10 @@ summary {
   max-height: calc(100vh - 70px);
   overflow: auto;
 }
+/* The dialog itself takes focus when it has no control to offer first; it is not a control. */
+.modal:focus-visible {
+  outline: none;
+}
 .modal > .row h2 {
   margin: 0;
 }

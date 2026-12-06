@@ -1,5 +1,5 @@
 import { studyableCard } from "./engine";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Plus,
   ArrowUp,
@@ -14,7 +14,7 @@ import { newCard, id, type SetData, type Workspace, type Card } from "./model";
 import { Rich, Modal, MediaImage } from "./ui";
 import { storeMedia } from "./db";
 import { inlineMedia } from "./backup";
-import { importCards, csv } from "./imports";
+import { importCards, csv, importPreviewNote, IMPORT_PREVIEW_LIMIT } from "./imports";
 import { backup, download, setExport } from "./storage";
 import { editCard } from "./card-demand";
 import { DiagramEditor } from "./DiagramEditor";
@@ -30,9 +30,24 @@ export function Importer({
     [separator, setSeparator] = useState("\t"),
     [header, setHeader] = useState(false),
     [cards, setCards] = useState<Card[]>([]),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    asking = useRef(false);
+  // Esc, the backdrop and the close button all land here, so a long paste is not lost to a stray click.
+  const dismiss = async () => {
+    if (asking.current) return;
+    if (text.trim()) {
+      asking.current = true;
+      const discard = await askConfirm(
+        "You have pasted text that has not been added. Close and discard it?",
+        { title: "Discard this import?", confirmLabel: "Discard text", danger: true },
+      );
+      asking.current = false;
+      if (!discard) return;
+    }
+    close();
+  };
   return (
-    <Modal title="Import cards" close={close}>
+    <Modal title="Import cards" close={() => void dismiss()}>
       <p>
         Paste two columns, or open CSV / TSV. Quoted separators and multiline
         fields are supported. Review before adding.
@@ -43,12 +58,21 @@ export function Importer({
           type="file"
           accept=".csv,.tsv,.txt"
           onChange={async (e) => {
-            const f = e.target.files?.[0];
-            if (f) {
-              setText(await f.text());
+            const input = e.target,
+              f = input.files?.[0];
+            if (!f) return;
+            try {
+              const read = await f.text();
+              setText(read);
               setSeparator(f.name.endsWith(".csv") ? "," : "\t");
               setCards([]);
+              setError("");
+            } catch (err) {
+              setError(
+                `Could not read ${f.name}: ${(err as Error).message || "the file could not be opened"}. Your pasted text is unchanged; try the file again or paste its rows.`,
+              );
             }
+            input.value = "";
           }}
         />
       </label>
@@ -123,8 +147,11 @@ export function Importer({
           <p>
             {cards.length} cards ready. Edit the text above to fix formatting.
           </p>
+          {importPreviewNote(cards.length) && (
+            <p className="muted small">{importPreviewNote(cards.length)}</p>
+          )}
           <div className="preview-list">
-            {cards.slice(0, 50).map((c, i) => (
+            {cards.slice(0, IMPORT_PREVIEW_LIMIT).map((c, i) => (
               <div key={c.id}>
                 <b>
                   {i + 1}. {c.term}

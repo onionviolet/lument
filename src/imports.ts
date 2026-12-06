@@ -54,3 +54,9 @@ export const csv = (cards: Card[]) =>
   [["term", "definition"], ...cards.map((c) => [c.term, c.definition])]
     .map((r) => r.map((v) => '"' + v.replace(/"/g, '""') + '"').join(","))
     .join("\r\n");
+
+// The import preview lists this many cards; the note says so when more are ready.
+export const IMPORT_PREVIEW_LIMIT = 50;
+export function importPreviewNote(total: number, limit = IMPORT_PREVIEW_LIMIT): string {
+  return total > limit ? `Showing ${limit} of ${total} cards. All ${total} will be added.` : "";
+}
