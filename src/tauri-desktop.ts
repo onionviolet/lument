@@ -34,6 +34,8 @@ if (isTauri()) {
       switchFolder: (folder) => invoke("reader_switch", { folder }),
       forget: (folder) => invoke("reader_forget", { folder }),
       list: (directory) => invoke("reader_list", { directory }),
+      scan: (folder) => invoke("reader_scan", { folder }),
+      readStudyFile: (folder, name) => invoke("reader_scan_read", { folder, name }),
       open: (path) => invoke("reader_open", { path }),
       read: (path) => invoke("reader_read", { path }),
       onOpen: (callback) => subscribe("lumen:reader", callback),

@@ -273,6 +273,141 @@ fn list(app: &AppHandle, directory: &Path) -> Result<Vec<Entry>, String> {
     Ok(entries)
 }
 
+// Names and modification times of study files in a folder the learner linked. Never reads contents.
+const MAX_SCAN_ENTRIES: usize = 500;
+const MAX_STUDY_FILE_BYTES: u64 = 5 * 1024 * 1024;
+
+#[derive(Debug, serde::Serialize)]
+pub struct ScanEntry {
+    name: String,
+    // Milliseconds since the Unix epoch, comparable with Date.now().
+    modified: u64,
+}
+
+fn is_study_file(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    lower.ends_with(".sheet.json") || lower.ends_with(".md") || lower.ends_with(".markdown")
+}
+
+// The folder must already be linked (current or remembered). Nothing is switched or saved.
+fn linked_folder(state: &ReaderState, folder: &Path) -> Result<PathBuf, String> {
+    let known = state.folder.as_deref() == Some(folder)
+        || state.recent.iter().any(|entry| entry.folder == folder);
+    if !known {
+        return Err("Link that folder first.".into());
+    }
+    folder.canonicalize().map_err(error)
+}
+
+fn scan(root: &Path) -> Result<Vec<ScanEntry>, String> {
+    let mut found = Vec::new();
+    for entry in fs::read_dir(root).map_err(error)? {
+        let entry = entry.map_err(error)?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') || !is_study_file(&name) {
+            continue;
+        }
+        // Metadata only, following links so a link to a folder or a missing target is skipped.
+        let Ok(metadata) = fs::metadata(entry.path()) else { continue };
+        if !metadata.is_file() || metadata.len() > MAX_STUDY_FILE_BYTES {
+            continue;
+        }
+        let modified = metadata
+            .modified()
+            .ok()
+            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |elapsed| elapsed.as_millis() as u64);
+        found.push(ScanEntry { name, modified });
+    }
+    found.sort_by(|a, b| b.modified.cmp(&a.modified).then_with(|| a.name.cmp(&b.name)));
+    found.truncate(MAX_SCAN_ENTRIES);
+    Ok(found)
+}
+
+fn read_study_file(root: &Path, name: &str) -> Result<String, String> {
+    let relative = Path::new(name);
+    if relative.components().count() != 1 || !is_study_file(name) {
+        return Err("Choose a study file in the linked folder.".into());
+    }
+    let path = resolve(root, relative)?;
+    let mut bytes = Vec::new();
+    File::open(&path)
+        .map_err(error)?
+        .take(MAX_STUDY_FILE_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(error)?;
+    if bytes.len() as u64 > MAX_STUDY_FILE_BYTES {
+        return Err("Study files must be under 5 MB.".into());
+    }
+    String::from_utf8(bytes).map_err(|_| "This study file is not UTF-8 text.".into())
+}
+
+#[tauri::command]
+pub async fn reader_scan(app: AppHandle, folder: PathBuf) -> Result<Vec<ScanEntry>, String> {
+    tauri::async_runtime::spawn_blocking(move || scan(&linked_folder(&load(&app)?, &folder)?))
+        .await
+        .map_err(error)?
+}
+
+// Called only after the learner presses Import on one file.
+#[tauri::command]
+pub async fn reader_scan_read(app: AppHandle, folder: PathBuf, name: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        read_study_file(&linked_folder(&load(&app)?, &folder)?, &name)
+    })
+    .await
+    .map_err(error)?
+}
+
+#[cfg(test)]
+mod scan_tests {
+    use super::*;
+
+    fn temp(label: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("lumen-scan-{label}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn lists_only_study_file_names_and_times() {
+        let dir = temp("list");
+        for name in ["a.sheet.json", "b.md", "C.MARKDOWN", "notes.pdf", "x.pinyin.json", ".hidden.md", "plain.json"] {
+            fs::write(dir.join(name), "synthetic").unwrap();
+        }
+        fs::create_dir(dir.join("folder.md")).unwrap();
+        let mut names: Vec<_> = scan(&dir).unwrap().into_iter().map(|e| e.name).collect();
+        names.sort();
+        assert_eq!(names, ["C.MARKDOWN", "a.sheet.json", "b.md"]);
+        assert!(scan(&dir).unwrap().iter().all(|e| e.modified > 0));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn only_a_linked_folder_can_be_scanned() {
+        let dir = temp("linked");
+        let state = ReaderState { recent: vec![LinkedFolder { folder: dir.clone(), last: None }], ..Default::default() };
+        assert!(linked_folder(&state, &dir).is_ok());
+        assert!(linked_folder(&state, &dir.join("..")).is_err());
+        assert!(linked_folder(&ReaderState::default(), &dir).is_err());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn import_reads_one_named_study_file() {
+        let dir = temp("read");
+        fs::write(dir.join("lesson.md"), "# Lesson").unwrap();
+        fs::write(dir.join("secret.txt"), "no").unwrap();
+        let root = dir.canonicalize().unwrap();
+        assert_eq!(read_study_file(&root, "lesson.md").unwrap(), "# Lesson");
+        assert!(read_study_file(&root, "secret.txt").is_err());
+        assert!(read_study_file(&root, "../lesson.md").is_err());
+        assert!(read_study_file(&root, "sub/lesson.md").is_err());
+        fs::remove_dir_all(dir).unwrap();
+    }
+}
+
 #[tauri::command]
 pub fn reader_open(app: AppHandle, path: PathBuf) -> Result<ReaderState, String> {
     if path.is_absolute() {

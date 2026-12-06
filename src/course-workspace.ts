@@ -4,6 +4,7 @@ import type { ChoiceItem } from "./assessment";
 import { hasTag } from "./note-links";
 
 import { courseLink } from "./course-reference";
+import { readFolderNotices } from "./folder-notice";
 export { courseLink } from "./course-reference";
 import { readCourseGraph } from "./course-graph";
 
@@ -213,6 +214,8 @@ export type NavigationPreferences = {
   // Courses whose sidebar row is expanded. Per device, like pins.
   expanded?: string[];
   lessonFolders?: Record<string, string>;
+  // New-file notice per course: watch since this time, minus names the learner dismissed. Per device.
+  folderNotice?: Record<string, import("./folder-notice").FolderNotice>;
   // The sidebar is collapsed to an icon rail on this device.
   collapsed?: boolean;
 };
@@ -288,6 +291,7 @@ export function readNavigation(): NavigationPreferences {
         ? { lessonFolders: Object.fromEntries(Object.entries(x.lessonFolders)
             .filter((entry): entry is [string, string] => typeof entry[1] === "string" && !!entry[1])) }
         : {}),
+      ...(Object.keys(readFolderNotices(x.folderNotice)).length ? { folderNotice: readFolderNotices(x.folderNotice) } : {}),
       tabs:
         x.tabs && typeof x.tabs === "object"
           ? Object.fromEntries(

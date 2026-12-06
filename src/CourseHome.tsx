@@ -1,3 +1,4 @@
+import { FolderNoticeRow } from "./FolderNoticeRow";
 import type { OpenSource } from "./reading-intake";
 import { useState, type ReactNode } from "react";
 import { Pin, ArrowUpRight } from "lucide-react";
@@ -45,6 +46,7 @@ export function CourseHome({
   capture,
   addReading,
   lessonFolder,
+  folderNotice,
   setStudySetLink,
   onDelete,
   change,
@@ -80,6 +82,13 @@ export function CourseHome({
     link: (folder: string) => void;
     open: (folder: string) => void;
     browse: () => void;
+  };
+  // New files in the linked folder (detected by name and time only).
+  folderNotice?: {
+    folder: string;
+    files: import("./folder-notice").FolderEntry[];
+    importFile: (name: string) => void;
+    dismiss: (name: string) => void;
   };
   onDelete?: (course: Course) => void;
   change: (w: Workspace) => void;
@@ -178,6 +187,10 @@ export function CourseHome({
           </button>
         ))}
       </div>
+      {folderNotice && (
+        <FolderNoticeRow folder={folderNotice.folder} files={folderNotice.files}
+          importFile={folderNotice.importFile} dismiss={folderNotice.dismiss} />
+      )}
       {current === "Guide" && guide}
       {(current === "Readings" || current === "Cards" || current === "Quizzes") && (
         <label className="course-filter">
