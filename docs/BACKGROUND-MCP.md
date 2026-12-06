@@ -10,7 +10,7 @@ For Claude Code, register the server from the project that will use it with `cla
 
 ## Proposing a study file
 
-On a course-scoped connection, call `queue_study_file` with a relative `path` under its configured root and a stable `requestId`. Choose a study sheet JSON file or a UTF-8 Markdown lesson up to 5 MB. Reuse the request ID with the same file bytes and path. For changed content or a moved file, use a fresh request ID. The request produces a pending proposal in **Sources & notes**, where the learner can preview it, review a saved citation, and save or decline the proposal.
+On a course-scoped connection, call `queue_study_file` with a relative `path` under its configured root and a stable `requestId`. Choose a study sheet JSON file, a [recognition drill](RECOGNITION-DRILL.md) deck (`*.drill.json`) or a UTF-8 Markdown lesson up to 5 MB. Reuse the request ID with the same file bytes and path. For changed content or a moved file, use a fresh request ID. The request produces a pending proposal in **Sources & notes**, where the learner can preview it, review a saved citation, and save or decline the proposal.
 
 Call `get_study_file_receipt` with the request ID. Pending and declined receipts identify the request and its course. An accepted receipt supplies a stable `fileId`, `revisionId`, and `openHash` that opens that saved revision even after a newer revision is accepted. A different course receives an unknown receipt for that request. If the desktop cannot confirm a save, query the receipt again. Learners can use the same preview with a local file picker or selected folder while MCP is disconnected.
 

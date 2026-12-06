@@ -5927,3 +5927,7 @@ button.diagram-marker {
 }
 .today-plans-skipped { list-style: none; margin: 10px 0 0; padding: 0; }
 .today-plans-skipped li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 2px 0; }
+
+/* Recognition drill: keep the label and the authored answer on one line. */
+.recognition-answer { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; margin-bottom: 12px; }
+.recognition-answer p { margin: 0; }

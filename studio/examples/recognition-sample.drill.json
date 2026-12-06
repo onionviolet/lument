@@ -1,0 +1,124 @@
+{
+  "schema": "lumen-recognition-drill-1",
+  "id": "recognition-sample",
+  "title": "Recognition drill sample",
+  "subject": "Synthetic sample: counting, number theory and algorithm patterns",
+  "source": { "label": "Synthetic example written for Lumen", "note": "Not taken from any course. Replace with your own deck." },
+  "units": [
+    {
+      "id": "counting",
+      "title": "Counting",
+      "types": [
+        {
+          "id": "stars-bars",
+          "name": "Stars and bars",
+          "cues": ["identical items into distinct bins", "a sum of variables equals a total", "each variable at least 0 (or at least 1)"],
+          "method": "Count arrangements of n stars and k − 1 bars: C(n + k − 1, k − 1).",
+          "steps": [
+            "Name the n identical units and the k distinct bins (or variables).",
+            "If each bin needs at least m, give every bin m first and subtract km from n.",
+            "Answer C(n + k − 1, k − 1) with the remaining n."
+          ],
+          "examples": [
+            { "id": "muffins", "stem": "A bakery has 9 identical muffins to place on 4 different trays. A tray may stay empty. How many placements are there?", "answer": "C(12, 3) = 220" },
+            { "id": "tokens", "stem": "Split 10 identical tokens among 3 players so that each player gets at least one. How many ways?", "answer": "Give one each, then C(7 + 2, 2) = C(9, 2) = 36" }
+          ],
+          "generator": { "kind": "stars-bars", "maxTotal": 15, "maxParts": 4 }
+        },
+        {
+          "id": "combination",
+          "name": "Combination (choose a subset)",
+          "cues": ["choose a group, team or committee", "order does not matter", "no repeats"],
+          "method": "Count subsets: C(n, k) = n! / (k!(n − k)!).",
+          "steps": [
+            "Check that swapping two chosen items gives the same outcome.",
+            "Check that nobody is chosen twice.",
+            "Answer C(n, k)."
+          ],
+          "examples": [
+            { "id": "toppings", "stem": "A pizza place offers 8 toppings. How many pizzas with exactly 3 different toppings can you order?", "answer": "C(8, 3) = 56" }
+          ],
+          "generator": { "kind": "binomial", "maxN": 14 }
+        },
+        {
+          "id": "permutation",
+          "name": "Permutation (ordered arrangement)",
+          "cues": ["positions, ranks or roles are different", "order matters", "no repeats"],
+          "method": "Fill ordered slots: P(n, k) = n! / (n − k)!.",
+          "steps": [
+            "Check that swapping two chosen items gives a different outcome.",
+            "Multiply the choices for each slot: n, n − 1, …, n − k + 1."
+          ],
+          "examples": [
+            { "id": "podium", "stem": "Ten runners finish a race. In how many ways can gold, silver and bronze be awarded?", "answer": "10 · 9 · 8 = 720" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "number-theory",
+      "title": "Number theory",
+      "types": [
+        {
+          "id": "euclid-gcd",
+          "name": "Euclidean algorithm (gcd)",
+          "cues": ["greatest common divisor", "largest number dividing both"],
+          "method": "Divide, keep the remainder, repeat; the last nonzero remainder is the gcd.",
+          "steps": ["Write a = qb + r.", "Replace (a, b) with (b, r).", "Stop at remainder 0."],
+          "examples": [
+            { "id": "tiles", "stem": "What is the largest square tile that exactly covers a 84 cm by 126 cm floor with whole tiles?", "answer": "gcd(126, 84) = 42 cm" }
+          ],
+          "generator": { "kind": "gcd", "max": 600 }
+        },
+        {
+          "id": "mod-inverse",
+          "name": "Modular inverse",
+          "cues": ["solve ax ≡ 1 (mod m)", "inverse of a modulo m", "divide in modular arithmetic"],
+          "method": "Run the extended Euclidean algorithm on m and a and read off the coefficient of a.",
+          "steps": ["Confirm gcd(a, m) = 1.", "Run Euclid and back-substitute to get 1 = sm + ta.", "x = t mod m. Check a·x mod m = 1."],
+          "examples": [
+            { "id": "seven-mod-twenty", "stem": "Solve 7x ≡ 1 (mod 20) for 0 ≤ x < 20.", "answer": "x = 3, since 7 · 3 = 21 = 20 + 1" }
+          ],
+          "generator": { "kind": "mod-inverse", "maxModulus": 50 }
+        },
+        {
+          "id": "check-digit",
+          "name": "Weighted check digit",
+          "cues": ["ISBN, UPC or card number", "missing last digit", "detects a typing error"],
+          "method": "Weight the digits, sum, and choose the digit that makes the sum divisible by the modulus.",
+          "steps": ["Identify the scheme's weights and modulus.", "Compute the weighted sum of the known digits.", "Pick the check digit that completes a multiple of the modulus."],
+          "examples": [
+            { "id": "card-luhn", "stem": "A loyalty card number is 4 9 1 7 3 2 ? where ? is a Luhn check digit. Find ?.", "answer": "From the right, double 2, 7 and 9: values 4, 3, 5, 1, 9, 4 sum to 26, so ? = 4" }
+          ],
+          "generator": { "kind": "luhn-check", "digits": 8 }
+        }
+      ]
+    },
+    {
+      "id": "algorithm-patterns",
+      "title": "Algorithm patterns",
+      "types": [
+        {
+          "id": "binary-search",
+          "name": "Binary search",
+          "cues": ["sorted input", "find a position or boundary", "needs better than linear time"],
+          "method": "Keep a low and high index and halve the range each step.",
+          "steps": ["Confirm the predicate is monotone over the range.", "Test the middle and discard the half that cannot hold the answer.", "Stop when the range is empty or one element."],
+          "examples": [
+            { "id": "first-late", "stem": "Builds 1 to n are in order, and every build after the first broken one is also broken. Find the first broken build with few checks.", "answer": "Binary search on the build number: O(log n) checks" }
+          ]
+        },
+        {
+          "id": "hash-lookup",
+          "name": "Hash map lookup",
+          "cues": ["have I seen this before?", "pair that sums to a target", "count occurrences"],
+          "method": "Store seen values (or counts) in a hash map and look each new item up in O(1) average time.",
+          "steps": ["Decide what the key is.", "Scan once, checking the map before inserting.", "Return when the needed partner key is present."],
+          "examples": [
+            { "id": "duplicate-id", "stem": "Given an unsorted list of ticket IDs, report the first ID that appears twice.", "answer": "Scan once with a set of seen IDs: O(n) time" }
+          ]
+        }
+      ]
+    }
+  ]
+}
