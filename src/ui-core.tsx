@@ -135,6 +135,20 @@ export function DiagramImage({
   );
 }
 let openModals = 0;
+// Everything Tab can reach inside a dialog. Used for the initial focus fallback and the Tab trap.
+export const modalFocusable =
+  'button,input,select,textarea,summary,[href],[tabindex]:not([tabindex="-1"])';
+// Where Tab or Shift+Tab goes next inside a dialog, or null to let the browser move focus.
+// When focus is not on a listed control (the dialog itself, or nothing), Tab enters at the
+// first control and Shift+Tab at the last, so focus can never walk out behind the dialog.
+export function modalTabTarget<T>(els: T[], active: unknown, shift: boolean): T | null {
+  if (!els.length) return null;
+  const i = els.indexOf(active as T);
+  if (i < 0) return shift ? els[els.length - 1] : els[0];
+  if (shift && i === 0) return els[els.length - 1];
+  if (!shift && i === els.length - 1) return els[0];
+  return null;
+}
 export function Modal({
   title,
   children,
@@ -151,9 +165,16 @@ export function Modal({
     const shell = document.querySelector<HTMLElement>(".app-shell");
     openModals++;
     if (shell) shell.inert = true;
-    dialog.current
-      ?.querySelector<HTMLElement>("input:not([type=file]),textarea,select")
-      ?.focus();
+    // A text field first; else the first control; else the dialog itself, so Esc always
+    // reaches the dialog's key handler instead of a body the inert shell can no longer use.
+    const box = dialog.current;
+    (
+      box?.querySelector<HTMLElement>("input:not([type=file]),textarea,select") ??
+      Array.from(box?.querySelectorAll<HTMLElement>(modalFocusable) ?? []).find(
+        (x) => !x.hasAttribute("disabled"),
+      ) ??
+      box
+    )?.focus();
     return () => {
       openModals--;
       if (shell && !openModals) shell.inert = false;
@@ -168,23 +189,19 @@ export function Modal({
         aria-modal="true"
         aria-label={title}
         className="modal"
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
           if (e.key === "Escape") close();
           if (e.key === "Tab") {
             const els = Array.from(
-              e.currentTarget.querySelectorAll<HTMLElement>(
-                "button,input,select,textarea,[href]",
-              ),
+              e.currentTarget.querySelectorAll<HTMLElement>(modalFocusable),
             ).filter((x) => !x.hasAttribute("disabled"));
-            const i = els.indexOf(document.activeElement as HTMLElement);
-            if (e.shiftKey && i === 0) {
+            const next = modalTabTarget(els, document.activeElement, e.shiftKey);
+            if (next) {
               e.preventDefault();
-              els.at(-1)?.focus();
-            } else if (!e.shiftKey && i === els.length - 1) {
-              e.preventDefault();
-              els[0]?.focus();
-            }
+              next.focus();
+            } else if (!els.length) e.preventDefault();
           }
         }}
       >
