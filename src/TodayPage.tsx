@@ -7,12 +7,12 @@ import { useMemo, useState } from "react";
 import { courseCode, courseIndex } from "./course-index";
 import { scheduledQuestions } from "./weak-spots";
 import { guideReturns } from "./guide-progress";
-import { planSessions } from "./session-planner";
+import { planSessions, skippedProfiles } from "./session-planner";
 import type { StudyGuide } from "./guide";
 
 export default function Today({
   w, now: time, enabled, read, openNote, openSchedule, markRead,
-  resumeStudy, resumeQuiz, review, reviewQuestions, browse, add, openGuide, rehearse, folderNotices, openFolderCourse,
+  resumeStudy, resumeQuiz, review, reviewQuestions, browse, add, openGuide, rehearse, editProfile, folderNotices, openFolderCourse,
 }: {
   w: Workspace;
   now: number;
@@ -31,6 +31,8 @@ export default function Today({
   openGuide?: (guide: StudyGuide, block?: string) => void;
   /** Opens Practice › Questions with this exam profile chosen. */
   rehearse?: (profileId: string) => void;
+  /** Opens Practice › Questions with this exam profile chosen and its editor open. */
+  editProfile?: (profileId: string) => void;
   /** Courses with new files in a linked folder. Shown as one count line. */
   folderNotices?: { course: Course; count: number }[];
   openFolderCourse?: (course: Course) => void;
@@ -90,6 +92,7 @@ export default function Today({
   });
   const returns = useMemo(() => guideReturns(w, time), [w, time]);
   const plans = useMemo(() => planSessions(w, time).slice(0, 3), [w, time]);
+  const skipped = useMemo(() => skippedProfiles(w, time), [w, time]);
   for (const g of returns) rows.push({
     key: "guide:" + g.guide.id, kind: "review" as const,
     label: `Retry ${g.missed} missed ${g.missed === 1 ? "item" : "items"} in ${g.title}`,
@@ -215,11 +218,11 @@ export default function Today({
           ))}
         </p>
       )}
-      {plans.length > 0 && (
+      {(plans.length > 0 || skipped.length > 0) && (
         <section className="panel today-plans" aria-labelledby="today-plans">
           <h2 id="today-plans">Before your exams</h2>
-          <p className="muted small">Suggestions from your exam profiles, soonest exam first. Each says why it is here.</p>
-          <ul className="today-next-list" role="list">
+          {plans.length > 0 && <p className="muted small">Suggestions from your exam profiles, soonest exam first. Each says why it is here.</p>}
+          {plans.length > 0 && <ul className="today-next-list" role="list">
             {plans.map((p) => {
               const guide = p.firstGuideMiss && w.guides?.find((g) => g.id === p.firstGuideMiss!.guideId);
               return (
@@ -239,7 +242,20 @@ export default function Today({
                 </li>
               );
             })}
-          </ul>
+          </ul>}
+          {skipped.length > 0 && (
+            <ul className="today-plans-skipped muted small" role="list" aria-label="Saved exams without a suggestion">
+              {skipped.map((s) => (
+                <li key={s.profile.id}>
+                  <span>{s.reason}</span>
+                  {s.canEdit && editProfile && (
+                    <button className="quiet small" disabled={!enabled} onClick={() => editProfile(s.profile.id)}
+                      aria-label={`Edit profile ${s.profile.title}`}>Edit profile</button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       )}
       {today.upcoming.length > 0 && (

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { answerRun, checkPractice, newItem, saveCollection, startRun, type ChoiceItem } from "./assessment";
 import { newExamProfile, removeExamProfile, saveExamProfile, type ExamProfile } from "./exam-profile";
 import { blank, type Workspace } from "./model";
-import { planSessions } from "./session-planner";
+import { planSessions, skippedProfiles } from "./session-planner";
 import Today from "./TodayPage";
 
 const at = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h).getTime();
@@ -72,5 +72,51 @@ describe("session planner (XR5)", () => {
     expect(html).toContain('<h2 id="today-plans">Before your exams</h2>');
     expect(html).toContain("Rehearse SYNTHETIC quiz");
     expect(html).toContain("Exam tomorrow.");
+  });
+  describe("skipped profiles say why", () => {
+    const reasons = (w: Workspace) => skippedProfiles(w, NOW).map((x) => x.reason);
+    it("names a profile with no date", () => {
+      const { w } = base();
+      const next = saveExamProfile(w, newExamProfile("Midterm", undefined, 1, "m"), 1);
+      expect(reasons(next)).toEqual(["Midterm: no date set. Add one to get a suggestion."]);
+      expect(skippedProfiles(next, NOW)[0]).toMatchObject({ kind: "no-date", canEdit: true });
+    });
+    it("names a date that has passed", () => {
+      const { w } = base();
+      const next = saveExamProfile(w, profile("p", "Quiz 1", "2026-12-01"), 1);
+      expect(reasons(next)).toEqual(["Quiz 1: the exam date has passed, so practice suggestions pause."]);
+      expect(skippedProfiles(next, NOW)[0]).toMatchObject({ kind: "passed", canEdit: true });
+    });
+    it("names a window that has started and not ended", () => {
+      const { w } = base();
+      const next = saveExamProfile(w, profile("s", "Final", "2026-12-05"), 1);
+      expect(reasons(next)).toEqual(["Final: the exam window has started, so practice suggestions pause."]);
+      expect(skippedProfiles(next, NOW)[0]).toMatchObject({ kind: "started", canEdit: false });
+    });
+    it("names a profile whose course was removed", () => {
+      const { w } = base();
+      const next = saveExamProfile(w, { ...profile("g", "Orphan", "2026-12-09"), courseId: "gone" }, 1);
+      expect(reasons(next)).toEqual(["Orphan: its course was removed. Pick another to get a suggestion."]);
+    });
+    it("names a profile with nothing missed or untried", () => {
+      const w = saveExamProfile(blank(), profile("n", "Quiz 2", "2026-12-09"), 1);
+      expect(reasons(w)).toEqual(["Quiz 2: nothing missed or untried right now."]);
+      expect(skippedProfiles(w, NOW)[0]).toMatchObject({ kind: "nothing-owed", canEdit: false });
+    });
+    it("lists nothing for a profile that gets a suggestion, and nothing with no profiles", () => {
+      const { w } = base();
+      expect(skippedProfiles(w, NOW)).toEqual([]);
+      expect(skippedProfiles(saveExamProfile(w, profile("ok", "Next", "2026-12-09"), 1), NOW)).toEqual([]);
+    });
+    it("renders on Today with an Edit profile action, and not at all with no profiles", () => {
+      const noop = () => {};
+      const view = (x: Workspace) => renderToStaticMarkup(<Today w={x} now={NOW} enabled read={noop} openNote={noop} openSchedule={noop} markRead={noop}
+        resumeStudy={noop} resumeQuiz={noop} review={noop} browse={noop} add={noop} rehearse={noop} editProfile={noop} />);
+      const { w } = base();
+      const html = view(saveExamProfile(w, newExamProfile("Midterm", undefined, 1, "m"), 1));
+      expect(html).toContain("Midterm: no date set. Add one to get a suggestion.");
+      expect(html).toContain("Edit profile");
+      expect(view(w)).not.toContain("Before your exams");
+    });
   });
 });
