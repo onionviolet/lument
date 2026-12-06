@@ -1,5 +1,6 @@
 import { answerReviewCsv } from "./answer-review-csv";
-import { download } from "./storage";
+import { saveFile } from "./storage";
+import { ExportStatus, useExportBusy, useExportJob } from "./ExportStatus";
 import { QuestionPager, questionPageStart } from "./QuestionPager";
 import { FORMATS, MARKED, UNIT_CONVERSION, blankLabel, compatibleUnits, displayOptions, hotspotRegion, matrixSize } from "./formats";
 import { responseComplete } from "./quiz-practice";
@@ -421,6 +422,8 @@ export default function QuizRunner({
   useEffect(() => {
     if (done) (reviewHeading.current ?? summary.current)?.focus();
   }, [done]);
+  const csvJob = useExportJob({ cancelledMessage: "Answer review save cancelled. Nothing was saved." });
+  const csvBusy = useExportBusy(csvJob);
   const act = (fn: () => void) => {
     try {
       setError("");
@@ -600,6 +603,19 @@ export default function QuizRunner({
     const reviewLines = topicEntries
       .filter(({line, response}) => matchesReviewFilter(w, run!, line, response, reviewFilter));
     const focusedPractice = open && (reviewTopic !== "all" || reviewFilter !== "all");
+    const exportCsv = () =>
+      csvJob.run(async (ctx) => {
+        const text = answerReviewCsv(run!, reviewLines);
+        ctx.saving();
+        try {
+          const saved = await saveFile("quiz-answer-review.csv", text, "text/csv;charset=utf-8");
+          return saved === "saved"
+            ? { kind: "done", message: "Answer review saved as CSV." }
+            : { kind: "cancelled", message: "Answer review save cancelled. Nothing was saved." };
+        } catch (e) {
+          return { kind: "failed", message: `The answer review could not be saved: ${(e as Error).message}` };
+        }
+      });
     const practiceLines = reviewLines.map(({ line }) => line);
     const practiceCount = focusedPractice ? reviewPracticeItems(w, run!, practiceLines, reviewTopic).length : 0;
     const first = questionPageStart(reviewPage, reviewLines.length, reviewSize);
@@ -727,9 +743,8 @@ export default function QuizRunner({
             <option value="marked">With marked passages</option>
             {(pending > 0 || reviewFilter === "pending") && <option value="pending">Awaiting marks</option>}
           </select></label>
-          <button type="button" disabled={!reviewLines.length} onClick={() => act(() => {
-            download("quiz-answer-review.csv", answerReviewCsv(run!, reviewLines), "text/csv;charset=utf-8");
-          })}>Export these answers as CSV ({reviewLines.length})</button>
+          <button type="button" disabled={!reviewLines.length} aria-disabled={csvBusy} onClick={() => !csvBusy && void exportCsv()}>Export these answers as CSV ({reviewLines.length})</button>
+          <ExportStatus job={csvJob} label="answer review" onRetry={() => void exportCsv()} />
           {focusedPractice && <div className="row wrap quiz-actions">
             <button className="primary" disabled={!practiceCount} onClick={() => act(() => {
               const next = startReviewPractice(w, run!, practiceLines, reviewTopic);

@@ -343,7 +343,7 @@ export default function QuizHub({
         </details>
         <details className="panel" open={reportOpen} onToggle={e => setReportOpen(e.currentTarget.open)}>
           <summary>Your progress by collection</summary>
-          <ProgressTable rows={collectionReport} group="collection" caption="By question collection" notify={notify} />
+          <ProgressTable rows={collectionReport} group="collection" caption="By question collection" />
         </details>
         <div className="source-grid">{w.courses.map((c) => <button className="panel" key={c.id} onClick={() => openCourse(c.id)}>
           <span className="badge">{c.demo ? "Sample course" : c.subject}</span><h2>{c.title}</h2><p>Open course practice</p>
@@ -929,8 +929,8 @@ export default function QuizHub({
               ))}
             </tbody>
           </table>
-          <ProgressTable rows={progressRows(w, "chapter")} group="chapter" caption="By AAOS chapter" notify={notify} />
-          <ProgressTable rows={collectionReport} group="collection" caption="By question collection" notify={notify} />
+          <ProgressTable rows={progressRows(w, "chapter")} group="chapter" caption="By AAOS chapter" />
+          <ProgressTable rows={collectionReport} group="collection" caption="By question collection" />
             </div>}
           </details>
           <details open={optionAudit} onToggle={e => setOptionAudit(e.currentTarget.open)}>

@@ -68,11 +68,21 @@ export const needsCalculatorModel = (w: Workspace) =>
         !!q && typeof q === "object" && "calculator" in q && q.calculator !== undefined);
     } catch { return false; }
   });
-export async function exportBackup(w: Workspace, getMedia = getBlob) {
+export interface ExportBackupOptions {
+  /** Checked between media files and between zip entries; throws its reason when aborted. */
+  signal?: AbortSignal;
+  /** "reading" while media is fetched from storage, "packing" while the zip is built. */
+  onProgress?: (stage: "reading" | "packing", done: number, total: number) => void;
+}
+export async function exportBackup(w: Workspace, getMedia = getBlob, opts: ExportBackupOptions = {}) {
   const media: MediaEntry[] = [],
     missing: string[] = [],
     files: { name: string; blob: Blob }[] = [];
-  for (const ref of mediaRefs(w)) {
+  const refs = [...mediaRefs(w)];
+  let read = 0;
+  for (const ref of refs) {
+    opts.signal?.throwIfAborted();
+    opts.onProgress?.("reading", read++, refs.length);
     const hash = refHash(ref);
     const b = await getMedia(hash);
     if (!b) {
@@ -94,10 +104,15 @@ export async function exportBackup(w: Workspace, getMedia = getBlob) {
     throw new Error(
       "This library's text and history are too large for one backup manifest.",
     );
-  const blob = await buildZip([
-    { name: MANIFEST, blob: new Blob([json], { type: "application/json" }) },
-    ...files,
-  ]);
+  opts.signal?.throwIfAborted();
+  const blob = await buildZip(
+    [
+      { name: MANIFEST, blob: new Blob([json], { type: "application/json" }) },
+      ...files,
+    ],
+    { signal: opts.signal, onFile: (done, total) => opts.onProgress?.("packing", done, total) },
+  );
+  opts.signal?.throwIfAborted();
   return {
     blob,
     missing,
