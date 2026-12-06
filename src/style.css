@@ -45,9 +45,17 @@ a.button:hover {
   background: var(--soft);
   border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
 }
-button:disabled {
+button:disabled,
+button[aria-disabled="true"] {
   opacity: 0.48;
   cursor: default;
+}
+/* A save in progress: the button stays focusable and says why in the status below it. */
+.export-status {
+  margin-top: 6px;
+}
+.export-status p:empty {
+  display: none;
 }
 button:focus-visible,
 a:focus-visible,
@@ -4727,6 +4735,9 @@ button:not(:disabled):active,
 a.button:active,
 summary:active {
   scale: 0.97;
+}
+button[aria-disabled="true"]:active {
+  scale: 1;
 }
 fieldset:not(:disabled) > .quiz-option:active,
 .set-tile:active {

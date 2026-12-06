@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 const demo = () => ({}) as Record<string, unknown> as never;
-import { downloadCompleteBackup, type BackupDeps } from "./backup-now";
+import { backupJob, canDownloadBackupInstead, downloadCompleteBackup, type BackupDeps } from "./backup-now";
 import { quizInProgress } from "./quiz-chrome";
 
-const deps = (saved: boolean, missing: string[] = []) => {
+const deps = (saved: "saved" | "dismissed", missing: string[] = []) => {
+  backupJob.dismiss();
   const d = {
-    exportBackup: vi.fn(async () => ({ name: "lumen-backup.lumen.zip", blob: new Blob(["x"]), missing })),
-    download: vi.fn(async () => saved),
+    exportBackup: vi.fn(async (..._args: unknown[]) => ({ name: "lumen-backup.lumen.zip", blob: new Blob(["x"]), missing })),
+    save: vi.fn(async (..._args: unknown[]): Promise<"saved" | "dismissed"> => saved),
     recordBackup: vi.fn(),
   };
   return { d, typed: d as unknown as BackupDeps };
@@ -31,25 +32,60 @@ describe("header", () => {
 
 describe("downloadCompleteBackup", () => {
   it("exports, saves under the export name and records the backup", async () => {
-    const { d, typed } = deps(true);
-    const notify = vi.fn();
-    expect(await downloadCompleteBackup(demo(), notify, typed)).toBe(true);
-    expect(d.download).toHaveBeenCalledWith("lumen-backup.lumen.zip", expect.any(Blob));
+    const { d, typed } = deps("saved");
+    expect(await downloadCompleteBackup(demo(), typed)).toBe(true);
+    expect(d.save).toHaveBeenCalledWith("lumen-backup.lumen.zip", expect.any(Blob));
     expect(d.recordBackup).toHaveBeenCalledOnce();
-    expect(notify).toHaveBeenLastCalledWith("Backup downloaded with all media.");
+    expect(backupJob.getState()).toEqual({ phase: "done", message: "Backup downloaded with all media." });
   });
-  it("does not record a cancelled save", async () => {
-    const { d, typed } = deps(false);
-    const notify = vi.fn();
-    expect(await downloadCompleteBackup(demo(), notify, typed)).toBe(false);
+  it("does not record a dismissed save dialog and reports it as cancelled", async () => {
+    const { d, typed } = deps("dismissed");
+    expect(await downloadCompleteBackup(demo(), typed)).toBe(false);
     expect(d.recordBackup).not.toHaveBeenCalled();
-    expect(notify).toHaveBeenLastCalledWith(expect.stringContaining("No new backup was confirmed"));
+    expect(backupJob.getState()).toMatchObject({ phase: "cancelled", message: expect.stringContaining("No new backup was recorded") });
   });
   it("reports missing media", async () => {
-    const { typed } = deps(true, ["a", "b"]);
-    const notify = vi.fn();
-    await downloadCompleteBackup(demo(), notify, typed);
-    expect(notify).toHaveBeenLastCalledWith(expect.stringContaining("2 media files"));
+    const { typed } = deps("saved", ["a", "b"]);
+    await downloadCompleteBackup(demo(), typed);
+    expect(backupJob.getState()).toMatchObject({ phase: "done", message: expect.stringContaining("2 media files") });
+  });
+  it("a write failure says what failed, records nothing and keeps the packed file for Download instead", async () => {
+    const { d, typed } = deps("saved");
+    d.save.mockRejectedValueOnce(new Error("Permission denied."));
+    expect(await downloadCompleteBackup(demo(), typed)).toBe(false);
+    expect(d.recordBackup).not.toHaveBeenCalled();
+    expect(backupJob.getState()).toMatchObject({ phase: "failed", message: expect.stringContaining("could not be saved: Permission denied.") });
+    expect(canDownloadBackupInstead()).toBe(true);
+  });
+  it("a packing failure is reported as not prepared and offers no Download instead", async () => {
+    const { d, typed } = deps("saved");
+    d.exportBackup.mockRejectedValueOnce(new Error("Too large."));
+    await downloadCompleteBackup(demo(), typed);
+    expect(d.save).not.toHaveBeenCalled();
+    expect(backupJob.getState()).toMatchObject({ phase: "failed", message: expect.stringContaining("could not be prepared: Too large.") });
+    expect(canDownloadBackupInstead()).toBe(false);
+  });
+  it("cancel while packing saves and records nothing", async () => {
+    const { d, typed } = deps("saved");
+    d.exportBackup.mockImplementationOnce((async (_w: unknown, _m: unknown, opts: { signal: AbortSignal }) => {
+      await new Promise((r) => setTimeout(r, 20));
+      opts.signal.throwIfAborted();
+      return { name: "x", blob: new Blob(["x"]), missing: [] };
+    }) as never);
+    const run = downloadCompleteBackup(demo(), typed);
+    await new Promise((r) => setTimeout(r, 5));
+    backupJob.cancel();
+    expect(await run).toBe(false);
+    expect(d.save).not.toHaveBeenCalled();
+    expect(d.recordBackup).not.toHaveBeenCalled();
+    expect(backupJob.getState().phase).toBe("cancelled");
+  });
+  it("a second press while one runs shares the job and packs once", async () => {
+    const { d, typed } = deps("saved");
+    const a = downloadCompleteBackup(demo(), typed);
+    const b = downloadCompleteBackup(demo(), typed);
+    expect(await Promise.all([a, b])).toEqual([true, true]);
+    expect(d.exportBackup).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -28,7 +28,13 @@ function header(size: number) {
   const b = new Uint8Array(size);
   return { b, v: new DataView(b.buffer) };
 }
-export async function buildZip(entries: { name: string; blob: Blob }[]) {
+export interface ZipOptions {
+  /** Checked before each file; throws its reason when aborted. */
+  signal?: AbortSignal;
+  /** Called before each file with the number already packed and the total. */
+  onFile?: (done: number, total: number) => void;
+}
+export async function buildZip(entries: { name: string; blob: Blob }[], opts: ZipOptions = {}) {
   if (entries.length >= 0xffff)
     throw new Error("Too many files for one backup.");
   const enc = new TextEncoder();
@@ -38,7 +44,10 @@ export async function buildZip(entries: { name: string; blob: Blob }[]) {
   // A fixed timestamp keeps identical libraries byte-identical; real times are in the manifest.
   const time = 0,
     date = (1 << 5) | 1;
+  let packed = 0;
   for (const e of entries) {
+    opts.signal?.throwIfAborted();
+    opts.onFile?.(packed++, entries.length);
     const name = enc.encode(e.name),
       crc = await crcOf(e.blob),
       size = e.blob.size;

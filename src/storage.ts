@@ -616,15 +616,13 @@ export function merge(
   validateGuideWorkspace(w);
   return w;
 }
-export function download(
+// The browser download path on its own: an anchor click that always "succeeds" from the
+// page's point of view. Used by download() and as the "Download instead" fallback.
+export function browserDownload(
   name: string,
   content: string | Blob,
   type = "application/json",
 ) {
-  if (window.lumenDesktop?.saveDownload) {
-    return window.lumenDesktop.saveDownload(name, typeof content === "string" ? new Blob([content], { type }) : content)
-      .catch(error => { window.alert(String(error)); return false; });
-  }
   const u = URL.createObjectURL(
     typeof content === "string" ? new Blob([content], { type }) : content,
   );
@@ -635,4 +633,33 @@ export function download(
   // Large backups take a moment to hand over; revoke later.
   setTimeout(() => URL.revokeObjectURL(u), 60000);
   return true;
+}
+export function download(
+  name: string,
+  content: string | Blob,
+  type = "application/json",
+) {
+  if (window.lumenDesktop?.saveDownload) {
+    return window.lumenDesktop.saveDownload(name, typeof content === "string" ? new Blob([content], { type }) : content)
+      .catch(error => { window.alert(String(error)); return false; });
+  }
+  return browserDownload(name, content, type);
+}
+// Like download(), but a dismissed desktop save dialog ("dismissed") is told apart from a
+// write failure, which throws with the reason instead of opening an alert. Jobs use this.
+export async function saveFile(
+  name: string,
+  content: string | Blob,
+  type = "application/json",
+): Promise<"saved" | "dismissed"> {
+  if (window.lumenDesktop?.saveDownload) {
+    try {
+      const blob = typeof content === "string" ? new Blob([content], { type }) : content;
+      return (await window.lumenDesktop.saveDownload(name, blob)) ? "saved" : "dismissed";
+    } catch (e) {
+      throw new Error(typeof e === "string" ? e : (e as Error)?.message || "The file could not be written.");
+    }
+  }
+  browserDownload(name, content, type);
+  return "saved";
 }

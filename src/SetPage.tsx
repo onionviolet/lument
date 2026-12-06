@@ -1,5 +1,5 @@
 import { modes } from "./StudySetup";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Star,
   Copy,
@@ -12,7 +12,8 @@ import {
 } from "lucide-react";
 import type { Workspace, SetData, Session, Mode, Page } from "./model";
 import { ankiExport, ankiFileName } from "./anki-export";
-import { download } from "./storage";
+import { saveFile } from "./storage";
+import { ExportStatus, useExportBusy, useExportJob } from "./ExportStatus";
 import { Rich, Empty } from "./ui";
 import { studyableCard } from "./engine";
 import { readSetMode, hasSetMode } from "./study-mode";
@@ -40,6 +41,30 @@ export default function SetPage({
   notify: (message: string) => void;
 }) {
   const ready = set.cards.some(studyableCard);
+  const ankiJob = useExportJob({ cancelledMessage: "Anki file save cancelled. Nothing was saved." });
+  const ankiBusy = useExportBusy(ankiJob);
+  useEffect(() => ankiJob.dismiss(), [ankiJob, set.id]);
+  const exportAnki = () => {
+    const out = ankiExport(set);
+    if (!out.exported) {
+      notify("Nothing to export: every card was skipped (images or empty sides).");
+      return;
+    }
+    const note =
+      (out.skipped.length ? ` ${out.skipped.length} skipped (images or empty sides).` : "") +
+      " In Anki use File > Import; importing again updates the same notes.";
+    return ankiJob.run(async (ctx) => {
+      ctx.saving();
+      try {
+        const saved = await saveFile(ankiFileName(set), out.text, "text/plain");
+        return saved === "saved"
+          ? { kind: "done", message: `Anki file saved with ${out.exported} card${out.exported === 1 ? "" : "s"}.${note}` }
+          : { kind: "cancelled", message: "Anki file save cancelled. Nothing was saved." };
+      } catch (e) {
+        return { kind: "failed", message: `The Anki file could not be saved: ${(e as Error).message}` };
+      }
+    });
+  };
   return (
     <>
       <div className="page-top row between">
@@ -103,24 +128,7 @@ export default function SetPage({
           Duplicate
         </button>
         {!set.demo && (
-          <button
-            onClick={async () => {
-              const out = ankiExport(set);
-              if (!out.exported) {
-                notify("Nothing to export: every card was skipped (images or empty sides).");
-                return;
-              }
-              const saved = await download(ankiFileName(set), out.text, "text/plain");
-              notify(
-                saved
-                  ? `Anki file saved with ${out.exported} card${out.exported === 1 ? "" : "s"}.` +
-                      (out.skipped.length
-                        ? ` ${out.skipped.length} skipped (images or empty sides). In Anki use File > Import; importing again updates the same notes.`
-                        : " In Anki use File > Import; importing again updates the same notes.")
-                  : "Anki file save cancelled or failed.",
-              );
-            }}
-          >
+          <button aria-disabled={ankiBusy} onClick={() => !ankiBusy && void exportAnki()}>
             <Download size={16} />
             Export for Anki
           </button>
@@ -134,6 +142,7 @@ export default function SetPage({
           Delete set
         </button>
       </div>
+      <ExportStatus job={ankiJob} label="Anki file" onRetry={() => void exportAnki()} />
       <div className="row between section-heading">
         <h2>Cards in this set</h2>
         <span className="muted">

@@ -10,7 +10,8 @@ import { deleteBlobs, listBlobs, storageMode } from "./db";
 import { mediaRefs, refHash } from "./media";
 import { exportBackup, readBackup, type ReadBackup } from "./backup";
 import { backupStatus } from "./backup-reminder";
-import { downloadCompleteBackup } from "./backup-now";
+import { backupJob, canDownloadBackupInstead, downloadBackupInstead, downloadCompleteBackup } from "./backup-now";
+import { ExportStatus, useExportBusy } from "./ExportStatus";
 import { AutoBackupSettings } from "./AutoBackup";
 export default function SettingsPage({
   w,
@@ -44,6 +45,10 @@ export default function SettingsPage({
   const [desktopError, setDesktopError] = useState("");
   const [, setBackupTick] = useState(0); // re-render the backup line after a save
   const [desktopBusy, setDesktopBusy] = useState(false);
+  const backupBusy = useExportBusy(backupJob);
+  const backupAgain = async () => {
+    if (await downloadCompleteBackup(w)) setBackupTick((n) => n + 1);
+  };
   const [clearing, setClearing] = useState(false),
     [confirmation, setConfirmation] = useState("");
   useEffect(() => {
@@ -140,13 +145,22 @@ export default function SettingsPage({
           <p role="status">{backupStatus(w).label}. Keep a recent copy outside this device.</p>
           <button
             className="primary"
-            onClick={async () => {
-              if (await downloadCompleteBackup(w, notify)) setBackupTick((n) => n + 1);
+            aria-disabled={backupBusy}
+            onClick={() => {
+              if (!backupBusy) void backupAgain();
             }}
           >
             <Download size={18} />
             Download complete backup
           </button>
+          <ExportStatus
+            job={backupJob}
+            label="backup"
+            cancellable
+            onRetry={backupAgain}
+            onDownloadInstead={() => downloadBackupInstead(() => setBackupTick((n) => n + 1))}
+            canDownloadInstead={canDownloadBackupInstead}
+          />
           <label className="file">
             <Upload size={18} />
             Open backup for validation

@@ -51,7 +51,8 @@ import { download, merge } from "./storage";
 import { getBlob, putBlobs, storageMode, storageNotice } from "./db";
 import { exportBackup, inlineMedia, type ReadBackup } from "./backup";
 import { backupStatus } from "./backup-reminder";
-import { downloadCompleteBackup } from "./backup-now";
+import { backupJob, canDownloadBackupInstead, downloadBackupInstead, downloadCompleteBackup } from "./backup-now";
+import { ExportStatus, useExportBusy } from "./ExportStatus";
 import { quizInProgress } from "./quiz-chrome";
 import { useClock } from "./useCountdown";
 import { useAutoBackup } from "./AutoBackup";
@@ -539,6 +540,7 @@ export default function App() {
     return !!w && !activeTest(w) && !w.sessions.some(lockedSetTest);
   }
   const notify = (message: string) => sNotice(message);
+  const backupBusy = useExportBusy(backupJob);
   useAutoBackup(w, notify);
   const openSetTest = w?.sessions.find(lockedSetTest);
   const go = (p: Page) => {
@@ -1184,13 +1186,28 @@ export default function App() {
           {allowed() && backupStatus(w).stale && (
             <button
               className="quiet small"
+              aria-disabled={backupBusy}
               onClick={async () => {
-                await downloadCompleteBackup(w, notify);
+                if (backupBusy) return;
+                await downloadCompleteBackup(w);
                 setBackupTick((n) => n + 1);
               }}
             >
               {backupStatus(w).label}. Back up
             </button>
+          )}
+          {page !== "settings" && (
+            <ExportStatus
+              job={backupJob}
+              label="backup"
+              cancellable
+              onRetry={async () => {
+                await downloadCompleteBackup(w);
+                setBackupTick((n) => n + 1);
+              }}
+              onDownloadInstead={() => downloadBackupInstead(() => setBackupTick((n) => n + 1))}
+              canDownloadInstead={canDownloadBackupInstead}
+            />
           )}
           {undo && allowed() && (
             <button className="quiet small" onClick={revert}>
