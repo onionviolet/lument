@@ -77,9 +77,9 @@ Questions use a separate path. `weak-spots.ts` `scheduledQuestions` asks `quiz-h
 ## 4. How the app shell is wired
 
 - `main.tsx`: runs `prepareDesktopWorkspace()`, then renders `<App />` in `React.StrictMode`. If the transfer fails, it shows "Workspace transfer paused" instead.
-- `App.tsx` (about 2,000 lines) is the hub. `useWorkspace` supplies `w` and the mutators. `useState<Page>("home")` holds the current page, with ids and extra ids (`selected` set, `sessionId`, `runId`, `courseId`) beside it.
+- `App.tsx` (about 1,900 lines) is the hub. `useWorkspace` supplies `w` and the mutators. `useState<Page>("home")` holds the current page, with ids and extra ids (`selected` set, `sessionId`, `runId`, `courseId`) beside it.
 - `Page` is a union in `model.ts`: `home`, `decks`, `sets`, `set`, `editor`, `setup`, `study`, `sources`, `reader`, `courses`, `settings`, `stats`, `ai`, `questions`, `quiz`, `guides`, `trash`.
-- `go(p)` blocks navigation during an active test or locked set test, then changes page. The render is one long ternary, `page === "home" ? <Today/> : page === "study" ? <Study/> : ...`. Page components load lazily (`preloadPage`).
+- `go(p)` blocks navigation during an active test or locked set test, then changes page. Which page shows is chosen in one place: `renderPage()` in `App.tsx`, a `switch (page)` with one case per page id. A case whose data is missing (`set` without a set, `study` without a session, `reader` outside the desktop app) falls out of the switch to the "This item is no longer available" screen. The six biggest bodies (home, sources, courses, quiz, ai, stats) are small components in `AppPages.tsx` (`HomePage`, `SourcesPage`, `CoursesPage`, `QuizPage`, `AIPage`, `StatsPage`). They hold no state: App passes each one exactly the state, setters and handlers it uses, under the same names. The other cases stay inline in `renderPage()`. Page components load lazily (`preloadPage`).
 - `routes.ts` is one table (`routes`) of labels, `courseScoped` and `duringTest` per page. `verbs` groups them into four sidebar entries: Today (`home`), Practice (`sets`, `quiz`), Library (`sources`, `reader`, `questions`, `guides`) and Progress (`stats`). `Sidebar.tsx` renders them. `routes.ts` also builds and parses URL hashes like `#page=sources&course=c1`.
 
 ## 5. Start reading here
@@ -88,7 +88,7 @@ Questions use a separate path. `weak-spots.ts` `scheduledQuestions` asks `quiz-h
 2. `engine.ts`: `createSession`, `grade`, `schedule`, `withSession`. It is small and pure, so it reads well.
 3. `useWorkspace.ts`: how state, debounced save and undo fit together in about 170 lines.
 4. `db.ts`: the `KINDS` table, `diff` and `save`. It explains why code never mutates the workspace.
-5. `routes.ts` then the top of `App.tsx`: how a page id turns into a screen.
+5. `routes.ts` then `renderPage()` in `App.tsx` (one switch on the page id), then `AppPages.tsx` for the bigger pages: how a page id turns into a screen.
 6. `Study.tsx`: `record` and `submitTest` show the grade, change and save loop. Then `assessment.ts` (`startRun`, `checkPractice`, `submitRun`) for the quiz side.
 
 Open questions: I did not trace `QuizStarts.tsx` fully, `StudyGuides` or exam-profile flows, or the Rust side beyond command names.
