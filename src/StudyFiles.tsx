@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { SetData, Workspace } from "./model";
 import type { OpenSource } from "./reading-intake";
 import { StudySheetView } from "./StudySheetView";
+import { RecognitionDeckSummary, RecognitionDrill } from "./RecognitionDrill";
 import { Rich } from "./ui";
 import { glossaryRows } from "./lesson-terms";
 import {
@@ -12,6 +13,7 @@ import {
   readStudyFile,
   saveStudyFile,
   studyFileCitation,
+  studyFileDeck,
   studyFilePlan,
   studyFileSheet,
   studyFileTitle,
@@ -38,8 +40,11 @@ export function StudyFileList({ files, open }: { files: SavedStudyFile[]; open: 
   );
 }
 
-export function SavedStudyFileView({ file, w, initialRevision, read, close, change, openSet }: {
-  file: SavedStudyFile; w: Workspace; initialRevision?: string; read: OpenSource; close: () => void; change: Change; openSet: (set: SetData) => void;
+export function SavedStudyFileView({ file, w, initialRevision, read, close, change, record, openSet }: {
+  file: SavedStudyFile; w: Workspace; initialRevision?: string; read: OpenSource; close: () => void; change: Change;
+  /** Writes learning history: applied to the latest state and never undone. */
+  record: Change;
+  openSet: (set: SetData) => void;
 }) {
   const [revisionId, setRevisionId] = useState(initialRevision ?? "");
   const [courseId, setCourseId] = useState("");
@@ -80,7 +85,9 @@ export function SavedStudyFileView({ file, w, initialRevision, read, close, chan
         </div>
       )}
       <StudyFilePassage citation={revision.citation} read={read} />
-      <StudyFilePreview content={revision} />
+      {revision.kind === "drill"
+        ? <RecognitionDrill file={file} revision={revision} w={w} record={record} />
+        : <StudyFilePreview content={revision} />}
       {revision.kind === "lesson" && glossaryRows(revision.body).length > 0 && (
         <button onClick={() => {
           let set: SetData | undefined;
@@ -101,6 +108,7 @@ export function SavedStudyFileView({ file, w, initialRevision, read, close, chan
 }
 
 function StudyFilePreview({ content }: { content: StudyFileContent }) {
+  if (content.kind === "drill") return <RecognitionDeckSummary deck={studyFileDeck(content)} />;
   return content.kind === "sheet"
     ? <StudySheetView sheet={studyFileSheet(content)} />
     : <div className="panel"><Rich text={content.body} /></div>;
@@ -229,9 +237,9 @@ export function StudyFiles({ w, initialCourseId, change, open, read, folderImpor
           Choose a study folder
           <input type="file" ref={(node) => node?.setAttribute("webkitdirectory", "")} multiple onChange={(event) => {
             const files = Array.from(event.currentTarget.files || []).filter((file) =>
-              /\.(sheet\.json|md|markdown)$/i.test(file.name) && !file.webkitRelativePath.split("/").some((part) => part.startsWith(".")));
+              /\.(sheet\.json|drill\.json|md|markdown)$/i.test(file.name) && !file.webkitRelativePath.split("/").some((part) => part.startsWith(".")));
             setFolderFiles(files.sort((a, b) => a.webkitRelativePath.localeCompare(b.webkitRelativePath)));
-            setError(files.length ? "" : "No sheets or Markdown lessons were found in this folder.");
+            setError(files.length ? "" : "No sheets, recognition drills or Markdown lessons were found in this folder.");
           }} />
         </label>
         {folderFiles.length > 0 && (

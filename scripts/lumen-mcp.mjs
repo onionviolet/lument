@@ -407,13 +407,13 @@ void serveStdio(() => {
       }
     };
     server.registerTool("queue_study_file", {
-      description: "Propose a study sheet JSON or Markdown lesson under the configured course folder for learner review. Max 5 MB, UTF-8. Reuse requestId only for the same file content.",
+      description: "Propose a study sheet JSON, a recognition drill deck (schema lumen-recognition-drill-1) or a Markdown lesson under the configured course folder for learner review. Max 5 MB, UTF-8. Reuse requestId only for the same file content.",
       inputSchema: z.object({ path: z.string().min(1).max(2048), requestId }).strict(),
       annotations: mutate,
     }, async ({ path, requestId }) => {
       try {
         const file = await insideRoot(path);
-        if (!/\.(json|md|markdown)$/i.test(file)) throw new Error("Choose a study sheet JSON file or Markdown lesson.");
+        if (!/\.(json|md|markdown)$/i.test(file)) throw new Error("Choose a study sheet or recognition drill JSON file, or a Markdown lesson.");
         const handle = await open(file, "r");
         try {
           const max = 5_000_000;

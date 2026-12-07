@@ -3,6 +3,7 @@ import { sha256 } from "./media";
 import { validateStudySheet, type StudySheet } from "./study-sheet";
 import { lessonTitle } from "./lesson-terms";
 import { setFromLesson } from "./set-import";
+import { isRecognitionDeckJson, parseRecognitionDeck } from "./recognition-drill";
 
 export const MAX_STUDY_FILE_BYTES = 5_000_000;
 export interface StudyFileCitation {
@@ -11,7 +12,8 @@ export interface StudyFileCitation {
   excerpt: string;
 }
 export interface StudyFileContent {
-  kind: "sheet" | "lesson";
+  /** A drill is a recognition drill deck (src/recognition-drill.ts). */
+  kind: "sheet" | "lesson" | "drill";
   authorId: string;
   name: string;
   locator?: string;
@@ -59,8 +61,19 @@ export function studyFileSheet(content: StudyFileContent) {
   return parseStudySheetDocument(content.body);
 }
 
+export function studyFileDeck(content: StudyFileContent) {
+  return parseRecognitionDeck(content.body);
+}
+
 export function studyFileTitle(content: StudyFileContent) {
+  if (content.kind === "drill") return studyFileDeck(content).title;
   return content.kind === "sheet" ? studyFileSheet(content).title : lessonTitle(content.body, content.name);
+}
+
+// A JSON study file is a recognition drill when its schema says so; anything else is read as a sheet.
+function jsonIsDrill(body: string) {
+  try { return isRecognitionDeckJson(JSON.parse(body.replace(/^\uFEFF/, ""))); }
+  catch { return false; }
 }
 
 function lessonId(body: string) {
@@ -78,7 +91,8 @@ export async function parseStudyFile(name: string, body: string, locator?: strin
     if (!body.trim()) throw new Error("This Markdown lesson is empty.");
     return { ...input, kind: "lesson", authorId: lessonId(body) ?? digest, digest };
   }
-  if (!/\.json$/i.test(name)) throw new Error("Choose a study sheet JSON file or a Markdown lesson.");
+  if (!/\.json$/i.test(name)) throw new Error("Choose a study sheet or recognition drill JSON file, or a Markdown lesson.");
+  if (jsonIsDrill(body)) return { ...input, kind: "drill", authorId: parseRecognitionDeck(body).id, digest };
   return { ...input, kind: "sheet", authorId: parseStudySheetDocument(body).id, digest };
 }
 
@@ -104,12 +118,17 @@ function validCitation(value: unknown): value is StudyFileCitation {
 }
 
 function validContent(value: Record<string, unknown>) {
-  if ((value.kind !== "sheet" && value.kind !== "lesson") || !validName(value.name) || typeof value.body !== "string" ||
+  if ((value.kind !== "sheet" && value.kind !== "lesson" && value.kind !== "drill") || !validName(value.name) || typeof value.body !== "string" ||
       (value.locator !== undefined && !validLocator(value.locator)) ||
       value.body.length > MAX_STUDY_FILE_BYTES || !identifier(value.authorId) ||
       typeof value.digest !== "string" || !/^[0-9a-f]{64}$/.test(value.digest)) return false;
   if (value.kind === "lesson")
     return /\.(md|markdown)$/i.test(value.name) && !!value.body.trim() && value.authorId === (lessonId(value.body) ?? value.digest);
+  if (value.kind === "drill") {
+    try { return /\.json$/i.test(value.name) && parseRecognitionDeck(value.body).id === value.authorId; }
+    catch { return false; }
+  }
+  if (jsonIsDrill(value.body)) return false;
   try { return /\.json$/i.test(value.name) && parseStudySheetDocument(value.body).id === value.authorId; }
   catch { return false; }
 }

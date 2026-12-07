@@ -9,6 +9,7 @@ import { blank, palettes, type Workspace, type SetData } from "./model";
 import { validExtraction, validSourcePage } from "./document-contract";
 import { validateActivity } from "./primitives";
 import { validSavedStudyFile, validStudyFileProposal } from "./study-files";
+import { usesRecognitionDrill, validDrillAttempt } from "./recognition-drill";
 export { open, load, save, loadOrSeed } from "./db";
 import { REF, isRef, refHash } from "./media";
 const isObject = (v: unknown): v is Record<string, any> =>
@@ -79,7 +80,7 @@ let refs: Set<string> = new Set();
 const mediaAllowed = (x: string) => isRef(x) && refs.has(refHash(x));
 export function validate(
   value: unknown,
-  { version = 1, media = [] }: { version?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11; media?: string[] } = {},
+  { version = 1, media = [] }: { version?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12; media?: string[] } = {},
 ): Workspace {
   refs = new Set(media);
   const fail = () => {
@@ -102,6 +103,12 @@ export function validate(
   if (w.studyFileProposals !== undefined &&
       (version < 9 || !list(w.studyFileProposals, validStudyFileProposal) ||
         new Set(w.studyFileProposals.map((file: { id: string }) => file.id)).size !== w.studyFileProposals.length))
+    return fail();
+  // Recognition drill decks and their answers exist only from envelope 12.
+  if (version < 12 && usesRecognitionDrill(w as Workspace)) return fail();
+  if (w.drillAttempts !== undefined &&
+      (!list(w.drillAttempts, validDrillAttempt) ||
+        new Set(w.drillAttempts.map((a: { id: string }) => a.id)).size !== w.drillAttempts.length))
     return fail();
   const studyWorkspace = w as Workspace;
   for (const proposal of studyWorkspace.studyFileProposals || []) {
@@ -591,6 +598,10 @@ export function merge(
     throw new Error("Study file proposal IDs overlap existing work. Nothing was replaced.");
   if (incoming.studyFileProposals || current.studyFileProposals)
     w.studyFileProposals = [...(current.studyFileProposals || []), ...(incoming.studyFileProposals || [])];
+  if ((incoming.drillAttempts || []).some((a) => (current.drillAttempts || []).some((b) => a.id === b.id)))
+    throw new Error("Recognition drill answer IDs overlap existing work. Nothing was replaced.");
+  if (incoming.drillAttempts || current.drillAttempts)
+    w.drillAttempts = [...(current.drillAttempts || []), ...(incoming.drillAttempts || [])];
   if ((incoming.readingImports || []).some((draft) =>
     (current.readingImports || []).some((other) => other.id === draft.id)))
     throw new Error("Reading request IDs overlap existing work. Nothing was replaced.");
