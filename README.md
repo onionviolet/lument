@@ -1,18 +1,16 @@
 # Lumen
 
-My study workspace: flashcards, practice quizzes, a lesson reader and an MCP bridge so an AI agent can help, all stored on your own machine. **It's been a one-person project until now, so expect rough edges.**
+I wanted Quizlet, Albert, and a reading app in one place that I could keep on my own computer. Lumen is what I use for flashcards, practice quizzes, and reading for my Mandarin class. It works offline, and I can study without an account or an AI running.
 
-![Lumen's Courses page with four sample courses: Claims, evidence and interpretation, Derivatives from first principles, Everyday Chinese, and Trace a small program](docs/assets/courses.png)
+For EMT practice, I wanted to sort answers into categories and see why I’d put something in the wrong place. So Lumen has a quiz format for that. I can get feedback as I go or wait until I finish the whole set. When a question has a source, I can go back and read the passage for myself.
 
-Every screenshot here uses made-up data: the built-in sample courses, plus a few throwaway demo questions and a demo lesson.
+Coding agents wrote much of Lumen. I decided what I wanted the app to do as I used it to study. One rule I wanted was for AI-written questions to come in as drafts, with an answer key I could check against the source before using them in a quiz.
 
-## Huh?
+I write and check question banks in [itembank](https://github.com/onionviolet/itembank), then use them to study in Lumen. If you want to try it, start with [Run it](#run-it). The screenshots use sample data.
 
-I wanted Quizlet, Albert and a reading app in one place that I own. It should work offline and be useful without an account or an AI. I use it for EMT-Basic practice and my Mandarin course. Everything lives in the browser or the Tauri desktop app. The optional AI studio is off until you turn it on, and nothing an AI writes counts as reviewed until you review it.
+![A Lumen practice question with shapes placed in two categories and one shape left to sort](docs/assets/category-sort.png)
 
-It's probably for you if you like making your own study material, want it on your own disk, and don't mind building from source. There's no hosted version and no sync.
-
-It pairs with [itembank](https://github.com/onionviolet/itembank): itembank is where question banks get written and linted, and Lumen is where you study them.
+Lumen is a one-person project. Run it from source in your browser or as a Tauri desktop app. There’s no hosted version or sync.
 
 ## The fun parts
 
