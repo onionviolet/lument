@@ -65,7 +65,7 @@ describe("study guides on Progress", () => {
 describe("study guide misses on Today", () => {
   const DAY = 86_400_000;
   const props = { enabled: true, read: noop, openNote: noop, openSchedule: noop, markRead: noop,
-    resumeStudy: noop, resumeQuiz: noop, review: noop, browse: noop, add: noop };
+    resumeStudy: noop, resumeQuiz: noop, review: noop, browse: noop, openLibrary: noop, openPracticeQuestions: noop, startMixedQuestions: noop, add: noop };
   it("lists a guide with a miss from an earlier day, opened at the first miss", async () => {
     const { guideReturns } = await import("./guide-progress");
     const Today = (await import("./TodayPage")).default;

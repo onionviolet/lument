@@ -138,11 +138,13 @@ export function CourseHome({
     <div className="course-home" data-tone={courseTone(course.id)}>
       <div className="course-hero">
         <div>
-          <span className="badge">{course.subject}</span>
-          <h1>{course.title}</h1>
+          <h1 className="workspace-title">{course.title}</h1>
+          {course.subject && <p className="workspace-detail">{course.subject}</p>}
           <Rich text={course.description} />
         </div>
-        <div className="row wrap">
+        <details className="course-actions">
+          <summary>Course options</summary>
+          <div className="row wrap">
           <button aria-pressed={pinned} onClick={onPin}>
             <Pin size={16} />
             {pinned ? "Unpin course" : "Pin course"}
@@ -168,14 +170,12 @@ export function CourseHome({
           >
             Copy course link
           </button>
-          {copied && (
-            <span className="small" role="status">
-              {copied}
-            </span>
-          )}
-        </div>
+          {onDelete && <button className="danger" onClick={() => onDelete(course)}>Delete course</button>}
+          {copied && <span className="small" role="status">{copied}</span>}
+          </div>
+        </details>
       </div>
-      <div className="course-tabs" role="group" aria-label="Course sections">
+      <div className="course-tabs workspace-tabs" role="group" aria-label="Course sections">
         {tabs.map((t) => (
           <button
             key={t}
@@ -191,7 +191,14 @@ export function CourseHome({
         <FolderNoticeRow folder={folderNotice.folder} files={folderNotice.files}
           importFile={folderNotice.importFile} dismiss={folderNotice.dismiss} />
       )}
-      {current === "Guide" && guide}
+      {current === "Guide" && <>
+        <div className="course-study-links row wrap">
+          {lessonFolder?.linked && <button onClick={() => lessonFolder.open(lessonFolder.linked)}>Open course lessons</button>}
+          <button onClick={() => onTab("Cards")}>Browse study sets</button>
+          <button onClick={() => onTab("Quizzes")}>Explore question types</button>
+        </div>
+        {guide}
+      </>}
       {(current === "Readings" || current === "Cards" || current === "Quizzes") && (
         <label className="course-filter">
           Find in this course
@@ -205,63 +212,27 @@ export function CourseHome({
       )}
       {(current === "Overview" || (hasGuide && current === "More")) && (
         <>
-          <section className="course-next panel">
-            <h2>
-              {r.sessions.length
-                ? "Continue your practice"
-                : due.length
-                  ? "Return to a due objective"
-                  : firstSet
-                    ? "Make a little time for recall"
-                    : "Start with something worth learning"}
-            </h2>
-            <p className="muted">
-              {r.sessions.length
-                ? "Your unfinished responses and original question snapshots are saved."
-                : due.length
-                  ? `${due.length} objective reviews are due, based on saved response evidence.`
-                  : firstSet
-                    ? "Open a linked set for a short session. Your source is always close by."
-                    : "Capture a source, note or link, or open More to work through an objective."}
-            </p>
-            <div className="row wrap">
-              {r.sessions[0] ? (
-                <button
-                  className="primary"
-                  onClick={() => resume(r.sessions[0])}
-                >
-                  Resume {r.sessions[0].mode}
-                </button>
-              ) : due.length ? (
-                <button
-                  className="primary"
-                  onClick={() => onTab("More")}
-                >
-                  Open due objectives
-                </button>
-              ) : firstSet ? (
-                <button className="primary" onClick={() => study(firstSet)}>
-                  Study {firstSet.title}
-                </button>
-              ) : (
-                <button className="primary" onClick={capture}>
-                  Capture material
-                </button>
-              )}
-              {lessonFolder?.linked && (
-                <button onClick={() => lessonFolder.open(lessonFolder.linked)}>Open course lessons</button>
-              )}
-              <button onClick={() => onTab("Readings")}>
-                Browse course material
-              </button>
-            </div>
-          </section>
-          {onDelete && (
-            <details className="panel">
-              <summary>Course options</summary>
-              <button className="danger" onClick={() => onDelete(course)}>Delete course</button>
-            </details>
-          )}
+          <div className="study-entry-grid">
+            <section className="panel study-entry" aria-labelledby="course-study">
+              <h2 id="course-study">Study material</h2>
+              <div className="study-entry-actions">
+                {lessonFolder?.linked && <button className="primary" onClick={() => lessonFolder.open(lessonFolder.linked)}>Open course lessons</button>}
+                {hasGuide && <button onClick={() => onTab("Guide")}>Open study guide</button>}
+                <button onClick={() => onTab("Readings")}>Browse course readings</button>
+              </div>
+            </section>
+            <section className="panel study-entry" aria-labelledby="course-practice">
+              <h2 id="course-practice">{r.sessions.length ? "Continue practice" : "Start practice"}</h2>
+              <div className="study-entry-actions">
+                {r.sessions[0] ? (
+                  <button className="primary" onClick={() => resume(r.sessions[0])}>Resume {r.sessions[0].title}</button>
+                ) : firstSet && <button className="primary" onClick={() => study(firstSet)}>Study {firstSet.title}</button>}
+                <button onClick={() => onTab("Cards")}>Browse study sets</button>
+                <button onClick={() => onTab("Quizzes")}>Explore question types</button>
+                {due.length > 0 && <button className="quiet" onClick={() => onTab("More")}>Open due objectives ({due.length})</button>}
+              </div>
+            </section>
+          </div>
           <div className="course-summary">
             {[
               [r.sources.length, "sources"],
@@ -275,10 +246,6 @@ export function CourseHome({
               </div>
             ))}
           </div>
-          <p className="muted small">
-            Material counts describe your library, not mastery. Instructor dates
-            and exam emphasis appear only when you supply them.
-          </p>
           <h2>Recent notes</h2>
           {!r.notes.length && <p>No notes yet. <button onClick={capture}>Add a course note</button></p>}
           <div className="source-grid">

@@ -10,6 +10,9 @@ import { courseResources } from "./course-workspace";
 import { matchesPracticeHistory, type PracticeHistory } from "./quiz-history";
 export { matchesPracticeHistory, practiceProgress } from "./quiz-history";
 
+export const HOME_MIXED_COUNT = 5;
+export const HOME_MIXED_ID = "quiz:home-mixed";
+
 export interface PracticeSelection {
   courseId?: string;
   collectionId?: string;

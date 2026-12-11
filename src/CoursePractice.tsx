@@ -1,3 +1,4 @@
+import { QuestionTypeExplorer, typePracticeScope } from "./QuestionTypeExplorer";
 import { useMemo, useState } from "react";
 import type { Course, ContextItem, Workspace } from "./model";
 import { activeTest, setItemMeta, startRun } from "./assessment";
@@ -48,13 +49,19 @@ export function CoursePractice({ w, course, change, read, readCitation, generate
   const practiceItems = useMemo(() => (objective?.confirmed || []).filter(p => matchesPracticeHistory(w, p.q, history)), [w, objective, history]);
   const preview = useMemo(() => practiceItems.length ? courseSessionItems(w, practiceItems, setup.length) : [], [w, practiceItems, setup.length]);
   const act = (fn: () => void) => { try { setError(""); fn(); } catch (e) { setError((e as Error).message); } };
-  if (inRunner) return <QuizRunner key={`${runId}/${reviewItemId ?? ""}`} w={w} runId={runId!} reviewItemId={reviewItemId} glossary={glossary} change={change} openSource={read} readCitation={readCitation} openRun={setRunId} exitLabel="Back to course practice" exit={() => setRunId("")} />;
+  const explorerRun = typePracticeScope(w.assessmentRuns?.find(run => run.id === runId)?.collectionId);
+  const [returnFormat, setReturnFormat] = useState<typeof explorerRun>();
+  if (inRunner) return <QuizRunner key={`${runId}/${reviewItemId ?? ""}`} w={w} runId={runId!} reviewItemId={reviewItemId} glossary={glossary} change={change} openSource={read} readCitation={readCitation} openRun={setRunId} exitLabel={explorerRun ? "Back to examples" : "Back to course practice"}
+    leaveLabel={explorerRun ? "Back to examples" : undefined}
+    exit={() => { setReturnFormat(explorerRun); setRunId(""); }} />;
   if (projection.error || !projection.recommendation) return <section className="panel" role="alert">Course structure needs attention: {projection.error} Open More, then Edit course structure, to inspect it.</section>;
   const { units, recommendation } = projection;
   const progress = objective ? records.get(objective.id)! : practiceProgress(w, []);
   const choices = objective ? [...objective.linked, ...objective.suggested, ...(showAll ? objective.available.filter((p) => !objective.linked.some((x) => x.q.id === p.q.id) && !objective.suggested.some((x) => x.q.id === p.q.id)) : [])] : [];
   const test = activeTest(w);
-  return <section className="panel course-practice" aria-label="Course objective practice">
+  return <>
+    <QuestionTypeExplorer w={w} courseId={course.id} change={change} openRun={setRunId} returnFormat={returnFormat?.format} />
+    <section className="panel course-practice" aria-label="Course objective practice">
     <h2>Practice by objective</h2>
     <p>Choose a unit and objective. Suggested matches need review; links show relevance, not complete coverage or mastery. Hands-on skills require observed practice.</p>
     {test && <p>Submit your open test before starting another run.</p>}
@@ -141,5 +148,5 @@ export function CoursePractice({ w, course, change, read, readCitation, generate
       }}>Draft questions for this objective</button>
       <p className="muted small">Review the selected source passage before generation. Drafts need key and source review. Saved objective links require this Lumen version or newer. In practice, concise learner-written cards tagged glossary can provide source-linked term help.</p>
     </>}
-  </section>;
+  </section></>;
 }

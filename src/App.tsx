@@ -25,6 +25,9 @@ import {
 import { activeTest, startRun, type QuestionSource } from "./assessment";
 import { buildDueQuestions } from "./weak-spots";
 import { originsOf } from "./emt";
+import { buildLearnerPractice, HOME_MIXED_COUNT, HOME_MIXED_ID } from "./quiz-practice";
+import { typePracticeScope } from "./QuestionTypeExplorer";
+import { fileLabel } from "./lesson-files";
 import { version as appVersion } from "../package.json";
 import { defaultPalette, type Page } from "./model";
 import { routes, verbs, verbOf, hubTabOf, parseHash, toHash, isNewPlace, isPage, type Verb } from "./routes";
@@ -72,6 +75,7 @@ import { TrashPage } from "./TrashPage";
 import { useContextMenu } from "./organize";
 import { workspaceStats, noStats } from "./stats";
 import type { ReaderState } from "./FolderReader";
+import { findReaderDrill, readerDrillPlace, saveReaderDrillPlace, type ReaderDrillPlace } from "./reader-drill";
 import { StudySetup } from "./StudySetup";
 import {
   StudyDecks, SetPage, Editor, Study, FolderReader,
@@ -113,6 +117,7 @@ export default function App() {
   const sidebarWidth = usePanelWidth("lumen.sidebar.width", 238, 176, 360);
   const [readerState, setReaderState] = useState<ReaderState>({ folder: null, last: null });
   const [readerRequest, setReaderRequest] = useState(0);
+  const [readerReturnPlace, setReaderReturnPlace] = useState<ReaderDrillPlace>();
   const [, setBackupTick] = useState(0); // re-render the save bar after a backup is recorded
   const [readerFocus, setReaderFocus] = useState(false);
   const [navigation, setNavigation] = useState(readNavigation);
@@ -566,6 +571,7 @@ export default function App() {
       sMenu(false);
       return;
     }
+    if (p !== "reader") setReaderReturnPlace(undefined);
     setQuizRunId(p === "quiz" ? quizTest?.id : undefined);
     setQuizOrigin(undefined);
     if (p !== "courses") {
@@ -633,9 +639,16 @@ export default function App() {
   }
   function openQuizRun(runId?: string, itemId?: string, origin?: "stats") {
     if (!w || w.sessions.some(lockedSetTest)) return;
-    sCourse(undefined);
-    go("quiz");
-    setQuizRunId(activeTest(w)?.id ?? runId);
+    const test = activeTest(w);
+    const scope = typePracticeScope(w.assessmentRuns?.find((run) => run.id === runId)?.collectionId)?.scope;
+    const course = scope?.startsWith("course:") ? w.courses.find((entry) => entry.id === scope.slice(7)) : undefined;
+    if (course && !test) {
+      openCourseTab(course, "Quizzes");
+    } else {
+      sCourse(undefined);
+      go("quiz");
+    }
+    setQuizRunId(test?.id ?? runId);
     setQuizItemId(itemId);
     setQuizOrigin(origin);
   }
@@ -852,6 +865,46 @@ export default function App() {
     mutate({ ...w, sessions: [...w.sessions, s] });
     resumeStudy(s);
   }
+  function startReaderDrill(title: string, entries: StarredEntry[], place: ReaderDrillPlace) {
+    if (!w || !allowed()) return;
+    const unfinished = findReaderDrill(w.sessions, place.folder, place.path);
+    if (unfinished) {
+      saveReaderDrillPlace(unfinished.id, { ...place, courseId });
+      resumeStudy(unfinished);
+      return;
+    }
+    if (!entries.length) return;
+    const { sets, set } = addStarredSet(w.sets, title, entries);
+    const terms = new Set(entries.map(({ term }) => term));
+    const candidates = { ...set, cards: set.cards.filter((card) => terms.has(card.term.trim())) };
+    const session = createSession({ ...w, sets: [candidates] }, [set.id], "Learn", { ...defaults, count: 7 });
+    if (!session.questions.length) return;
+    saveReaderDrillPlace(session.id, { ...place, courseId });
+    mutate({ ...w, sets, sessions: [...w.sessions, session] });
+    resumeStudy(session);
+  }
+
+  async function returnToLesson(place: ReaderDrillPlace) {
+    const reader = window.lumenDesktop?.reader;
+    if (!allowed() || !reader) return;
+    try {
+      let state = readerState;
+      if (place.folder !== state.folder) {
+        const switched = await reader.switchFolder?.(place.folder);
+        if (!switched) throw new Error("This lesson folder is no longer linked.");
+        state = switched;
+      }
+      if (place.path !== state.last) state = await reader.open(place.path);
+      if (!allowed()) return;
+      setReaderState(state);
+      sCourse(w?.courses.some((course) => course.id === place.courseId) ? place.courseId : undefined);
+      go("reader");
+      setReaderReturnPlace(place);
+    } catch (error) {
+      sNotice(String(error));
+    }
+  }
+
   function startReview(from: "home" | "stats", setId?: string) {
     if (!w || !allowed()) return;
     const next = dueReviewSession(w, setId ? [setId] : undefined);
@@ -872,6 +925,26 @@ export default function App() {
     const items = built.items.map((p) => p.q);
     const next = startRun(w, { id: "quiz:due", title: "Due review", items, updated: Date.now() }, "practice", items, 0, Date.now(), { origins: originsOf(built.items), profile: built.profile });
     mutate(next);
+    openQuizRun(next.assessmentRuns!.at(-1)!.id);
+  }
+  function startMixedQuestions() {
+    if (!w || !allowed()) return;
+    const saved = w.assessmentRuns?.find((run) =>
+      run.collectionId === HOME_MIXED_ID && run.mode === "practice" && run.submitted === undefined);
+    if (saved) {
+      openQuizRun(saved.id);
+      return;
+    }
+    const built = buildLearnerPractice(w, {}, HOME_MIXED_COUNT);
+    const items = built.items.map(({ q }) => q);
+    if (!items.length) {
+      sNotice("Add reviewed questions before starting mixed practice.");
+      return;
+    }
+    const time = Date.now();
+    const next = startRun(w, { id: HOME_MIXED_ID, title: "Mixed practice", items, updated: time },
+      "practice", items, 0, time, { origins: originsOf(built.items), profile: built.profile });
+    record(next);
     openQuizRun(next.assessmentRuns!.at(-1)!.id);
   }
   function abandonSetTest(s: Session) {
@@ -1119,6 +1192,16 @@ export default function App() {
     }
     go(p);
   }
+  function resumeLesson() {
+    if (!allowed() || !reachable("reader")) return;
+    const course = w?.courses.find((entry) => navigation.lessonFolders?.[entry.id] === readerState.folder);
+    if (course && readerState.folder) {
+      void openCourseLessons(course.id, readerState.folder);
+    } else {
+      setReaderFocus(false);
+      openPage("reader");
+    }
+  }
   function verbTarget(v: Verb) {
     if (!v.tabs) return v.pages[0];
     const tabs = v.tabs.filter(reachable);
@@ -1151,7 +1234,11 @@ export default function App() {
         w={w} statsNow={statsNow} openSource={openSource} openNote={openNote} allowed={allowed}
         openCourseTab={openCourseTab} markReading={markReading}
         resumeStudy={resumeStudy} openQuizRun={openQuizRun}
-        startReview={startReview} startQuestionReview={startQuestionReview}
+        startReview={startReview} startQuestionReview={startQuestionReview} startMixedQuestions={startMixedQuestions}
+        resumeLesson={reachable("reader") && readerState.last ? {
+          title: fileLabel(readerState.last.split(/[\\/]/).at(-1) || readerState.last),
+          open: resumeLesson,
+        } : undefined}
         openPage={openPage} beginCapture={beginCapture} openGuideAt={openGuideAt}
         folderNotices={folderNotices} openCourse={openCourse} go={go}
       />
@@ -1245,16 +1332,21 @@ export default function App() {
           back={() => go(set ? "set" : "sets")}
         />
       );
-    case "study":
+    case "study": {
+      const lesson = session && window.lumenDesktop?.reader ? readerDrillPlace(session.id) : undefined;
       if (session) return (
         <Study
           key={session.id}
           s={session}
-          backLabel={session.reviewFrom === "home" ? "Today" : session.reviewFrom === "stats" ? "Progress" : "set"}
+          backLabel={lesson ? "lesson" : session.reviewFrom === "home" ? "Today" : session.reviewFrom === "stats" ? "Progress" : "set"}
           w={w}
           change={changeSession}
           abandon={() => abandonSetTest(session)}
           back={() => {
+            if (lesson) {
+              void returnToLesson(lesson);
+              return;
+            }
             if (session.reviewFrom) {
               openPage(session.reviewFrom);
               return;
@@ -1283,15 +1375,20 @@ export default function App() {
                 .map((q) => ({ ...q, id: id(), kind: "typed" as const }));
               s.questions = qs;
             }
-            if (s.questions.length) start({ ...s, reviewFrom: session.reviewFrom });
-            else
+            if (s.questions.length) {
+              if (lesson) saveReaderDrillPlace(s.id, lesson);
+              start({ ...s, reviewFrom: session.reviewFrom });
+            } else
               notify(
                 "The original cards are unavailable. Restore them or create a new set.",
               );
           }}
           reviewDue={() => {
             const next = dueReviewSession(w, session.setIds);
-            if (next) start({ ...next, reviewFrom: session.reviewFrom });
+            if (next) {
+              if (lesson) saveReaderDrillPlace(next.id, lesson);
+              start({ ...next, reviewFrom: session.reviewFrom });
+            }
           }}
           dueCount={dueCountIn(w, session.setIds)}
           today={() => go("home")}
@@ -1310,6 +1407,7 @@ export default function App() {
         />
       );
       break;
+    }
     case "reader":
       if (window.lumenDesktop?.reader) return (
         <FolderReader
@@ -1321,7 +1419,10 @@ export default function App() {
           }}
           focused={readerFocus}
           toggleFocus={() => setReaderFocus((focused) => !focused)}
-          starredSet={{ add: addStarred, open: openSet }}
+          starredSet={{ add: addStarred, open: openSet, drill: startReaderDrill }}
+          returnPlace={readerReturnPlace}
+          practiceOpen={!!(readerState.folder && readerState.last &&
+            findReaderDrill(w.sessions, readerState.folder, readerState.last))}
         />
       );
       break;
@@ -1650,7 +1751,7 @@ export default function App() {
         )}
         <main id="main-content" tabIndex={-1}>
           {hubOf && !matches && !quizInProgress(w, page, activeTest(w)?.id ?? quizRunId) && (
-            <div className="hub-tabs" role="group" aria-label={`${hubOf.label} sections`}>
+            <div className="hub-tabs workspace-tabs" role="group" aria-label={`${hubOf.label} sections`}>
               {hubOf.tabs!.filter(reachable).map((p) => (
                 <button
                   key={p}

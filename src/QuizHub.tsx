@@ -1,3 +1,4 @@
+import { QuestionTypeExplorer, typePracticeScope } from "./QuestionTypeExplorer";
 import { completedQuizHistory } from "./quiz-unmarked-history";
 import { ANNOTATION_PAGE_SIZE, findQuizAnnotations } from "./quiz-annotation-search";
 import ResumeQuizzes from "./ResumeQuizzes";
@@ -244,6 +245,8 @@ export default function QuizHub({
   const collectionReport = useMemo(() =>
     !inRunner && ((target === "course" && reportOpen) || (target === "emt" && tab === "evidence" && evidenceDetails))
       ? progressRows(w, "collection") : [], [w, inRunner, target, reportOpen, tab, evidenceDetails]);
+  const explorerRun = typePracticeScope(currentRun?.collectionId);
+  const [returnFormat, setReturnFormat] = useState<typeof explorerRun>();
   if (currentRun)
     return (
       <QuizRunner
@@ -255,9 +258,17 @@ export default function QuizHub({
         openSource={openSource}
         readCitation={readCitation}
         reviewItemId={effectiveReviewItemId}
-        exitLabel={exitLabel}
+        exitLabel={explorerRun?.scope === "emt" ? "Back to examples" : exitLabel}
+        leaveLabel={explorerRun?.scope === "emt" ? "Back to examples" : undefined}
         openRun={setRunId}
-        exit={() => setRunId("")}
+        exit={() => {
+          if (explorerRun?.scope === "emt") {
+            setChoice(EMT_CHOICE);
+            setTab("start");
+            setReturnFormat(explorerRun);
+          }
+          setRunId("");
+        }}
       />
     );
   function chooseReviewedQuestions(nextDomain: "all" | DomainId, nextHistory: PracticeHistory) {
@@ -276,7 +287,7 @@ export default function QuizHub({
   return (
     <>
       <div className="page-top">
-        <h1>Questions</h1>
+        <h1 className="workspace-title">Questions</h1>
         <p>
           {eligible} reviewed or verified question{eligible === 1 ? "" : "s"}{" "}
           ready. Drafts, disputed and retired items never run.
@@ -354,7 +365,7 @@ export default function QuizHub({
         <p>Save your course sources, create questions and review their keys before starting a quiz. Chapter and exam tools below show what will be available.</p>
         <button className="primary" onClick={openQuestions}>Create or review questions</button>
       </section>}
-      <div role="tablist" aria-label="Quiz sections" className="quiz-tabs">
+      <div role="tablist" aria-label="Quiz sections" className="quiz-tabs workspace-tabs">
         {tabs.map(([id, label], index) => (
           <button
             key={id}
@@ -385,6 +396,7 @@ export default function QuizHub({
       <div role="tabpanel" id="emt-section-panel" aria-labelledby={`emt-tab-${tab}`}>
       {mockPreview && (
         <>
+          <QuestionTypeExplorer w={w} change={change} openRun={setRunId} returnFormat={returnFormat?.format} />
           <section className="panel" aria-label="Chapter practice">
             <h2>Practice by chapter</h2>
             <p>Open an AAOS chapter source, practice its reviewed questions, or draft from a saved passage. Counts do not establish objective coverage.</p>

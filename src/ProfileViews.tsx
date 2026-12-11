@@ -54,7 +54,7 @@ export default function ProfileViews({ w, profile, openQuestions }: { w: Workspa
     <section className="panel profile-views" aria-label={`${profile.title} views`}>
       <h2>{profile.title}: question views</h2>
       <p className="muted">Counts from this profile's questions, parts, guide links and attempts. They are not a readiness score or a pass estimate.</p>
-      <div role="tablist" aria-label="Profile views" className="quiz-tabs">
+      <div role="tablist" aria-label="Profile views" className="quiz-tabs workspace-tabs">
         {VIEWS.map(([v, label], index) => (
           <button key={v} role="tab" id={id(v)} aria-controls="profile-view-panel" aria-selected={view === v}
             tabIndex={view === v ? 0 : -1} className={view === v ? "nav-active" : ""} onClick={() => setView(v)}

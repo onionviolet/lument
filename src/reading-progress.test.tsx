@@ -34,7 +34,7 @@ describe("assigned reading progress", () => {
     const noop = () => {};
     const html = renderToStaticMarkup(
       <Today w={w} now={Date.now()} enabled read={noop} openNote={noop} openSchedule={noop}
-        markRead={noop} resumeStudy={noop} resumeQuiz={noop} review={noop} add={noop} browse={noop} />,
+        markRead={noop} resumeStudy={noop} resumeQuiz={noop} review={noop} add={noop} browse={noop} openLibrary={noop} openPracticeQuestions={noop} startMixedQuestions={noop} />,
     );
     expect(html.match(/reading-progress-bar/g)).toHaveLength(1);
     expect(html).toContain("3 pages, not started");

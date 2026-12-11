@@ -22,7 +22,7 @@ import { reviewPracticeItems, startReviewPractice } from "./quiz-review-practice
 import { questionObjectiveChoices } from "./question-objective-choices";
 import QuizDiagnostics, { assignmentNames, type DiagnosticGrouping, quizDiagnostics, matchesQuizDiagnostic } from "./QuizDiagnostics";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { Flag, Star, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { ArrowLeft, Flag, Star, ChevronLeft, ChevronRight, X } from "lucide-react";
 import QuizClock from "./QuizClock";
 import QuizNavigator from "./QuizNavigator";
 import type { Workspace } from "./model";
@@ -319,6 +319,7 @@ export default function QuizRunner({
   openRun,
   exit,
   exitLabel = "Back to quizzes",
+  leaveLabel,
   glossary,
 }: {
   w: Workspace;
@@ -330,6 +331,7 @@ export default function QuizRunner({
   openRun: (id: string) => void;
   exit: () => void;
   exitLabel?: string;
+  leaveLabel?: string;
   glossary?: TermEntry[];
 }) {
   const run = w.assessmentRuns?.find((r) => r.id === runId);
@@ -1558,18 +1560,18 @@ export default function QuizRunner({
   function Header() {
     return (
       <header className="quiz-header">
-        <div className="row between wrap">
-          <div>
-            <span className="eyebrow">
+        <div className="workspace-toolbar">
+          <div className="workspace-context">
+            <h1 className="study-title">{run!.title}</h1>
+            <p className="workspace-detail">
               {exam ? "Test · answers after you submit" : "Practice · answer shown after each check"}
-            </span>
-            <strong>{run!.title}</strong>
+            </p>
           </div>
-          <div className="row">
+          <div className="workspace-toolbar-actions">
             <QuizClock started={run!.started} deadline={run!.deadline} expire={finishTimedRun} announce={setAnnounce} />
-            <button onClick={exit} aria-label="Leave this quiz"
+            <button className="quiet" onClick={exit} aria-label={leaveLabel ?? "Leave this quiz"}
               data-tip={run!.deadline ? "Your answers are saved. The exam clock keeps running while you are away." : undefined}>
-              <X size={16} aria-hidden="true" /> Leave
+              {leaveLabel ? <ArrowLeft size={16} aria-hidden="true" /> : <X size={16} aria-hidden="true" />} {leaveLabel ?? "Leave"}
             </button>
           </div>
         </div>

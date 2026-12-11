@@ -9,10 +9,12 @@ import { scheduledQuestions } from "./weak-spots";
 import { guideReturns } from "./guide-progress";
 import { planSessions, skippedProfiles } from "./session-planner";
 import type { StudyGuide } from "./guide";
+import { HOME_MIXED_COUNT, HOME_MIXED_ID, matchingPractice } from "./quiz-practice";
 
 export default function Today({
   w, now: time, enabled, read, openNote, openSchedule, markRead,
   resumeStudy, resumeQuiz, review, reviewQuestions, browse, add, openGuide, rehearse, editProfile, folderNotices, openFolderCourse,
+  resumeLesson, openLibrary, openPracticeQuestions, startMixedQuestions,
 }: {
   w: Workspace;
   now: number;
@@ -25,6 +27,10 @@ export default function Today({
   resumeQuiz: (id: string) => void;
   review: (setId?: string) => void;
   reviewQuestions?: () => void;
+  resumeLesson?: { title: string; open: () => void };
+  openLibrary: () => void;
+  openPracticeQuestions: () => void;
+  startMixedQuestions: () => void;
   browse: () => void;
   add: () => void;
   /** Opens a study guide at one item. */
@@ -43,6 +49,9 @@ export default function Today({
   const dueQuestions = schedule.filter((row) => row.due <= time);
   const unfinishedDue = w.assessmentRuns?.some((run) => run.submitted === undefined && run.mode === "practice" && run.collectionId === "quiz:due");
   const questionHeadline = `${dueQuestions.length} ${dueQuestions.length === 1 ? "question" : "questions"} to review today.`;
+  const mixedRun = w.assessmentRuns?.find((run) =>
+    run.collectionId === HOME_MIXED_ID && run.mode === "practice" && run.submitted === undefined);
+  const mixedCount = useMemo(() => mixedRun?.items.length ?? Math.min(HOME_MIXED_COUNT, matchingPractice(w, {}).length), [w, mixedRun]);
   const resumable = [
     ...w.sessions.filter((s) => !s.done && s.questions.length).map((session) => ({
       id: session.id,
@@ -53,7 +62,7 @@ export default function Today({
       started: session.started,
       open: () => resumeStudy(session),
     })),
-    ...(w.assessmentRuns ?? []).filter((run) => run.submitted === undefined && run.mode === "practice").map((run) => ({
+    ...(w.assessmentRuns ?? []).filter((run) => run.submitted === undefined && run.mode === "practice" && run.id !== mixedRun?.id).map((run) => ({
       id: run.id,
       title: `Resume ${run.title}`,
       detail: `Quiz · question ${(run.position ?? 0) + 1} of ${run.items.length}`,
@@ -100,8 +109,6 @@ export default function Today({
     run: openGuide && (() => openGuide(g.guide, g.firstMissed)),
   });
   const doneReadings = today.readings.filter((r) => r.item.done);
-  // With nothing queued, the one next step: practice a set you have, else add material.
-  const emptyNext = rows.length || doneReadings.length ? "" : w.sets.length ? "browse" : "add";
   const LIMIT = 5;
   const shown = expanded ? rows : rows.slice(0, LIMIT);
   function row(entry: Row, i: number) {
@@ -169,7 +176,6 @@ export default function Today({
       </li>
     );
   }
-  const scheduled = w.courses.some((c) => c.readingSchedule?.length);
   const nextCard = today.nextDue ? "Next card review " + whenDue(today.nextDue, now) + "." : "";
   const nextQuestion = schedule.length && !dueQuestions.length ? "Next question review " + whenDue(schedule[0].due, now) + "." : "";
   return (
@@ -179,11 +185,37 @@ export default function Today({
           {now.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}
         </span>
         <h1>Today</h1>
-        <p className="today-headline">{dueQuestions.length && !today.dueCount && !today.readings.some((r) => !r.item.done)
-          ? questionHeadline : today.headline + (dueQuestions.length ? " " + questionHeadline : "")}</p>
+        {(today.dueCount > 0 || dueQuestions.length > 0 || today.readings.some((r) => !r.item.done)) && (
+          <p className="today-headline">{dueQuestions.length && !today.dueCount && !today.readings.some((r) => !r.item.done)
+            ? questionHeadline : today.headline + (dueQuestions.length ? " " + questionHeadline : "")}</p>
+        )}
+      </div>
+      <div className="study-entry-grid">
+        <section className="panel study-entry" aria-labelledby="today-study">
+          <h2 id="today-study">{resumeLesson ? "Continue studying" : "Study material"}</h2>
+          {resumeLesson && <p className="today-lesson-name">{resumeLesson.title}</p>}
+          <div className="study-entry-actions">
+            {resumeLesson && <button className="primary" disabled={!enabled} onClick={resumeLesson.open}>
+              Resume lesson
+            </button>}
+            <button disabled={!enabled} onClick={openLibrary}>Browse library</button>
+            <button className="quiet" disabled={!enabled} onClick={add}>Quick capture</button>
+          </div>
+        </section>
+        <section className="panel study-entry" aria-labelledby="today-practice">
+          <h2 id="today-practice">Start practice</h2>
+          {mixedCount === 0 && <p className="muted">Add reviewed questions to start a mixed set.</p>}
+          <div className="study-entry-actions">
+            {mixedCount > 0 && <button className="primary" disabled={!enabled} onClick={startMixedQuestions}>
+              {mixedRun ? "Resume mixed practice" : `Start mixed practice (${mixedCount})`}
+            </button>}
+            <button disabled={!enabled} onClick={browse}>Browse study sets</button>
+            <button className="quiet" disabled={!enabled} onClick={openPracticeQuestions}>Browse question practice</button>
+          </div>
+        </section>
       </div>
       <section className="panel today-next" aria-labelledby="today-next">
-        <h2 id="today-next">{rows.length ? "Next up" : "Nothing to do right now"}</h2>
+        <h2 id="today-next">{rows.length ? "Next up" : "Nothing queued"}</h2>
         {rows.length > 0 ? (
           <ol className="today-next-list" role="list">{shown.map(row)}</ol>
         ) : (
@@ -203,10 +235,6 @@ export default function Today({
             <ul className="today-next-list" role="list">{doneReadings.map((r) => reading(r))}</ul>
           </details>
         )}
-        <p className="today-more muted small">
-          <button className={emptyNext === "browse" ? "primary small" : "quiet small"} onClick={browse} disabled={!enabled}>Browse study sets</button>
-          <button className={emptyNext === "add" ? "primary small" : "quiet small"} onClick={add} disabled={!enabled}>Quick capture</button>
-        </p>
       </section>
       {folderNotices && folderNotices.length > 0 && (
         <p className="today-folder muted small" role="status">
@@ -274,11 +302,6 @@ export default function Today({
               ))}
             </ul>
         </section>
-      )}
-      {!scheduled && (
-        <p className="muted small today-hint">
-          Readings and class days appear here once a course has a reading schedule.
-        </p>
       )}
     </div>
   );

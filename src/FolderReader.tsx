@@ -12,10 +12,12 @@ import { starredEntries, type StarredEntry } from "./starred-cards";
 import { extractTerms, mergeTerms, TermGlossary, type TermEntry, type TermIndex } from "./term-glossary";
 import { useChineseDictionary } from "./chinese-dictionary";
 import type { SetData } from "./model";
+import type { ReaderDrillPlace } from "./reader-drill";
 
 export type StarredSetActions = {
   add: (title: string, entries: StarredEntry[]) => { set: SetData; added: number } | undefined;
   open: (set: SetData) => void;
+  drill?: (title: string, entries: StarredEntry[], place: ReaderDrillPlace) => void;
 };
 import { chineseVoices, saveSpeechSettings, speechRates, speechSettings, useUnsureWords } from "./reader-marks";
 
@@ -85,12 +87,16 @@ export function FolderReader({
   focused,
   toggleFocus,
   starredSet,
+  returnPlace,
+  practiceOpen,
 }: {
   state: ReaderState;
   change: (state: ReaderState) => void;
   focused: boolean;
   toggleFocus: () => void;
   starredSet?: StarredSetActions;
+  returnPlace?: ReaderDrillPlace;
+  practiceOpen?: boolean;
 }) {
   const reader = window.lumenDesktop!.reader!;
   const [browsing, setBrowsing] = useState(false);
@@ -288,6 +294,8 @@ export function FolderReader({
               list={reader.list}
               openFile={(next) => void open(next)}
               starredSet={starredSet}
+              returnPlace={returnPlace}
+              practiceOpen={practiceOpen}
               refreshCount={refreshCount}
               folder={state.folder}
               path={state.last}
@@ -384,7 +392,7 @@ function ReaderFile({
   }, [path, read, list, refreshCount]);
   const main = path.endsWith(".pinyin.json") ? <PinyinBook {...props} /> : <Lesson {...props} />;
   const tabs = family.length > 1 && (
-    <nav className="lesson-tabs" aria-label="Files in this lesson">
+    <nav className="lesson-tabs workspace-tabs" aria-label="Files in this lesson">
       {family.map((file) => (
         <button
           key={file}
@@ -461,6 +469,8 @@ function Lesson({
   browse,
   focus,
   starredSet,
+  returnPlace,
+  practiceOpen,
 }: {
   folder: string;
   path: string;
@@ -468,6 +478,8 @@ function Lesson({
   browse: ReactNode;
   focus: ReactNode;
   starredSet?: StarredSetActions;
+  returnPlace?: ReaderDrillPlace;
+  practiceOpen?: boolean;
 }) {
   const help = useContext(ChineseLessonHelp);
   const terms = useContext(TermGlossary);
@@ -503,21 +515,33 @@ function Lesson({
   );
   const [unsureOnly, setUnsureOnly] = useState(false);
   const dictionary = useChineseDictionary(!!starredSet && chinese && unsureHere > 0);
-  function makeStarredSet() {
+  function useStarredSet(drill = false) {
     if (!starredSet || !text) return;
     const words = [...unsureWords].filter((word) => text.includes(word));
     const name = path.split(pathSeparator).at(-1) ?? path;
     const lesson = parseLessonName(name);
     const title = `Starred · ${lesson ? `${lesson.lesson} ${lesson.title}` : fileLabel(name)}`;
-    const result = starredSet.add(title, words.map((word) => {
+    const entries = words.map((word) => {
       const term = terms?.get(word.toLowerCase());
       return term ? { term: term.term, definition: term.summary } : starredEntries([word], text, help, dictionary)[0];
-    }));
+    });
+    if (drill && starredSet.drill) {
+      const id = page.current?.querySelector('.lesson-sections-nav [aria-current="location"]')?.getAttribute("aria-controls");
+      const section = id ? document.getElementById(id)?.closest<HTMLElement>("[data-section]") : undefined;
+      starredSet.drill(title, entries, {
+        folder, path, scroll: window.scrollY,
+        section: section?.dataset.section,
+        sectionTop: section?.getBoundingClientRect().top,
+      });
+      return;
+    }
+    const result = starredSet.add(title, entries);
     if (result) setMadeSet(result);
   }
   // Marking a word re-renders this toolbar; the page itself must not remount its words.
   const shown = showSentencePinyin ? text : (withoutSentencePinyin ?? text);
   const filtering = unsureOnly && unsureHere > 0;
+  const resumePlace = returnPlace?.folder === folder && returnPlace.path === path ? returnPlace : undefined;
   const rememberSection = useCallback((key: string) => saveSection(folder, path, key), [folder, path]);
   const page = useRef<HTMLDivElement>(null);
   useReaderZoom(page, (step) => changeSize(step ? step * 2 : 25 - size));
@@ -569,63 +593,73 @@ function Lesson({
 
   return (
     <div className="lesson-view" ref={page} data-unsure-only={(filtering && aid) || undefined}>
-      <div className="lesson-toolbar row wrap" aria-label="Reading controls">
-        {browse && <div className="toolbar-group">{browse}</div>}
-        <div className="toolbar-group" aria-label="Text size">
-        <button
-          aria-label="Smaller reading text"
-          disabled={size <= sizeRange.min}
-          onClick={() => changeSize(-2)}
-        >
-          A−
-        </button>
-        <button
-          aria-label="Larger reading text"
-          disabled={size >= sizeRange.max}
-          onClick={() => changeSize(2)}
-        >
-          A+
-        </button>
-        </div>
-        <div className="toolbar-group">
-        <button
-          aria-pressed={aid}
-          onClick={() => {
-            setAid(!aid);
-            localStorage.setItem("lumen.folder-reader.aid", aid ? "off" : "on");
-            window.dispatchEvent(new Event("lumen-reader-prefs"));
-          }}
-        >
-          Chinese reading aid
-        </button>
-        {withoutSentencePinyin !== null && (
+      <div className="lesson-toolbar workspace-toolbar" role="group" aria-label="Reading controls">
+        <div className="workspace-toolbar-actions">
+          {browse}
+          <div className="toolbar-group" role="group" aria-label="Text size">
+            <button
+              aria-label="Smaller reading text"
+              disabled={size <= sizeRange.min}
+              onClick={() => changeSize(-2)}
+            >
+              A−
+            </button>
+            <button
+              aria-label="Larger reading text"
+              disabled={size >= sizeRange.max}
+              onClick={() => changeSize(2)}
+            >
+              A+
+            </button>
+          </div>
           <button
-            aria-pressed={showSentencePinyin}
-            onClick={() => setShowSentencePinyin((shown) => !shown)}
+            aria-pressed={aid}
+            onClick={() => {
+              setAid(!aid);
+              localStorage.setItem("lumen.folder-reader.aid", aid ? "off" : "on");
+              window.dispatchEvent(new Event("lumen-reader-prefs"));
+            }}
           >
-            Sentence pinyin
+            Chinese reading aid
           </button>
-        )}
-        {chinese && aid && (
-          <button
-            aria-pressed={filtering}
-            disabled={!unsureHere}
-            data-tip={unsureHere ? undefined : "Click a word, then Star to review"}
-            onClick={() => setUnsureOnly(!unsureOnly)}
-          >
-            {`★ Starred only (${unsureHere})`}
-          </button>
-        )}
-        {starredSet && unsureHere > 0 && (
-          <button onClick={makeStarredSet} data-tip="Adds this lesson's starred words to a study set">
-            Study starred words
-          </button>
-        )}
+          {withoutSentencePinyin !== null && (
+            <button
+              aria-pressed={showSentencePinyin}
+              onClick={() => setShowSentencePinyin((shown) => !shown)}
+            >
+              Sentence pinyin
+            </button>
+          )}
+          {chinese && aid && (
+            <button
+              aria-pressed={filtering}
+              disabled={!unsureHere}
+              data-tip={unsureHere ? undefined : "Click a word, then Star to review"}
+              onClick={() => setUnsureOnly(!unsureOnly)}
+            >
+              {`★ Starred only (${unsureHere})`}
+            </button>
+          )}
         </div>
-        {chinese && aid && <div className="toolbar-group"><SpeechControls /></div>}
+        {(starredSet?.drill && practiceOpen || starredSet && unsureHere > 0) && (
+          <div className="workspace-toolbar-actions reader-practice-actions">
+            {starredSet?.drill && (
+              <button className="primary" onClick={() => useStarredSet(true)} data-tip="Practice in Learn and return to this lesson">
+                {practiceOpen ? "Resume starred practice" : "Practice starred words"}
+              </button>
+            )}
+            {starredSet && unsureHere > 0 && (
+              <button className="quiet" onClick={() => useStarredSet()} aria-label="Save starred words to a set">
+                Save to set
+              </button>
+            )}
+          </div>
+        )}
+        {focus}
         <details className="lesson-display">
-          <summary>Reading display</summary>
+          <summary>Reading options</summary>
           <div className="row wrap">
+            {chinese && aid && <SpeechControls />}
             <button
               aria-pressed={oneSection}
               onClick={() => {
@@ -655,7 +689,6 @@ function Lesson({
             </label>
           </div>
         </details>
-        {focus && <div className="toolbar-group">{focus}</div>}
       </div>
       {madeSet && starredSet && (
         <p role="status" className="reader-made-set">
@@ -686,7 +719,8 @@ function Lesson({
           theme={theme}
           paragraphFocus={paragraphFocus}
           oneSection={oneSection}
-          resumeAt={savedSection(folder, path)}
+          resumeAt={resumePlace?.section ?? savedSection(folder, path)}
+          resumePlace={resumePlace}
           remember={rememberSection}
         />
       )}
@@ -703,6 +737,7 @@ export const SectionedLesson = memo(function SectionedLesson({
   paragraphFocus = false,
   oneSection,
   resumeAt,
+  resumePlace,
   remember,
 }: {
   text: string;
@@ -713,6 +748,7 @@ export const SectionedLesson = memo(function SectionedLesson({
   paragraphFocus?: boolean;
   oneSection: boolean;
   resumeAt?: string;
+  resumePlace?: ReaderDrillPlace;
   remember: (key: string) => void;
 }) {
   const authorNotes = useMemo(() => splitAuthorNotes(text), [text]);
@@ -728,13 +764,23 @@ export const SectionedLesson = memo(function SectionedLesson({
   );
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const article = useRef<HTMLElement>(null);
-  const scrollTarget = useRef<string | undefined>(current !== listed[0]?.key ? current : undefined);
+  const scrollTarget = useRef<string | undefined>(!resumePlace && current !== listed[0]?.key ? current : undefined);
   // A chosen section stays current while its own jump scrolls, even when the end
   // of a short lesson cannot bring it to the top.
-  const chosenAt = useRef(scrollTarget.current ? Date.now() : 0);
+  const chosenAt = useRef(scrollTarget.current || resumePlace ? Date.now() : 0);
   const baseId = useId();
   const sectionId = (key: string) => `${baseId}-${listed.findIndex((s) => s.key === key)}`;
   const shownKey = listed.some((section) => section.key === current) ? current : listed[0]?.key;
+
+  useLayoutEffect(() => {
+    if (!resumePlace) return;
+    const section = resumePlace.section && article.current?.querySelector<HTMLElement>(
+      `[data-section="${CSS.escape(resumePlace.section)}"]`);
+    const top = section && typeof resumePlace.sectionTop === "number"
+      ? window.scrollY + section.getBoundingClientRect().top - resumePlace.sectionTop
+      : resumePlace.scroll;
+    window.scrollTo(0, top);
+  }, [resumePlace]);
 
   // Resume and side-list jumps scroll after the section has rendered.
   useEffect(() => {

@@ -4,6 +4,7 @@ import Today from "./TodayPage";
 import { blank } from "./model";
 import { answerRun, newItem, saveCollection, startRun, submitRun } from "./assessment";
 import { buildDueQuestions } from "./weak-spots";
+import { HOME_MIXED_ID } from "./quiz-practice";
 
 const DAY = 86_400_000;
 const now = 100 * DAY;
@@ -25,7 +26,7 @@ function fixture() {
 function render(w = fixture(), enabled = true) {
   return renderToStaticMarkup(<Today w={w} now={now} enabled={enabled} read={noop} openNote={noop}
     openSchedule={noop} markRead={noop} resumeStudy={noop} resumeQuiz={noop} review={noop}
-    reviewQuestions={noop} browse={noop} add={noop} />);
+    reviewQuestions={noop} browse={noop} openLibrary={noop} openPracticeQuestions={noop} startMixedQuestions={noop} add={noop} />);
 }
 
 it("surfaces due quiz questions on Today while retaining card review", () => {
@@ -60,4 +61,14 @@ it("ranks unfinished work first and says why each row is there", () => {
   expect(html.indexOf("Resume Synthetic collection")).toBeLessThan(html.indexOf("Review due questions (1)"));
   expect(html).toMatch(/<button class="primary"[^>]*>Resume Synthetic collection<\/button>/);
   expect(html).toContain("Quiz · question 1 of 1");
+});
+
+it("offers sized mixed practice from Home and an unfinished run only once", () => {
+  let w = fixture();
+  expect(render(w)).toContain("Start mixed practice (1)");
+  const { items } = w.questionCollections![0];
+  w = startRun(w, { id: HOME_MIXED_ID, title: "Mixed practice", items, updated: now }, "practice", items, 0, now);
+  const html = render(w);
+  expect(html.match(/resume mixed practice/gi)).toHaveLength(1);
+  expect(html).not.toContain("Start mixed practice (1)");
 });

@@ -318,31 +318,34 @@ export default function Study({
   confirmed.current = { submitTest, abandon };
   return (
     <div className="study-workspace">
-      <div className="row between study-top">
-        {lockedSetTest(s) ? (
-          <button
-            className="quiet"
-            onClick={async () => {
-              if (
-                await askConfirm(
-                  "Leave this test without submitting? Your draft answers are discarded and nothing is recorded.",
-                  { title: "Leave test", confirmLabel: "Leave test", danger: true },
+      <header className="study-top workspace-toolbar">
+        <div className="workspace-context">
+          <h1 className="study-title">{s.title}</h1>
+          <p className="workspace-detail">{s.mode}</p>
+        </div>
+        <div className="workspace-toolbar-actions">
+          {lockedSetTest(s) ? (
+            <button
+              className="quiet"
+              onClick={async () => {
+                if (
+                  await askConfirm(
+                    "Leave this test without submitting? Your draft answers are discarded and nothing is recorded.",
+                    { title: "Leave test", confirmLabel: "Leave test", danger: true },
+                  )
                 )
-              )
-                confirmed.current.abandon();
-            }}
-          >
-            <ArrowLeft size={18} />
-            Leave test
-          </button>
-        ) : (
-          <button className="quiet" onClick={back}>
-            <ArrowLeft size={18} />
-            Back to {backLabel}
-          </button>
-        )}
-        <div className="row">
-          <span className="badge">{s.mode}</span>
+                  confirmed.current.abandon();
+              }}
+            >
+              <ArrowLeft size={18} />
+              Leave test
+            </button>
+          ) : (
+            <button className="quiet" onClick={back}>
+              <ArrowLeft size={18} />
+              Back to {backLabel}
+            </button>
+          )}
           {remaining !== undefined && (
             <span role="timer">{remaining}s remaining</span>
           )}
@@ -362,8 +365,7 @@ export default function Study({
             <Maximize size={17} />
           </button>
         </div>
-      </div>
-      <h1 className="study-title">{s.title}</h1>
+      </header>
       {changed && (
         <p className="warning">
           A source card changed or was removed. This session uses its saved

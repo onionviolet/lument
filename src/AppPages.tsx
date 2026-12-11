@@ -40,6 +40,8 @@ export type HomePageProps = {
   openQuizRun: (runId?: string, itemId?: string, origin?: "stats") => void;
   startReview: (from: "home" | "stats", setId?: string) => void;
   startQuestionReview: () => void;
+  startMixedQuestions: () => void;
+  resumeLesson?: ComponentProps<typeof Today>["resumeLesson"];
   openPage: (p: Page) => void;
   beginCapture: (reading?: boolean) => void;
   openGuideAt: (guide: { id: string; courseId?: string }, block?: string) => void;
@@ -555,6 +557,8 @@ export function HomePage(p: HomePageProps) {
     openQuizRun,
     startReview,
     startQuestionReview,
+    startMixedQuestions,
+    resumeLesson,
     openPage,
     beginCapture,
     openGuideAt,
@@ -569,6 +573,8 @@ export function HomePage(p: HomePageProps) {
       resumeStudy={resumeStudy} resumeQuiz={openQuizRun}
       review={(setId) => startReview("home", setId)}
       reviewQuestions={startQuestionReview}
+      resumeLesson={resumeLesson} openLibrary={() => openPage("sources")}
+      openPracticeQuestions={() => openPage("quiz")} startMixedQuestions={startMixedQuestions}
       browse={() => openPage("sets")} add={() => beginCapture()} openGuide={openGuideAt}
       folderNotices={w.courses.filter((c) => folderNotices[c.id]).map((course) => ({ course, count: folderNotices[course.id].length }))}
       openFolderCourse={(course) => openCourse(course.id)}

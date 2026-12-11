@@ -19,9 +19,8 @@ async function shot(name) { await page.screenshot({ path: `${output}/${name}.png
 async function saved() { await expect(page.locator('.save-bar')).toContainText('Saved on this device'); }
 try {
   await page.goto(origin);
-  // First run lands on Today with no sample-practice shortcut; the sample set is reached
-  // through Practice > Cards, then Set up and Start.
-  await openSidebarPage(page, 'Study sets');
+  // Home offers direct set browsing before there is a question bank.
+  await button('Browse study sets').click();
   await page.getByRole('heading',{name:'Derivatives, from first principles',exact:true}).click();
   await button('Set up Learn').click();
   await button('Start learn').click();
@@ -29,7 +28,7 @@ try {
   await saved();
   await page.reload();
   await expect(page.locator('.study-workspace')).toBeVisible();
-  passed.push('Sample set practice starts from Practice > Cards, persists and restores after reload');
+  passed.push('Sample set practice starts from Home, persists and restores after reload');
 
   await nav('Practice quizzes');
   await expect(button('Practice study sets')).toBeVisible();

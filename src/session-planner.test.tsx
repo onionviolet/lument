@@ -68,7 +68,7 @@ describe("session planner (XR5)", () => {
     w = saveExamProfile(w, profile("soon", "SYNTHETIC quiz", "2026-12-06"), 1);
     const noop = () => {};
     const html = renderToStaticMarkup(<Today w={w} now={NOW} enabled read={noop} openNote={noop} openSchedule={noop} markRead={noop}
-      resumeStudy={noop} resumeQuiz={noop} review={noop} browse={noop} add={noop} rehearse={noop} />);
+      resumeStudy={noop} resumeQuiz={noop} review={noop} browse={noop} openLibrary={noop} openPracticeQuestions={noop} startMixedQuestions={noop} add={noop} rehearse={noop} />);
     expect(html).toContain('<h2 id="today-plans">Before your exams</h2>');
     expect(html).toContain("Rehearse SYNTHETIC quiz");
     expect(html).toContain("Exam tomorrow.");
@@ -111,7 +111,7 @@ describe("session planner (XR5)", () => {
     it("renders on Today with an Edit profile action, and not at all with no profiles", () => {
       const noop = () => {};
       const view = (x: Workspace) => renderToStaticMarkup(<Today w={x} now={NOW} enabled read={noop} openNote={noop} openSchedule={noop} markRead={noop}
-        resumeStudy={noop} resumeQuiz={noop} review={noop} browse={noop} add={noop} rehearse={noop} editProfile={noop} />);
+        resumeStudy={noop} resumeQuiz={noop} review={noop} browse={noop} openLibrary={noop} openPracticeQuestions={noop} startMixedQuestions={noop} add={noop} rehearse={noop} editProfile={noop} />);
       const { w } = base();
       const html = view(saveExamProfile(w, newExamProfile("Midterm", undefined, 1, "m"), 1));
       expect(html).toContain("Midterm: no date set. Add one to get a suggestion.");
