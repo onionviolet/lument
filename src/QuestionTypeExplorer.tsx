@@ -5,7 +5,7 @@ import { FORMATS } from "./formats";
 import type { Workspace } from "./model";
 import { buildLearnerPractice, matchingPractice } from "./quiz-practice";
 
-const examples = [
+export const examples = [
   {
     format: "single-choice",
     action: "Pick the best option for the exact task in the prompt.",

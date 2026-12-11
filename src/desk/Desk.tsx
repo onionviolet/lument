@@ -12,6 +12,8 @@ import { lockedSetTest } from "../engine";
 import { practiceRecord } from "../quiz-history";
 import { MediaImage, Rich } from "../ui";
 import { beginDrill, captureSpot, checkDrill, guideChoices, isWideDrill, returnToSpot, type ReadingSpot } from "./drill";
+import { DeskFrame, useCategoryEdgeScroll, type DeskCourseProps } from "./DeskFrame";
+import { TypeDesk } from "./TypeDesk";
 import "./desk.css";
 
 const bookmark = "lumen.desk.place";
@@ -61,26 +63,29 @@ export default function Desk() {
   if (w && (activeTest(w) || w.sessions.some(lockedSetTest))) return <div className="desk-loading">
     <p>Finish your open test to return to the course desk.</p><a href={location.pathname}>Resume test in Lumen</a>
   </div>;
-  const courses = w?.courses.filter(c => w.guides?.some(g => g.courseId === c.id)) ?? [];
-  const course = courses.find(c => c.id === courseId) ?? courses[0];
+  const courses = w?.courses ?? [];
+  const course = courses.find(c => c.id === courseId) ?? courses.find(c => w?.guides?.some(g => g.courseId === c.id)) ?? courses[0];
   const guides = w?.guides?.filter(g => g.courseId === course?.id).sort((a, b) => b.updated - a.updated) ?? [];
   const guide = guides.find(g => g.id === guideId) ?? guides[0];
-  if (!w || !course || !guide) return <div className="desk-loading">
-    <p role="status">{error || (w === undefined ? "Opening your last place…" : "File a study guide in a course to open it here.")}</p>
+  if (!w || !course) return <div className="desk-loading">
+    <p role="status">{error || (w === undefined ? "Opening your last place…" : "Create a course in Lumen to open it here.")}</p>
     <a href={location.pathname}>Open Lumen</a>
   </div>;
 
+  const shared = { w, course, courses, change: persist, saveState,
+    chooseCourse: (id: string) => { setCourseId(id); setGuideId(null); } };
+  const openingSpot = (!initial.has("course") || initial.get("course") === course.id) ? initial.get("spot") : null;
   return <>
     {error && <p role="alert">Changes could not be saved. {error} <button onClick={() => persist(w)}>Retry save</button></p>}
-    <GuideDesk key={guide.id} w={w} guide={guide} course={course} courses={courses} change={persist} saveState={saveState}
-      openingSpot={(!initial.has("course") || initial.get("course") === course.id) && (!initial.has("guide") || initial.get("guide") === guide.id) ? initial.get("spot") : null}
-      chooseCourse={id => { setCourseId(id); setGuideId(null); }} chooseGuide={setGuideId} />
+    {guide
+      ? <GuideDesk key={guide.id} {...shared} guide={guide} chooseGuide={setGuideId}
+          openingSpot={!initial.has("guide") || initial.get("guide") === guide.id ? openingSpot : null} />
+      : <TypeDesk key={course.id} {...shared} openingSpot={openingSpot} />}
   </>;
 }
 
-type Course = Workspace["courses"][number];
-type Props = { w: Workspace; course: Course; courses: Course[]; guide: StudyGuide; openingSpot: string | null;
-  change: (next: Workspace) => void; saveState: string; chooseCourse: (id: string) => void; chooseGuide: (id: string) => void };
+type Props = DeskCourseProps & { w: Workspace; guide: StudyGuide; openingSpot: string | null;
+  change: (next: Workspace) => void; chooseGuide: (id: string) => void };
 
 function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, chooseCourse, chooseGuide }: Props) {
   const sheet = currentRevision(guide).sheet;
@@ -161,30 +166,7 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
     }
   }, [drill?.runId, position]);
 
-  // CategorySort tracks the token and destination. Its host scrolls the panel during an edge drag.
-  useEffect(() => {
-    const panel = panelRef.current;
-    if (!panel || question?.format !== "category-sort") return;
-    let frame = 0;
-    let pointerY = 0;
-    const scroll = () => {
-      frame = 0;
-      if (!panel.querySelector(".category-preview")) return;
-      const bounds = panel.getBoundingClientRect();
-      const dy = pointerY < bounds.top + 80 ? -12 : pointerY > bounds.bottom - 80 ? 12 : 0;
-      if (dy) {
-        panel.scrollTop += dy;
-        frame = requestAnimationFrame(scroll);
-      }
-    };
-    const move = (event: PointerEvent) => {
-      if (!event.isPrimary || event.buttons !== 1 || !(event.target as Element).closest(".category-token")) return;
-      pointerY = event.clientY;
-      if (!frame) frame = requestAnimationFrame(scroll);
-    };
-    panel.addEventListener("pointermove", move);
-    return () => { panel.removeEventListener("pointermove", move); cancelAnimationFrame(frame); };
-  }, [question?.format]);
+  useCategoryEdgeScroll(panelRef, question?.format);
 
   const startDrill = () => {
     const item = document.getElementById("guide-item-" + spotItem?.id);
@@ -245,25 +227,9 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
   const spotMiss = spotItem && itemState(spotItem.id) === "miss";
 
   return (
-    <div className={`desk${drill ? " drilling" : ""}${wide ? " wide-drill" : ""}${shelfOpen ? " shelf-open" : ""}${sheetOpen ? " sheet-open" : ""}`}>
-      <header className="desk-top">
-        <button className="desk-shelf-toggle quiet" disabled={!!drill} aria-expanded={shelfOpen} onClick={() => setShelfOpen(!shelfOpen)}>Course</button>
-        <span className="desk-mark">Lumen<span>.</span></span>
-        <nav className="desk-crumb" aria-label="You are here">
-          <span>{course.title}</span><span aria-hidden="true">›</span><span>{sheet.title}</span>
-          {spotItem && <><span aria-hidden="true">›</span><b>{spotItem.id}</b></>}
-        </nav>
-        <span className="desk-save" role="status">{saveState}</span>
-        <a href={location.pathname}>Open Lumen</a>
-      </header>
-
-      <aside className="desk-shelf" inert={!!drill} aria-label="Course contents">
-        <label className="desk-course-pick">
-          <span className="sr-only">Course</span>
-          <select value={course.id} onChange={e => chooseCourse(e.target.value)}>
-            {courses.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
-          </select>
-        </label>
+    <DeskFrame course={course} courses={courses} chooseCourse={chooseCourse} saveState={saveState}
+      section={sheet.title} spot={spotItem?.id} drilling={!!drill} wide={wide} shelfOpen={shelfOpen}
+      setShelfOpen={setShelfOpen} sheetOpen={sheetOpen} shelf={<>
         <p className="desk-shelf-head">Guide · {sheet.title}</p>
         {groups.map((g) => (
           <div key={g.label} className="desk-group">
@@ -281,7 +247,7 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
             </ul>
           </div>
         ))}
-      </aside>
+      </>}>
 
       <main className="desk-read" ref={readRef} inert={!!drill}
         onClick={(e) => { const a = (e.target as HTMLElement).closest(".guide-item"); if (a && !drill) setSpot(a.id.replace("guide-item-", "")); }}>
@@ -375,6 +341,6 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
           </div>
         )}
       </aside>
-    </div>
+    </DeskFrame>
   );
 }

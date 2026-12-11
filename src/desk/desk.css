@@ -170,3 +170,12 @@
 .desk-panel .quiz-header { position: static; }
 .desk-panel .quiz-bar { position: sticky; bottom: 0; }
 .desk.wide-drill .desk-panel { overscroll-behavior: contain; }
+
+.desk-type-reading { max-width: 46rem; margin-inline: auto; }
+.desk-type-reading h1, .desk-type-reading h2, .desk-type-reading h3 { font-family: var(--display); }
+.desk-type-reading .panel + .panel { margin-top: 0.65rem; }
+.desk-type-reading summary { cursor: pointer; color: var(--accent); }
+@media (hover: hover) {
+  .desk-type-reading summary:hover { background: var(--soft); }
+}
+.desk-phone-bar > span { flex: 1; }
