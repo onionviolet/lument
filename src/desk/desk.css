@@ -1,0 +1,151 @@
+.desk {
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr) 380px;
+  grid-template-rows: 52px minmax(0, 1fr);
+  height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  overflow: hidden;
+}
+.desk > .desk-shelf, .desk > .desk-read, .desk > .desk-panel { min-height: 0; height: 100%; max-height: 100%; align-self: stretch; }
+.desk-loading { padding: 2rem; }
+.desk kbd {
+  font: 600 0.72rem ui-monospace, SFMono-Regular, monospace;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: var(--r-s);
+  padding: 0 0.35em;
+  margin-left: 0.4em;
+  opacity: 0.8;
+}
+
+.desk-top {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0 1rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  min-width: 0;
+}
+.desk-mark { font: 600 1.35rem var(--display); }
+.desk-mark span { color: var(--accent); }
+.desk-crumb { display: flex; flex-direction: row; flex-wrap: nowrap; gap: 0.45rem; align-items: baseline; color: var(--muted); font-size: 0.9rem; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.desk-crumb b { color: var(--text); }
+.desk-crumb > * { display: inline; flex: none; }
+.desk-save { margin-left: auto; color: var(--muted); font-size: 0.84rem; }
+.desk-shelf-toggle { display: none; }
+
+.desk-shelf {
+  overflow: auto;
+  border-right: 1px solid var(--line);
+  padding: 0.75rem 0.6rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.86rem;
+  transition: opacity var(--base) var(--ease);
+}
+.desk.drilling .desk-shelf { opacity: 0.3; pointer-events: none; }
+.desk-course-pick select { width: 100%; font: 600 0.95rem var(--display); border-radius: var(--r-m); }
+.desk-shelf-head { margin: 0.9rem 0.4rem 0.2rem; font-size: 0.75rem; color: var(--muted); }
+.desk-group-label { margin: 0.5rem 0.4rem 0.15rem; font: 600 0.82rem var(--display); }
+.desk-shelf ul { list-style: none; margin: 0; padding: 0; }
+.desk-shelf li a {
+  display: flex; align-items: center; gap: 0.45rem;
+  padding: 0.3rem 0.45rem; border-radius: var(--r-s);
+  color: var(--text); text-decoration: none; white-space: nowrap; overflow: hidden;
+}
+.desk-shelf li a span { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.desk-shelf li a[aria-current] { background: var(--soft); box-shadow: inset 3px 0 0 var(--accent); }
+@media (hover: hover) { .desk-shelf li a:hover { background: color-mix(in srgb, var(--soft) 70%, transparent); } }
+.desk-shelf li a:active { transform: translateY(1px); }
+.desk-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; border: 1.5px solid var(--line); }
+.desk-dot.miss { background: var(--bad); border-color: var(--bad); }
+.desk-dot.ok { background: var(--ok); border-color: var(--ok); }
+.desk-read { overflow: auto; padding: 1.25rem 2rem 40vh; min-width: 0; scroll-padding-top: 1rem; }
+.desk-read .study-guides { max-width: 760px; margin: 0 auto; }
+.desk-read .guide-course { display: none; }
+.desk-read .guide-item { transition: opacity var(--base) var(--ease), box-shadow var(--base) var(--ease); position: relative; }
+.desk-read .guide-item.desk-spot { box-shadow: -4px 0 0 var(--accent); }
+.desk.drilling .desk-read .guide-item:not(.desk-spot),
+.desk.drilling .desk-read .guide-readfirst,
+.desk.drilling .desk-read .guide-toolbar,
+.desk.drilling .desk-read h2:not(.guide-item h2) { opacity: 0.35; }
+.desk-read .guide-item[data-drill]::after {
+  content: attr(data-drill);
+  position: absolute; top: 0.8rem; right: 1rem;
+  font-size: 0.78rem; color: var(--accent); background: var(--soft);
+  border-radius: var(--r-s); padding: 0.15rem 0.5rem;
+}
+
+.desk-panel {
+  overflow: auto;
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+  padding: 1rem 1.15rem 1.5rem;
+}
+.desk-phone-bar { display: none; }
+.desk-eyebrow { margin: 0; font-size: 0.75rem; color: var(--muted); }
+.desk-explore h2 { font: 600 1.2rem/1.35 var(--display); margin: 0.2rem 0 0.35rem; }
+.desk-explore h2 b { color: var(--accent); margin-right: 0.3rem; }
+.desk-meta { margin: 0; font-size: 0.84rem; color: var(--muted); }
+.desk .bad { color: var(--bad); }
+.desk-chip { display: inline-block; margin: 0.6rem 0 0; background: var(--soft); color: var(--accent); border-radius: var(--r-s); padding: 0.2rem 0.55rem; font-size: 0.82rem; }
+.desk-explore h3 { font: 600 0.95rem var(--display); margin: 1.1rem 0 0.4rem; }
+.desk-empty, .desk-note { font-size: 0.84rem; color: var(--muted); }
+.desk-ways { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.desk-ways li { border: 1px solid var(--line); border-radius: var(--r-m); padding: 0.6rem 0.75rem; background: var(--bg); }
+.desk-ways li.miss { border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
+.desk-way-head { display: flex; gap: 0.6rem; margin: 0; font-size: 0.74rem; color: var(--muted); }
+.desk-way-head span:first-child { color: var(--accent); font-weight: 600; }
+.desk-way-q { margin: 0.25rem 0; font-size: 0.9rem; }
+.desk-way-a { margin: 0; font-size: 0.82rem; color: var(--ok); }
+.desk-way-a span { color: var(--muted); }
+.desk-drill { width: 100%; margin-top: 0.9rem; padding: 0.65rem; }
+
+.desk-drillbox { display: grid; gap: 0.6rem; }
+.desk-drill-head { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--muted); }
+.desk-progress { height: 4px; background: var(--line); border-radius: var(--r-s); overflow: hidden; }
+.desk-progress i { display: block; height: 100%; background: var(--accent); }
+.desk-drill-q { font: 600 1.1rem/1.4 var(--display); margin: 0.1rem 0 0.2rem; }
+.desk-options { display: grid; gap: 0.4rem; }
+.desk-option {
+  display: flex; align-items: center; gap: 0.55rem; text-align: left;
+  border: 1px solid var(--line); border-radius: var(--r-m); padding: 0.55rem 0.7rem; background: var(--bg);
+}
+.desk-option kbd { margin: 0; }
+.desk-option.picked { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.desk-option.right { border-color: var(--ok); background: var(--ok-bg); }
+.desk-option.wrong { border-color: var(--bad); background: var(--bad-bg); }
+@media (hover: hover) { .desk-option:not(:disabled):hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); } }
+.desk-option:active { transform: translateY(1px); }
+.desk-feedback { border-radius: var(--r-m); padding: 0.6rem 0.75rem; font-size: 0.88rem; }
+.desk-feedback.ok { background: var(--ok-bg); }
+.desk-feedback.bad { background: var(--bad-bg); }
+.desk-drill-actions { display: flex; justify-content: space-between; gap: 0.5rem; margin-top: 0.3rem; }
+
+/* Phone: one column; the course outline is a drawer and the panel is a bottom sheet. */
+@media (max-width: 760px) {
+  .desk, .desk.drilling { grid-template-columns: minmax(0, 1fr); grid-template-rows: 48px minmax(0, 1fr); }
+  .desk-shelf-toggle { display: inline-block; }
+  .desk-crumb { display: none; }
+  .desk > .desk-shelf { height: auto; }
+  .desk-shelf { visibility: hidden; position: fixed; inset: 48px 20% 0 0; z-index: 5; background: var(--surface); transform: translateX(-102%); transition: transform var(--base) var(--ease); }
+  .desk.shelf-open .desk-shelf { transform: none; visibility: visible; }
+  .desk-read { padding: 1rem 0.9rem 45vh; }
+  .desk > .desk-panel { height: auto; max-height: 62dvh; }
+  .desk-panel {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 4;
+    max-height: 62vh; border-left: 0; border-top: 1px solid var(--line);
+    border-radius: var(--r-l) var(--r-l) 0 0; box-shadow: var(--shadow);
+    transform: translateY(calc(100% - 52px)); transition: transform var(--base) var(--ease);
+    padding-top: 0;
+  }
+  .desk.sheet-open .desk-panel { transform: none; }
+  .desk-phone-bar { display: flex; align-items: center; gap: 0.5rem; min-height: 52px; position: sticky; top: 0; z-index: 1; background: var(--surface); }
+  .desk-quick-drill { white-space: nowrap; }
+  .desk:not(.sheet-open) .desk-explore { display: none; }
+  .desk:not(.sheet-open) .desk-panel { transform: none; padding-bottom: 0; }
+  .desk-sheet-handle { display: block; width: 100%; padding: 0.9rem 0; font-weight: 600; text-align: center; }
+}
