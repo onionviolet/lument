@@ -8,6 +8,7 @@ import "pdfjs-dist/web/pdf_viewer.css";
 import "./style.css";
 import "katex/dist/katex.min.css";
 prepareDesktopWorkspace().then(() => {
+  if (location.hash.startsWith("#desk")) return import("./desk/Desk").then(({ default: Desk }) => createRoot(document.getElementById("root")!).render(<React.StrictMode><Desk /></React.StrictMode>));
   createRoot(document.getElementById("root")!).render(<React.StrictMode><App /></React.StrictMode>);
 }).catch(error => {
   const root = document.getElementById("root")!;
