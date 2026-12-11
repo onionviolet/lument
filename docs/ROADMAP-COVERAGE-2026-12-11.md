@@ -1,6 +1,6 @@
 # Lumen coverage map and roadmap, December 11, 2026
 
-*Proposal by Claude, 2026-12-11. Nothing here is accepted until Weibao says yes. As a sequence, it supersedes `ROADMAP.md` (sequence sections), `docs/ROADMAP-PROPOSAL-2026-12-08.md` (branch `claude/roadmap-2026-12-08`) and the untracked planning layer listed under Subtract. `PROJECT.md` still owns current state. Checked against `origin/main` at `a266338`. Method: `project-checkup` in direction mode (`user-vision`, `reimagine` blank slate, `progress-atlas` two-way coverage with subtract, `prototype-to-decision`, `more-to-consider`).*
+*Proposal by Claude, 2026-12-11. Nothing here is accepted until Weibao says yes. As a sequence, it supersedes `ROADMAP.md` (sequence sections), `docs/ROADMAP-PROPOSAL-2026-12-08.md` (branch `claude/roadmap-2026-12-08`) and the untracked planning layer listed under Subtract. `PROJECT.md` still owns current state. Checked against `origin/main` at `a266338`. Method: `project-checkup` in direction mode (`user-vision`, `reimagine` blank slate, `progress-atlas` two-way coverage at agent-skills `741f349`, with subtract, `prototype-to-decision`, `more-to-consider`).*
 
 Goal, his words (Dec 8, question-card answer in claude:06e13e58): "Study systems that other people can possibly use, generally all of these should be good on some level for my resume and learning and more".
 
@@ -22,7 +22,7 @@ Parked, with reopen triggers: headline subject for outsiders (guide plus rehears
 
 **F1. The installed app is not main and not Nov 24.** The binary at `work/desktop-packages/Lumen-Tauri/Lumen.app` has SHA-256 `29ea9294…c48`. That equals the bundle in `~/.codex/worktrees/lumen-reader-practice/lumen`, whose 20 uncommitted paths (`App.tsx`, `CourseHome.tsx`, `QuizRunner.tsx`, `style.css`, new `QuestionTypeExplorer.tsx` and `reader-drill.ts`) all predate the Dec 8 03:33 build. This corrects `PROJECT.md` and the meta-analysis F28. Verified by hash and timestamps.
 
-**F2. Tests.** `npm test` on `a266338`: 1,296 passed, 9 skipped (run today). `npm run proof`: the EMT quiz proof passed 58 of 58 (today; the accessibility scan result was not read).
+**F2. Tests.** `npm test` on `a266338`: 1,296 passed, 9 skipped (run today). `npm run proof` passed today (EMT quiz 58/58, axe 0 violations), and nine more proofs passed (Coverage map).
 
 **F3. His words versus agent text** (`user-vision` audit, harvested from Claude and Codex transcripts with user turns filtered in code):
 
@@ -60,34 +60,39 @@ Captures: [compare sheet](assets/desk-proto-2026-12-11/compare-1280.png), and `b
 
 ## Coverage map
 
-Top down: what a study system other people can use must have, from first principles and the comparable products already cited in the repo (Quizlet, Anki, Albert, RemNote, Notion). Bottom up: evidence on `a266338` plus F1. Evidence levels: **built** (code), **checked** (agent test or proof), **used** (he uses it; no verdict), **judged** (his verdict), **missing**. Ordered by dependency, then by how often a learner meets it.
+Top down: what a study system others can use must have, built from his words and checked against local primary sources first (the installed Anki 26.9.3, whose bundled Fluent keys name its features), then official vendor help pages, then the repo's own sourced comparisons. Quizlet's help site refused fetches (403), and Albert's help pages covered few rows, so rows with no source say "his words" or "unverified". Bottom up: lanes split by system read test names first, then ran the project's own headless proofs in Chrome on `a266338` (results listed). Evidence levels: **built** (code), **agent-playable** (a proof run today passed), **judged** (his verdict), **missing**. Rows are ordered by dependency, then by how often a learner meets them.
 
 | System | Detail | Source | Evidence | Gap | Improvement | Slice | Write area | Run |
 |---|---|---|---|---|---|---|---|---|
-| Foundation | Installed flow in Git | F1 | used | Uncommitted | Land it first | N1 | 20 paths in F1 | C, merge W |
-| Foundation | Shell model | Dec 8 flow quotes | built (5 destinations, course tabs) | Too many places | Desk: outline plus page | N3 | `src/desk/`, `src/main.tsx` | C |
-| Find your place | Open on last spot | Dec 7 "same spot" | checked (Today resume, Codex reader resume) | Opens on a dashboard | Desk opens on last spot | N3 | `src/desk/` | C |
-| Find your place | Course outline with status | Dec 8 complexity | built (tabs, rail) | Status hidden on other pages | Miss and right dots per item | N3 | `src/desk/` | C |
-| Find your place | Search and jump | baseline | checked (palette proof) | Two search boxes | One search | X7 | `App.tsx`, `CommandPalette.tsx` | C |
-| Explore | Guide with worked steps | Dec 4 study-guide ask | checked | Below the fold | Guide is the page | N3 | `src/desk/` | C |
-| Explore | Mandarin hover reader | Nov 18 hover asks | used | Drill is a separate screen | Starred words drill in the panel | X1 | `src/desk/`, `reader-drill.ts` | C |
-| Explore | Ways an item is asked | Dec 6 and Dec 7 quotes | built (uncommitted explorer), prototyped | Only for EMT | Panel for every item | N3, X2 | `src/desk/`, `QuestionTypeExplorer.tsx` | C |
-| Explore | Name the method | Dec 6 recognition ask | built, PR #82 unmerged | Separate drill | A panel variation | X3 | PR #82 files | C |
-| Drill | Choice runner, 19 formats | Oct 22 Albert ask | checked (quiz proof) | Full-page only | Panel runner, wide formats expand | N3, N4 | `src/desk/` | C |
-| Drill | Drill and return | Dec 7 core loop | used (installed), prototyped | 4 clicks, lands elsewhere | In place, 1 click | N3 | `src/desk/` | C |
-| Drill | Due review across courses | baseline (Anki, Quizlet) | checked (Learn, due counts) | Lives on Today | One due line in the outline | X7 | `src/desk/` | C |
-| Exam | Profiles, rehearsal, miss map | Dec 4 exam ask | checked (synthetic) | Lock length unaccepted | Separate full-screen mode | X7 | `exam-profile.ts` | C |
-| Material in | Files and folders | Dec 2 file-based | checked (browser and native, Dec 2) | Refile per edit | Folder-first review | X5 | `src/desk/`, MCP intake | C |
-| Material in | Agent drafts by MCP | Dec 8 harness | used | Review is a separate page | Drafts appear in the panel | X5 | `src/desk/`, `agent-*.ts` | C |
-| Material in | Anki deck import | baseline | missing | Switching cost | `.apkg` reader | L3 | `src/imports.ts` | C |
-| Newcomer | Sample course and first 10 minutes | Dec 8 goal, Nov 30 setup | missing | Starts empty | Sample plus "Add your material" | X4 | `src/desk/`, `scripts/fixtures/` | C |
-| Newcomer | Install for a stranger | Nov 30 setup | missing | Run from source | Unsigned build plus note | L1 | `src-tauri/`, README | C |
-| Newcomer | Skills bundled | Nov 30 "come with skills" | built (studio MCP, study-sheet skill) | Not packaged | Ship with the build | L1 | `studio/` | C |
-| Ownership | Backup and restore | contract | checked (native) | Backup nags on three surfaces | One status | X7 | `App.tsx` | C |
-| Ownership | Export to Anki | contract | checked (synthetic) | Never imported into Anki | Real import check | L3 | `anki-export.ts` | W |
-| Quality | Visual style | Dec 8 "visual style is good" | judged | none | Keep tokens | all | `style.css` | n/a |
-| Quality | Human accessibility | contract | missing (axe only) | No human pass | One VoiceOver run | L4 | none | W |
-| Reach | Phone | baseline | built (responsive) | Desk sheet is tight | Collapse spot to a chip | N3 | `src/desk/` | C |
+| Foundation | Installed flow in Git | F1 | built, uncommitted elsewhere | One cleanup from loss | Land it first | N1 | the 20 paths in F1 | C, merge W |
+| Foundation | Shell model | his Dec 8 flow words | built (5 destinations, course tabs) | Too many places | Desk: outline plus page | N3 | `src/desk/`, `src/main.tsx` | C |
+| Find your place | Open on last spot | his Dec 7 "same spot"; unverified in Anki | built (run and section resume, unit tests) | Reopens on a dashboard; no test of reopening the last place | Desk opens on the last spot | N3 | `src/desk/` | C |
+| Find your place | Outline with per-item status | his Dec 8 complexity words | built (`course-shell.test.tsx`) | No per-item status anywhere | Miss and right dots per item | N3 | `src/desk/` | C |
+| Find your place | Search and jump | Anki browser search (`browsing-find`) | agent-playable (palette proof 22/22) | Two search boxes | One search | X7 | `src/App.tsx`, `src/CommandPalette.tsx` | C |
+| Explore | Guide with worked steps | his Dec 4 guide ask | agent-playable (study-guide proof 15/15) | Below the fold; step-by-step reveal unit-tested only | Guide is the page | N3 | `src/desk/` | C |
+| Explore | Mandarin hover reader, starred words | his Nov 18 hover asks | agent-playable (reader proof 12/12; hover gloss not in a browser run) | Drill is a separate screen | Starred words drill in the panel | X1 | `src/desk/`, `src/reader-drill.ts` | C |
+| Explore | Ways an item is asked | his Dec 6 and Dec 7 words; unverified elsewhere | missing on main (explorer uncommitted, no tests); prototyped | Only for EMT | Panel for every item | N3, X2 | `src/desk/`, `src/QuestionTypeExplorer.tsx` | C |
+| Explore | Name the method | his Dec 6 recognition words | built on PR #82 (tests and proof on the branch, not run) | Unmerged | A panel variation | X3 | PR #82 files | C |
+| Drill | Question runner, many formats | Anki cloze and image occlusion; his Oct 22 Albert ask | agent-playable (question-formats 8/8, EMT quiz 58/58) | Full page only; category-sort proof needs a server it does not start | Panel runner; wide formats widen it | N3, N4 | `src/desk/` | C |
+| Drill | Drill from a spot and return | his Dec 7 core loop; Anki Custom Study is the nearest | missing on main (uncommitted `reader-drill.ts`, no tests); prototyped | 3 out, 1 back | In place, 1 click | N3 | `src/desk/` | C |
+| Drill | Due review across courses | Anki FSRS and deck config; RemNote global due queue (help.remnote.com 6022755) | agent-playable (retention proof 2/2) | Cross-course due list not confirmed by name; lives on Today | One due line in the outline | X7 | `src/desk/` | C |
+| Drill | Scheduling controls (daily cap, FSRS) | Anki `deck-config-*` keys | built in part; daily cap and FSRS are open owner choices on `mockup/owner-decisions` | Undecided | Decide with the cap mock-up | later | `src/` scheduler | W |
+| Exam | Profiles, rehearsal, miss map | his Dec 4 exam ask; Albert diagnostic (ALBERT-PARITY:31, secondhand) | agent-playable (xr6-lock proof 3/3); miss-map link unit-tested only | Lock length unaccepted | Separate full-screen mode | X7 | `src/exam-profile.ts` | C |
+| Material in | Files and folders | his Dec 2 file-based words; Anki imports text only | agent-playable (file-first proof 7/7; PDF and DOCX not in that run) | Refile per edit | Folder-first review | X5 | `src/desk/`, MCP intake | C |
+| Material in | Agent drafts by MCP | his Dec 8 harness words | built (agent-* unit tests) | Review is a separate page | Drafts appear in the panel | X5 | `src/desk/`, `src/agent-*.ts` | C |
+| Material in | Anki deck import | Anki `.apkg` importer; RemNote imports `.apkg` (help.remnote.com 6751471) | missing | Switching cost for Anki users | `.apkg` reader | L3 | `src/imports.ts` | C |
+| Material in | Lecture slides | unverified | missing (edge proof rejects `.pptx`) | Most common class file | PPTX text intake | L3 | `src/documents.ts` | C |
+| Newcomer | Sample material, first ten minutes | his Dec 8 goal, Nov 30 setup words | agent-playable for sample sets (first-use proof, 9 journeys) | No sample guide course; no timed path | Sample guide course on the desk | X4 | `src/desk/`, `scripts/fixtures/` | C |
+| Newcomer | Install for a stranger | Anki ships a packaged app | built from source only (Node and Rust needed) | No download | Unsigned build plus a note | L1 | `src-tauri/`, `README.md` | C |
+| Newcomer | Ships with agent skills | his Nov 30 "come with skills" | built (`.claude/skills/lumen-setup` and three more) | Not checked on a fresh install | Bundle with the build | L1 | `.claude/skills/`, `studio/` | C |
+| Ownership | Backup, restore, repair | Anki automatic backups and Check Database | built (backup unit tests; file-first proof restores a v9 backup) | Backup prompts on three surfaces; no repair check | One status | X7 | `src/App.tsx` | C |
+| Ownership | Export to Anki | Anki `.apkg` export; RemNote exports `.apkg` | built (unit tests) | Never imported into real Anki | One real import | L3 | `src/anki-export.ts` | W |
+| Ownership | Where data lives, export all, delete all | Anki data folder (docs.ankiweb.net/files.html); Albert account delete | built ("Clear local data" in Settings; export proof 22/22) | Location not shown | Say where the profile lives | L1 | `src/SettingsPage.tsx` | C |
+| Quality | Visual style | his Dec 8 "The visual style is good" | judged | none | Keep tokens | all | `src/style.css` | n/a |
+| Quality | Accessibility | contract; Anki has menu accelerators only | agent-playable for axe (0 violations) and one keyboard quiz | No screen-reader pass | One VoiceOver run | L4 | none | W |
+| Reach | Phone | unverified | agent-playable in part (export proof and first-use proof at narrow width) | Study, quiz and reader flows untested at phone width; desk sheet tight | Collapse the spot to a chip | N3 | `src/desk/` | C |
+
+Proofs run today, all passing: `npm run proof` (EMT quiz 58/58, axe 0 violations), palette 22/22, study-guide 15/15, reader 12/12, question-formats 8/8, retention 2/2, xr6-lock 3/3, file-first 7/7, export-job 22/22, first-use 9 journeys. Not run: `category-sort-proof` (needs a server it does not start), `guide-question-proof`, the PR #82 proof, every native or Tauri proof.
 
 ## Subtract
 
@@ -119,7 +124,7 @@ Each [C] slice can run unattended and ends in a capture or test; [W] needs you. 
 - **X1 [C] Desk on a Mandarin lesson.** Hover reader in the page; starred words drill in the panel. End check: a native proof-build capture (the reader is desktop-only). Write area: `src/desk/`, `src/reader-drill.ts`.
 - **X2 [C] Desk on EMT question types.** The question-type explorer's variations fill the panel. End check: walk on the synthetic EMT fixture. Write area: `src/desk/`, `src/QuestionTypeExplorer.tsx`.
 - **X3 [C] Method recognition as a variation.** Fold PR #82's "name the method" drill into the panel. Write area: PR #82's files, `src/desk/`.
-- **X4 [C] First ten minutes.** An original sample course plus "Add your material", opening on the desk. End check: a scripted first launch to a finished drill under ten minutes, with no vault file. Write area: `src/desk/`, `scripts/fixtures/`.
+- **X4 [C] First ten minutes.** Sample sets exist; add an original sample guide course plus "Add your material", opening on the desk. End check: a scripted first launch to a finished drill under ten minutes, with no vault file. Write area: `src/desk/`, `scripts/fixtures/`.
 - **X5 [C] Folder-first authoring test.** The Dec 8 harness experiment as a script: you and an agent edit one Mandarin folder, and drafts appear in the panel. End check: its four steps pass on a disposable profile. Write area: `src/desk/`, MCP intake files. After D4.
 - **X6 [W] One look-over.** Open the desk build on your Mac and say whether the direction is right.
 - **X7 [C] Apply the cut list.** After the desk matches the old shell, remove the destinations; every old `#page=` link still resolves. Write area: `src/routes.ts`, `src/App.tsx`, `src/Sidebar.tsx`.
@@ -140,4 +145,4 @@ The [C] slices I would run first, after your yes: N1, then N2 and N3 in parallel
 2. **ACCOUNT FOR NOW: wide formats.** Category sort, tables and hotspots do not fit 380 px. N4 must widen the panel over the page for those formats, or drill stops being in place. This is the one result that could reverse D2.
 3. **ACT NOW: the installed source sits uncommitted in another agent's worktree** (F1). Any cleanup there loses the build you use. That is why D1 ranks first.
 
-Checkup steps skipped: `reconcile-project` ran as findings only, folded into F3 and Subtract, not as a separate ledger; `reference-scout` was skipped because no gap needed an outside tool (comparables come from the repo's own reference docs). Not inspected: the installed Mac app itself, `npm run proof`, PR #82's diff, the five other local branches named in the Dec 8 proposal, and the content of the 110k-word ledger.
+Checkup steps skipped: `reconcile-project` ran as findings only, folded into F3 and Subtract, not as a separate ledger; `reference-scout` was skipped because no gap needed an outside tool (comparables were checked against the installed Anki and official help pages). Not inspected: the installed Mac app itself, `npm run proof`, PR #82's diff, the five other local branches named in the Dec 8 proposal, and the content of the 110k-word ledger.
