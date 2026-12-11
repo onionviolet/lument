@@ -63,7 +63,8 @@
 .desk-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; border: 1.5px solid var(--line); }
 .desk-dot.miss { background: var(--bad); border-color: var(--bad); }
 .desk-dot.ok { background: var(--ok); border-color: var(--ok); }
-.desk-read { overflow: auto; padding: 1.25rem 2rem 40vh; min-width: 0; scroll-padding-top: 1rem; }
+.desk-read { overflow: auto; scrollbar-gutter: stable; padding: 1.25rem 2rem 40vh; min-width: 0; scroll-padding-top: 1rem; }
+.desk.drilling .desk-read { overflow: hidden; }
 .desk-read .study-guides { max-width: 760px; margin: 0 auto; }
 .desk-read .guide-course { display: none; }
 .desk-read .guide-item { transition: opacity var(--base) var(--ease), box-shadow var(--base) var(--ease); position: relative; }
@@ -149,3 +150,23 @@
   .desk:not(.sheet-open) .desk-panel { transform: none; padding-bottom: 0; }
   .desk-sheet-handle { display: block; width: 100%; padding: 0.9rem 0; font-weight: 600; text-align: center; }
 }
+
+/* Overlay the existing tracks so the reader keeps its own width and scroll offset. */
+@media (min-width: 761px) {
+  .desk.wide-drill .desk-shelf { grid-area: 2 / 1; }
+  .desk.wide-drill .desk-read { grid-area: 2 / 2; }
+  .desk.wide-drill .desk-panel {
+    grid-area: 2 / 2 / 3 / -1;
+    justify-self: end;
+    width: min(100%, 52rem);
+    z-index: 1;
+    box-shadow: var(--shadow);
+  }
+}
+@media (max-width: 760px) {
+  .desk.wide-drill > .desk-panel { height: 100dvh; max-height: 100dvh; border-radius: 0; }
+}
+.desk-panel .quiz-shell { min-width: 0; padding-bottom: 0; }
+.desk-panel .quiz-header { position: static; }
+.desk-panel .quiz-bar { position: sticky; bottom: 0; }
+.desk.wide-drill .desk-panel { overscroll-behavior: contain; }

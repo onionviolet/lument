@@ -1,9 +1,15 @@
-import { answerRun, checkPractice, disclose, startRun } from "../assessment";
+import { answerRun, checkPractice, disclose, startRun, type ChoiceFormat } from "../assessment";
 import { originsOf, pool, type Placed } from "../emt";
 import { currentRevision, guideLock, itemView, policyFor, progressFor, type StudyGuide } from "../guide";
 import type { Workspace } from "../model";
 
 export type Linked = Placed & { itemId: string };
+
+const wideFormats: ChoiceFormat[] = ["category-sort", "options-table", "hotspot"];
+
+export function isWideDrill(format?: ChoiceFormat) {
+  return format !== undefined && wideFormats.includes(format);
+}
 
 export function guideChoices(w: Workspace, guide: StudyGuide): Linked[] {
   if (guideLock(w, guide, Date.now())) return [];
@@ -15,7 +21,7 @@ export function guideChoices(w: Workspace, guide: StudyGuide): Linked[] {
     return !view.collected && !view.disputed;
   }).map(item => item.id));
 
-  return pool(w, { formats: ["single-choice"] }).flatMap(question => {
+  return pool(w, { formats: ["single-choice", ...wideFormats] }).flatMap(question => {
     const ref = question.q.meta?.guideRef;
     return ref?.guideId === guide.id && ref.revisionId === revision.id && eligible.has(ref.itemId)
       ? [{ ...question, itemId: ref.itemId }] : [];

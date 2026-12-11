@@ -6,7 +6,7 @@ import { currentRevision, importGuide } from "../guide";
 import { newItem, submitRun } from "../assessment";
 import { questionActivity } from "../question-activity";
 import { practiceRecord } from "../quiz-history";
-import { beginDrill, captureSpot, checkDrill, guideChoices, returnToSpot } from "./drill";
+import { beginDrill, captureSpot, checkDrill, guideChoices, isWideDrill, returnToSpot } from "./drill";
 
 function fixture() {
   const sheet = JSON.parse(readFileSync(new URL("../../studio/examples/number-theory-review.sheet.json", import.meta.url), "utf8"));
@@ -59,4 +59,9 @@ it("returns focus and the original item offset even when layout above it changes
   reader.contains = () => false;
   returnToSpot(reader as unknown as HTMLElement, spot);
   expect(reader.scrollTop).toBe(680);
+});
+
+it("widens the panel only for category sorts, options tables and hotspots", () => {
+  expect(["category-sort", "options-table", "hotspot"].map(f => isWideDrill(f as never))).toEqual([true, true, true]);
+  expect(["single-choice", "multi-select", undefined].map(f => isWideDrill(f as never))).toEqual([false, false, false]);
 });

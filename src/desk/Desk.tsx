@@ -4,10 +4,14 @@ import { defaultPalette, type Workspace } from "../model";
 import { CourseGuide } from "../StudyGuides";
 import { currentRevision, guideLock, type StudyGuide } from "../guide";
 import { activeTest, setRunProgress, submitRun } from "../assessment";
+import QuizRunner, { keyLines } from "../QuizRunner";
+import { FORMATS } from "../formats";
+import { toHash } from "../routes";
+import { quizRunLookup } from "../emt";
 import { lockedSetTest } from "../engine";
 import { practiceRecord } from "../quiz-history";
 import { MediaImage, Rich } from "../ui";
-import { beginDrill, captureSpot, checkDrill, guideChoices, returnToSpot, type Linked, type ReadingSpot } from "./drill";
+import { beginDrill, captureSpot, checkDrill, guideChoices, isWideDrill, returnToSpot, type ReadingSpot } from "./drill";
 import "./desk.css";
 
 const bookmark = "lumen.desk.place";
@@ -20,7 +24,7 @@ function openingPlace() {
   }
 }
 const strip = (text: string) => text.replace(/<[^>]+>/g, "").replace(/\*\*/g, "");
-type Drill = { pool: Linked[]; runId: string; origin: ReadingSpot; i: number; picked?: string; checked: boolean; right: boolean[] };
+type Drill = { runId: string; origin: ReadingSpot; picked?: string };
 
 export default function Desk() {
   const [initial] = useState(openingPlace);
@@ -86,6 +90,15 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
   const [jump, setJump] = useState(openingSpot ?? undefined);
   const spotItem = items.find(q => q.id === spot) ?? items[0];
   const [drill, setDrill] = useState<Drill | null>(null);
+  const run = drill ? w.assessmentRuns?.find(r => r.id === drill.runId) : undefined;
+  const position = run?.position ?? 0;
+  const question = run?.items[position];
+  const wide = isWideDrill(question?.format);
+  const attempts = run && quizRunLookup(w, run.id).attempts;
+  const attempt = question && attempts?.get(question.id);
+  const lastQuestion = !!run && position === run.items.length - 1;
+  const firstUnchecked = lastQuestion && attempt ? run.items.findIndex(q => !attempts?.has(q.id)) : -1;
+  const picked = attempt?.response[0] ?? drill?.picked;
   const [lastDrill, setLastDrill] = useState<Record<string, string>>({});
   const [shelfOpen, setShelfOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -140,12 +153,38 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
 
   useLayoutEffect(() => {
     if (drill) {
+      if (panelRef.current) panelRef.current.scrollTop = 0;
       panelRef.current?.querySelector<HTMLElement>(".desk-option")?.focus({ preventScroll: true });
     } else if (readRef.current && returning.current) {
       returnToSpot(readRef.current, returning.current);
       returning.current = null;
     }
-  }, [drill?.runId, drill?.i]);
+  }, [drill?.runId, position]);
+
+  // CategorySort tracks the token and destination. Its host scrolls the panel during an edge drag.
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!panel || question?.format !== "category-sort") return;
+    let frame = 0;
+    let pointerY = 0;
+    const scroll = () => {
+      frame = 0;
+      if (!panel.querySelector(".category-preview")) return;
+      const bounds = panel.getBoundingClientRect();
+      const dy = pointerY < bounds.top + 80 ? -12 : pointerY > bounds.bottom - 80 ? 12 : 0;
+      if (dy) {
+        panel.scrollTop += dy;
+        frame = requestAnimationFrame(scroll);
+      }
+    };
+    const move = (event: PointerEvent) => {
+      if (!event.isPrimary || event.buttons !== 1 || !(event.target as Element).closest(".category-token")) return;
+      pointerY = event.clientY;
+      if (!frame) frame = requestAnimationFrame(scroll);
+    };
+    panel.addEventListener("pointermove", move);
+    return () => { panel.removeEventListener("pointermove", move); cancelAnimationFrame(frame); };
+  }, [question?.format]);
 
   const startDrill = () => {
     const item = document.getElementById("guide-item-" + spotItem?.id);
@@ -154,43 +193,44 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
       const origin = captureSpot(readRef.current, item);
       const { next, runId } = beginDrill(w, guide, spotItem.id, pool, revealed.current);
       change(next);
-      setDrill({ pool, runId, origin, i: 0, checked: false, right: [] });
+      setDrill({ runId, origin });
       setShelfOpen(false);
       setSheetOpen(true);
       setProblem("");
     } catch (e) { setProblem(String(e)); }
   };
-  const endDrill = () => {
+  const endDrill = (workspace = w) => {
     if (!drill) return;
-    change(submitRun(w, drill.runId));
-    if (drill.right.length && spotItem) setLastDrill(s => ({ ...s, [spotItem.id]: `Drilled · ${drill.right.filter(Boolean).length} of ${drill.right.length}` }));
+    change(submitRun(workspace, drill.runId));
+    const attempts = [...(quizRunLookup(workspace, drill.runId).attempts?.values() ?? [])];
+    if (attempts.length && spotItem) setLastDrill(s => ({ ...s, [spotItem.id]: `Drilled · ${attempts.filter(a => a.correct).length} of ${attempts.length}` }));
     returning.current = drill.origin;
     setDrill(null);
     setSheetOpen(false);
   };
   const check = () => {
-    if (!drill?.picked || drill.checked || guideLock(w, guide, Date.now())) return;
-    const next = checkDrill(w, drill.runId, drill.pool[drill.i].q.id, drill.picked);
-    change(next);
-    setDrill({ ...drill, checked: true, right: [...drill.right, next.questionAttempts!.at(-1)!.correct] });
+    if (!drill?.picked || !question || attempt || guideLock(w, guide, Date.now())) return;
+    change(checkDrill(w, drill.runId, question.id, drill.picked));
   };
   const next = () => {
-    if (!drill) return;
-    if (drill.i + 1 >= drill.pool.length) return endDrill();
-    change(setRunProgress(w, drill.runId, { position: drill.i + 1 }));
-    setDrill({ ...drill, i: drill.i + 1, picked: undefined, checked: false });
+    if (!drill || !run) return;
+    if (lastQuestion && firstUnchecked < 0) return endDrill();
+    change(setRunProgress(w, drill.runId, { position: lastQuestion ? firstUnchecked : position + 1 }));
+    setDrill({ ...drill, picked: undefined });
   };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement)?.closest("input, textarea, select, [contenteditable]")) return;
+      if (e.defaultPrevented || e.isComposing || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (drill && e.key === "Escape") { e.preventDefault(); endDrill(); return; }
+      if ((e.target as HTMLElement)?.closest("input, textarea, select, [contenteditable]")) return;
       if (!drill && e.key.toLowerCase() === "d") { e.preventDefault(); startDrill(); }
-      else if (drill && e.key === "Escape") { e.preventDefault(); endDrill(); }
-      else if (drill && /^[1-9]$/.test(e.key) && !drill.checked) {
-        const opt = drill.pool[drill.i].q.options[Number(e.key) - 1];
+      else if (wide) return; // QuizRunner handles the active widget and its own shortcuts.
+      else if (drill && question && /^[1-9]$/.test(e.key) && !attempt) {
+        const opt = question.options[Number(e.key) - 1];
         if (opt) setDrill({ ...drill, picked: opt.id });
       } else if (drill && e.key === "Enter" && !(e.target as HTMLElement)?.closest(".desk-drill-actions, .desk-sheet-handle")) {
-        e.preventDefault(); drill.checked ? next() : check();
+        e.preventDefault(); attempt ? next() : check();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -202,11 +242,10 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
     : [{ label: "Items", qs: items }];
   const loose = items.filter((q) => !styles.some((st) => st.id === q.style));
   if (loose.length && styles.length) groups.push({ label: "Other", qs: loose });
-  const cur = drill?.pool[drill.i];
   const spotMiss = spotItem && itemState(spotItem.id) === "miss";
 
   return (
-    <div className={`desk${drill ? " drilling" : ""}${shelfOpen ? " shelf-open" : ""}${sheetOpen ? " sheet-open" : ""}`}>
+    <div className={`desk${drill ? " drilling" : ""}${wide ? " wide-drill" : ""}${shelfOpen ? " shelf-open" : ""}${sheetOpen ? " sheet-open" : ""}`}>
       <header className="desk-top">
         <button className="desk-shelf-toggle quiet" disabled={!!drill} aria-expanded={shelfOpen} onClick={() => setShelfOpen(!shelfOpen)}>Course</button>
         <span className="desk-mark">Lumen<span>.</span></span>
@@ -252,7 +291,7 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
       <aside className="desk-panel" ref={panelRef} aria-label={drill ? "Drill" : "This spot"}>
         {problem && <p role="alert">{problem}</p>}
         {(spotItem || drill) && <div className="desk-phone-bar"><button className="desk-sheet-handle quiet" aria-expanded={sheetOpen} onClick={() => (drill ? endDrill() : setSheetOpen(!sheetOpen))}>
-          {drill ? `Drill ${drill.i + 1} of ${drill.pool.length} · back to ${spotItem?.id}` : `${spotItem?.id} · ${pool.length} ways it is asked`}
+          {run ? `Drill ${position + 1} of ${run.items.length} · back to ${spotItem?.id}` : `${spotItem?.id} · ${pool.length} ways it is asked`}
         </button>
         {!drill && spotItem && <button className="primary desk-quick-drill" disabled={!pool.length} onClick={startDrill}>Drill {spotItem.id}</button>}</div>}
         {!drill && spotItem && (
@@ -265,17 +304,18 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
             </p>
             {lastDrill[spotItem.id] && <p className="desk-chip" role="status">{lastDrill[spotItem.id]} · just now</p>}
             <h3>Ways this is asked</h3>
-            {pool.length === 0 && <p className="desk-empty">No reviewed multiple-choice questions are available for this spot and its neighbours.</p>}
+            {pool.length === 0 && <p className="desk-empty">No reviewed drill questions are linked to this item or its neighbours.</p>}
             <ol className="desk-ways">
               {pool.map(({ q, itemId }) => {
-                const key = q.options.find((o) => o.id === q.key[0]);
+                const key = q.format === "single-choice" && q.options.find((o) => o.id === q.key[0]);
                 return (
                   <li key={q.id} className={latest[q.id] === false ? "miss" : ""}>
-                    <p className="desk-way-head"><span>Multiple choice</span><span>{itemId === spotItem.id ? "from this item" : `from ${itemId}`}</span>{latest[q.id] === false && <span className="bad">missed</span>}</p>
+                    <p className="desk-way-head"><span>{FORMATS[q.format].label}</span><span>{itemId === spotItem.id ? "from this item" : `from ${itemId}`}</span>{latest[q.id] === false && <span className="bad">missed</span>}</p>
                     <p className="desk-way-q">{strip(q.prompt)}</p>
-                    {key && <details className="desk-way-a" onToggle={e => { if (e.currentTarget.open) revealed.current.add(q.id); }}>
-                      <summary>Show answer</summary><p>{key.text}{key.rationale ? <span> · {key.rationale}</span> : null}</p>
-                    </details>}
+                    <details className="desk-way-a" onToggle={e => { if (e.currentTarget.open) revealed.current.add(q.id); }}>
+                      <summary>Show answer</summary>
+                      <p>{keyLines(q).join(" · ")}{key && key.rationale && <span> · {key.rationale}</span>}</p>
+                    </details>
                   </li>
                 );
               })}
@@ -286,39 +326,50 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
             <p className="desk-note">The drill opens here. The guide stays where it is, so Esc brings you back to {spotItem.id}.</p>
           </div>
         )}
-        {!locked && drill && cur && (
+        {!locked && drill && wide && (
+          <QuizRunner w={w} runId={drill.runId} change={updated => {
+            if (guideLock(w, guide, Date.now())) return endDrill();
+            const updatedRun = updated.assessmentRuns?.find(r => r.id === drill.runId);
+            if (updatedRun?.submitted !== undefined) endDrill(updated);
+            else change(updated);
+          }}
+            leaveLabel={`Back to ${spotItem?.id}`} exit={() => endDrill()}
+            openSource={(sourceId, sourceRevision, sourcePage) => window.open(toHash({ page: "sources", sourceId, sourceRevision, sourcePage }), "_blank", "noopener")}
+            openRun={quizRunId => window.open(toHash({ page: "quiz", quizRunId }), "_blank", "noopener")} />
+        )}
+        {!locked && drill && run && question && !wide && (
           <div className="desk-drillbox">
             <div className="desk-drill-head">
               <span>Drill · {spotItem?.id} and neighbours</span>
-              <span>{drill.i + 1} of {drill.pool.length}</span>
+              <span>{position + 1} of {run.items.length}</span>
             </div>
-            <div className="desk-progress"><i style={{ width: `${(100 * (drill.i + (drill.checked ? 1 : 0))) / drill.pool.length}%` }} /></div>
-            <p className="desk-way-head"><span>Multiple choice</span><span>from {cur.itemId}</span></p>
-            {cur.q.case && <Rich text={cur.q.case.text} />}
-            <div className="desk-drill-q"><Rich text={cur.q.prompt} /></div>
-            {cur.q.image && <MediaImage className="quiz-image" value={cur.q.image.src} alt={cur.q.image.alt} />}
+            <div className="desk-progress"><i style={{ width: `${(100 * (position + (attempt ? 1 : 0))) / run.items.length}%` }} /></div>
+            <p className="desk-way-head"><span>Multiple choice</span><span>from {question.meta?.guideRef?.itemId}</span></p>
+            {question.case && <Rich text={question.case.text} />}
+            <div className="desk-drill-q"><Rich text={question.prompt} /></div>
+            {question.image && <MediaImage className="quiz-image" value={question.image.src} alt={question.image.alt} />}
             <div role="radiogroup" aria-label="Answer choices" className="desk-options">
-              {cur.q.options.map((o, n) => {
-                const state = drill.checked ? (cur.q.key.includes(o.id) ? " right" : drill.picked === o.id ? " wrong" : "") : "";
+              {question.options.map((o, n) => {
+                const state = attempt ? (question.key.includes(o.id) ? " right" : picked === o.id ? " wrong" : "") : "";
                 return (
-                  <button key={o.id} role="radio" aria-checked={drill.picked === o.id} disabled={drill.checked}
-                    className={`desk-option${drill.picked === o.id ? " picked" : ""}${state}`}
+                  <button key={o.id} role="radio" aria-checked={picked === o.id} disabled={!!attempt}
+                    className={`desk-option${picked === o.id ? " picked" : ""}${state}`}
                     onClick={() => setDrill({ ...drill, picked: o.id })}>
                     <kbd>{n + 1}</kbd>{o.text}
                   </button>
                 );
               })}
             </div>
-            {drill.checked && (
-              <div className={`desk-feedback ${drill.right[drill.right.length - 1] ? "ok" : "bad"}`} role="status">
-                <b>{drill.right[drill.right.length - 1] ? "Right." : "Not quite."}</b> {strip(cur.q.explanation || "")}
-                {(() => { const k = cur.q.options.find((o) => o.id === cur.q.key[0]); return k?.rationale ? <span> {k.text}: {k.rationale}</span> : null; })()}
+            {attempt && (
+              <div className={`desk-feedback ${attempt.correct ? "ok" : "bad"}`} role="status">
+                <b>{attempt.correct ? "Right." : "Not quite."}</b> {strip(question.explanation || "")}
+                {(() => { const k = question.options.find((o) => o.id === question.key[0]); return k?.rationale ? <span> {k.text}: {k.rationale}</span> : null; })()}
               </div>
             )}
             <div className="desk-drill-actions">
               <button className="quiet" onClick={() => endDrill()}>Back to {spotItem?.id} <kbd>Esc</kbd></button>
-              {drill.checked
-                ? <button className="primary" onClick={next}>{drill.i + 1 >= drill.pool.length ? `Finish, back to ${spotItem?.id}` : "Next"} <kbd>↵</kbd></button>
+              {attempt
+                ? <button className="primary" onClick={next}>{!lastQuestion ? "Next" : firstUnchecked >= 0 ? "Return to unchecked question" : `Finish, back to ${spotItem?.id}`} <kbd>↵</kbd></button>
                 : <button className="primary" disabled={!drill.picked} onClick={check}>Check <kbd>↵</kbd></button>}
             </div>
           </div>
