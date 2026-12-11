@@ -117,7 +117,7 @@ Proofs run today, all passing: `npm run proof` (EMT quiz 58/58, axe 0 violations
 
 Each [C] slice can run unattended and ends in a capture or test; [W] needs you. Every [C] slice stops at a commit on its own branch with captures. Since the Dec 11 yes (D3), the supervisor merges a Now [C] slice when it stayed in its write area, its tests and proof pass and the blind check passes, then pushes `main` and adds it to the digest for your look-over.
 
-**Now**
+**Now** (all four merged Dec 11: N1 `d53fac3`, N2 `4a4fc07`, N3 `7a3da05`, N4 `58b9316`; open findings: a guide item's visible answer during its own drill, the phone action bar over wide questions, and the save bar saying "Saved" about 3 s before a restore is readable)
 - **N0 [W].** Answer D1 to D5 from the compare sheet. Write area: none.
 - **N1 [C] Land the installed flow.** Rests on Dec 7 "Keep the explore → drill → return flow working the way it does now." Outcome: the 20 paths in F1 committed on a branch from `main`. The owning Codex thread (codex:c9acc4a1) should do it; another lane first confirms that thread is idle, so the paths have one writer. Stop when `npm test` and `npm run proof` pass, without edits beyond those paths. Needs D1.
 - **N2 [C] An honest front door.** Rests on Dec 11 D4 "only reasonable and meaningful writing". `README.md`, `PROJECT.md` (Authorization, Installed row, compressed table) and `ROADMAP.md` line 3 agree with the code. End check: every link in those files resolves on a clean checkout. Write area: those three files.
