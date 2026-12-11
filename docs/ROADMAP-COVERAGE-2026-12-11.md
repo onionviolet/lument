@@ -1,10 +1,12 @@
 # Lumen coverage map and roadmap, December 11, 2026
 
-*Proposal by Claude, 2026-12-11. Nothing here is accepted until Weibao says yes. As a sequence, it supersedes `ROADMAP.md` (sequence sections), `docs/ROADMAP-PROPOSAL-2026-12-08.md` (branch `claude/roadmap-2026-12-08`) and the untracked planning layer listed under Subtract. `PROJECT.md` still owns current state. Checked against `origin/main` at `a266338`. Method: `project-checkup` in direction mode (`user-vision`, `reimagine` blank slate, `progress-atlas` two-way coverage at agent-skills `741f349`, with subtract, `prototype-to-decision`, `more-to-consider`).*
+*Written by Claude, 2026-12-11. D1 to D5 were accepted on Dec 11 (below); the rest stays a proposal until Weibao says yes. As a sequence, it supersedes `ROADMAP.md` (sequence sections), `docs/ROADMAP-PROPOSAL-2026-12-08.md` (branch `claude/roadmap-2026-12-08`) and the untracked planning layer listed under Subtract. `PROJECT.md` still owns current state. Checked against `origin/main` at `a266338`. Method: `project-checkup` in direction mode (`user-vision`, `reimagine` blank slate, `progress-atlas` two-way coverage at agent-skills `741f349`, with subtract, `prototype-to-decision`, `more-to-consider`).*
 
 Goal, his words (Dec 8, question-card answer in claude:06e13e58): "Study systems that other people can possibly use, generally all of these should be good on some level for my resume and learning and more".
 
 ## Decisions for Weibao, ranked
+
+**Accepted Dec 11, 2026.** Asked "Accept the recommended defaults for both, Lumen D1 to D5 and Forge CD1 to CD5?" (relayed by coordinator session local_a843fec2), he answered: "For Lumen we can let them work by themselves". D1 to D5 below are accepted with their defaults. The parked items stay parked.
 
 Look at [the before and after sheet](assets/desk-proto-2026-12-11/compare-1280.png) first. These five replace the Dec 8 proposal's K1 to K6.
 
@@ -15,6 +17,8 @@ Look at [the before and after sheet](assets/desk-proto-2026-12-11/compare-1280.p
 | D3 | **Let unattended lanes write to Lumen again.** The Dec 11 meta-analysis proposed holding Lumen writes. | Lift the hold for the Now [C] slices only, under its gates: a blind second-model check per slice, judged on a matched before and after pair plus the walk numbers (navigation clicks, spot position), and at most five slices waiting for your look-over. | Lumen moves only when you are in the chat. |
 | D4 | **File-first course authoring: Next, not Now.** Your Dec 8 "file based app ... learning harness" ask (F3). | Run the Dec 8 harness test (one Mandarin folder edited by you and an agent) inside the desk, as X5. | Run it now, before the shell. That risks building review UI twice. |
 | D5 | **Where planning text lives, given the repo is public.** `onionviolet/lument` is public, and `docs/*` is gitignored as a public-repo guard. This map quotes you verbatim with session ids. | Merge this map as is (the quotes are about the app). Move the 110k-word ledger and the 76 untracked dated docs to a private archive outside the repo, and cut links to them. | Archiving them into `docs/archive/` (the Dec 8 default) publishes private delivery notes. |
+
+Done Dec 11: D5's private copies are in `~/Documents/Lumen-planning-archive/2026-12-11/` (outside any Git repo; the vault was the alternative, rejected because it syncs to GitHub). Originals stay in place until he says to delete them.
 
 Parked, with reopen triggers: headline subject for outsiders (guide plus rehearsal; reopen at X4), the first outside learner and how a stranger installs (reopen when X4 passes), and the length of the exam-window lock (XR6, built Dec 5 without your yes; reopen before your next take-home).
 
