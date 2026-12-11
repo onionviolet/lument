@@ -1,5 +1,7 @@
 # Lumen overall plan
 
+> **Proposal banner, 2026-12-11 (Claude):** the sequence in this file is superseded, pending Weibao's yes, by [the coverage map and roadmap](docs/ROADMAP-COVERAGE-2026-12-11.md). The product outcome and retained constraints below still apply.
+
 Updated 2026-10-21: retain the integrated course graph, artifact workbench, representations, Anki and harness plan; add selected Tartan course UI/desktop patterns, Manraj's interactive visual direction and bounded niche-project scouting. **T1-T5 implementation was subsequently authorized on October 21; the broader plan remains on hold.** This document owns the current sequence. `PROJECT.md` owns current implementation state; original briefs retain the full product contract. A roadmap entry is not an available feature, installed dependency or authorization to execute an older implementation prompt.
 
 Current-state reconciliation, November 1, 2026: the foundation paragraph below is refreshed from the bounded delivery owners. Later capability/milestone tables retain their original target scope and historical evidence unless explicitly updated. [Reconciliation and limits](docs/PROJECT-RECONCILIATION-2026-11-01.md).
