@@ -115,7 +115,7 @@ Proofs run today, all passing: `npm run proof` (EMT quiz 58/58, axe 0 violations
 
 ## Roadmap
 
-Each [C] slice can run unattended and ends in a capture or test; [W] needs you. Every [C] slice stops at a commit on its own branch with captures. Merging is yours. None starts before your D3 yes.
+Each [C] slice can run unattended and ends in a capture or test; [W] needs you. Every [C] slice stops at a commit on its own branch with captures. Since the Dec 11 yes (D3), the supervisor merges a Now [C] slice when it stayed in its write area, its tests and proof pass and the blind check passes, then pushes `main` and adds it to the digest for your look-over.
 
 **Now**
 - **N0 [W].** Answer D1 to D5 from the compare sheet. Write area: none.
