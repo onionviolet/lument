@@ -268,13 +268,37 @@ async function phone() {
         await button(page, "Back to study").click();
         await selectLesson(page, "Sort a dispatch handoff");
         await button(page, "Try an independent sort").click();
-        await place(page, "Blue case tag", "North bin");
+        await page.evaluate(() => window.scrollTo(0, 0));
+        const move = name => page.getByRole("combobox", { name: "Category for " + name, exact: true });
+        await expect(move("Gold envelope tag")).toBeInViewport({ ratio: 1 });
+        await move("Blue case tag").selectOption("north");
+        await expect(move("Gold envelope tag")).toBeFocused();
+        await saved(page);
+        await openSidebarPage(page, "Study");
+        const resume = button(page, "Resume file study");
+        await expect(resume).toBeInViewport({ ratio: 1 });
+        await expect(resume).toHaveAccessibleDescription(/Sort a dispatch handoff.*1 of 3 placed/);
+        await capture(page, "08-phone-today-partial");
+        await resume.click();
+        await expect(move("Gold envelope tag")).toBeInViewport({ ratio: 1 });
+        await expect(button(page, "Original source")).toBeInViewport({ ratio: 1 });
+        await expect(page.getByRole("region", { name: "North bin" })).toContainText("Blue case tag");
+        await capture(page, "09-phone-resume-before-scroll");
+        await page.evaluate(() => window.scrollTo(0, 180));
+        const scroll = await page.evaluate(() => window.scrollY);
+        expect(scroll).toBeGreaterThan(0);
+        await button(page, "Original source").click();
+        await expect(page.getByRole("dialog").locator("#rehearsal-source-tag-rule")).toBeFocused();
+        await page.keyboard.press("Escape");
+        await expect(button(page, "Original source")).toBeFocused();
+        expect(Math.abs(await page.evaluate(() => window.scrollY) - scroll)).toBeLessThanOrEqual(2);
+        await expect(move("Blue case tag")).toHaveValue("north");
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
       const { violations } = await new AxeBuilder({ page }).include(".rehearsal").analyze();
       expect(violations.map(({ id, nodes }) => [id, nodes.map(node => node.target)]), state).toEqual([]);
     }
-    console.log("PASS Phone opens onto content, source and controls without horizontal overflow. Axe passed skim, source and sort.");
+    console.log("PASS Phone shows saved work on Today, resumes with a usable move before scroll, and returns from the source with the same focus, scroll and answer. Axe passed skim, source and sort.");
 
     const authored = structuredClone(manifest);
     authored.id = "authoring-check";

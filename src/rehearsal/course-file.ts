@@ -192,6 +192,20 @@ export function sessionSelection(record: FileCourse, lessonId = record.selected)
   return { revision, lesson, session: openSession(revision, lesson) };
 }
 
+export function fileStudyResume(records?: FileCourse[]) {
+  const record = activeRecord(records);
+  if (!record) return undefined;
+  const { lesson, session } = sessionSelection(record);
+  let place: string | undefined;
+  if (lesson.kind === "sort" && session.kind === "sort" && session.phase === "drill")
+    place = `${Object.keys(session.placements).length} of ${lesson.challenge.tokens.length} placed`;
+  if (lesson.kind === "vocabulary" && session.kind === "vocabulary") {
+    const item = lesson.items.find(word => word.id === session.progress.current);
+    if (item) place = [item.hanzi, session.progress.mode === "recall" ? "Meaning recall" : "Skim"].join(" · ");
+  }
+  return { title: lesson.title, place };
+}
+
 export function useLatestSort(record: FileCourse, saved: SortSession): FileSession {
   const revision = latestRevision(record);
   const lesson = revision.file.lessons.find(entry => entry.id === saved.lesson);

@@ -19,8 +19,12 @@ function OriginalSource({ revision, citation, assist }: { revision: Revision; ci
     if (!open || !reader) return;
     reader.showModal();
     const heading = reader.querySelector<HTMLElement>("#rehearsal-source-" + target);
-    heading?.scrollIntoView({ block: "start" });
-    heading?.focus({ preventScroll: true });
+    if (heading) {
+      const header = reader.querySelector("header");
+      reader.scrollTop += heading.getBoundingClientRect().top - reader.getBoundingClientRect().top -
+        (header?.getBoundingClientRect().height ?? 0) - 12;
+      heading.focus({ preventScroll: true });
+    }
     return () => { if (reader.open) reader.close(); };
   }, [open, target, revision.id]);
 
@@ -31,7 +35,7 @@ function OriginalSource({ revision, citation, assist }: { revision: Revision; ci
   }
 
   return <>
-    <button ref={button} onClick={() => { assist(); setOpen(true); }}><BookOpen size={17} aria-hidden /> Original source</button>
+    <button ref={button} aria-haspopup="dialog" onClick={() => { assist(); setOpen(true); }}><BookOpen size={17} aria-hidden /> Original source</button>
     {source && <dialog className="rehearsal-reader" role="dialog" ref={dialog} aria-labelledby="rehearsal-source-title"
       onCancel={event => { event.preventDefault(); close(); }}>
       <header>
@@ -265,7 +269,7 @@ export function SortStudy({ lesson, session, revision, change }: {
   return <>
     <section className="rehearsal-sort" aria-label={worked ? "Worked sort" : "Independent sort"}>
       <header className="rehearsal-card-bar">
-        <h2>{worked ? "Worked example" : "Sort the handoff"}</h2>
+        <h2>{worked ? "Worked example" : "Independent sort"}</h2>
         <OriginalSource revision={revision} citation={lesson.source} assist={() => {
           if (session.phase === "drill" && !session.assisted) change({ ...session, assisted: true });
         }} />
@@ -281,7 +285,7 @@ export function SortStudy({ lesson, session, revision, change }: {
       </> : <>
         <p>{challenge.prompt}</p>
         {session.assisted && !checked && <p>Source opened · this check will be assisted.</p>}
-        <CategorySort item={item} response={entries(session.placements)} locked={checked}
+        <CategorySort compact item={item} response={entries(session.placements)} locked={checked}
           onChange={response => change({ ...session, placements: Object.fromEntries(response.map(entry => entry.split("="))) })} />
         {checked ? <>
           <p role="status">{attempt?.result === "match" ? "All placements matched before help." :

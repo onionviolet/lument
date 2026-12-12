@@ -12,11 +12,13 @@ export default function CategorySort({
   item,
   response,
   locked,
+  compact = false,
   onChange,
 }: {
   item: ChoiceItem;
   response: string[];
   locked: boolean;
+  compact?: boolean;
   onChange: (next: string[]) => void;
 }) {
   const [selected, setSelected] = useState<string | null>(null);
@@ -29,7 +31,8 @@ export default function CategorySort({
   const [undo, setUndo] = useState<string[] | null>(null);
   const [message, setMessage] = useState("");
   const buttons = useRef<Record<string, HTMLButtonElement | null>>({});
-  const focusToken = useRef<string | null>(null);
+  const selects = useRef<Record<string, HTMLSelectElement | null>>({});
+  const focusAfterMove = useRef<{ token: string; select?: boolean } | null>(null);
   const lastMoved = useRef<string | null>(null);
   const point = useRef({ x: 0, y: 0 });
   const suppressClick = useRef(false);
@@ -41,8 +44,9 @@ export default function CategorySort({
     moved: boolean;
   } | null>(null);
   useEffect(() => {
-    if (focusToken.current) buttons.current[focusToken.current]?.focus();
-    focusToken.current = null;
+    const next = focusAfterMove.current;
+    if (next) (next.select ? selects : buttons).current[next.token]?.focus();
+    focusAfterMove.current = null;
   }, [response]);
   useEffect(() => {
     setSelected(null);
@@ -77,14 +81,17 @@ export default function CategorySort({
     response.find((x) => x.startsWith(token + "="))?.split("=")[1] || "";
   const title = (target: string) =>
     item.options.find((o) => o.id === target)?.text || "Unplaced tokens";
-  const place = (token: string, target: string) => {
+  const place = (token: string, target: string, fromSelect = false) => {
     if (
       locked ||
       !item.rows?.some((r) => r.id === token) ||
       (target && !item.options.some((o) => o.id === target))
     )
       return;
-    focusToken.current = token;
+    const next = fromSelect && target
+      ? item.rows!.find(row => row.id !== token && !category(row.id))
+      : undefined;
+    focusAfterMove.current = { token: next?.id ?? token, select: fromSelect };
     setUndo([...response]);
     lastMoved.current = token;
     setSelected(null);
@@ -236,7 +243,14 @@ export default function CategorySort({
                   {r.text}
                 </button>
               </div>
-              {!locked && (
+              {!locked && (compact ? (
+                <select className="category-inline-select" aria-label={`Category for ${r.text}`}
+                  ref={element => { selects.current[r.id] = element; }}
+                  value={target} onChange={e => place(r.id, e.target.value, true)}>
+                  <option value="">Unplaced</option>
+                  {item.options.map(option => <option key={option.id} value={option.id}>{option.text}</option>)}
+                </select>
+              ) : (
                 <details className="category-menu">
                   <summary>Choose category</summary>
                   <label>
@@ -247,15 +261,11 @@ export default function CategorySort({
                       onChange={(e) => place(r.id, e.target.value)}
                     >
                       <option value="">Unplaced</option>
-                      {item.options.map((o) => (
-                        <option key={o.id} value={o.id}>
-                          {o.text}
-                        </option>
-                      ))}
+                      {item.options.map(option => <option key={option.id} value={option.id}>{option.text}</option>)}
                     </select>
                   </label>
                 </details>
-              )}
+              ))}
             </li>
           ))}
       </ul>
@@ -264,10 +274,12 @@ export default function CategorySort({
       )}
     </section>
   );
+  const instructions = locked ? "Your saved placements" :
+    "Drag a token by its grip, or select a token and choose Place in a category. Categories can hold several tokens or be empty.";
   const placed = item.rows!.filter((r) => category(r.id)).length;
   return (
     <div
-      className="category-sort"
+      className={compact ? "category-sort category-sort-compact" : "category-sort"}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
           e.preventDefault();
@@ -275,25 +287,18 @@ export default function CategorySort({
         }
       }}
     >
-      <p>
-        {locked
-          ? "Your saved placements"
-          : "Drag a token by its grip, or select a token and choose Place in a category. Categories can hold several tokens or be empty."}
-      </p>
+      {!compact && <p>{instructions}</p>}
       <p className="category-progress">
         {placed} of {item.rows!.length} tokens placed.
       </p>
       <p role="status" aria-live="polite" className="category-status">
-        {message ||
-          (locked
-            ? "Answers locked."
-            : "Move to Unplaced tokens to clear an answer.")}
+        {message || (!compact && (locked ? "Answers locked." : "Move to Unplaced tokens to clear an answer."))}
       </p>
       {!locked && undo && (
         <button
           type="button"
           onClick={() => {
-            focusToken.current = lastMoved.current;
+            focusAfterMove.current = lastMoved.current ? { token: lastMoved.current } : null;
             onChange(undo);
             setUndo(null);
             setSelected(null);
@@ -326,6 +331,10 @@ export default function CategorySort({
         {bucket("")}
         {item.options.map((o) => bucket(o.id))}
       </div>
+      {compact && !locked && <details className="category-sort-help">
+        <summary>How to sort</summary>
+        <p>{instructions} Choose Unplaced to clear an answer.</p>
+      </details>}
       {preview && (
         <div
           className="category-preview"

@@ -35,7 +35,7 @@ Push, publication, paid providers, global installation and real learner-data mig
 
 The [P6 roadmap](ROADMAP.md#p6-local-file-study-december-12) owns the local integration of the December 12 pilot. The trial uses editable course and source files, immediate skim and small repeat queues, optional independent checks, and original-source detours. Desk and the established reading routes retain their existing responsibilities.
 
-Resume from **Today → Start file study** or **Resume file study**. The bundled course has the Mandarin station lesson and the synthetic dispatch sort. The [authoring guide](studio/examples/rehearsal/README.md) explains the editable formats. Run the browser proof with `node scripts/verify/rehearsal-studio-proof.mjs` after building, with receipts under `work/rehearsal/p6/`. Rehearsal records use the existing workspace database and travel in v12 backups. Scope is the local browser build with synthetic profiles. Linked-folder intake and native acceptance remain open.
+Resume from **Today → Start file study** or **Resume file study**. The bundled course has the Mandarin station lesson and the synthetic dispatch sort. The [authoring guide](studio/examples/rehearsal/README.md) explains the editable formats. Run the browser proof with `node scripts/verify/rehearsal-studio-proof.mjs` after building, with receipts under `work/rehearsal/p6/`. Rehearsal records use the existing workspace database and travel in v12 backups. Proof covers the local browser build and the staged macOS route in a hidden WKWebView with synthetic data. The [delivery record](ROADMAP.md#p6-local-delivery-check) links the reproducible checks. System file-picker interaction, human acceptance and linked-folder intake remain open.
 
 ## Checks and open work
 

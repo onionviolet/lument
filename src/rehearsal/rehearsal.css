@@ -331,3 +331,12 @@
   color: var(--studio-cobalt);
   padding-block: 8px;
 }
+
+.rehearsal-sort .category-sort-help > summary { color: var(--studio-cobalt); }
+@media (max-width: 700px) {
+  .rehearsal-sort > header h2 { font-size: 17px; }
+  .rehearsal-sort > header button { white-space: nowrap; padding-inline: 9px; }
+  .rehearsal-sort > header { margin-bottom: 8px; }
+  .rehearsal-sort > p { margin-bottom: 8px; }
+  .rehearsal-sort .category-sort-compact .category-heading p { margin-block: 0 4px; }
+}

@@ -431,9 +431,17 @@ fn main() {
             }
         })
         .setup(|app| {
+            #[cfg(feature = "proof")]
+            let background_proof = std::env::var_os("LUMEN_PROOF_BACKGROUND").is_some();
+            #[cfg(not(feature = "proof"))]
+            let background_proof = false;
+            #[cfg(target_os = "macos")]
+            if background_proof {
+                app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            }
             let handle = app.handle();
             let args: Vec<_> = std::env::args().skip(1).collect();
-            let background = reader::background_arguments(&args);
+            let background = background_proof || reader::background_arguments(&args);
             if let Ok(cwd) = std::env::current_dir() {
                 reader::arguments(handle, &args, &cwd);
             }

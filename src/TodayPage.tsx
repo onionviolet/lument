@@ -1,3 +1,4 @@
+import { fileStudyResume } from "./rehearsal/course-file";
 import { assignmentKey, type OpenSource } from "./reading-intake";
 import type { Course, Note, Session, Workspace } from "./model";
 import { readPdfResume } from "./pdf-resume";
@@ -44,6 +45,7 @@ export default function Today({
   folderNotices?: { course: Course; count: number }[];
   openFolderCourse?: (course: Course) => void;
 }) {
+  const fileResume = useMemo(() => fileStudyResume(w.fileCourses), [w.fileCourses]);
   const now = new Date(time);
   const today = todayOf(w, now);
   const schedule = useMemo(() => scheduledQuestions(w), [w]);
@@ -193,15 +195,21 @@ export default function Today({
       </div>
       <div className="study-entry-grid">
         <section className="panel study-entry" aria-labelledby="today-study">
-          <h2 id="today-study">{resumeLesson ? "Continue studying" : "Study material"}</h2>
+          <h2 id="today-study">{resumeLesson || fileResume ? "Continue studying" : "Study material"}</h2>
           {resumeLesson && <p className="today-lesson-name">{resumeLesson.title}</p>}
           <div className="study-entry-actions">
             {resumeLesson && <button className="primary" disabled={!enabled} onClick={resumeLesson.open}>
               Resume lesson
             </button>}
-            {openFileStudy && <button className={resumeLesson ? "quiet" : "primary"} disabled={!enabled} onClick={openFileStudy}>
-              {w.fileCourses?.length ? "Resume file study" : "Start file study"}
-            </button>}
+            {openFileStudy && <div className={fileResume ? "today-file-resume" : undefined}>
+              {fileResume && <p id="today-file-position" className="today-lesson-name">
+                {fileResume.title}{fileResume.place && <small>{fileResume.place}</small>}
+              </p>}
+              <button className={resumeLesson ? "quiet" : "primary"} disabled={!enabled} onClick={openFileStudy}
+                aria-describedby={fileResume ? "today-file-position" : undefined}>
+                {fileResume ? "Resume file study" : "Start file study"}
+              </button>
+            </div>}
             <button disabled={!enabled} onClick={openLibrary}>Browse library</button>
             <button className="quiet" disabled={!enabled} onClick={add}>Quick capture</button>
           </div>
