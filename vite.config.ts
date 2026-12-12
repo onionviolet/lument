@@ -6,5 +6,5 @@ export default defineConfig({
   worker: { format: "es" },
   build: { chunkSizeWarningLimit: 1100 },
   // Agent worktrees and scratch output hold other checkouts' tests.
-  test: { exclude: [...configDefaults.exclude, ".claude/**", "work/**"] },
+  test: { exclude: [...configDefaults.exclude, ".claude/**", "work/**", ".worktrees/**"] },
 });

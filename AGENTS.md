@@ -1,6 +1,6 @@
 # Lumen project instructions
 
-The current project owner is `PROJECT.md`. Read it before substantial work. For the full requested implementation, read and execute `ONE-SHOT-PROMPT.md` together with the three original briefs named there.
+The current project owner is `PROJECT.md`. Read it before substantial work. Use the relevant decision and open check for a bounded change. Only for the full requested implementation, read and execute `ONE-SHOT-PROMPT.md` together with the three original briefs named there.
 
 This repo contains the existing Lumen foundation. Preserve working studying, source provenance, portable data and history. Use dated verification as bounded evidence, then verify changed behavior. Do not consult the old Itembank repo or provider memories for product direction without later user instruction.
 
@@ -10,7 +10,7 @@ For lesson, tutoring or worked-explanation work, read `docs/TEACHING-GUIDANCE.md
 
 ## Verify
 
-From the repo root, run `npm test` (vitest), then `npm run build` for build verification or `npm run proof` for browser flows. The browser proof includes the production build.
+From the repo root, run `npm test` (vitest), then `npm run build` for build verification or `npm run proof` for browser flows. The browser proof includes the production build, so run it once. During iteration use `npm test -- <path>` for the affected tests. For discovery changes, `scripts/verify/test-discovery.test.mjs` checks that nested copies stay out of the suite.
 
 ## Commands for this repo
 
