@@ -1,0 +1,260 @@
+{
+  "schema": "lumen-file-course-1",
+  "id": "study-lab",
+  "title": "Local study examples",
+  "provenance": "synthetic",
+  "lessons": [
+    {
+      "kind": "vocabulary",
+      "id": "station",
+      "title": "At the train station",
+      "items": [
+        {
+          "id": "yuding",
+          "hanzi": "预订",
+          "pinyin": "yùdìng",
+          "meaning": "to book in advance",
+          "example": "我昨天预订了两张车票。",
+          "exampleMeaning": "I booked two train tickets yesterday.",
+          "accepted": [
+            "to book",
+            "to reserve",
+            "to reserve in advance"
+          ],
+          "source": "train-station.md#yuding"
+        },
+        {
+          "id": "chezhan",
+          "hanzi": "车站",
+          "pinyin": "chēzhàn",
+          "meaning": "station",
+          "example": "我们七点半到了车站。",
+          "exampleMeaning": "We got to the station at seven thirty.",
+          "accepted": [
+            "train station",
+            "railway station"
+          ],
+          "source": "train-station.md#chezhan"
+        },
+        {
+          "id": "rukou",
+          "hanzi": "入口",
+          "pinyin": "rùkǒu",
+          "meaning": "entrance",
+          "example": "我们在入口见面。",
+          "exampleMeaning": "We met at the entrance.",
+          "accepted": [
+            "an entrance"
+          ],
+          "source": "train-station.md#rukou"
+        },
+        {
+          "id": "paidui",
+          "hanzi": "排队",
+          "pinyin": "páiduì",
+          "meaning": "to wait in line",
+          "example": "大家正在排队买票。",
+          "exampleMeaning": "Everyone was waiting in line to buy tickets.",
+          "accepted": [
+            "wait in line",
+            "to queue",
+            "queue",
+            "line up",
+            "to line up"
+          ],
+          "source": "train-station.md#paidui"
+        },
+        {
+          "id": "qingwen",
+          "hanzi": "请问",
+          "pinyin": "qǐngwèn",
+          "meaning": "excuse me, may I ask",
+          "example": "请问，检票口在哪儿？",
+          "exampleMeaning": "Excuse me, where is the ticket gate?",
+          "accepted": [
+            "may i ask",
+            "excuse me"
+          ],
+          "source": "train-station.md#qingwen"
+        },
+        {
+          "id": "jianpiaokou",
+          "hanzi": "检票口",
+          "pinyin": "jiǎnpiàokǒu",
+          "meaning": "ticket gate",
+          "example": "检票口在二楼。",
+          "exampleMeaning": "The ticket gate is on the second floor.",
+          "accepted": [
+            "ticket check gate"
+          ],
+          "source": "train-station.md#jianpiaokou"
+        },
+        {
+          "id": "cai",
+          "hanzi": "才",
+          "pinyin": "cái",
+          "meaning": "only then",
+          "example": "我八点才找到检票口。",
+          "exampleMeaning": "I only found the ticket gate at eight.",
+          "accepted": [
+            "not until",
+            "only at",
+            "only then, later than expected"
+          ],
+          "source": "train-station.md#cai"
+        },
+        {
+          "id": "jiu",
+          "hanzi": "就",
+          "pinyin": "jiù",
+          "meaning": "already by then",
+          "example": "她七点半就到了。",
+          "exampleMeaning": "She was already there by seven thirty.",
+          "accepted": [
+            "as early as",
+            "already by",
+            "already"
+          ],
+          "source": "train-station.md#jiu"
+        },
+        {
+          "id": "fangbian",
+          "hanzi": "方便",
+          "pinyin": "fāngbiàn",
+          "meaning": "convenient",
+          "example": "用手机看车票很方便。",
+          "exampleMeaning": "It’s convenient to pull up the ticket on your phone.",
+          "accepted": [
+            "handy"
+          ],
+          "source": "train-station.md#fangbian"
+        },
+        {
+          "id": "gan",
+          "hanzi": "赶",
+          "pinyin": "gǎn",
+          "meaning": "to hurry to catch",
+          "example": "我们跑去赶火车。",
+          "exampleMeaning": "We ran to catch the train.",
+          "accepted": [
+            "to catch",
+            "hurry to catch",
+            "catch"
+          ],
+          "source": "train-station.md#gan"
+        },
+        {
+          "id": "lai-de-ji",
+          "hanzi": "来得及",
+          "pinyin": "láidejí",
+          "meaning": "there’s still time",
+          "example": "别急，我们还来得及。",
+          "exampleMeaning": "Don’t worry, we still have time.",
+          "accepted": [
+            "there's still time",
+            "we still have time",
+            "to have enough time",
+            "to be in time"
+          ],
+          "source": "train-station.md#lai-de-ji"
+        },
+        {
+          "id": "chufa",
+          "hanzi": "出发",
+          "pinyin": "chūfā",
+          "meaning": "to set off",
+          "example": "火车八点十分出发。",
+          "exampleMeaning": "The train leaves at eight ten.",
+          "accepted": [
+            "to depart",
+            "depart",
+            "to leave",
+            "set off"
+          ],
+          "source": "train-station.md#chufa"
+        }
+      ]
+    },
+    {
+      "kind": "sort",
+      "id": "tag-sort",
+      "title": "Sort a dispatch handoff",
+      "source": "dispatch-handoff.md#tag-rule",
+      "prompt": "The dispatch lab sorts tagged items into two bins. Change the bag's tag and watch where it goes.",
+      "categories": [
+        {
+          "id": "north",
+          "label": "North bin"
+        },
+        {
+          "id": "south",
+          "label": "South bin"
+        }
+      ],
+      "variants": [
+        {
+          "id": "blue",
+          "label": "Blue tag",
+          "tokens": [
+            {
+              "id": "bag",
+              "label": "Blue bag tag"
+            },
+            {
+              "id": "tube",
+              "label": "Gold tube tag"
+            }
+          ],
+          "placements": {
+            "bag": "north",
+            "tube": "south"
+          },
+          "reason": "The bag and tube start in different bins because their tags differ."
+        },
+        {
+          "id": "gold",
+          "label": "Gold tag",
+          "tokens": [
+            {
+              "id": "bag",
+              "label": "Gold bag tag"
+            },
+            {
+              "id": "tube",
+              "label": "Gold tube tag"
+            }
+          ],
+          "placements": {
+            "bag": "south",
+            "tube": "south"
+          },
+          "reason": "Only the bag's tag changed. Both pieces now go to the South bin."
+        }
+      ],
+      "challenge": {
+        "id": "handoff",
+        "prompt": "Place each item using the tag printed on it. Blue goes to North and gold goes to South.",
+        "tokens": [
+          {
+            "id": "envelope",
+            "label": "Gold envelope tag"
+          },
+          {
+            "id": "case",
+            "label": "Blue case tag"
+          },
+          {
+            "id": "parcel",
+            "label": "Gold parcel tag"
+          }
+        ],
+        "placements": {
+          "envelope": "south",
+          "case": "north",
+          "parcel": "south"
+        },
+        "reason": "The case goes North because it has the only blue tag. The gold envelope and parcel go South."
+      }
+    }
+  ]
+}

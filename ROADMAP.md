@@ -36,3 +36,26 @@ The October 22 goal was Albert-style EMT practice aligned with national and Virg
 ## Course-centered UI, desktop features and visual character
 
 The October 21 course-workspace direction called for course navigation, contextual capture, a desktop file bridge, course typography and accents, and demonstrations with linked controls. Remaining proposals include direct manipulation with keyboard and text alternatives, source and artifact views side by side, recovery for interrupted work, and optional calendar or grade context. Graph labs (including spanning trees, matching and coloring) and narrated interactive scenes remain proposed examples. The full earlier proposals, including pilot checks and tool candidates, are preserved in Git at `git show ca5809f:ROADMAP.md`.
+
+## P6 local file study, December 12
+
+Weibao chose the interactive studio, agent-prepared course material and original reading within reach. Earlier use was mostly rote familiarization and memorization. The December 12 instruction to implement and keep working authorizes the local P6 slice below. The December 11 Desk and reader decisions still guide those routes. This section records the file-study sequence.
+
+| Horizon | Learner outcome | Check or dependency |
+| --- | --- | --- |
+| Now · P6.1 | Open Today and start file study immediately. Skim the Mandarin examples, repeat two marked words, try an optional meaning check, and return from the cited passage. | Compare the same terms with Desk and the existing lesson reader's return. Keep existing links and app navigation. |
+| Now · P6.2 | Play the synthetic tag example, switch one bag's tag to see its destination change, then sort a separate case with the key hidden. | Close halfway through, edit the source and course files, reopen offline, finish the original exercise, and use the new revision for a fresh drill. |
+| Now · P6.3 | Open editable JSON and Markdown from a local agent, review validation and revision changes, and keep a bad import from altering the saved course. | Stable IDs, local snapshots, progress and a backup round trip with existing workspace material. |
+| Next · proposal | Review changes from a linked folder with a source-level diff and see why a changed key needs review. Connect selected material to an existing Lumen course or Desk. | Use real course materials only with separate authorization. First check if manual intake and the Today route are discoverable. |
+| Later · proposal | Try a manipulable visual model for material that needs spatial or causal reasoning, linked to an independent rehearsal. | Choose a real teaching case, measure transfer, and retain accessible alternatives. Decide portability for linked PDFs, audio and annotations before generalizing authored interactions. |
+
+Source evidence is the December 12 ideaboard and pilot, the December 11 coverage map, the existing reader's saved section/scroll behavior and the current Category sort practice. Desk works well when the written context is the main surface. The file-study surface gives primary space to the one cue or variable under study and opens the original by stable anchor. A dialogue-turn surface is a later option where waiting for and producing a turn is the learning task.
+
+The P6 closeout checks use the existing reader, the matched Desk guide and Lumen's category-sort control as sibling routes.
+
+| Experience | Earliest cause found | Regression check |
+| --- | --- | --- |
+| Fresh entry and return | The pilot skipped the app shell. During integration, a second page whitelist accepted the route in hashes but rejected it on a clean launch. | Start from Today, return there during an unfinished sort, then revisit the root URL offline after leaving from the active study route. Keep the existing source and set routes passing. |
+| Rehearse, interrupt, edit | Desk's spot restores the reading position. Its transient drill UI does not carry a partial response across a close. The baseline save banner could briefly describe the preceding save while an accepted edit waited to flush. File course acceptance queues an immediate transaction and marks the workspace dirty immediately. The file studio stores placements and the immutable question/source revision with the session. | Change one worked tag, place one independent token, accept a new key offline, reopen the old exercise and finish it. Visit a sibling lesson and return with a typed answer intact. |
+| Open a citation or replace a file | A filename alone cannot prove the quoted section persists. Earlier recall results can be misleading when the cited section changes. | Validate real Markdown headings outside code fences and digest the source sections. Reject malformed imports, keep old snapshots and retain a sibling's unchanged meaning result. Verify private backup restore and overlapping-course refusal. |
+| Use sorting by touch or with voice and keyboard controls | The shared sort control skipped a heading level in this view and its accessible placement names omitted the visible button phrase. | Align the bucket label and button names in the shared component. Run the phone sort and the existing question route against the same component. |

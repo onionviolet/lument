@@ -3208,7 +3208,7 @@ kbd {
 
 /* Sorting: large destinations, dedicated grips so touch scrolling stays available. */
 .category-heading { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; }
-.category-heading h4 { margin-bottom: .5rem; }
+.category-heading p { margin-bottom: .5rem; font-weight: 650; }
 .category-heading > span { color: var(--muted); font-variant-numeric: tabular-nums; }
 .category-grid > .category-bucket { margin: 0; }
 .category-bucket { background: var(--surface); transition: border-color 120ms, background 120ms; }

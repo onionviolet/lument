@@ -1,3 +1,4 @@
+import { isPage } from "./routes";
 import { knownCourseTabs } from "./course-tabs";
 import type { Course, Note, Workspace, Mode } from "./model";
 import type { ChoiceItem } from "./assessment";
@@ -224,30 +225,11 @@ const emptyNavigation = (): NavigationPreferences => ({
   tabs: {},
   positions: {},
 });
-const pages = new Set([
-  "home",
-  "decks",
-  "sets",
-  "set",
-  "editor",
-  "setup",
-  "study",
-  "sources",
-  "reader",
-  "courses",
-  "settings",
-  "stats",
-  "ai",
-  "questions",
-  "quiz",
-  "guides",
-  "trash",
-]);
 function validPosition(x: unknown): x is Navigation {
   if (!x || typeof x !== "object") return false;
   const n = x as Navigation;
   return (
-    pages.has(n.page) &&
+    isPage(n.page) &&
     (n.quizOrigin === undefined || ["courses", "questions", "stats"].includes(n.quizOrigin)) &&
     (n.mode === undefined ||
       ["Flashcards", "Learn", "Test", "Write", "Spell", "Match"].includes(

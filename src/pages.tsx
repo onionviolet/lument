@@ -39,3 +39,5 @@ export const Assessments = page("questions", () => import("./Assessments").then(
 export const AIWorkspace = page("ai", () => import("./AIWorkspace").then((m) => m.default));
 export const ActivityPage = page("stats", () => import("./ActivityPage").then((m) => m.default));
 export const SettingsPage = page("settings", () => import("./SettingsPage").then((m) => m.default));
+
+export const FileStudyPage = page("file-study", () => import("./rehearsal/FileStudyPage").then((m) => m.default));

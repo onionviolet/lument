@@ -14,7 +14,7 @@ import { HOME_MIXED_COUNT, HOME_MIXED_ID, matchingPractice } from "./quiz-practi
 export default function Today({
   w, now: time, enabled, read, openNote, openSchedule, markRead,
   resumeStudy, resumeQuiz, review, reviewQuestions, browse, add, openGuide, rehearse, editProfile, folderNotices, openFolderCourse,
-  resumeLesson, openLibrary, openPracticeQuestions, startMixedQuestions,
+  resumeLesson, openLibrary, openPracticeQuestions, startMixedQuestions, openFileStudy,
 }: {
   w: Workspace;
   now: number;
@@ -37,6 +37,7 @@ export default function Today({
   openGuide?: (guide: StudyGuide, block?: string) => void;
   /** Opens Practice › Questions with this exam profile chosen. */
   rehearse?: (profileId: string) => void;
+  openFileStudy?: () => void;
   /** Opens Practice › Questions with this exam profile chosen and its editor open. */
   editProfile?: (profileId: string) => void;
   /** Courses with new files in a linked folder. Shown as one count line. */
@@ -197,6 +198,9 @@ export default function Today({
           <div className="study-entry-actions">
             {resumeLesson && <button className="primary" disabled={!enabled} onClick={resumeLesson.open}>
               Resume lesson
+            </button>}
+            {openFileStudy && <button className={resumeLesson ? "quiet" : "primary"} disabled={!enabled} onClick={openFileStudy}>
+              {w.fileCourses?.length ? "Resume file study" : "Start file study"}
             </button>}
             <button disabled={!enabled} onClick={openLibrary}>Browse library</button>
             <button className="quiet" disabled={!enabled} onClick={add}>Quick capture</button>

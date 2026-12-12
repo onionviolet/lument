@@ -8,6 +8,7 @@ import { validArtifact, validConfiguration } from "./ai-validation";
 import { blank, palettes, type Workspace, type SetData } from "./model";
 import { validExtraction, validSourcePage } from "./document-contract";
 import { validateActivity } from "./primitives";
+import { validFileCourse } from "./rehearsal/course-file";
 import { validSavedStudyFile, validStudyFileProposal } from "./study-files";
 export { open, load, save, loadOrSeed } from "./db";
 import { REF, isRef, refHash } from "./media";
@@ -79,7 +80,7 @@ let refs: Set<string> = new Set();
 const mediaAllowed = (x: string) => isRef(x) && refs.has(refHash(x));
 export function validate(
   value: unknown,
-  { version = 1, media = [] }: { version?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11; media?: string[] } = {},
+  { version = 1, media = [] }: { version?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12; media?: string[] } = {},
 ): Workspace {
   refs = new Set(media);
   const fail = () => {
@@ -95,6 +96,10 @@ export function validate(
   )
     return fail();
   const w = value.workspace;
+  if (w.fileCourses !== undefined &&
+      (version < 12 || !list(w.fileCourses, validFileCourse) ||
+        new Set(w.fileCourses.map((course: { id: string }) => course.id)).size !== w.fileCourses.length))
+    return fail();
   if (w.studyFiles !== undefined &&
       (version < 9 || !list(w.studyFiles, validSavedStudyFile) ||
         new Set(w.studyFiles.map((file: { id: string }) => file.id)).size !== w.studyFiles.length))
@@ -583,6 +588,10 @@ export function merge(
   if (source.ai || current.ai) w.ai = source.ai || current.ai;
   if (incoming.artifacts || current.artifacts)
     w.artifacts = [...(current.artifacts || []), ...(incoming.artifacts || [])];
+  if (incoming.fileCourses?.some(course => current.fileCourses?.some(entry => entry.id === course.id)))
+    throw new Error("File course IDs overlap existing work. Nothing was replaced.");
+  if (incoming.fileCourses || current.fileCourses)
+    w.fileCourses = [...(current.fileCourses || []), ...(incoming.fileCourses || [])];
   if ((incoming.studyFiles || []).some((file) => (current.studyFiles || []).some((entry) => entry.id === file.id)))
     throw new Error("Study file IDs overlap existing work. Nothing was replaced.");
   if (incoming.studyFiles || current.studyFiles)

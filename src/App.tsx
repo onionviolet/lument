@@ -79,7 +79,7 @@ import { findReaderDrill, readerDrillPlace, saveReaderDrillPlace, type ReaderDri
 import { StudySetup } from "./StudySetup";
 import {
   StudyDecks, SetPage, Editor, Study, FolderReader,
-  Assessments, SettingsPage, preloadPage,
+  Assessments, FileStudyPage, SettingsPage, preloadPage,
 } from "./pages";
 import { Modal, Empty, TextEntry } from "./ui-core";
 import { Sidebar } from "./Sidebar";
@@ -1228,6 +1228,9 @@ export default function App() {
   // A case whose data is missing (no set, no session) falls through to the "no longer available" screen.
   const renderPage = () => {
     switch (page) {
+    case "file-study":
+      return <FileStudyPage w={w} change={(transform, immediate) => external(current =>
+        activeTest(current) || current.sessions.some(lockedSetTest) ? current : transform(current), immediate)} />;
     case "home":
       return (
         <HomePage

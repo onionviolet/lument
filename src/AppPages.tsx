@@ -573,7 +573,7 @@ export function HomePage(p: HomePageProps) {
       resumeStudy={resumeStudy} resumeQuiz={openQuizRun}
       review={(setId) => startReview("home", setId)}
       reviewQuestions={startQuestionReview}
-      resumeLesson={resumeLesson} openLibrary={() => openPage("sources")}
+      resumeLesson={resumeLesson} openLibrary={() => openPage("sources")} openFileStudy={() => openPage("file-study")}
       openPracticeQuestions={() => openPage("quiz")} startMixedQuestions={startMixedQuestions}
       browse={() => openPage("sets")} add={() => beginCapture()} openGuide={openGuideAt}
       folderNotices={w.courses.filter((c) => folderNotices[c.id]).map((course) => ({ course, count: folderNotices[course.id].length }))}

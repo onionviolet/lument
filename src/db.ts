@@ -30,6 +30,7 @@ const KINDS: {
   { field: "folders", store: "objects", prefix: "folder", key: (x) => x.id },
   { field: "sources", store: "objects", prefix: "source", key: (x) => x.id },
   { field: "notes", store: "objects", prefix: "note", key: (x) => x.id },
+  { field: "fileCourses", store: "objects", prefix: "file-course", key: (x) => x.id, optional: true },
   { field: "studyFiles", store: "objects", prefix: "study-file", key: (x) => x.id, optional: true },
   { field: "studyFileProposals", store: "objects", prefix: "study-file-proposal", key: (x) => x.id, optional: true },
   { field: "courses", store: "objects", prefix: "course", key: (x) => x.id },

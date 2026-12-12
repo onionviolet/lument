@@ -37,6 +37,7 @@ export function useWorkspace(onLoaded?: (w: Workspace) => void) {
     latest = useRef<Workspace | null>(null),
     lastMutate = useRef(0),
     loaded = useRef(onLoaded);
+  const immediateWrite = useRef<Workspace | null>(null);
   const replace = (next: Workspace) => {
     latest.current = next;
     setW(next);
@@ -92,6 +93,9 @@ export function useWorkspace(onLoaded?: (w: Workspace) => void) {
       skipInitialSave.current = false;
       return;
     }
+    const alreadySaving = immediateWrite.current === w;
+    immediateWrite.current = null;
+    if (alreadySaving) return;
     const t = setTimeout(() => persist(w), 250);
     pending.current = true;
     setStatus("Saving…");
@@ -131,10 +135,16 @@ export function useWorkspace(onLoaded?: (w: Workspace) => void) {
   };
   // Apply a change from outside the editor, such as an agent-created set, to the
   // latest state. Undo is cleared so an older snapshot cannot erase it.
-  const external = (fn: (current: Workspace) => Workspace) => {
+  const external = (fn: (current: Workspace) => Workspace, immediate = false) => {
     applyLatestWorkspace(latest, fn, (next) => {
       setUndo(null);
+      pending.current = true;
+      setStatus("Saving…");
       setW(next);
+      if (immediate) {
+        immediateWrite.current = next;
+        persist(next);
+      }
     });
   };
   // Apply a change to the latest state without touching undo (async results).

@@ -11,7 +11,7 @@ On December 11, 2026, Weibao accepted the defaults for D1 through D5: "For Lumen
 | D1 | Land the installed reader-practice source on `main`. Landed December 11 in `d53fac3`. |
 | D2 | Build the desk behind `#desk`: course outline, open page and a drill panel. Keep the current shell until the desk covers its routes. |
 | D3 | Unattended work is authorized for **Now [C] slices only**. Stay within the slice's write area and meet its end check. The supervisor reviews and merges green, in-scope changes, then pushes `main` (run rule relayed with his Dec 11 answer "For Lumen we can let them work by themselves"). Each slice gets a blind second-model check. UI slices supply matched before/after captures, navigation clicks and return position. At most five slices may await Weibao's review. |
-| D4 | File-first course authoring is **Next**. X5 will test editing one Mandarin folder with an agent inside the desk. |
+| D4 | The December 11 plan put file-first authoring in **Next**. The December 12 P6 request authorizes the local file-study route below. X5 still covers linked-folder review inside Desk. |
 | D5 | Keep the coverage map in the public repo. The planning ledger and untracked dated delivery records have private archive copies outside it. |
 
 Push, publication, paid providers, global installation and real learner-data migration require separate authorization. Keep credentials, profiles, backups and learner material out of Git. Use synthetic fixtures for checks. Importing real Itembank folders or using the old Itembank repo or provider memories for product direction requires Weibao's direction.
@@ -30,6 +30,12 @@ Push, publication, paid providers, global installation and real learner-data mig
 | File intake | Preview a study sheet or Markdown lesson, save it alone or in a course, then reopen the accepted revision. Receipts and accepted files travel in backups. | [Study files](src/study-files.ts), [file proposal contract](docs/BACKGROUND-MCP.md#proposing-a-study-file) |
 | Desktop MCP | A matching server and app can queue set edits, question drafts and guarded corrections. A separate import accepts collections with matching agent source-review records. Job receipts identify what was saved. | [Bridge, review rules and native checks](docs/BACKGROUND-MCP.md) |
 | Storage and recovery | Browser and desktop keep separate profiles. A validated backup transfers records and media. Desktop can save a new backup in a chosen folder at most once a day while open. | [Backup](src/backup.ts), [automatic backup](src/AutoBackup.tsx) |
+
+## File-based rehearsal
+
+The [P6 roadmap](ROADMAP.md#p6-local-file-study-december-12) owns the local integration of the December 12 pilot. The trial uses editable course and source files, immediate skim and small repeat queues, optional independent checks, and original-source detours. Desk and the established reading routes retain their existing responsibilities.
+
+Resume from **Today → Start file study** or **Resume file study**. The bundled course has the Mandarin station lesson and the synthetic dispatch sort. The [authoring guide](studio/examples/rehearsal/README.md) explains the editable formats. Run the browser proof with `node scripts/verify/rehearsal-studio-proof.mjs` after building, with receipts under `work/rehearsal/p6/`. Rehearsal records use the existing workspace database and travel in v12 backups. Scope is the local browser build with synthetic profiles. Linked-folder intake and native acceptance remain open.
 
 ## Checks and open work
 

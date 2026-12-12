@@ -1,3 +1,4 @@
+import type { FileCourse } from "./rehearsal/course-file";
 import type { ReadingImport } from "./reading-intake";
 import type { ExamProfile } from "./exam-profile";
 import type { SavedStudyFile, StudyFileProposal } from "./study-files";
@@ -230,6 +231,7 @@ export type TrashEntry = { id: string; deletedAt: number } & (
   | { kind: "note"; item: Note }
 );
 export interface Workspace {
+  fileCourses?: FileCourse[];
   studyFiles?: SavedStudyFile[];
   studyFileProposals?: StudyFileProposal[];
   trash?: TrashEntry[];
@@ -321,6 +323,7 @@ export const defaults: Options = {
 
 export type Page =
   | "home"
+  | "file-study"
   | "decks"
   | "sets"
   | "set"

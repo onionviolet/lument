@@ -189,7 +189,7 @@ export default function CategorySort({
       }}
     >
       <div className="category-heading">
-        <h4>{title(target)}</h4>
+        <p>{title(target)}</p>
         <span>
           {item.rows!.filter((r) => category(r.id) === target).length}
         </span>
@@ -198,10 +198,10 @@ export default function CategorySort({
         type="button"
         className="category-place"
         disabled={locked || !selected}
-        aria-label={`Place selected token in ${title(target)}`}
+        aria-label={target ? `Place selected token in ${title(target)}` : "Return selected token to unplaced tokens"}
         onClick={() => selected && place(selected, target)}
       >
-        {target ? "Place here" : "Return here"}
+        {target ? "Place" : "Return"}
       </button>
       <ul>
         {item
@@ -278,7 +278,7 @@ export default function CategorySort({
       <p>
         {locked
           ? "Your saved placements"
-          : "Drag a token by its grip, or select a token and choose Place here. Categories can hold several tokens or be empty."}
+          : "Drag a token by its grip, or select a token and choose Place in a category. Categories can hold several tokens or be empty."}
       </p>
       <p className="category-progress">
         {placed} of {item.rows!.length} tokens placed.

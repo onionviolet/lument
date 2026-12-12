@@ -1,3 +1,4 @@
+import { prepareRevision } from "./rehearsal/course-file";
 import type { Workspace } from "./model";
 import type { StudyFileContent } from "./study-files";
 import { validate } from "./storage";
@@ -94,7 +95,7 @@ export async function exportBackup(w: Workspace, getMedia = getBlob, opts: Expor
   }
   const json = JSON.stringify({
     format: "lumen-backup",
-    version: usesLateSheetFields(w) ? 11 : hasExamProfiles(w) || usesGuideRef(w) || hasFiledCollections(w) || usesRunParts(w) ? 10 : w.studyFiles !== undefined || w.studyFileProposals !== undefined ? 9 : hasGuideRecords(w) || needsDraftScopeModel(w) ? 8 : needsUnderlineModel(w) || needsMarkOffsetModel(w) ? 7 : needsCalculatorModel(w) ? 6 : needsEliminationModel(w) ? 5 : needsObjectiveModel(w) ? 4 : needsModel2(w) ? 3 : 2,
+    version: w.fileCourses !== undefined ? 12 : usesLateSheetFields(w) ? 11 : hasExamProfiles(w) || usesGuideRef(w) || hasFiledCollections(w) || usesRunParts(w) ? 10 : w.studyFiles !== undefined || w.studyFileProposals !== undefined ? 9 : hasGuideRecords(w) || needsDraftScopeModel(w) ? 8 : needsUnderlineModel(w) || needsMarkOffsetModel(w) ? 7 : needsCalculatorModel(w) ? 6 : needsEliminationModel(w) ? 5 : needsObjectiveModel(w) ? 4 : needsModel2(w) ? 3 : 2,
     exported: new Date().toISOString(),
     media,
     missing,
@@ -124,7 +125,7 @@ export interface ReadBackup {
   workspace: Workspace;
   blobs: Map<string, StoredBlob>;
   missing: string[];
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
 }
 // Validates everything before returning; the caller writes nothing on failure.
 export async function readBackup(file: Blob): Promise<ReadBackup> {
@@ -164,11 +165,19 @@ export async function readBackup(file: Blob): Promise<ReadBackup> {
     throw new Error(
       "The backup's media list is not valid. Nothing was changed.",
     );
-  const envelope = manifest?.version === 11 ? 11 : manifest?.version === 10 ? 10 : manifest?.version === 9 ? 9 : manifest?.version === 8 ? 8 : manifest?.version === 7 ? 7 : manifest?.version === 6 ? 6 : manifest?.version === 5 ? 5 : manifest?.version === 4 ? 4 : manifest?.version === 3 ? 3 : 2;
+  const envelope = manifest?.version === 12 ? 12 : manifest?.version === 11 ? 11 : manifest?.version === 10 ? 10 : manifest?.version === 9 ? 9 : manifest?.version === 8 ? 8 : manifest?.version === 7 ? 7 : manifest?.version === 6 ? 6 : manifest?.version === 5 ? 5 : manifest?.version === 4 ? 4 : manifest?.version === 3 ? 3 : 2;
   const workspace = validate(manifest, {
     version: envelope,
     media: [...media.map((e) => e.hash), ...missing],
   });
+  for (const course of workspace.fileCourses ?? []) {
+    for (const revision of course.revisions) {
+      const checked = await prepareRevision(revision.file, revision.sources);
+      if (checked.id !== revision.id || Object.keys(checked.sections).length !== Object.keys(revision.sections).length ||
+          Object.entries(checked.sections).some(([ref, digest]) => revision.sections[ref] !== digest))
+        throw new Error("A file course revision failed its integrity check. Nothing was changed.");
+    }
+  }
   const studyFileContents: StudyFileContent[] = (workspace.studyFiles || []).flatMap((file) => file.revisions);
   for (const proposal of workspace.studyFileProposals || []) {
     if (proposal.status === "pending") studyFileContents.push(proposal.content);
