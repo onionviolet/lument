@@ -166,6 +166,23 @@ it("does not let a new ID, reordered options or tidier punctuation make an answe
   await expect(prepareRevision(changed, sourceFiles)).resolves.toBeTruthy();
 });
 
+it("keeps a cosmetic edit under the same ID seen but treats a changed key or option set under the same ID as a new question", async () => {
+  const start = await fresh();
+  const [original] = choice("tickets");
+  const done = [{ revision: start.latest, question: original.id, answer: original.key, assisted: false }];
+  const find = (a: (typeof done)[number]) => attemptPrint(start.revisions, "tickets", a);
+  const seen = (q: Q) => recallOf(done, q, false, find).seen;
+  expect(seen({ ...original })).toBe(1);
+  expect(seen({ ...original, prompt: original.prompt.toUpperCase() + "  " })).toBe(1);
+  expect(seen({ ...original, options: [...original.options].reverse() })).toBe(1);
+  expect(seen({ ...original, prompt: "Reworded stem for the same options and key." })).toBe(1);
+  const other = original.options.find((o) => o.id !== original.key)!;
+  expect(seen({ ...original, key: other.id })).toBe(0);
+  expect(seen({ ...original, options: original.options.map((o) => (o.id === original.key ? { ...o, label: "3/6 × 2/4" } : o)) })).toBe(0);
+  expect(seen({ ...original, options: original.options.filter((o) => o.id !== "mix") })).toBe(0);
+  expect(recallOf(done, original, false, () => undefined).seen).toBe(1);
+});
+
 it("keeps seen-before labels and the shuffled order after an edit that renames the question and a private backup restore", async () => {
   const start = await fresh();
   const [original] = choice("tickets");

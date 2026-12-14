@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 import { ArrowRight, Star } from "lucide-react";
 import { blankFor } from "../assessment";
 import { FORMATS } from "../formats";
-import { attemptPrint, choicePrint, recallOf, shuffledOptions, type ChoiceLesson, type ChoiceSession, type Revision } from "./course-file";
+import { attemptPrint, recallOf, sameAsked, shuffledOptions, type ChoiceLesson, type ChoiceSession, type Revision } from "./course-file";
 import { drawProbabilities, runDrawSimulation } from "./draw";
 import OriginalSource from "./OriginalSource";
 import "./choice.css";
@@ -184,8 +184,9 @@ export default function ChoiceStudy(props: Props) {
   const checked = session.phase === "checked";
   const question = questions.find((q) => q.id === session.question)!;
   const prior = session.attempts.filter((a) => a.revision === revision.id);
+  const elsewhere = session.attempts.filter((a) => a.revision !== revision.id);
   const printOf = (a: ChoiceSession["attempts"][number]) => attemptPrint(props.revisions, lesson.id, a);
-  const isSeen = (q: typeof question) => session.attempts.some((a) => a.question === q.id || printOf(a) === choicePrint(q));
+  const isSeen = (q: typeof question) => session.attempts.some((a) => sameAsked(a, q, printOf));
   const fresh = questions.find((q) => !isSeen(q));
   const next = fresh ?? questions[session.attempts.length % questions.length];
   const recall = recallOf(session.attempts, question, checked, printOf);
@@ -361,6 +362,8 @@ export default function ChoiceStudy(props: Props) {
         <span>
           {prior.length} {prior.length === 1 ? "check" : "checks"} on this
           revision · {prior.filter((a) => a.assisted).length} assisted
+          {elsewhere.length > 0 &&
+            ` · ${elsewhere.length} earlier on other ${elsewhere.length === 1 ? "revision" : "revisions"} (${elsewhere.filter((a) => a.assisted).length} assisted)`}
         </span>
       </div>
     </section>

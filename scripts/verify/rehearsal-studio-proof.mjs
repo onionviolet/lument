@@ -212,6 +212,44 @@ async function transferJourney() {
     await expect(lab).toContainText("Seen before, after help. Not counted as independent.");
     await expect(lab).not.toContainText("Answered without help");
     await capture(page, "23-renamed-copy-seen-before");
+    // The footer tells the same story as the label: the help happened on an earlier revision.
+    await expect(lab).toContainText("7 checks on this revision · 0 assisted · 1 earlier on other revision (1 assisted)");
+    // The learner's own choice reads as selected in review, not only in the text.
+    const mine = page.getByRole("radio", { name: relabeled.options.find(o => o.id === relabeled.key).label });
+    await expect(mine).toBeChecked();
+    expect(await mine.evaluate(el => getComputedStyle(el).backgroundImage)).toContain("radial-gradient");
+
+    // A second edit under unchanged IDs. Capitals on one stem are cosmetic and stay seen. Another case keeps its ID but
+    // changes its key and what it asks, so it is a new question.
+    const second = structuredClone(edit);
+    const again = second.lessons.find(l => l.id === "tickets").questions;
+    const cosmetic = again.find(q => q.id === "return");
+    cosmetic.prompt = cosmetic.prompt.toUpperCase();
+    const changed = again.find(q => q.id === "eight");
+    changed.prompt = "A bag holds 8 tickets and 3 have stars. The first star is read and put back before the second draw. What is the chance of two stars?";
+    changed.key = "put";
+    changed.options.find(o => o.id === "put").rationale = "The ticket went back, so all eight tickets and all three stars are there again.";
+    changed.options.find(o => o.id === "keep").rationale = "This is for keeping the first star out. Here it went back.";
+    changed.options.find(o => o.id === "mix").rationale = "Seven tickets and three stars mixes the two rules.";
+    await importFiles(page, [{ name: "second.course.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(second)) }]);
+    await click("Save course revision");
+    await click("Use latest revision");
+    await click("Try another case");
+    await expect(stem()).toHaveText(changed.prompt);
+    await answerFromKey(page, { questions: again });
+    await expect(lab).toContainText("Answered without help.");
+    await capture(page, "24-changed-key-same-id-is-new");
+    let reached = false;
+    for (let guard = 0; guard < 8 && !reached; guard++) {
+      await click("Return to example");
+      await click("Repeat a case");
+      reached = (await stem().innerText()) === cosmetic.prompt;
+      await answerFromKey(page, { questions: again });
+    }
+    expect(reached).toBe(true);
+    await expect(lab).toContainText("Seen before");
+    await expect(lab).not.toContainText("Answered without help");
+    await capture(page, "25-cosmetic-edit-same-id-stays-seen");
     await context.setOffline(false);
     console.log("PASS Worked pair, help, offline edit with a renamed copy and a changed-fact case, unseen item after help, wrong-answer reasoning and the renamed copy labeled seen before.");
   } finally { await context.close(); }

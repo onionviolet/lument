@@ -128,9 +128,9 @@ function validateContent(file: CourseFile, sources: Record<string, string>) {
       if (!unique(lesson.questions)) throw new Error("Question IDs must be unique.");
       const printed = new Map<string, string>();
       for (const q of lesson.questions) {
-        const twin = printed.get(choicePrint(q));
+        const twin = printed.get(choicePrint(q).full);
         if (twin) throw new Error("Question " + q.id + " repeats " + twin + " under a new ID. Change what is asked or remove it.");
-        printed.set(choicePrint(q), q.id);
+        printed.set(choicePrint(q).full, q.id);
       }
       for (const q of lesson.questions) {
         if (!unique(q.options) || !q.options.some(o => o.id === q.key) ||
@@ -207,12 +207,14 @@ export type ChoiceAttempt = { revision: string; question: string; answer: string
 const plain = (text: string) => text.normalize("NFKC").toLowerCase().replace(/[.,;:!?'"‘’“”()。，！？；：、]/g, "").replace(/\s+/g, " ").trim();
 type Asked = ChoiceLesson["questions"][number];
 
-/** Identity of what was asked: prompt, option set and key by text, ignoring IDs, option order, case and punctuation.
+/** Identity of what was asked, by text: prompt, option set and key, ignoring IDs, option order, case and punctuation.
  * It is deliberately exact. A changed number or condition is a different problem, so this catches a relabeled copy
- * but not a paraphrase. */
-export function choicePrint(question: Asked) {
+ * but not a paraphrase. `answers` is the part a key depends on: the options and which one is right. */
+export type Print = { full: string; answers: string };
+export function choicePrint(question: Asked): Print {
   const key = question.options.find((option) => option.id === question.key)?.label ?? "";
-  return JSON.stringify([plain(question.prompt), question.options.map((option) => plain(option.label)).sort(), plain(key)]);
+  const answers = JSON.stringify([question.options.map((option) => plain(option.label)).sort(), plain(key)]);
+  return { full: JSON.stringify([plain(question.prompt), answers]), answers };
 }
 
 /** What an earlier attempt asked, read from the revision it was checked on. */
@@ -222,11 +224,20 @@ export function attemptPrint(revisions: Revision[], lesson: string, attempt: Cho
   return asked && choicePrint(asked);
 }
 
-/** An earlier check counts as the same question when it shares the ID or the same printed content. Either match
- * means the learner has already seen its rationales, so a repeat is never independent evidence, whatever its ID. */
-export function recallOf(attempts: ChoiceAttempt[], question: Asked, checked: boolean, printOf: (attempt: ChoiceAttempt) => string | undefined) {
-  const print = choicePrint(question);
-  const earlier = (checked ? attempts.slice(0, -1) : attempts).filter((a) => a.question === question.id || printOf(a) === print);
+/** Whether an earlier check was of this question. Identical text always is, whatever the ID. Under the same ID the
+ * options and key must be unchanged, so a cosmetic or wording edit stays seen but a changed key or option set is a
+ * new question. If the earlier text cannot be read back, fall back to the ID, which under-claims independence. */
+export function sameAsked(attempt: ChoiceAttempt, question: Asked, printOf: (attempt: ChoiceAttempt) => Print | undefined) {
+  const before = printOf(attempt);
+  const now = choicePrint(question);
+  if (!before) return attempt.question === question.id;
+  return before.full === now.full || (attempt.question === question.id && before.answers === now.answers);
+}
+
+/** An earlier check of the same question means the learner has already seen its rationales, so a repeat is never
+ * independent evidence. */
+export function recallOf(attempts: ChoiceAttempt[], question: Asked, checked: boolean, printOf: (attempt: ChoiceAttempt) => Print | undefined) {
+  const earlier = (checked ? attempts.slice(0, -1) : attempts).filter((a) => sameAsked(a, question, printOf));
   return { seen: earlier.length, earlierAssisted: earlier.some((a) => a.assisted) };
 }
 

@@ -130,11 +130,26 @@
   border-color: var(--studio-lime);
   background: #ffffff24;
 }
+/* Drawn by hand so the learner's own choice stays filled in review, where the fieldset is disabled. */
 .choice-lab input[type="radio"] {
-  accent-color: var(--studio-lime);
-  width: 18px;
-  height: 18px;
+  appearance: none;
+  width: 20px;
+  height: 20px;
   flex: none;
+  margin: 0;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: transparent;
+  align-self: flex-start;
+  opacity: 1;
+}
+.choice-lab input[type="radio"]:checked {
+  border-color: var(--studio-lime);
+  background: radial-gradient(circle, var(--studio-lime) 0 42%, transparent 46%);
+}
+.choice-lab input[type="radio"]:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
 }
 .choice-lab label small {
   display: block;
