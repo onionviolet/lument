@@ -123,8 +123,8 @@ Gates after Round 2, switch off by default: `vitest` 1328 passed, 11 skipped; `n
 - F6 needs a check on the classic route.
 
 - **State at handoff (Dec 14, 02:40 CST).** Head `34d29ba` on `claude/lumen-ui-rethink-1214`, nothing uncommitted outside `.local/`. Not yet checked:
-  - Desk's own walks (`src/desk/walk/desk-walk.mjs`, `desk-wide-walk.mjs`, `desk-emt-walk.mjs`, `inc-walk.mjs`) were not rerun after the `Desk.tsx` and `DeskFrame.tsx` edits. Both edits sit behind an optional `embedded` prop.
-  - `renderPage` picks a guide with an inline `w.guides` filter, while the location-bar jumps use `hasCourseGuide`. Confirm they agree, or use one predicate.
+  - DONE (Dec 14 02:50, head `784712e`, scripted browser, light machine load): Desk's four walks (`desk`, `desk-wide`, `desk-emt`, `inc`) pass on a fresh build after the `Desk.tsx`, `DeskFrame.tsx` and `LocationBar.tsx` edits. Logs in `.local/coord-1214/walk3-*.log`.
+  - DONE: `renderPage` and the location bar now share `courseGuides`/`hasCourseGuide` in `src/StudyGuides.tsx`, covered by `src/course-guides.test.ts`; vitest 1330 pass.
   - The cost on the phone is larger than the table shows. The guide starts at y 224 in the shelf against 64 standalone at 390, and at 121 against 68 at 1440. Four rows sit above it: Shelf bar, save status, location bar, Contents.
   - "Desk's keys still work" is proven for 1 and Enter only. D and Esc are untested.
   - The embedded spot lives in localStorage, so a backup restore does not bring it back.
