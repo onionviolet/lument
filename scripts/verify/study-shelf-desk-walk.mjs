@@ -61,8 +61,16 @@ async function walk(kind) {
   await cap("2-drill");
   let answered = 0;
   for (;;) {
-    await p.locator(".desk-option").first().click();
-    await p.locator(".desk-drill-actions .primary", { hasText: "Check" }).click();
+    if (kind === "shelf" && !phone && answered === 0) {
+      // Keyboard inside the shelf: Desk's number and Enter keys still reach the drill.
+      await p.keyboard.press("1");
+      await expect(p.locator(".desk-option").first()).toHaveAttribute("aria-checked", "true");
+      await p.keyboard.press("Enter");
+      r.keyboardAnswer = true;
+    } else {
+      await p.locator(".desk-option").first().click();
+      await p.locator(".desk-drill-actions .primary", { hasText: "Check" }).click();
+    }
     await expect(p.locator(".desk-feedback")).toBeVisible();
     answered++;
     const action = p.locator(".desk-drill-actions .primary");
@@ -80,23 +88,42 @@ async function walk(kind) {
   await cap("3-returned");
   // The app page itself must not scroll under an embedded Desk; only its columns scroll.
   r.pageScrollY = await p.evaluate(() => scrollY);
-  if (kind === "shelf" && !phone) expect(r.pageScrollY).toBe(0);
+  r.pageOverflow = await p.evaluate(() => document.documentElement.scrollHeight - innerHeight);
+  expect(r.pageScrollY).toBe(0);
   console.log(kind, "returned");
-  if (kind === "shelf") {
-    // Scan the frame and outline; the guide body is the same CourseGuide the standalone Desk renders.
-    const scan = new AxeBuilder({ page: p }).include(".desk.embedded > .desk-shelf").include(".desk.embedded > .desk-panel").include(".shelf").analyze();
-    const axe = await Promise.race([scan, new Promise(done => setTimeout(() => done(null), 60000))]);
-    r.axe = axe ? axe.violations.map(v => v.id + ":" + v.nodes.length) : "timed out after 60 s";
-  }
+  // All rules, colour contrast included. The guide's figures are script-less sandboxed iframes that
+  // axe cannot enter (it waits on them forever), so it runs in the top frame only; figure insides are not scanned.
+  const axe = await new AxeBuilder({ page: p }).include(".desk").include(kind === "shelf" ? ".shelf" : ".desk").setLegacyMode(true).options({ iframes: false }).analyze();
+  r.axe = axe.violations.map(v => v.id + ":" + v.nodes.length);
+  expect(r.axe).toEqual([]);
   console.log(kind, "axe done");
   // Cold relaunch at the root: both should reopen Q2.
   const n = await ctx.newPage(); n.setDefaultTimeout(8000); await p.close();
   await n.goto("about:blank");
   await n.goto(base + (kind === "standalone" ? "#desk" : ""));
   await expect(n.locator(".desk .desk-shelf")).toBeAttached();
-  r.relaunchSpot = await n.locator('.desk-shelf a[aria-current="true"] b').textContent();
+  const spotNow = () => n.locator('.desk-shelf a[aria-current="true"] b').textContent();
+  r.relaunchSpot = await spotNow();
   expect(r.relaunchSpot).toBe("Q2");
+  // Read again after scroll-follow has had time to run: the spot and Q2's place hold.
+  await n.waitForTimeout(1200);
+  r.relaunchSpotLater = await spotNow();
+  r.relaunchQ2 = (await n.locator("#guide-item-Q2").boundingBox()).y;
+  expect(r.relaunchSpotLater).toBe("Q2");
+  expect(Math.abs(r.relaunchQ2 - after)).toBeLessThanOrEqual(8);
   await n.screenshot({ path: `${out}/${kind}-4-relaunch.png`, animations: "disabled" });
+  if (kind === "shelf") {
+    // Adjacent case: the course's other sections are one click away and the Guide comes back at Q2.
+    const bar = n.locator(".location-bar");
+    await bar.getByRole("button", { name: "Readings" }).click();
+    await expect(n.locator(".desk")).toHaveCount(0);
+    await expect(bar.locator('[aria-current="page"]')).toHaveText("Readings");
+    await n.screenshot({ path: `${out}/${kind}-5-readings.png`, animations: "disabled" });
+    await bar.locator("button").first().click();
+    await expect(n.locator(".desk.embedded .desk-shelf")).toBeAttached();
+    await expect(n.locator('.desk-shelf a[aria-current="true"] b')).toHaveText("Q2", { useInnerText: false });
+    r.readingsAndBack = true;
+  }
   r.errors = errors;
   await ctx.close();
 }

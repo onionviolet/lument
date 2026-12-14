@@ -77,6 +77,48 @@ try {
   expect(r.continueSameSession).toBe(true);
   await shot("6-continue-flip");
   r.horizontalOverflow = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+
+  // Guide course by touch: open it in the shelf, go to Q2 through Contents, drill to Finish,
+  // flip a card set, then come back through Continue to Q2.
+  await drawer();
+  await p.locator(".shelf section[aria-labelledby=shelf-courses]").getByRole("button", { name: "Number theory (synthetic)" }).tap();
+  const desk = p.locator(".desk.embedded");
+  await expect(desk.locator(".desk-shelf")).toBeAttached();
+  await desk.locator(".desk-shelf-toggle").tap();
+  await expect(desk.locator(".desk-shelf")).toBeInViewport();
+  await desk.locator(".desk-shelf a", { hasText: "Q2" }).first().tap();
+  await expect(desk.locator(".desk-shelf")).not.toBeInViewport();
+  const spot = desk.locator('.desk-shelf a[aria-current="true"] b');
+  await expect(spot).toHaveText("Q2", { useInnerText: false });
+  await desk.locator(".desk-quick-drill").tap();
+  let answered = 0;
+  for (;;) {
+    await p.locator(".desk-option").first().tap();
+    await p.locator(".desk-drill-actions .primary", { hasText: "Check" }).tap();
+    await expect(p.locator(".desk-feedback")).toBeVisible();
+    answered++;
+    const action = p.locator(".desk-drill-actions .primary");
+    const finish = (await action.innerText()).includes("Finish");
+    await action.tap();
+    if (finish) break;
+    expect(answered).toBeLessThan(6);
+  }
+  r.deskAnswered = answered;
+  await expect(spot).toHaveText("Q2", { useInnerText: false });
+  await shot("7-desk-after-drill");
+  await drawer();
+  await p.getByRole("button", { name: "Flip cards in Organelles (synthetic)" }).tap();
+  await expect(p.locator("main .flashcard")).toBeInViewport();
+  await drawer();
+  await p.locator("[aria-labelledby=shelf-continue] .shelf-place", { hasText: "Number theory" }).tap();
+  await expect(p.locator(".desk.embedded .desk-shelf")).toBeAttached();
+  await p.waitForTimeout(1200);
+  r.deskReturnSpot = await p.locator('.desk-shelf a[aria-current="true"] b').textContent();
+  expect(r.deskReturnSpot).toBe("Q2");
+  r.deskQ2InView = await p.locator("#guide-item-Q2").isVisible() && (await p.locator("#guide-item-Q2").boundingBox()).y < 844;
+  expect(r.deskQ2InView).toBe(true);
+  r.deskPageScrollY = await p.evaluate(() => scrollY);
+  await shot("8-desk-returned");
   await ctx.close();
   console.log("PASS", JSON.stringify(r));
 } finally {

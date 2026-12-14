@@ -1799,6 +1799,7 @@ export default function App() {
             tab={courseId ? navigation.tabs[courseId] : undefined}
             item={locationItem}
             hasGuide={hasCourseGuide(w, locationCourse.id)}
+            ownTabs={!(shell === "study" && page === "courses" && (navigation.tabs[locationCourse.id] ?? "Guide") === "Guide" && hasCourseGuide(w, locationCourse.id))}
             enabled={allowed()}
             openTab={openCourseTab}
           />

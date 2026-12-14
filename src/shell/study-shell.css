@@ -262,7 +262,7 @@
 }
 @media (max-width: 760px) {
   .desk.embedded {
-    height: calc(100dvh - var(--desk-offset-phone, 170px));
+    height: calc(100dvh - var(--desk-offset-phone, 210px));
   }
   .desk-top-embedded {
     gap: 10px;

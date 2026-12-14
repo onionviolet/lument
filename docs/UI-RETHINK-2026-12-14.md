@@ -8,7 +8,7 @@ Look at [the compare sheet](assets/ui-rethink-2026-12-14/compare-1440.png) first
 
 ## Recommendation
 
-This trims the outer shell only. A course opened from the shelf is the same course page as before (F7), so the inner excess is the next decision, not something this branch fixes.
+This trims the outer shell, and since Round 2 the inner page of guide courses: a course with a study guide opens as Desk inside the shelf, with no course picker, tab row or browse buttons. A course without a guide still opens the old course page with all of them (F7), so the rest of the inner excess is the next decision.
 
 Try the **study shelf** as Lumen's shell. One shelf lists your material and where you were. The open material fills the page. Setup and upkeep sit behind one Workshop menu at the foot of the shelf. Built behind a reversible switch (`?shell=study`, or Settings, Layout). The classic sidebar is still the default.
 
@@ -77,7 +77,7 @@ Evidence level is scripted browser on a production build in headless Chrome with
 
 Coordinator review of Dec 14 asked for three things behind the same switch: Desk inside the shelf, the phone at 390 x 844 with touch, and the missing Dec 8 chat line.
 
-**Desk inside the shelf.** With the shelf on, a course with a study guide opens as Desk's outline, page and drill panel in the page area. Desk's own header, "Open Lumen" link and course picker go, because the shelf already does those jobs. The standalone `#desk` route is unchanged. The embedded spot is kept per course in local storage, not in the address, so scrolling does not fill history. Course tabs other than Guide still open the old course page.
+**Desk inside the shelf.** With the shelf on, a course with a study guide opens as Desk's outline, page and drill panel in the page area. Desk's own header, "Open Lumen" link and course picker go, because the shelf already does those jobs. Readings, Cards and Quizzes for the course become jumps in the location bar above the Desk; the first embedded build had no way to reach them from the course. The standalone `#desk` route is unchanged. The embedded spot is kept per course in local storage, not in the address, so scrolling does not fill history. Course tabs other than Guide still open the old course page.
 
 Same fixture, same task (open Number theory, put Q2 at the top, drill Q2 and its neighbours to Finish, come back, cold relaunch), each run from a fresh profile with `.desk-shelf` and `#guide-item-Q2` asserted before every capture. `scripts/verify/study-shelf-desk-walk.mjs`, PASS at both sizes:
 
@@ -88,13 +88,27 @@ Same fixture, same task (open Number theory, put Q2 at the top, drill Q2 and its
 | Q2 moved after the drill | 0 px | 0.2 px | 0 px | 0.2 px |
 | Cold relaunch reopens | Q2 | Q2 | Q2 | Q2 |
 | `main` landmarks | 1 | 1 | 1 | 1 |
-| Axe on the embedded frame | not run | 0 | not run | 0 |
+| Page scroll under the Desk | 0 | 0 | 0 | 0 |
+| Relaunch spot, read again after 1.2 s; Q2 moved | Q2, 0 px | Q2, 0 px | Q2, 0 px | Q2, 0 px |
+| Axe, all rules incl. colour contrast | 0 | 0 | 0 | 0 |
 
-Frames: [`d2-standalone-1440`](assets/ui-rethink-2026-12-14/d2-standalone-1440.png), [`d2-shelf-1440`](assets/ui-rethink-2026-12-14/d2-shelf-1440.png), [`d2-shelf-1440-returned`](assets/ui-rethink-2026-12-14/d2-shelf-1440-returned.png), [`d2-standalone-390`](assets/ui-rethink-2026-12-14/d2-standalone-390.png), [`d2-shelf-390`](assets/ui-rethink-2026-12-14/d2-shelf-390.png).
+Frames, all from the final build: [`d2-standalone-1440`](assets/ui-rethink-2026-12-14/d2-standalone-1440.png), [`d2-shelf-1440`](assets/ui-rethink-2026-12-14/d2-shelf-1440.png), [`d2-shelf-1440-returned`](assets/ui-rethink-2026-12-14/d2-shelf-1440-returned.png), [`d2-standalone-390`](assets/ui-rethink-2026-12-14/d2-standalone-390.png), [`d2-shelf-390`](assets/ui-rethink-2026-12-14/d2-shelf-390.png), [`d2-shelf-1440-relaunch`](assets/ui-rethink-2026-12-14/d2-shelf-1440-relaunch.png), [`d2-shelf-1440-readings`](assets/ui-rethink-2026-12-14/d2-shelf-1440-readings.png). The compare sheet's last row now pairs the standalone Desk with Desk inside the shelf.
 
-What it costs: the reading column loses about 260 px at 1440 to the shelf, and on the phone three bars stack above the guide (shelf bar, crumb, Contents). What it buys: one surface instead of two for guide courses, with quick sets, lessons and Workshop one tap away from the guide. Fixed on the way: the first embedded build kept Desk's three desktop columns on the phone, squeezing the guide to about 200 px, and had no way to open the outline. The walk now asserts the reading width and opens the outline by tap.
+The 1440 shelf run answers its first drill question by keyboard (1, then Enter), so Desk's keys still work beside the shelf's. After relaunch, the shelf run opens Readings from the location bar and comes back to the Guide at Q2 (adjacent case).
 
-**Phone, 390 x 844, touch.** The shelf becomes a drawer behind a "Shelf" bar that names where you are. `scripts/verify/study-shelf-phone-walk.mjs` (touch context, taps only), PASS: launch shows the bar with the drawer closed; the drawer opens with 0 axe violations and every button at least 44 px tall; Flip on a card set closes the drawer and shows the card; the lesson skims to 3 / 12; Workshop, Settings, then "Back to Study lab lessons" returns to 3 / 12; a cold relaunch reopens 3 / 12; Continue reopens the same flashcard session. No horizontal overflow. Fixed on the way: Find, "All sets and folders" and Workshop were under 44 px on touch; the walk now fails if any drawer button is. Frames: [`phone-1-launch`](assets/ui-rethink-2026-12-14/phone-1-launch.png), [`phone-2-drawer`](assets/ui-rethink-2026-12-14/phone-2-drawer.png), [`phone-3-flip`](assets/ui-rethink-2026-12-14/phone-3-flip.png), [`phone-5-settings-back`](assets/ui-rethink-2026-12-14/phone-5-settings-back.png), [`phone-6-continue-flip`](assets/ui-rethink-2026-12-14/phone-6-continue-flip.png).
+Axe could not scan any Desk guide column, standalone included: the figures are script-less sandboxed iframes and axe waits on them forever. The walks run axe in the top frame only (`setLegacyMode`, `iframes: false`), so figure insides are not scanned. No earlier proof ran axe on Desk at all.
+
+What it costs: the reading column loses about 260 px at 1440 to the shelf, and on the phone three bars stack above the guide (shelf bar, crumb, Contents). What it buys: one surface instead of two for guide courses, with quick sets, lessons and Workshop one tap away from the guide. Fixed on the way: the first embedded build kept Desk's three desktop columns on the phone, squeezing the guide to about 200 px, and had no way to open the outline. The walk now asserts the reading width. The phone also had the page scrolling 38 px under the Desk; the walk now asserts no page scroll at both sizes.
+
+**Phone, 390 x 844, touch.** The shelf becomes a drawer behind a "Shelf" bar that names where you are. `scripts/verify/study-shelf-phone-walk.mjs` (touch context, taps only), PASS: launch shows the bar with the drawer closed; the drawer opens with 0 axe violations and every button at least 44 px tall; Flip on a card set closes the drawer and shows the card; the lesson skims to 3 / 12; Workshop, Settings, then "Back to Study lab lessons" returns to 3 / 12; a cold relaunch reopens 3 / 12; Continue reopens the same flashcard session. Then the guide course by touch: Number theory from the drawer, Contents, Q2, Drill Q2 through three questions to Finish, Flip a card set, and Continue back to Number theory, which reopens at Q2 with Q2 on screen and no page scroll. No horizontal overflow. Fixed on the way: Find, "All sets and folders" and Workshop were under 44 px on touch; the walk now fails if any drawer button is. Frames: [`phone-1-launch`](assets/ui-rethink-2026-12-14/phone-1-launch.png), [`phone-2-drawer`](assets/ui-rethink-2026-12-14/phone-2-drawer.png), [`phone-3-flip`](assets/ui-rethink-2026-12-14/phone-3-flip.png), [`phone-5-settings-back`](assets/ui-rethink-2026-12-14/phone-5-settings-back.png), [`phone-6-continue-flip`](assets/ui-rethink-2026-12-14/phone-6-continue-flip.png), [`phone-8-desk-returned`](assets/ui-rethink-2026-12-14/phone-8-desk-returned.png).
+
+Change record (D7), Round 2:
+
+| Change | Old failure reproduced | Shown on the normal route | Adjacent case | Recovery | Negative control |
+|---|---|---|---|---|---|
+| Desk inside the shelf | F5: guide courses only in a separate `#desk` root (`before-desk-course`) | desk walk, shelf run, 1440 and 390 | Readings from the location bar and back to Q2 | cold relaunch reopens Q2, re-read after 1.2 s | with the three-column grid at every width, the 390 run fails: reading width 210, floor 330 (`work/ui-rethink-negative-r2.log`) |
+| Phone drawer | under 760 px the shelf stacked above the page (Round 1, CSS only) | phone walk by touch | guide course leg | relaunch and Continue | tap-target assert caught Find, All sets and Workshop under 44 px before the fix |
+| Course jumps above the Desk | first embedded build: no route from the guide to the course's Readings, Cards or Quizzes | desk walk, shelf run | back to Guide at Q2 | n/a | none beyond the walk |
 
 Gates after Round 2, switch off by default: `vitest` 1328 passed, 11 skipped; `npm run proof` exit 0, 58 checks, axe 0 violations; `rehearsal-studio-proof.mjs` PASS; `study-shelf-walk.mjs` PASS. Evidence level for all of Round 2: scripted browser on a production build in headless Chrome.
 
@@ -102,7 +116,7 @@ Gates after Round 2, switch off by default: `vitest` 1328 passed, 11 skipped; `n
 
 ## Still open
 
-- **F7.** Inner pages keep their excess. A course opened from the shelf still shows course tabs, a course picker and browse buttons (`after-8-course-in-shelf`). The shelf trims only the outer shell.
+- **F7.** A course without a guide keeps its excess: course tabs, a course picker and browse buttons (`after-8-course-in-shelf`, Cell biology). Guide courses lost them in Round 2, which already overlaps D4.
 - Phone is scripted in headless Chrome with touch emulation only, not on a real phone or the installed app.
 - Embedded Desk on the phone stacks three bars above the guide. Folding the crumb into the shelf bar would win back about 50 px.
 - Installed and native routes, a VoiceOver pass, and his own look-over.
@@ -115,5 +129,5 @@ Gates after Round 2, switch off by default: `vitest` 1328 passed, 11 skipped; `n
 | D1 | Direction: study shelf (O1), tabs (O2), atlas (O3), or keep the classic shell with the cut list (O0)? | O1, still behind the switch, for a look-over on your Mac with your real lessons |
 | D2 | Bring Desk inside the shelf, so a guide course opens as Desk's outline, page and drill panel with no separate root? | Built as a trial behind the switch (Round 2). If yes, retire the `#desk` root once its proofs run through the shelf. |
 | D3 | Is Workshop the right home for Progress and history, and is Today overview worth keeping at all? | Keep both in Workshop until you say otherwise |
-| D4 | Trim the inner course page (F7): drop the course picker and browse buttons, and fold Readings, Cards and Quizzes into the shelf? | Proposal only, after D1 |
+| D4 | Trim the inner course page (F7): drop the course picker and browse buttons, and fold Readings, Cards and Quizzes into the shelf? | Proposal only, after D1. The D2 trial already does this for guide courses: no picker or tab row, with Readings, Cards and Quizzes as jumps in the location bar. |
 | D5 | Make the shelf the default and retire the classic sidebar | Only after D1 and D2, with the classic proofs moved over |
