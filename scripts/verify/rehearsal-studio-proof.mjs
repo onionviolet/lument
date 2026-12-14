@@ -153,6 +153,12 @@ async function transferJourney() {
     await expect(lab).toContainText("Example or source opened · assisted");
     await expect(lab).toContainText("1 check on this revision · 1 assisted");
     await capture(page, "20-assisted-first-case");
+    // Leave for Today and come back. The card says how far the drill got and how the last answer went.
+    await saved(page);
+    await page.getByText("Today", { exact: true }).first().click();
+    await expect(page.locator("#today-file-position")).toContainText("Answer feedback · 1 of 6 cases checked · last answer correct");
+    await click("Resume file study");
+    await expect(lab).toContainText("Example or source opened · assisted");
 
     // The author renames the answered case (new ID, reordered options, new option IDs, lower case) and adds a case
     // that changes the deciding fact (nine tickets instead of six). The whole edit is accepted offline.

@@ -307,8 +307,18 @@ export function fileStudyResume(records?: FileCourse[]) {
     const m = lesson.model;
     place = m.kind === "timing" ? `Worked example · expecting ${m.hour + session.setting}:00`
       : m.kind === "draw" ? `Worked example · ${session.setting > 0 ? "ticket put back" : "first ticket kept out"}` : "Worked example";
-  } else if (session.kind === "choice") place = session.phase === "worked" ? "Worked example" :
-    session.phase === "checked" ? "Answer feedback" : session.answer ? "Choice saved" : "Multiple choice";
+  } else if (session.kind === "choice") {
+    place = session.phase === "worked" ? "Worked example" :
+      session.phase === "checked" ? "Answer feedback" : session.answer ? "Choice saved" : "Multiple choice";
+    if (lesson.kind === "choice" && session.attempts.length) {
+      const checkedIds = new Set(session.attempts.map((a) => a.question));
+      const last = session.attempts.at(-1)!;
+      const was = record.revisions.find((r) => r.id === last.revision)?.file.lessons.find((l) => l.id === lesson.id);
+      const key = was?.kind === "choice" ? was.questions.find((q) => q.id === last.question)?.key : undefined;
+      place += ` · ${lesson.questions.filter((q) => checkedIds.has(q.id)).length} of ${lesson.questions.length} cases checked` +
+        (key ? ` · last answer ${last.answer === key ? "correct" : "missed"}` : "");
+    }
+  }
   if (lesson.kind === "sort" && session.kind === "sort" && session.phase === "drill")
     place = `${Object.keys(session.placements).length} of ${lesson.challenge.tokens.length} placed`;
   if (lesson.kind === "vocabulary" && session.kind === "vocabulary") {

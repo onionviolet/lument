@@ -236,3 +236,17 @@ it("names the explored variation on the resume card so the learner knows which s
   expect(at("tickets", 1)?.place).toBe("Worked example · ticket put back");
   expect(at("tickets", -1)?.place).toBe("Worked example · first ticket kept out");
 });
+
+it("describes a choice drill in progress by cases checked and the last result", async () => {
+  const start = await fresh();
+  const { session } = sessionSelection(start, "tickets");
+  if (session.kind !== "choice") throw Error("Expected multiple choice");
+  const [first, second] = choice("tickets");
+  const at = (patch: Partial<typeof session>) => fileStudyResume([saveSession(start, { ...session, ...patch }, 5)])?.place;
+  const hit = { revision: start.latest, question: first.id, answer: first.key, assisted: false };
+  const miss = { revision: start.latest, question: second.id, answer: second.options.find((o) => o.id !== second.key)!.id, assisted: false };
+  expect(at({ phase: "drill" })).toBe("Multiple choice");
+  expect(at({ phase: "drill", attempts: [hit] })).toBe("Multiple choice · 1 of 6 cases checked · last answer correct");
+  expect(at({ phase: "drill", attempts: [hit, miss], answer: miss.answer, question: second.id })).toBe("Choice saved · 2 of 6 cases checked · last answer missed");
+  expect(at({ phase: "checked", attempts: [hit, hit] })).toBe("Answer feedback · 1 of 6 cases checked · last answer correct");
+});
