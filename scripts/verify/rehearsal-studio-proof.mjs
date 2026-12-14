@@ -118,7 +118,7 @@ async function upgradeJourney() {
 }
 
 async function transferJourney() {
-  const context = await browser.newContext({ viewport });
+  const context = await browser.newContext({ viewport, acceptDownloads: true });
   const page = await context.newPage();
   page.setDefaultTimeout(7000);
   const click = name => button(page, name).click();
@@ -279,7 +279,32 @@ async function transferJourney() {
     await expect(lab).toContainText("Edited since you answered. It counts as seen because its options and key are unchanged.");
     await capture(page, "26-reworded-stem-flagged-edited");
     await context.setOffline(false);
-    console.log("PASS Worked pair, help, offline edit with a renamed copy and a changed-fact case, unseen item after help, wrong-answer reasoning and the renamed copy labeled seen before.");
+    // A complete backup restored into an empty profile keeps the revisions, the checks and the seen-before reasoning.
+    await saved(page);
+    const frame = await lab.innerText();
+    await openSidebarPage(page, "Settings & backup");
+    const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download complete backup" }).click()]);
+    const backupPath = out + "/choice-backup.lumen.zip";
+    await download.saveAs(backupPath);
+    const empty = await browser.newContext({ viewport });
+    try {
+      const later = await empty.newPage();
+      later.setDefaultTimeout(10_000);
+      await later.goto(base);
+      await openSidebarPage(later, "Settings & backup");
+      await later.locator("input[type=file]").first().setInputFiles(backupPath);
+      await button(later, "Restore validated backup").click();
+      await saved(later);
+      await later.getByText("Today", { exact: true }).first().click();
+      await expect(later.locator("#today-file-position")).toContainText("cases checked");
+      await button(later, "Resume file study").click();
+      const restored = later.locator(".choice-lab");
+      await expect(restored).toContainText("Seen before");
+      await expect(restored).toContainText("Edited since you answered");
+      expect(await restored.innerText()).toBe(frame);
+      await later.screenshot({ path: out + "/28-restored-from-backup.png", animations: "disabled" });
+    } finally { await empty.close(); }
+    console.log("PASS Worked pair, help, offline edit with a renamed copy and a changed-fact case, unseen item after help, wrong-answer reasoning, seen-before and edited labels, and a complete backup restored into an empty profile with the same frame.");
   } finally { await context.close(); }
 }
 

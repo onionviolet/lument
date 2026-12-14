@@ -151,3 +151,12 @@ Weibao authorized a reversible install. The authorization says not to quit Lumen
 - **Observable improvement.** "Answer feedback · 1 of 6 cases checked · last answer correct" and "Choice saved · 2 of 6 cases checked · last answer missed". The result is read from the revision the answer was checked on. Unit test, browser step in `transferJourney`, negative control with the suffix disabled received only "Answer feedback" (`work/a6/proof-negative-control-6.log`). Browser proof `work/a6/proof12.log` 10 of 10.
 - **Staged native, on this head.** Rebuilt proof binary, hidden WKWebView, fresh synthetic store, exit 0, `work/a6/native-proof2.log` (30 PASS lines). It does not check the new card text. Not installed.
 - **What remains unsatisfactory.** A first-run learner still lands on vocabulary, not the lesson Today would recommend, since Today recommends nothing among file lessons. No installed-app result (Lumen was still running). No learner has used it.
+
+### Backup restore in the browser, 2026-12-13
+
+- **User goal.** R2: understand a wrong option and return to the same example, surviving a source detour, an interrupted response, an edit and a backup restore.
+- **What prior work got wrong.** Restore was covered only by a unit test on the data model. It cannot show that the Settings page, the file picker and the study page rebuild the same screen.
+- **Reference examined.** The existing complete-backup restore in `scripts/verify/study-guide-proof.mjs`.
+- **Alternative considered.** Restoring into a profile that already holds the course. Rejected for now: the empty-profile case is the real device-loss route and the merge rules are a separate decision.
+- **Observable improvement.** `transferJourney` now downloads a complete backup after the second edit, restores it into an empty profile, and requires the Today card ("cases checked"), the "Seen before" and "Edited since you answered" labels, and the whole answer-review frame to match the original text exactly. Capture `work/rehearsal/p6/28-restored-from-backup.png`; proof `work/a6/proof14.log` 10 of 10. Negative control with the export dropping `fileCourses` failed at the Today card (`work/a6/proof-negative-control-7.log`).
+- **What remains unsatisfactory.** Only the empty-profile restore is checked, in headless Chrome. The staged native app and installed app have no restore step. No learner has used it.
