@@ -24,6 +24,9 @@ import {
 } from "./course-workspace";
 import { activeTest, startRun, type QuestionSource } from "./assessment";
 import { buildDueQuestions } from "./weak-spots";
+import { todayOf } from "./today";
+import { StudyShelf } from "./shell/StudyShelf";
+import { isStudyPlace, livePlaces, placeLabel, readPlaces, readShell, rememberPlace, workshopPages, writePlaces, writeShell, type Shell } from "./shell/study-shell";
 import { originsOf } from "./emt";
 import { buildLearnerPractice, HOME_MIXED_COUNT, HOME_MIXED_ID } from "./quiz-practice";
 import { typePracticeScope } from "./QuestionTypeExplorer";
@@ -115,6 +118,8 @@ export default function App() {
     [estimate, sEstimate] = useState(""),
     [persistent, sPersistent] = useState("Unknown");
   const sidebarWidth = usePanelWidth("lumen.sidebar.width", 238, 176, 360);
+  const [shell, setShell] = useState<Shell>(() => readShell());
+  const [places, setPlaces] = useState(readPlaces);
   const [readerState, setReaderState] = useState<ReaderState>({ folder: null, last: null });
   const [readerRequest, setReaderRequest] = useState(0);
   const [readerReturnPlace, setReaderReturnPlace] = useState<ReaderDrillPlace>();
@@ -270,7 +275,8 @@ export default function App() {
       }
     }
     if (!resumeLockedTest(state)) {
-      const n = current;
+      const n = readShell() === "study" && !isStudyPlace(current) && !location.hash.slice(1)
+        ? livePlaces(state, readPlaces())[0] ?? current : current;
       if (
         n &&
         (!n.courseId || state.courses.some((c) => c.id === n.courseId)) &&
@@ -440,6 +446,12 @@ export default function App() {
     }
     lastHash.current = hash;
     lastPlace.current = current;
+    if (shell === "study" && isStudyPlace(current))
+      setPlaces(old => {
+        const next = rememberPlace(old, current);
+        if (JSON.stringify(next) !== JSON.stringify(old)) writePlaces(next);
+        return next;
+      });
   }, [w, hashReady, page, selected, sourceId, studyFileId, studyFileRevisionId, sourceRevision, sourcePage, assignmentId, courseId, sessionId, quizRunId, quizItemId, quizOrigin, noteId, mode, guideId, guideBlock]);
   useEffect(() => window.lumenDesktop?.reader?.onOpen(() => setReaderRequest((request) => request + 1)), []);
   useEffect(() => window.lumenDesktop?.reader?.onError(sNotice), []);
@@ -1223,6 +1235,8 @@ export default function App() {
     void preloadPage(target, control.dataset.warmCourse).catch(() => {});
   }
   const backup = backupStatus(w);
+  const dueCards = shell === "study" ? todayOf(w).due.reduce((n, d) => n + d.count, 0) : 0;
+  const dueQuestions = shell === "study" ? buildDueQuestions(w).items.length : 0;
   const rail = !!navigation.collapsed;
   // Where each page is chosen: one case per page id (see the `Page` union in model.ts).
   // A case whose data is missing (no set, no session) falls through to the "no longer available" screen.
@@ -1552,7 +1566,7 @@ export default function App() {
   };
 
   return (
-    <div className="app-shell" onPointerOverCapture={warmIntent} onFocusCapture={warmIntent} style={{ "--sidebar-width": `${sidebarWidth.width}px` } as React.CSSProperties} data-reading-focus={page === "reader" && readerFocus && !matches && !!readerState.last || undefined} data-rail={rail || undefined}>
+    <div className="app-shell" onPointerOverCapture={warmIntent} onFocusCapture={warmIntent} style={{ "--sidebar-width": `${sidebarWidth.width}px` } as React.CSSProperties} data-reading-focus={page === "reader" && readerFocus && !matches && !!readerState.last || undefined} data-rail={rail || undefined} data-shell={shell}>
       <Tooltips />
       <ConfirmHost />
       {folderMenu.element}
@@ -1562,7 +1576,32 @@ export default function App() {
       }}>
         Skip to learning content
       </a>
-      <Sidebar
+      {shell === "study" ? <StudyShelf
+        w={w}
+        here={isStudyPlace(position()) ? position() : undefined}
+        places={livePlaces(w, places)}
+        enabled={allowed()}
+        dueCards={dueCards}
+        dueQuestions={dueQuestions}
+        backup={backup}
+        readerAvailable={!!window.lumenDesktop?.reader}
+        theme={w.preferences.theme}
+        openPlace={(n) => { if (!allowed()) return; restorePosition(n); sq(""); window.scrollTo(0, 0); }}
+        openCourse={(id) => openCourse(id)}
+        openSet={openSet}
+        flipSet={(s) => {
+          if (!allowed()) return;
+          if (!s.cards.some(studyableCard)) { openSet(s); return; }
+          start(createSession(w, [s.id], "Flashcards", defaults));
+        }}
+        openPage={openPage}
+        reviewCards={() => startReview("home")}
+        reviewQuestions={startQuestionReview}
+        search={() => setPalette(true)}
+        capture={() => beginCapture()}
+        toggleTheme={() => mutate({ ...w, preferences: { ...w.preferences, theme: w.preferences.theme === "light" ? "dark" : "light" } })}
+        classic={() => { writeShell("classic"); setShell("classic"); }}
+      /> : <><Sidebar
         w={w}
         page={page}
         open={menu}
@@ -1593,9 +1632,9 @@ export default function App() {
         search={() => setPalette(true)}
         capture={() => beginCapture()}
       />
-      <PanelResize panel={sidebarWidth} label="Resize navigation panel" controls="workspace-sidebar" side="left" className="sidebar-resize" />
+      <PanelResize panel={sidebarWidth} label="Resize navigation panel" controls="workspace-sidebar" side="left" className="sidebar-resize" /></>}
       <div className="main-shell">
-        <header className="app-header">
+        {shell !== "study" && <header className="app-header">
           <button
             className="mobile-menu quiet"
             aria-label="Toggle navigation"
@@ -1655,13 +1694,13 @@ export default function App() {
               W
             </span>
           </div>
-        </header>
+        </header>}
         <div className={"save-bar " + (storageError ? "failed" : "")}>
           <span role="status">
             {storageError ? "⚠" : status.startsWith("Saving") ? "◌" : "✓"}{" "}
             {status}
           </span>
-          {allowed() && backupStatus(w).stale && (
+          {shell !== "study" && allowed() && backupStatus(w).stale && (
             <button
               className="quiet small"
               aria-disabled={backupBusy}
@@ -1753,7 +1792,21 @@ export default function App() {
           </div>
         )}
         <main id="main-content" tabIndex={-1}>
-          {hubOf && !matches && !quizInProgress(w, page, activeTest(w)?.id ?? quizRunId) && (
+          {shell === "study" && workshopPages.has(page) && livePlaces(w, places)[0] && !matches && allowed() && (
+            <div className="shelf-back">
+              <button onClick={() => { const back = livePlaces(w, places)[0]; restorePosition(back); window.scrollTo(0, 0); }}>
+                Back to {placeLabel(w, livePlaces(w, places)[0]).title}
+              </button>
+            </div>
+          )}
+          {page === "settings" && !matches && (
+            <div className="shell-choice" role="group" aria-label="Layout">
+              <span>Layout</span>
+              <button aria-pressed={shell === "classic"} onClick={() => { writeShell("classic"); setShell("classic"); }}>Classic sidebar</button>
+              <button aria-pressed={shell === "study"} onClick={() => { writeShell("study"); setShell("study"); }}>Study shelf (trial)</button>
+            </div>
+          )}
+          {shell !== "study" && hubOf && !matches && !quizInProgress(w, page, activeTest(w)?.id ?? quizRunId) && (
             <div className="hub-tabs workspace-tabs" role="group" aria-label={`${hubOf.label} sections`}>
               {hubOf.tabs!.filter(reachable).map((p) => (
                 <button

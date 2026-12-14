@@ -1,0 +1,183 @@
+/* Trial study shell: one shelf of material, the open page, Workshop for the rest. */
+.shelf {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: 252px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px 14px 14px;
+  overflow-y: auto;
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+  z-index: 5;
+}
+.shelf-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.shelf-brand {
+  font-family: var(--display);
+  font-size: 22px;
+  font-weight: 720;
+  letter-spacing: -0.5px;
+  padding: 0 6px;
+  margin-right: auto;
+}
+.shelf-find {
+  gap: 6px;
+  font-size: 13px;
+  padding: 6px 8px;
+}
+.shelf h2 {
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--muted);
+  margin: 0 6px 4px;
+}
+.shelf ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.shelf li > button,
+.shelf-due button {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 8px;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 7px 8px;
+  border-radius: var(--r-m);
+  font-size: 14px;
+  color: var(--text);
+  transition: background-color var(--fast) var(--ease);
+}
+@media (hover: hover) {
+  .shelf li > button:hover:not(:disabled),
+  .shelf-due button:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+  }
+}
+.shelf li > button[aria-current] {
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  color: var(--accent);
+  font-weight: 600;
+}
+.shelf-place {
+  flex-direction: column;
+  align-items: flex-start !important;
+  gap: 1px !important;
+}
+.shelf-place small,
+.shelf-menu small {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.shelf-due {
+  display: grid;
+  gap: 2px;
+}
+.shelf-due button {
+  color: var(--accent);
+  font-weight: 600;
+}
+.shelf-set {
+  display: flex;
+  align-items: center;
+}
+.shelf-set > button:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.shelf .shelf-flip {
+  width: auto;
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  padding: 4px 8px;
+}
+.shelf-all {
+  margin: 2px 0 0 2px;
+  font-size: 12px;
+}
+.shelf-foot {
+  margin-top: auto;
+  position: sticky;
+  bottom: -14px;
+  background: var(--surface);
+  padding-bottom: 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.shelf-workshop {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 8px;
+}
+.shelf-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  margin-left: auto;
+}
+.shelf-menu {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-l);
+  box-shadow: var(--shadow);
+  padding: 6px;
+}
+.shelf-menu li > button {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
+.shelf-menu [role="separator"] {
+  border-top: 1px solid var(--line);
+  margin: 6px 4px;
+}
+.app-shell[data-shell="study"] .main-shell {
+  margin-left: 252px;
+}
+.app-shell[data-shell="study"] .save-bar {
+  padding-top: 14px;
+}
+.shelf-back {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 18px;
+  font-size: 14px;
+}
+.shell-choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+@media (max-width: 760px) {
+  .shelf {
+    position: static;
+    width: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .app-shell[data-shell="study"] {
+    flex-direction: column;
+  }
+  .app-shell[data-shell="study"] .main-shell {
+    margin-left: 0;
+  }
+}
