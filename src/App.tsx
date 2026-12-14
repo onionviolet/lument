@@ -90,7 +90,7 @@ import { Sidebar } from "./Sidebar";
 import { SetsPage } from "./SetsPage";
 import { SearchResults } from "./SearchResults";
 import { LocationBar } from "./LocationBar";
-import { StudyGuides, hasCourseGuide } from "./StudyGuides";
+import { StudyGuides, courseGuides, hasCourseGuide } from "./StudyGuides";
 import { HomePage, SourcesPage, CoursesPage, QuizPage, AIPage, StatsPage } from "./AppPages";
 import { courseIndex } from "./course-index";
 import { copySet, filterSets, searchWorkspace } from "./set-library-data";
@@ -1465,7 +1465,7 @@ export default function App() {
       // Study shelf trial: a course with a guide opens as Desk (outline, page, drill panel) in place.
       const deskCourse = shell === "study" && courseId && (navigation.tabs[courseId] ?? "Guide") === "Guide"
         ? w.courses.find((c) => c.id === courseId) : undefined;
-      const deskGuides = deskCourse ? (w.guides ?? []).filter((g) => g.courseId === deskCourse.id).sort((a, b) => b.updated - a.updated) : [];
+      const deskGuides = deskCourse ? courseGuides(w, deskCourse.id) : [];
       const deskGuide = deskGuides.find((g) => g.id === guideId) ?? deskGuides[0];
       if (deskCourse && deskGuide) return (
         <GuideDesk key={deskGuide.id} w={w} course={deskCourse} courses={w.courses} guide={deskGuide}

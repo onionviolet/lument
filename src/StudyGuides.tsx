@@ -258,7 +258,11 @@ export function CourseGuide({
   );
 }
 
-export const hasCourseGuide = (w: Workspace, courseId: string) => !!w.guides?.some((g) => g.courseId === courseId);
+/** One predicate for "this course has a guide": the page, the Desk and the location bar all read it. */
+export const courseGuides = (w: Pick<Workspace, "guides">, courseId: string) =>
+  (w.guides ?? []).filter((g) => g.courseId === courseId).sort((a, b) => b.updated - a.updated);
+
+export const hasCourseGuide = (w: Pick<Workspace, "guides">, courseId: string) => courseGuides(w, courseId).length > 0;
 
 function GuideView({
   w,
