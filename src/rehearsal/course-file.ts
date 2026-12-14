@@ -238,7 +238,11 @@ export function sameAsked(attempt: ChoiceAttempt, question: Asked, printOf: (att
  * independent evidence. */
 export function recallOf(attempts: ChoiceAttempt[], question: Asked, checked: boolean, printOf: (attempt: ChoiceAttempt) => Print | undefined) {
   const earlier = (checked ? attempts.slice(0, -1) : attempts).filter((a) => sameAsked(a, question, printOf));
-  return { seen: earlier.length, earlierAssisted: earlier.some((a) => a.assisted) };
+  const now = choicePrint(question).full;
+  // An earlier check of a stem that has since changed wording is still counted as seen, because its options and key
+  // match. Say so rather than guess whether the change touched the deciding fact.
+  const edited = earlier.some((a) => { const before = printOf(a); return !!before && before.full !== now; });
+  return { seen: earlier.length, earlierAssisted: earlier.some((a) => a.assisted), edited };
 }
 
 /** Option order for one showing. It comes from persisted facts only, so a reload shows the same order. */

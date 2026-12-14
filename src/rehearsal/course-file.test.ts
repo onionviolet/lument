@@ -136,15 +136,15 @@ it("labels a repeat across revisions as seen before and never independent", asyn
   const q = first.questions[0];
   const find = (rows: ReturnType<typeof asked>) => (a: (typeof rows)[number]) => attemptPrint(start.revisions, first.id, a);
   const helped = [{ revision: start.latest, question: q.id, answer: "jiu", assisted: true }];
-  expect(recallOf([], q, false, find([]))).toEqual({ seen: 0, earlierAssisted: false });
-  expect(recallOf(helped, q, true, find(helped))).toEqual({ seen: 0, earlierAssisted: false });
+  expect(recallOf([], q, false, find([]))).toEqual({ seen: 0, earlierAssisted: false, edited: false });
+  expect(recallOf(helped, q, true, find(helped))).toEqual({ seen: 0, earlierAssisted: false, edited: false });
   const edit = structuredClone(fixture);
   edit.title = "Edited title";
   const next = await prepareRevision(edit, sourceFiles);
   const saved = acceptRevision(start, next, start.latest);
   const repeat = [...helped, { revision: next.id, question: q.id, answer: "jiu", assisted: false }];
-  expect(recallOf(helped, q, false, find(helped))).toEqual({ seen: 1, earlierAssisted: true });
-  expect(recallOf(repeat, q, true, (a) => attemptPrint(saved.revisions, first.id, a))).toEqual({ seen: 1, earlierAssisted: true });
+  expect(recallOf(helped, q, false, find(helped))).toEqual({ seen: 1, earlierAssisted: true, edited: false });
+  expect(recallOf(repeat, q, true, (a) => attemptPrint(saved.revisions, first.id, a))).toEqual({ seen: 1, earlierAssisted: true, edited: false });
   expect(recallOf(repeat, { ...q, id: "other", prompt: "Different words entirely" }, true, find(repeat)).seen).toBe(0);
 });
 
@@ -181,6 +181,10 @@ it("keeps a cosmetic edit under the same ID seen but treats a changed key or opt
   expect(seen({ ...original, options: original.options.map((o) => (o.id === original.key ? { ...o, label: "3/6 × 2/4" } : o)) })).toBe(0);
   expect(seen({ ...original, options: original.options.filter((o) => o.id !== "mix") })).toBe(0);
   expect(recallOf(done, original, false, () => undefined).seen).toBe(1);
+  const flagged = (q: Q) => recallOf(done, q, false, find).edited;
+  expect(flagged({ ...original })).toBe(false);
+  expect(flagged({ ...original, prompt: original.prompt.toUpperCase() })).toBe(false);
+  expect(flagged({ ...original, prompt: "Reworded stem for the same options and key." })).toBe(true);
 });
 
 it("keeps seen-before labels and the shuffled order after an edit that renames the question and a private backup restore", async () => {
@@ -198,7 +202,7 @@ it("keeps seen-before labels and the shuffled order after an edit that renames t
   const kept = (sessionSelection(restored, "tickets").session as typeof session).attempts;
   expect(kept).toEqual(helped);
   const seen = recallOf(kept, renamed as Q, false, (a) => attemptPrint(restored.revisions, "tickets", a));
-  expect(seen).toEqual({ seen: 1, earlierAssisted: true });
+  expect(seen).toEqual({ seen: 1, earlierAssisted: true, edited: false });
   const order = (n: number) => shuffledOptions(renamed.options, ["tickets", renamed.id, n].join("|")).map((o) => o.id);
   expect(order(seen.seen)).toEqual(order(1));
 });

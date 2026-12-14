@@ -307,7 +307,7 @@ export default function ChoiceStudy(props: Props) {
               ? "Example or source opened · assisted"
               : checked
                 ? recall.seen
-                  ? `Seen before${recall.earlierAssisted ? ", after help" : ""}. Not counted as independent.`
+                  ? `Seen before${recall.earlierAssisted ? ", after help" : ""}. Not counted as independent.${recall.edited ? " Edited since you answered. It counts as seen because its options and key are unchanged." : ""}`
                   : "Answered without help."
                 : "Choose one answer."}
             {recall.seen > 0 && session.assisted && " · seen before"}

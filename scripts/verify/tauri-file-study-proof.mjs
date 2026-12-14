@@ -24,6 +24,13 @@ const source = await readFile(fixture + "dispatch-handoff.md", "utf8");
 course.lessons[1].challenge.tokens.find(token => token.id === "case").label = "Gold case tag";
 course.lessons[1].challenge.placements.case = "south";
 course.lessons[1].challenge.reason = "All three items have gold tags after the revision.";
+const tickets = course.lessons.find(lesson => lesson.id === "tickets");
+const [keepCase] = tickets.questions;
+const renamed = { ...keepCase, id: "keep-renamed", prompt: keepCase.prompt.toLowerCase().replace("?", " ?"),
+  options: [...keepCase.options].reverse().map(o => ({ ...o, id: "r-" + o.id })), key: "r-" + keepCase.key };
+const edited = structuredClone(course);
+const editedTickets = edited.lessons.find(lesson => lesson.id === "tickets");
+editedTickets.questions = [renamed, ...tickets.questions.slice(1)];
 const receipt = [];
 
 let app;
@@ -135,6 +142,66 @@ try {
   await until("Latest worked example offers a new drill", 'button("Try an independent sort")');
   await click("Try an independent sort");
   await until("Updated gold case opens independently and unplaced", 'byLabel("Category for Gold case tag")?.value === ""');
+  await stop();
+
+  // Choice lesson: worked pair, help, edit, cold reopen, unseen case, renamed copy.
+  start();
+  await until("Cold reopen returns to file study", 'window.lumenDesktop && button("Sort a dispatch handoff")');
+  await until("Lesson list offers the ticket lesson", 'button("Draw two tickets")');
+  await click("Draw two tickets");
+  await click("Put it back");
+  await until("Worked pair shows the returned-ticket result", 'document.querySelector(".choice-lab")?.innerText.includes("4/25")');
+  await click("Try multiple choice");
+  const answerNow = async (questions) => assert.equal(await evalPage(`
+    const stem = document.querySelector(".choice-lab legend")?.innerText.trim();
+    const q = ${JSON.stringify(questions)}.find(entry => entry.prompt === stem);
+    if (!q) return "unknown stem: " + stem;
+    const label = q.options.find(o => o.id === q.key).label;
+    const row = [...document.querySelectorAll(".choice-lab label")].find(l => l.innerText.split("\\n")[0].trim() === label);
+    if (!row) return "missing option " + label;
+    row.querySelector("input").click();
+    return true;
+  `), true);
+  await until("First case is on screen", `document.querySelector(".choice-lab legend")?.innerText.trim() === ${JSON.stringify(keepCase.prompt)}`);
+  await click("Review example with help");
+  await click("Try multiple choice");
+  await answerNow(tickets.questions);
+  await click("Check answer");
+  await until("Help is recorded on the first check", 'document.querySelector(".choice-lab")?.innerText.includes("Example or source opened · assisted")');
+  await until("Autosave finished", 'document.querySelector(".save-bar")?.textContent.includes("Saved on this device")');
+  assert.equal(await evalPage(`
+    const files = new DataTransfer();
+    files.items.add(new File([${JSON.stringify(JSON.stringify(edited))}], "study-lab.course.json", { type: "application/json" }));
+    const input = document.querySelector(".rehearsal input[type=file]");
+    input.files = files.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    return true;
+  `), true);
+  await until("Edit renaming the answered case is offered for review", 'button("Save course revision")');
+  await click("Save course revision");
+  await until("Saved edit leaves the answered case on its earlier revision",
+    'document.querySelector(".save-bar")?.textContent.includes("Saved on this device") && document.body.innerText.includes("This session is on an earlier course revision")');
+  await stop();
+
+  start();
+  await until("Cold reopen keeps the assisted answer review", 'document.querySelector(".choice-lab")?.innerText.includes("Example or source opened · assisted") && button("Use latest revision")');
+  await click("Use latest revision");
+  await until("Latest revision starts with no checks of its own", 'document.querySelector(".choice-lab")?.innerText.includes("0 checks on this revision")');
+  await click("Try another case");
+  await until("The renamed copy is skipped for an unseen case", `document.querySelector(".choice-lab legend")?.innerText.trim() === ${JSON.stringify(tickets.questions[1].prompt)}`);
+  await answerNow(tickets.questions);
+  await click("Check answer");
+  await until("Unseen case after help counts as answered without help", 'document.querySelector(".choice-lab")?.innerText.includes("Answered without help.")');
+  for (let guard = 0; guard < 12; guard++) {
+    await click("Return to example");
+    assert.equal(await evalPage(`const b = button("Try another case") || button("Repeat a case"); if (!b) return false; b.click(); return true;`), true);
+    const onRenamed = await evalPage('return document.querySelector(".choice-lab legend")?.innerText.trim();') === renamed.prompt;
+    await answerNow([...edited.lessons.find(lesson => lesson.id === "tickets").questions]);
+    await click("Check answer");
+    if (onRenamed) break;
+  }
+  await until("Renamed copy is labeled seen before, after help",
+    'document.querySelector(".choice-lab")?.innerText.includes("Seen before, after help. Not counted as independent.") && !document.querySelector(".choice-lab")?.innerText.includes("Answered without help")');
   await stop();
 } finally {
   if (app && app.exitCode === null && !app.killed) app.kill();

@@ -225,6 +225,8 @@ async function transferJourney() {
     const again = second.lessons.find(l => l.id === "tickets").questions;
     const cosmetic = again.find(q => q.id === "return");
     cosmetic.prompt = cosmetic.prompt.toUpperCase();
+    const reworded = again.find(q => q.id === "single");
+    reworded.prompt = reworded.prompt.replace("only one has a star", "a single ticket has a star");
     const changed = again.find(q => q.id === "eight");
     changed.prompt = "A bag holds 8 tickets and 3 have stars. The first star is read and put back before the second draw. What is the chance of two stars?";
     changed.key = "put";
@@ -249,7 +251,19 @@ async function transferJourney() {
     expect(reached).toBe(true);
     await expect(lab).toContainText("Seen before");
     await expect(lab).not.toContainText("Answered without help");
+    await expect(lab).not.toContainText("Edited since you answered");
     await capture(page, "25-cosmetic-edit-same-id-stays-seen");
+    // A reworded stem with the same options and key is also seen, and the page says it was edited instead of guessing.
+    expect(reworded.prompt).not.toBe(tickets.questions.find(q => q.id === "single").prompt);
+    for (let guard = 0, found = false; guard < 8 && !found; guard++) {
+      await click("Return to example");
+      await click("Repeat a case");
+      found = (await stem().innerText()) === reworded.prompt;
+      await answerFromKey(page, { questions: again });
+    }
+    await expect(lab).toContainText("Seen before");
+    await expect(lab).toContainText("Edited since you answered. It counts as seen because its options and key are unchanged.");
+    await capture(page, "26-reworded-stem-flagged-edited");
     await context.setOffline(false);
     console.log("PASS Worked pair, help, offline edit with a renamed copy and a changed-fact case, unseen item after help, wrong-answer reasoning and the renamed copy labeled seen before.");
   } finally { await context.close(); }
