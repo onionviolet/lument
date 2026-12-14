@@ -272,3 +272,19 @@
     z-index: 9;
   }
 }
+
+/* Keep the source passage readable beside the outline and practice panel on laptops. */
+@media (min-width: 1180px) and (max-width: 1439px) {
+  .app-shell[data-shell="study"]:has(.desk.embedded) {
+    --study-shelf-width: clamp(200px, 16vw, 230px);
+  }
+  .app-shell[data-shell="study"]:has(.desk.embedded) .shelf {
+    width: var(--study-shelf-width);
+  }
+  .app-shell[data-shell="study"]:has(.desk.embedded) .main-shell {
+    margin-left: var(--study-shelf-width);
+  }
+  .desk.embedded {
+    grid-template-columns: clamp(146px, 12vw, 172px) minmax(0, 1fr) clamp(270px, 22vw, 314px);
+  }
+}

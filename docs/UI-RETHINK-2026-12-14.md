@@ -141,3 +141,7 @@ Gates after Round 2, switch off by default: `vitest` 1328 passed, 11 skipped; `n
 | D3 | Is Workshop the right home for Progress and history, and is Today overview worth keeping at all? | Keep both in Workshop until you say otherwise |
 | D4 | Trim the inner course page (F7): drop the course picker and browse buttons, and fold Readings, Cards and Quizzes into the shelf? | Proposal only, after D1. The D2 trial already does this for guide courses: no picker or tab row, with Readings, Cards and Quizzes as jumps in the location bar. |
 | D5 | Make the shelf the default and retire the classic sidebar | Only after D1 and D2, with the classic proofs moved over |
+
+### December 14 · Codex laptop follow-up
+
+At 1366 × 768 the production walk failed the existing reading width check at 488 px inside the shelf, versus 750 standalone. I narrowed the three side columns only when the embedded Desk is present on laptops. The unchanged task now has 593 px for reading there, 550 at 1280 × 800 and 562 at 1440 × 900. All three synthetic runs completed the drill, returned to Q2, kept it through reload and opened Readings and back. No page overflow. The walk excludes figure iframes from its accessibility scan. The installed profile and phone layout are unchanged. See .local/codex-check/desk-*/result.json. Reproduce with node scripts/verify/study-shelf-desk-walk.mjs 1366 768 after a production build.
