@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { BookOpenText, Layers, Plus, RotateCcw, Search, Settings, Wrench } from "lucide-react";
+import { BookOpenText, Layers, Menu, Plus, RotateCcw, Search, Settings, Wrench } from "lucide-react";
 import type { Navigation } from "../course-workspace";
 import type { Page, SetData, Workspace } from "../model";
 import { courseIndex } from "../course-index";
@@ -35,10 +35,24 @@ export function StudyShelf({
   classic: () => void;
 }) {
   const [workshop, setWorkshop] = useState(false);
+  // Phone: the shelf is a drawer over the page, closed whenever you arrive somewhere.
+  const [drawer, setDrawer] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
   const hereKey = here ? placeKey(here) : "";
   // Where you were before this page; the open page is already in front of you.
   const others = places.filter(p => placeKey(p) !== hereKey);
+  useEffect(() => { setDrawer(false); }, [hereKey, w.preferences.theme]);
+  useEffect(() => {
+    if (!drawer) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || workshop) return;
+      setDrawer(false);
+      document.querySelector<HTMLButtonElement>(".shelf-toggle")?.focus();
+    };
+    document.addEventListener("keydown", close);
+    return () => document.removeEventListener("keydown", close);
+  }, [drawer, workshop]);
+  const hereLabel = here ? placeLabel(w, here).title : "Lumen";
   useEffect(() => {
     if (!workshop) return;
     const close = (event: MouseEvent | KeyboardEvent) => {
@@ -60,7 +74,16 @@ export function StudyShelf({
     {label}{note && <small>{note}</small>}
   </button></li>;
 
-  return <nav className="shelf" id="workspace-sidebar" aria-label="Your material">
+  return <>
+  <div className="shelf-bar">
+    <button className="quiet shelf-toggle" aria-expanded={drawer} aria-controls="workspace-sidebar" onClick={() => setDrawer(open => !open)}>
+      <Menu size={18} aria-hidden="true" /> Shelf
+    </button>
+    <span className="shelf-bar-here">{hereLabel}</span>
+    <button className="quiet icon" disabled={!enabled} onClick={search} aria-label="Find"><Search size={18} /></button>
+  </div>
+  {drawer && <div className="shelf-scrim" onClick={() => setDrawer(false)} />}
+  <nav className={"shelf" + (drawer ? " open" : "")} id="workspace-sidebar" aria-label="Your material">
     <div className="shelf-top">
       <span className="shelf-brand">Lumen.</span>
       <button className="quiet shelf-find" disabled={!enabled} onClick={search} aria-keyshortcuts="Meta+K" data-keys="⌘K">
@@ -149,5 +172,6 @@ export function StudyShelf({
         <li role="none"><button role="menuitem" onClick={classic}><Settings size={14} aria-hidden="true" /> Classic layout</button></li>
       </ul>}
     </div>
-  </nav>;
+  </nav>
+  </>;
 }

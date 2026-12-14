@@ -101,3 +101,24 @@ export function placeLabel(w: Workspace, n: Navigation): { title: string; where:
     default: return { title: course?.title ?? "Course", where: n.guideBlock ? "Guide item " + n.guideBlock : "Course" };
   }
 }
+
+// The guide item last open in each course's embedded Desk. Kept out of the URL
+// so scrolling through a guide does not add a history entry per item.
+const deskKey = "lumen.shell.desk.v1";
+export function readDeskSpot(courseId: string, guideId: string): string | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(deskKey) || "{}")[courseId];
+    return saved && saved.guide === guideId && typeof saved.spot === "string" ? saved.spot : null;
+  } catch {
+    return null;
+  }
+}
+export function writeDeskSpot(courseId: string, guideId: string, spot: string) {
+  try {
+    const all = JSON.parse(localStorage.getItem(deskKey) || "{}");
+    if (all[courseId]?.guide === guideId && all[courseId]?.spot === spot) return;
+    localStorage.setItem(deskKey, JSON.stringify({ ...all, [courseId]: { guide: guideId, spot } }));
+  } catch {
+    /* The spot is a convenience; the guide still opens at its first item. */
+  }
+}

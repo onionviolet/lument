@@ -85,9 +85,11 @@ export default function Desk() {
 }
 
 type Props = DeskCourseProps & { w: Workspace; guide: StudyGuide; openingSpot: string | null;
-  change: (next: Workspace) => void; chooseGuide: (id: string) => void };
+  change: (next: Workspace) => void; chooseGuide: (id: string) => void;
+  // Inside the study shelf: the app owns the URL and the outer navigation.
+  embedded?: { onSpot: (itemId: string) => void } };
 
-function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, chooseCourse, chooseGuide }: Props) {
+export function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, chooseCourse, chooseGuide, embedded }: Props) {
   const sheet = currentRevision(guide).sheet;
   const locked = !!guideLock(w, guide, Date.now());
   const items = locked ? [] : sheet.questions;
@@ -127,6 +129,7 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
 
   useEffect(() => {
     if (!spotItem) return;
+    if (embedded) { embedded.onSpot(spotItem.id); return; }
     const params = new URLSearchParams({ course: course.id, guide: guide.id, spot: spotItem.id });
     history.replaceState(history.state, "", "#desk&" + params);
     try { localStorage.setItem(bookmark, params.toString()); } catch { /* The URL also keeps the spot. */ }
@@ -225,9 +228,11 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
   const loose = items.filter((q) => !styles.some((st) => st.id === q.style));
   if (loose.length && styles.length) groups.push({ label: "Other", qs: loose });
   const spotMiss = spotItem && itemState(spotItem.id) === "miss";
+  // The app shell already has a main landmark; the embedded reading column is a region.
+  const Read = embedded ? "section" : "main";
 
   return (
-    <DeskFrame course={course} courses={courses} chooseCourse={chooseCourse} saveState={saveState}
+    <DeskFrame embedded={!!embedded} course={course} courses={courses} chooseCourse={chooseCourse} saveState={saveState}
       section={sheet.title} spot={spotItem?.id} drilling={!!drill} wide={wide} shelfOpen={shelfOpen}
       setShelfOpen={setShelfOpen} sheetOpen={sheetOpen} shelf={<>
         <p className="desk-shelf-head">Guide · {sheet.title}</p>
@@ -249,10 +254,10 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
         ))}
       </>}>
 
-      <main className="desk-read" ref={readRef} inert={!!drill}
+      <Read className="desk-read" ref={readRef} inert={!!drill} aria-label={embedded ? "Guide" : undefined}
         onClick={(e) => { const a = (e.target as HTMLElement).closest(".guide-item"); if (a && !drill) setSpot(a.id.replace("guide-item-", "")); }}>
         <CourseGuide w={w} change={change} record={change} course={course} guideId={guide.id} block={jump} choose={chooseGuide} />
-      </main>
+      </Read>
 
       <aside className="desk-panel" ref={panelRef} aria-label={drill ? "Drill" : "This spot"}>
         {problem && <p role="alert">{problem}</p>}

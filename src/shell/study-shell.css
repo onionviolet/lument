@@ -170,17 +170,105 @@
   flex-wrap: wrap;
   margin-bottom: 18px;
 }
+.shelf-bar,
+.shelf-scrim {
+  display: none;
+}
 @media (max-width: 760px) {
-  .shelf {
-    position: static;
-    width: auto;
-    border-right: 0;
+  .shelf-bar {
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    background: var(--surface);
     border-bottom: 1px solid var(--line);
   }
+  .shelf-toggle {
+    gap: 6px;
+    min-height: 44px;
+  }
+  .shelf-bar-here {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+  }
+  .shelf-bar .icon {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .shelf {
+    width: min(88vw, 320px);
+    z-index: 8;
+    translate: -105% 0;
+    transition: translate var(--base) var(--ease), visibility var(--base);
+    visibility: hidden;
+  }
+  .shelf.open {
+    translate: 0 0;
+    visibility: visible;
+  }
+  .shelf li > button,
+  .shelf-due button,
+  .shelf-top button,
+  .shelf .shelf-all,
+  .shelf-workshop {
+    min-height: 44px;
+  }
+  .shelf-top button {
+    min-width: 44px;
+  }
+  .shelf-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 7;
+    background: color-mix(in srgb, var(--text) 30%, transparent);
+  }
   .app-shell[data-shell="study"] {
-    flex-direction: column;
+    display: block;
   }
   .app-shell[data-shell="study"] .main-shell {
     margin-left: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shelf {
+    transition: none;
+  }
+}
+/* Desk inside the shelf: no second header or course picker, sized to the page area. */
+.desk.embedded {
+  border: 1px solid var(--line);
+  border-radius: var(--r-l);
+}
+@media (min-width: 761px) {
+  .desk.embedded {
+    grid-template-columns: 210px minmax(0, 1fr) 340px;
+    grid-template-rows: minmax(0, 1fr);
+    height: calc(100dvh - var(--desk-offset, 196px));
+  }
+  .desk.embedded > .desk-top-embedded {
+    display: none;
+  }
+}
+.app-shell[data-shell="study"] main:has(> .desk.embedded) ~ footer {
+  display: none;
+}
+@media (max-width: 760px) {
+  .desk.embedded {
+    height: calc(100dvh - var(--desk-offset-phone, 170px));
+  }
+  .desk-top-embedded {
+    gap: 10px;
+  }
+  .desk.embedded .desk-shelf {
+    inset: 0 20% 0 0;
+    z-index: 9;
   }
 }

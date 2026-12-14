@@ -26,7 +26,8 @@ import { activeTest, startRun, type QuestionSource } from "./assessment";
 import { buildDueQuestions } from "./weak-spots";
 import { todayOf } from "./today";
 import { StudyShelf } from "./shell/StudyShelf";
-import { isStudyPlace, livePlaces, placeLabel, readPlaces, readShell, rememberPlace, workshopPages, writePlaces, writeShell, type Shell } from "./shell/study-shell";
+import { GuideDesk } from "./desk/Desk";
+import { isStudyPlace, readDeskSpot, writeDeskSpot, livePlaces, placeLabel, readPlaces, readShell, rememberPlace, workshopPages, writePlaces, writeShell, type Shell } from "./shell/study-shell";
 import { originsOf } from "./emt";
 import { buildLearnerPractice, HOME_MIXED_COUNT, HOME_MIXED_ID } from "./quiz-practice";
 import { typePracticeScope } from "./QuestionTypeExplorer";
@@ -1460,7 +1461,19 @@ export default function App() {
               go={go} notify={notify} ss={ss}
             />
       );
-    case "courses":
+    case "courses": {
+      // Study shelf trial: a course with a guide opens as Desk (outline, page, drill panel) in place.
+      const deskCourse = shell === "study" && courseId && (navigation.tabs[courseId] ?? "Guide") === "Guide"
+        ? w.courses.find((c) => c.id === courseId) : undefined;
+      const deskGuides = deskCourse ? (w.guides ?? []).filter((g) => g.courseId === deskCourse.id).sort((a, b) => b.updated - a.updated) : [];
+      const deskGuide = deskGuides.find((g) => g.id === guideId) ?? deskGuides[0];
+      if (deskCourse && deskGuide) return (
+        <GuideDesk key={deskGuide.id} w={w} course={deskCourse} courses={w.courses} guide={deskGuide}
+          openingSpot={guideBlock ?? readDeskSpot(deskCourse.id, deskGuide.id)}
+          change={(next) => mutate(next)} saveState={status}
+          chooseCourse={(id) => openCourse(id)} chooseGuide={(id) => { setGuideId(id); setGuideBlock(undefined); }}
+          embedded={{ onSpot: (spot) => writeDeskSpot(deskCourse.id, deskGuide.id, spot) }} />
+      );
       return (
       <CoursesPage
               w={w} courseId={courseId} quizRunId={quizRunId} quizItemId={quizItemId}
@@ -1483,6 +1496,7 @@ export default function App() {
               openStudyFile={openStudyFile} openCourse={openCourse} assist={assist}
             />
       );
+    }
     case "quiz":
       return (
         <QuizPage
