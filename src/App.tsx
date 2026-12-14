@@ -1592,7 +1592,11 @@ export default function App() {
         flipSet={(s) => {
           if (!allowed()) return;
           if (!s.cards.some(studyableCard)) { openSet(s); return; }
-          start(createSession(w, [s.id], "Flashcards", defaults));
+          // Flip again resumes the unfinished pass instead of starting a second one.
+          const open = [...w.sessions].reverse().find((x) => !x.done && x.mode === "Flashcards" && !x.reviewFrom &&
+            x.setIds.length === 1 && x.setIds[0] === s.id);
+          if (open) resumeStudy(open);
+          else start(createSession(w, [s.id], "Flashcards", defaults));
         }}
         openPage={openPage}
         reviewCards={() => startReview("home")}

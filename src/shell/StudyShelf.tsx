@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { BookOpenText, Layers, Plus, RotateCcw, Search, Settings, Wrench } from "lucide-react";
 import type { Navigation } from "../course-workspace";
 import type { Page, SetData, Workspace } from "../model";
+import { courseIndex } from "../course-index";
 import { placeKey, placeLabel } from "./study-shell";
 import "./study-shell.css";
 
@@ -50,9 +51,12 @@ export function StudyShelf({
     document.addEventListener("mousedown", close);
     return () => { document.removeEventListener("keydown", close); document.removeEventListener("mousedown", close); };
   }, [workshop]);
-  const sets = w.sets.filter(s => !s.archived).sort((a, b) => b.updated - a.updated);
-  const courses = w.courses;
-  const tool = (label: string, page: Page, note?: string) => <li><button role="menuitem" onClick={() => { setWorkshop(false); openPage(page); }}>
+  // Your own material first; samples only while you have none of your own.
+  const index = courseIndex(w);
+  const ownSets = w.sets.filter(s => !s.archived && !s.demo);
+  const sets = (ownSets.length ? ownSets : w.sets.filter(s => !s.archived)).sort((a, b) => b.updated - a.updated);
+  const courses = index.courses;
+  const tool = (label: string, page: Page, note?: string) => <li role="none"><button role="menuitem" onClick={() => { setWorkshop(false); openPage(page); }}>
     {label}{note && <small>{note}</small>}
   </button></li>;
 
@@ -99,9 +103,11 @@ export function StudyShelf({
     </section>}
 
     <section aria-labelledby="shelf-sets">
-      <h2 id="shelf-sets">Quick sets</h2>
+      <h2 id="shelf-sets">Card sets</h2>
       <ul>{sets.slice(0, 8).map(s => <li key={s.id} className="shelf-set">
-        <button aria-current={hereKey === "set:" + s.id ? "location" : undefined} disabled={!enabled} onClick={() => openSet(s)}>{s.title}</button>
+        <button className="shelf-place" aria-current={hereKey === "set:" + s.id ? "location" : undefined} disabled={!enabled} onClick={() => openSet(s)}>
+          <b>{s.title}</b>{index.ofSet.get(s.id) && index.ofSet.get(s.id)!.title !== s.title && <small>{index.ofSet.get(s.id)!.title}</small>}
+        </button>
         <button className="shelf-flip" disabled={!enabled} onClick={() => flipSet(s)} aria-label={"Flip cards in " + s.title} data-tip="Flip through every card">Flip</button>
       </li>)}</ul>
       <button className="quiet small shelf-all" disabled={!enabled} onClick={() => openPage("sets")}>All sets and folders ({w.sets.length})</button>
@@ -119,7 +125,7 @@ export function StudyShelf({
       <button id="shelf-workshop" className="quiet shelf-workshop" aria-haspopup="menu" aria-expanded={workshop} aria-controls="shelf-workshop-menu"
         onClick={() => setWorkshop(open => !open)}>
         <Wrench size={16} aria-hidden="true" /> Workshop
-        {backup.stale && <span className="shelf-dot" aria-label={backup.label} />}
+        {backup.stale && <span className="shelf-dot" role="img" aria-label={backup.label} />}
       </button>
       {workshop && <ul id="shelf-workshop-menu" role="menu" aria-label="Workshop" className="shelf-menu"
         ref={list => { list?.querySelector<HTMLButtonElement>("button")?.focus(); }}
@@ -139,8 +145,8 @@ export function StudyShelf({
         {tool("Recently deleted", "trash")}
         {tool("Today overview", "home")}
         <li role="separator" />
-        <li><button role="menuitem" onClick={() => { setWorkshop(false); toggleTheme(); }}>{theme === "light" ? "Dark theme" : "Light theme"}</button></li>
-        <li><button role="menuitem" onClick={classic}><Settings size={14} aria-hidden="true" /> Classic layout</button></li>
+        <li role="none"><button role="menuitem" onClick={() => { setWorkshop(false); toggleTheme(); }}>{theme === "light" ? "Dark theme" : "Light theme"}</button></li>
+        <li role="none"><button role="menuitem" onClick={classic}><Settings size={14} aria-hidden="true" /> Classic layout</button></li>
       </ul>}
     </div>
   </nav>;
