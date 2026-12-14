@@ -4,7 +4,7 @@ import { exportBackup, readBackup } from "../backup";
 import { blank } from "../model";
 import { merge } from "../storage";
 import {
-  acceptRevision, fileCourse, latestRevision, manuscript, openSession, prepareRevision, recallOf,
+  acceptRevision, attemptPrint, fileCourse, latestRevision, manuscript, openSession, prepareRevision, recallOf, shuffledOptions,
   saveSession, sessionSelection, useLatestSort, vocabularyEvidence, type FileCourse, type SortSession, type VocabularySession,
 } from "./course-file";
 import { observe, tally } from "./lesson";
@@ -125,29 +125,80 @@ it("keeps a pending choice and its key through an edit and a private backup", as
   await expect(prepareRevision(edit, sourceFiles)).rejects.toThrow();
 });
 
+const asked = (revisionId: string, lesson: string, ...ids: string[]) => ids.map((id) => ({ revision: revisionId, question: id, answer: "x", assisted: false }));
+type Q = { id: string; prompt: string; key: string; options: { id: string; label: string; rationale: string; setting?: 1 | -1 }[] };
+const choice = (id: string) => fixture.lessons.find((l) => l.id === id)!.questions! as Q[];
+
 it("labels a repeat across revisions as seen before and never independent", async () => {
   const start = await fresh();
-  const { session } = sessionSelection(start, "timing");
-  if (session.kind !== "choice") throw Error("Expected multiple choice");
-  const q = session.question;
-  const helped = [{ revision: start.latest, question: q, answer: "jiu", assisted: true }];
-  expect(recallOf([], q, false)).toEqual({ seen: 0, earlierAssisted: false });
-  expect(recallOf(helped, q, true)).toEqual({ seen: 0, earlierAssisted: false });
+  const [first] = (await prepareRevision(fixture, sourceFiles)).file.lessons.filter((l) => l.kind === "choice");
+  if (first.kind !== "choice") throw Error("Expected multiple choice");
+  const q = first.questions[0];
+  const find = (rows: ReturnType<typeof asked>) => (a: (typeof rows)[number]) => attemptPrint(start.revisions, first.id, a);
+  const helped = [{ revision: start.latest, question: q.id, answer: "jiu", assisted: true }];
+  expect(recallOf([], q, false, find([]))).toEqual({ seen: 0, earlierAssisted: false });
+  expect(recallOf(helped, q, true, find(helped))).toEqual({ seen: 0, earlierAssisted: false });
   const edit = structuredClone(fixture);
   edit.title = "Edited title";
   const next = await prepareRevision(edit, sourceFiles);
-  const saved = acceptRevision(saveSession(start, { ...session, attempts: helped }), next, start.latest);
-  const latest = saved.revisions.find((r) => r.id === saved.latest)!;
-  expect(latest.id).not.toBe(start.latest);
-  const lesson = latest.file.lessons.find((l) => l.id === session.lesson)!;
-  const adopted = openSession(latest, lesson);
-  if (adopted.kind !== "choice") throw Error("Expected multiple choice");
-  const kept = { ...adopted, attempts: session.attempts.concat(helped) };
-  const repeat = [...kept.attempts, { revision: latest.id, question: q, answer: "jiu", assisted: false }];
-  expect(recallOf(kept.attempts, q, false)).toEqual({ seen: 1, earlierAssisted: true });
-  expect(recallOf(repeat, q, true)).toEqual({ seen: 1, earlierAssisted: true });
-  const solo = [{ revision: start.latest, question: q, answer: "jiu", assisted: false },
-    { revision: latest.id, question: q, answer: "jiu", assisted: false }];
-  expect(recallOf(solo, q, true)).toEqual({ seen: 1, earlierAssisted: false });
-  expect(recallOf(repeat, "other", true).seen).toBe(0);
+  const saved = acceptRevision(start, next, start.latest);
+  const repeat = [...helped, { revision: next.id, question: q.id, answer: "jiu", assisted: false }];
+  expect(recallOf(helped, q, false, find(helped))).toEqual({ seen: 1, earlierAssisted: true });
+  expect(recallOf(repeat, q, true, (a) => attemptPrint(saved.revisions, first.id, a))).toEqual({ seen: 1, earlierAssisted: true });
+  expect(recallOf(repeat, { ...q, id: "other", prompt: "Different words entirely" }, true, find(repeat)).seen).toBe(0);
+});
+
+it("does not let a new ID, reordered options or tidier punctuation make an answered question count as new evidence", async () => {
+  const start = await fresh();
+  const [original] = choice("tickets");
+  const done = [{ revision: start.latest, question: original.id, answer: "keep", assisted: false }];
+  const find = (a: (typeof done)[number]) => attemptPrint(start.revisions, "tickets", a);
+  const clone = { ...original, id: "relabeled", prompt: original.prompt.toUpperCase().replace(/\.$/, ""),
+    options: [...original.options].reverse().map((o) => ({ ...o, id: "n-" + o.id })), key: "n-" + original.key };
+  expect(recallOf(done, clone, false, find).seen).toBe(1);
+  expect(recallOf(done, { ...clone, prompt: clone.prompt.replace("SIX", "NINE") }, false, find).seen).toBe(0);
+  expect(recallOf(done, choice("tickets")[1], false, find).seen).toBe(0);
+  const edit = structuredClone(fixture);
+  edit.lessons[3].questions!.push(structuredClone(clone) as never);
+  await expect(prepareRevision(edit, sourceFiles)).rejects.toThrow(/repeats keep under a new ID/);
+  const changed = structuredClone(fixture);
+  changed.lessons[3].questions!.push({ ...structuredClone(clone), prompt: clone.prompt.replace("THREE OF SIX", "THREE OF NINE") } as never);
+  await expect(prepareRevision(changed, sourceFiles)).resolves.toBeTruthy();
+});
+
+it("keeps seen-before labels and the shuffled order after an edit that renames the question and a private backup restore", async () => {
+  const start = await fresh();
+  const [original] = choice("tickets");
+  const renamed = { ...original, id: "renamed", options: [...original.options].reverse().map((o) => ({ ...o, id: "r-" + o.id })), key: "r-" + original.key };
+  const edit = structuredClone(fixture);
+  edit.lessons[3].questions = [renamed as never, ...edit.lessons[3].questions!.slice(1)];
+  const next = await prepareRevision(edit, sourceFiles);
+  const { session } = sessionSelection(start, "tickets");
+  if (session.kind !== "choice") throw Error("Expected multiple choice");
+  const helped = [{ revision: start.latest, question: original.id, answer: original.key, assisted: true }];
+  const saved = acceptRevision(saveSession(start, { ...session, attempts: helped, phase: "checked", answer: original.key, assisted: true, question: original.id }), next, start.latest);
+  const restored = (await readBackup((await exportBackup({ ...blank(), fileCourses: [saved] }, async () => undefined)).blob)).workspace.fileCourses![0];
+  const kept = (sessionSelection(restored, "tickets").session as typeof session).attempts;
+  expect(kept).toEqual(helped);
+  const seen = recallOf(kept, renamed as Q, false, (a) => attemptPrint(restored.revisions, "tickets", a));
+  expect(seen).toEqual({ seen: 1, earlierAssisted: true });
+  const order = (n: number) => shuffledOptions(renamed.options, ["tickets", renamed.id, n].join("|")).map((o) => o.id);
+  expect(order(seen.seen)).toEqual(order(1));
+});
+
+it("shows options in a stable order that depends on the question and how often it was seen", () => {
+  const rows = ["a", "b", "c", "d"].map((id) => ({ id }));
+  expect(shuffledOptions(rows, "x|q|0")).toEqual(shuffledOptions(rows, "x|q|0"));
+  expect(shuffledOptions(rows, "x|q|0").map((r) => r.id).sort()).toEqual(["a", "b", "c", "d"]);
+  const orders = new Set(Array.from({ length: 12 }, (_, n) => shuffledOptions(rows, "x|q|" + n).map((r) => r.id).join("")));
+  expect(orders.size).toBeGreaterThan(3);
+});
+
+it("keeps the sample lessons answerable, with three or more options and a key that is not always in one place", () => {
+  for (const id of ["timing", "tickets"]) {
+    const qs = choice(id);
+    expect(qs.length).toBeGreaterThanOrEqual(6);
+    expect(qs.every((q) => q.options.length >= 3)).toBe(true);
+    expect(new Set(qs.map((q) => q.options.findIndex((o) => o.id === q.key))).size).toBeGreaterThan(1);
+  }
 });

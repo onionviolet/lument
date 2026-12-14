@@ -10,3 +10,5 @@ The first draw must be a star. Its probability is 2/5. Now imagine that first st
 - Keep it out. The bag has one star among four tickets. Multiply 2/5 by 1/4 to get 2/20.
 
 We multiply because both draws must succeed. The second fraction describes what is available after the first success. A simulated sample can differ from the exact probability.
+
+Picking two tickets together at once works like keeping the first out, because one ticket cannot be picked twice. If the only star stays out, no star is left for the second draw. Mixing the two rules, such as removing a star but not a ticket, describes a bag that does not exist.

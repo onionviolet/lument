@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 import { ArrowRight, Star } from "lucide-react";
 import { blankFor } from "../assessment";
 import { FORMATS } from "../formats";
-import { recallOf, type ChoiceLesson, type ChoiceSession, type Revision } from "./course-file";
+import { attemptPrint, choicePrint, recallOf, shuffledOptions, type ChoiceLesson, type ChoiceSession, type Revision } from "./course-file";
 import { drawProbabilities, runDrawSimulation } from "./draw";
 import OriginalSource from "./OriginalSource";
 import "./choice.css";
@@ -11,6 +11,7 @@ interface Props {
   lesson: ChoiceLesson;
   session: ChoiceSession;
   revision: Revision;
+  revisions: Revision[];
   change: (session: ChoiceSession) => void;
 }
 
@@ -183,9 +184,12 @@ export default function ChoiceStudy(props: Props) {
   const checked = session.phase === "checked";
   const question = questions.find((q) => q.id === session.question)!;
   const prior = session.attempts.filter((a) => a.revision === revision.id);
-  const fresh = questions.find((q) => !session.attempts.some((a) => a.question === q.id));
+  const printOf = (a: ChoiceSession["attempts"][number]) => attemptPrint(props.revisions, lesson.id, a);
+  const isSeen = (q: typeof question) => session.attempts.some((a) => a.question === q.id || printOf(a) === choicePrint(q));
+  const fresh = questions.find((q) => !isSeen(q));
   const next = fresh ?? questions[session.attempts.length % questions.length];
-  const recall = recallOf(session.attempts, question.id, checked);
+  const recall = recallOf(session.attempts, question, checked, printOf);
+  const shown = shuffledOptions(question.options, [lesson.id, question.id, recall.seen].join("|"));
   const selected = question.options.find((o) => o.id === session.answer);
   const spec = FORMATS["single-choice"];
   const item = {
@@ -198,7 +202,7 @@ export default function ChoiceStudy(props: Props) {
     id: question.id,
     prompt: question.prompt,
     key: [question.key],
-    options: question.options.map((o) => ({
+    options: shown.map((o) => ({
       id: o.id,
       text: o.label,
       rationale: o.rationale,
@@ -271,7 +275,7 @@ export default function ChoiceStudy(props: Props) {
         ) : (
           <fieldset disabled={checked}>
             <legend>{question.prompt}</legend>
-            {question.options.map((o, index) => (
+            {shown.map((o, index) => (
               <label key={o.id} data-picked={o.id === session.answer}>
                 <input
                   type="radio"

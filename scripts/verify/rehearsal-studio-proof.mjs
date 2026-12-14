@@ -13,6 +13,8 @@ const base = "http://127.0.0.1:5266/";
 const viewport = { width: 1280, height: 850 };
 const manifest = JSON.parse(await readFile(root + "/study-lab.course.json", "utf8"));
 const [vocabulary] = manifest.lessons;
+const lessonOf = id => manifest.lessons.find(l => l.id === id);
+const timing = lessonOf("timing"), tickets = lessonOf("tickets");
 const dispatch = await readFile(root + "/dispatch-handoff.md", "utf8");
 
 await mkdir(out, { recursive: true });
@@ -51,6 +53,16 @@ async function place(page, token, bin) {
   await sort.getByRole("button", { name: token, exact: true }).click();
   await sort.getByRole("button", { name: "Place selected token in " + bin, exact: true }).click();
   await expect(sort.getByRole("region", { name: bin, exact: true })).toContainText(token);
+}
+
+// Pick the keyed option for whatever case is on screen, found by its stem, then check it.
+async function answerFromKey(page, lesson) {
+  const stem = (await page.locator(".choice-lab legend").innerText()).trim();
+  const q = lesson.questions.find(entry => entry.prompt === stem);
+  if (!q) throw new Error("Unknown stem: " + stem);
+  await page.getByRole("radio", { name: q.options.find(o => o.id === q.key).label }).check();
+  await button(page, "Check answer").click();
+  return q;
 }
 
 async function importFiles(page, files) {
@@ -105,6 +117,106 @@ async function upgradeJourney() {
   } finally { await context.close(); }
 }
 
+async function transferJourney() {
+  const context = await browser.newContext({ viewport });
+  const page = await context.newPage();
+  page.setDefaultTimeout(7000);
+  const click = name => button(page, name).click();
+  const lab = page.locator(".choice-lab");
+  const stem = () => page.locator(".choice-lab legend");
+  const sameAs = prompt => prompt.normalize("NFKC").toLowerCase().replace(/[.,;:!?'"()]/g, "").replace(/\s+/g, " ");
+  try {
+    await openCourse(page);
+    await controlled(page);
+    await selectLesson(page, "Draw two tickets");
+    // Explore the worked pair, then ask for help on the first case.
+    await click("Put it back");
+    await expect(lab).toContainText("4/25");
+    await click("Keep the first out");
+    await expect(lab).toContainText("2/20");
+    await click("Try multiple choice");
+    const [keep] = tickets.questions;
+    await expect(stem()).toHaveText(keep.prompt);
+    await click("Review example with help");
+    await expect(lab.getByRole("heading", { name: "Worked example" })).toBeVisible();
+    await click("Try multiple choice");
+    await expect(stem()).toHaveText(keep.prompt);
+    await answerFromKey(page, tickets);
+    await expect(lab).toContainText("Example or source opened · assisted");
+    await expect(lab).toContainText("1 check on this revision · 1 assisted");
+    await capture(page, "20-assisted-first-case");
+
+    // The author renames the answered case (new ID, reordered options, new option IDs, lower case) and adds a case
+    // that changes the deciding fact (nine tickets instead of six). The whole edit is accepted offline.
+    const relabeled = {
+      ...keep, id: "keep-renamed", prompt: keep.prompt.toLowerCase().replace("?", " ?"),
+      options: [...keep.options].reverse().map(o => ({ ...o, id: "r-" + o.id })), key: "r-" + keep.key,
+    };
+    const nine = {
+      id: "keep-nine", key: "keep", prompt: "Three of nine tickets have stars. You draw two without returning the first. Which calculation gives the chance of two stars?",
+      options: [
+        { id: "keep", label: "3/9 × 2/8", rationale: "After a first star, two stars remain among eight tickets.", setting: -1 },
+        { id: "put", label: "3/9 × 3/9", rationale: "This works when you return the first ticket. Then all nine are available again.", setting: 1 },
+        { id: "mix", label: "3/9 × 2/9", rationale: "Two stars is right, but nine tickets is not: the first ticket is gone." },
+      ],
+    };
+    const edit = structuredClone(manifest);
+    const lesson = edit.lessons.find(l => l.id === "tickets");
+    lesson.questions = [relabeled, ...lesson.questions.slice(1), nine];
+    await saved(page);
+    await context.setOffline(true);
+    await page.reload();
+    await expect(lab).toContainText("Example or source opened · assisted");
+    await importFiles(page, [{ name: "edit.course.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(edit)) }]);
+    await click("Save course revision");
+    await expect(page.getByText("This session is on an earlier course revision.")).toBeVisible();
+    await expect(lab).toContainText("1 check on this revision");
+    await click("Use latest revision");
+    await expect(lab).toContainText("0 checks on this revision");
+
+    // The renamed copy is not offered as new. The next case is a different, unseen one, and it is answered alone.
+    await click("Try another case");
+    await expect(stem()).not.toHaveText(relabeled.prompt);
+    await expect(stem()).toHaveText(tickets.questions[1].prompt);
+    await answerFromKey(page, tickets);
+    await expect(lab).toContainText("Answered without help.");
+    await capture(page, "21-unseen-after-help");
+    await click("Return to example");
+
+    // The case that changed the deciding fact counts as new. A wrong choice explains itself and links back to the example.
+    const seen = [];
+    for (let guard = 0; guard < 8; guard++) {
+      await click("Try another case");
+      const text = await stem().innerText();
+      seen.push(text);
+      if (text === nine.prompt) break;
+      await answerFromKey(page, { questions: [...tickets.questions, nine] });
+      await click("Return to example");
+    }
+    expect(seen.at(-1)).toBe(nine.prompt);
+    expect(seen.map(sameAs)).not.toContain(sameAs(relabeled.prompt));
+    await page.getByRole("radio", { name: "3/9 × 3/9" }).check();
+    await click("Check answer");
+    await expect(lab).toContainText("That choice doesn’t fit this case. Answered without help.");
+    await expect(lab).toContainText("This works when you return the first ticket. Then all nine are available again.");
+    await capture(page, "22-wrong-answer-reasoning");
+    await click("Show when my choice fits");
+    await expect(lab).toContainText("4/25");
+    await expect(lab.getByRole("heading", { name: "Worked example" })).toBeVisible();
+
+    // Everything is now seen once, so the next case is the renamed copy, and it is not independent evidence.
+    await click("Repeat a case");
+    await expect(stem()).toHaveText(relabeled.prompt);
+    await page.getByRole("radio", { name: relabeled.options.find(o => o.id === relabeled.key).label }).check();
+    await click("Check answer");
+    await expect(lab).toContainText("Seen before, after help. Not counted as independent.");
+    await expect(lab).not.toContainText("Answered without help");
+    await capture(page, "23-renamed-copy-seen-before");
+    await context.setOffline(false);
+    console.log("PASS Worked pair, help, offline edit with a renamed copy and a changed-fact case, unseen item after help, wrong-answer reasoning and the renamed copy labeled seen before.");
+  } finally { await context.close(); }
+}
+
 async function choiceJourney() {
   const context = await browser.newContext({ viewport });
   const page = await context.newPage();
@@ -146,6 +258,13 @@ async function choiceJourney() {
     await page.getByRole("radio", { name: /才/ }).check();
     await click("Check answer");
     await expect(lab).toContainText("Correct. Answered without help.");
+    // Answer every remaining case. The offered order and each option position are shuffled, so read the key from the stem.
+    for (let left = timing.questions.length - 2; left > 0; left--) {
+      await click("Return to example");
+      await click("Try another case");
+      await answerFromKey(page, timing);
+      await expect(lab).toContainText("Answered without help.");
+    }
     await click("Return to example");
     await expect(button(page, "Repeat a case")).toBeVisible();
     await click("Repeat a case");
@@ -457,6 +576,7 @@ async function phone() {
 
 try {
   await choiceJourney();
+  await transferJourney();
   await upgradeJourney();
   await journey();
   await compareDesk();

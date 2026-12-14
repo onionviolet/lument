@@ -126,6 +126,12 @@ function validateContent(file: CourseFile, sources: Record<string, string>) {
       if (lesson.model.kind === "draw" && lesson.model.marked >= lesson.model.total)
         throw new Error("Leave at least one ticket unmarked.");
       if (!unique(lesson.questions)) throw new Error("Question IDs must be unique.");
+      const printed = new Map<string, string>();
+      for (const q of lesson.questions) {
+        const twin = printed.get(choicePrint(q));
+        if (twin) throw new Error("Question " + q.id + " repeats " + twin + " under a new ID. Change what is asked or remove it.");
+        printed.set(choicePrint(q), q.id);
+      }
       for (const q of lesson.questions) {
         if (!unique(q.options) || !q.options.some(o => o.id === q.key) ||
             new Set(q.options.map(o => o.label.normalize("NFKC").toLowerCase())).size !== q.options.length)
@@ -198,11 +204,44 @@ export function acceptRevision(saved: FileCourse, revision: Revision, expected: 
 
 export type ChoiceAttempt = { revision: string; question: string; answer: string; assisted: boolean };
 
-/** Attempts are keyed by question ID across revisions (a session is one lesson). A repeat after any earlier check
- * has seen that question's rationales, so it is never independent evidence. */
-export function recallOf(attempts: ChoiceAttempt[], question: string, checked: boolean) {
-  const earlier = (checked ? attempts.slice(0, -1) : attempts).filter((a) => a.question === question);
+const plain = (text: string) => text.normalize("NFKC").toLowerCase().replace(/[.,;:!?'"‘’“”()。，！？；：、]/g, "").replace(/\s+/g, " ").trim();
+type Asked = ChoiceLesson["questions"][number];
+
+/** Identity of what was asked: prompt, option set and key by text, ignoring IDs, option order, case and punctuation.
+ * It is deliberately exact. A changed number or condition is a different problem, so this catches a relabeled copy
+ * but not a paraphrase. */
+export function choicePrint(question: Asked) {
+  const key = question.options.find((option) => option.id === question.key)?.label ?? "";
+  return JSON.stringify([plain(question.prompt), question.options.map((option) => plain(option.label)).sort(), plain(key)]);
+}
+
+/** What an earlier attempt asked, read from the revision it was checked on. */
+export function attemptPrint(revisions: Revision[], lesson: string, attempt: ChoiceAttempt) {
+  const prior = revisions.find((rev) => rev.id === attempt.revision)?.file.lessons.find((l) => l.id === lesson);
+  const asked = prior?.kind === "choice" ? prior.questions.find((q) => q.id === attempt.question) : undefined;
+  return asked && choicePrint(asked);
+}
+
+/** An earlier check counts as the same question when it shares the ID or the same printed content. Either match
+ * means the learner has already seen its rationales, so a repeat is never independent evidence, whatever its ID. */
+export function recallOf(attempts: ChoiceAttempt[], question: Asked, checked: boolean, printOf: (attempt: ChoiceAttempt) => string | undefined) {
+  const print = choicePrint(question);
+  const earlier = (checked ? attempts.slice(0, -1) : attempts).filter((a) => a.question === question.id || printOf(a) === print);
   return { seen: earlier.length, earlierAssisted: earlier.some((a) => a.assisted) };
+}
+
+/** Option order for one showing. It comes from persisted facts only, so a reload shows the same order. */
+export function shuffledOptions<T extends { id: string }>(options: T[], seed: string) {
+  let h = 2166136261;
+  for (const c of seed) h = Math.imul(h ^ c.codePointAt(0)!, 16777619) >>> 0;
+  const rows = [...options];
+  for (let i = rows.length - 1; i > 0; i--) {
+    h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0;
+    h = Math.imul(h ^ (h >>> 13), 3266489909) >>> 0;
+    const j = ((h ^ (h >>> 16)) >>> 0) % (i + 1);
+    [rows[i], rows[j]] = [rows[j], rows[i]];
+  }
+  return rows;
 }
 
 export function openSession(revision: Revision, lesson: FileLesson): FileSession {

@@ -113,3 +113,5 @@ The station dialogue says 我八点才找到检票口。 The speaker stresses ha
 In these authored variations, keep the actual time fixed. Expecting seven makes eight feel late (才). Expecting nine makes it feel early (就). If you just want to report a time, you can omit both.
 
 The speaker's attitude matters. These are examples of time expressions, not a rule for every use of either word.
+
+Two other words can sit in the same blank without comparing a time with an expectation. 再 means “then” and puts one step after another. 也 means “also”. In the exercises they appear only as wrong choices. When the time is exactly what was planned, many speakers add neither 才 nor 就.

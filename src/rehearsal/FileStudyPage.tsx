@@ -222,7 +222,7 @@ export default function FileStudyPage({ w, change }: {
             revision={selection.revision} change={changeSession} />}
         {selection.lesson.kind === "choice" && selection.session.kind === "choice" &&
           <ChoiceStudy key={course.id + selection.lesson.id + selection.revision.id} lesson={selection.lesson} session={selection.session}
-            revision={selection.revision} change={changeSession} />}
+            revision={selection.revision} revisions={course.revisions} change={changeSession} />}
         {selection.lesson.kind === "sort" && selection.session.kind === "sort" &&
           <SortStudy key={course.id + selection.lesson.id + selection.revision.id} lesson={selection.lesson} session={selection.session}
             revision={selection.revision} change={changeSession} />}

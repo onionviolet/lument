@@ -282,6 +282,11 @@
               "label": "就 · jiù",
               "rationale": "Nine is earlier than ten. 就 shows how early the opening seemed to the speaker.",
               "setting": 1
+            },
+            {
+              "id": "zai",
+              "label": "再 · zài",
+              "rationale": "再 puts a later step after an earlier one, like “then”. It does not compare the time with what you expected."
             }
           ]
         },
@@ -291,16 +296,141 @@
           "key": "cai",
           "options": [
             {
+              "id": "cai",
+              "label": "才 · cái",
+              "rationale": "Seven is later than six. 才 emphasizes the wait until the train arrived.",
+              "setting": -1
+            },
+            {
+              "id": "zai",
+              "label": "再 · zài",
+              "rationale": "再 puts a later step after an earlier one, like “then”. It does not compare the time with what you expected."
+            },
+            {
               "id": "jiu",
               "label": "就 · jiù",
               "rationale": "就 would make seven sound early, for example if the train was due at eight.",
+              "setting": 1
+            }
+          ]
+        },
+        {
+          "id": "class",
+          "prompt": "Class starts at nine. Mei walked in at eight. 梅八点___到教室了。",
+          "key": "jiu",
+          "options": [
+            {
+              "id": "ye",
+              "label": "也 · yě",
+              "rationale": "也 means “also”. It adds another person doing the same and says nothing about the hour compared with the plan."
+            },
+            {
+              "id": "cai",
+              "label": "才 · cái",
+              "rationale": "才 would fit if class started at seven and Mei did not come in until eight.",
+              "setting": -1
+            },
+            {
+              "id": "jiu",
+              "label": "就 · jiù",
+              "rationale": "Eight is before nine, so Mei was early. 就 marks that.",
+              "setting": 1
+            }
+          ]
+        },
+        {
+          "id": "dinner",
+          "prompt": "Dinner was at seven. Li arrived at half past eight. 他八点半___到。",
+          "key": "cai",
+          "options": [
+            {
+              "id": "jiu",
+              "label": "就 · jiù",
+              "rationale": "八点半 comes after seven, so 就 would sound early. It would fit if dinner were at ten.",
               "setting": 1
             },
             {
               "id": "cai",
               "label": "才 · cái",
-              "rationale": "Seven is later than six. 才 emphasizes the wait until the train arrived.",
+              "rationale": "Half past eight is later than seven. 才 stresses that Li came late.",
               "setting": -1
+            },
+            {
+              "id": "zai",
+              "label": "再 · zài",
+              "rationale": "再 puts a later step after an earlier one, like “then”. It does not say Li was late."
+            }
+          ]
+        },
+        {
+          "id": "shop",
+          "prompt": "The shop is supposed to open at ten. Today it opened at eleven. 商店十一点___开门。",
+          "key": "cai",
+          "options": [
+            {
+              "id": "cai",
+              "label": "才 · cái",
+              "rationale": "Eleven is later than ten, so 才 stresses the late opening.",
+              "setting": -1
+            },
+            {
+              "id": "ye",
+              "label": "也 · yě",
+              "rationale": "也 means “also”. It does not compare the opening with the posted hour."
+            },
+            {
+              "id": "jiu",
+              "label": "就 · jiù",
+              "rationale": "就 would make eleven sound early. It would fit if the shop were due at noon.",
+              "setting": 1
+            }
+          ]
+        },
+        {
+          "id": "flight",
+          "prompt": "Our flight was due at noon. It did not leave until four. 飞机四点___起飞。",
+          "key": "cai",
+          "options": [
+            {
+              "id": "zai",
+              "label": "再 · zài",
+              "rationale": "再 means “then” or “again”. It does not report a delay."
+            },
+            {
+              "id": "jiu",
+              "label": "就 · jiù",
+              "rationale": "就 would suit a flight due at six that left at four.",
+              "setting": 1
+            },
+            {
+              "id": "cai",
+              "label": "才 · cái",
+              "rationale": "Four is long after noon. 才 stresses how late the departure was.",
+              "setting": -1
+            }
+          ]
+        },
+        {
+          "id": "exact",
+          "prompt": "The meeting was set for ten. Dan arrived at ten. 他十点___到。",
+          "key": "plain",
+          "options": [
+            {
+              "id": "jiu",
+              "label": "就 · jiù",
+              "rationale": "就 would suggest Dan was early. He was on time.",
+              "setting": 1
+            },
+            {
+              "id": "cai",
+              "label": "才 · cái",
+              "rationale": "才 would suggest Dan was late. He was on time.",
+              "setting": -1
+            },
+            {
+              "id": "plain",
+              "label": "不加词 · neither",
+              "rationale": "Arriving exactly as planned needs neither word. You simply report the time."
             }
           ]
         }
@@ -334,6 +464,11 @@
               "label": "3/6 × 2/5",
               "rationale": "After a first star, two of the remaining five tickets have stars.",
               "setting": -1
+            },
+            {
+              "id": "mix",
+              "label": "3/6 × 2/6",
+              "rationale": "Two stars are left, but six tickets are not: the first ticket is gone, so five remain."
             }
           ]
         },
@@ -343,15 +478,116 @@
           "key": "put",
           "options": [
             {
+              "id": "put",
+              "label": "4/10 × 4/10",
+              "rationale": "Replacing the ticket restores all four stars and all ten tickets for the second draw.",
+              "setting": 1
+            },
+            {
+              "id": "mix",
+              "label": "4/10 × 4/9",
+              "rationale": "Four stars is right after returning the ticket, but then all ten tickets are back, not nine."
+            },
+            {
               "id": "keep",
               "label": "4/10 × 3/9",
               "rationale": "This would fit if you kept the first star out of the bag.",
               "setting": -1
+            }
+          ]
+        },
+        {
+          "id": "eight",
+          "prompt": "A bag holds 8 tickets and 3 have stars. After the first star is drawn, the second ticket comes from the 7 tickets left. What is the chance of two stars?",
+          "key": "keep",
+          "options": [
+            {
+              "id": "mix",
+              "label": "3/8 × 3/7",
+              "rationale": "Seven tickets is right, but the first star is gone, so only two stars remain."
             },
             {
               "id": "put",
-              "label": "4/10 × 4/10",
-              "rationale": "Replacing the ticket restores all four stars and all ten tickets for the second draw.",
+              "label": "3/8 × 3/8",
+              "rationale": "This needs all eight tickets back for the second draw. Only seven are left.",
+              "setting": 1
+            },
+            {
+              "id": "keep",
+              "label": "3/8 × 2/7",
+              "rationale": "One star and one ticket have left the bag. Two stars remain among seven tickets.",
+              "setting": -1
+            }
+          ]
+        },
+        {
+          "id": "twelve",
+          "prompt": "You draw from 12 tickets, 5 with stars. You read the first ticket and slide it back in before the second draw. What is the chance of two stars?",
+          "key": "put",
+          "options": [
+            {
+              "id": "keep",
+              "label": "5/12 × 4/11",
+              "rationale": "This fits only if the first star stays out. Here it goes back.",
+              "setting": -1
+            },
+            {
+              "id": "put",
+              "label": "5/12 × 5/12",
+              "rationale": "The ticket is back, so all five stars and all twelve tickets are available again.",
+              "setting": 1
+            },
+            {
+              "id": "mix",
+              "label": "5/12 × 4/12",
+              "rationale": "Four stars would mean a star left, but twelve tickets means it came back. Pick one rule."
+            }
+          ]
+        },
+        {
+          "id": "pair",
+          "prompt": "Nine tickets, three with stars. You pick two tickets together at once. What is the chance that both have stars?",
+          "key": "keep",
+          "options": [
+            {
+              "id": "keep",
+              "label": "3/9 × 2/8",
+              "rationale": "Picking a pair works like keeping the first out. After one star, two stars remain among eight tickets.",
+              "setting": -1
+            },
+            {
+              "id": "mix",
+              "label": "3/9 × 2/9",
+              "rationale": "Two stars is right, but nine tickets is not: one ticket is already in your hand."
+            },
+            {
+              "id": "put",
+              "label": "3/9 × 3/9",
+              "rationale": "This lets the same ticket be picked twice. Two picked together are two different tickets.",
+              "setting": 1
+            }
+          ]
+        },
+        {
+          "id": "single",
+          "prompt": "A drum holds 10 tickets and only one has a star. You draw twice, each time returning the ticket. What is the chance of two stars?",
+          "key": "put",
+          "options": [
+            {
+              "id": "mix",
+              "label": "1/10 × 1/9",
+              "rationale": "One in nine describes a bag of nine tickets, which is not this drum."
+            },
+            {
+              "id": "keep",
+              "label": "1/10 × 0/9",
+              "rationale": "This is for keeping the only star out. Then a second star is impossible. Here it goes back.",
+              "setting": -1
+            },
+            {
+              "id": "put",
+              "label": "1/10 × 1/10",
+              "rationale": "The star returns each time, so the chance stays one in ten for both draws.",
               "setting": 1
             }
           ]
