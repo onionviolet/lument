@@ -17,6 +17,10 @@ Weibao approved R1 and a joint R2/R3 start after the December 12 origins audit. 
 
 X2 question types landed in 76a4705. X1 and X3 have separate candidates. X4 first use, X5 linked folders, X6 human review and X7 navigation changes retain their separate scope. The existing Desk, reader, guide, exam and quick-set routes stay available. A new release, installation or migration requires a separate decision.
 
+## December 14 · UI rethink trial (proposal)
+
+Weibao asked on December 14 to rework the UI from the ground up and trim the excess. Branch `claude/lumen-ui-rethink-1214` adds a study shelf behind a reversible switch: `?shell=study`, or Settings, Layout. The classic sidebar stays the default. Comparison, frames, checks and decisions D1 to D5 are in [UI rethink](docs/UI-RETHINK-2026-12-14.md). None of it is adopted.
+
 ## Product outcome
 
 Bring material, reuse existing work, connect it to objectives, choose a useful explanation or representation, practice, receive feedback, return later and export everything. A quick set or standalone artifact must remain useful without creating a course, configuring an agent or enabling AI.

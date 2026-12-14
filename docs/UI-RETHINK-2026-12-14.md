@@ -1,0 +1,85 @@
+# Lumen UI rethink, December 14, 2026
+
+*Proposal by Claude (W-LUMEN2), 2026-12-14. Nothing here is a decision until Weibao says yes. Branch `claude/lumen-ui-rethink-1214`, cut from `b1f4914`. Synthetic profile only; the installed app was not touched.*
+
+His words, Dec 14 (codex:01a2719e, 00:39): "For lumen we can work on improving it from the groudns up for what itis? the UI still doesnt fit what is needed? we can trim the excess and more?" The relayed brief adds: open material simply, explore variations, practice, return to the same place, move setup and admin out of routine study, and keep quick sets, sources, backups and history reachable. His Dec 8 and Dec 12 lines keep the visual style, short rote familiarization and a simple flow.
+
+Look at [the compare sheet](assets/ui-rethink-2026-12-14/compare-1440.png) first.
+
+## Recommendation
+
+Try the **study shelf** as Lumen's shell. One shelf lists your material and where you were. The open material fills the page. Setup and upkeep sit behind one Workshop menu at the foot of the shelf. Built behind a reversible switch (`?shell=study`, or Settings, Layout). The classic sidebar is still the default.
+
+Action, result, next action, from a cold launch after checking Settings yesterday:
+
+1. Launch. The Mandarin lesson opens at item 3 of 12, where you left it. The classic shell reopens Settings.
+2. Click **Flip** beside a quick set. The first card is on screen. The classic route takes 4 clicks: Practice, the set, Flashcards, Start.
+3. Open **Workshop**, then **Settings and backup**. The first thing on that page is **Back to Study lab lessons**, which returns to item 3.
+
+## What was wrong with the current screens
+
+| # | Finding | Evidence |
+|---|---|---|
+| F1 | Today, the front door, shows no material. It is a grid of buttons that send you elsewhere: 33 controls on first launch, 41 with courses. | `before-1-launch`, `.local` stats |
+| F2 | Relaunch restores whatever page was last open, including Settings. Returning to "the same spot" breaks whenever admin was the last thing you touched. | walk: classic lands on "Settings & backup", shelf lands on "At the train station", Skim 3 / 12 |
+| F3 | Rote familiarization is four clicks from launch, through Practice and a mode chooser. | walk: 4 clicks classic, 1 shelf |
+| F4 | Two search boxes, three backup reminders (save bar, sidebar, Settings) and a header holding theme, avatar and Quick capture. Practice and Library hubs add tab rows over every page. | `before-*` frames |
+| F5 | There are three study surfaces: the classic shell, Desk behind `#desk` with its own root, and file study. Desk does the guide course best and cannot be reached from the sidebar. | `before-desk-course` |
+| F6 | Restoring a backup that contains the built-in sample courses into a profile that already has them duplicated all four samples. Seen on the shelf route; the restore code is unchanged, so this is probably older. Not checked on the classic route. | walk W5 `restoredCourses` |
+
+The incumbent does some things well, and the shelf keeps them: a file lesson keeps its item across a cold launch, the hash carries every position, and the parchment look and display type are liked ("The visual style is good").
+
+## Options compared on the same task
+
+Task: open the Mandarin lesson, skim to item 3, check a setting, relaunch the next day, then flip a quick set.
+
+| Option | Unit of work | Launch lands on | Quick set to first card | Wide formats (sort, tables) | Admin | Cost and risk |
+|---|---|---|---|---|---|---|
+| O0 Keep classic, apply the Dec 11 cut list | page in a hub | last page, including Settings | 3 to 4 clicks | full page, unchanged | sidebar foot | Cheapest. Keeps the hub structure he called too complex. |
+| **O1 Study shelf (built)** | a material and your place in it | last study place, never admin | 1 click (Flip) | full page, unchanged | one Workshop menu | Small change to `App.tsx`. Inner pages still carry their old chrome (F7). |
+| O2 Places as tabs | an open place (material plus position) | the tabs you left open | 1 to 2 clicks | full tab | a pinned Workbench tab | Adds a window manager he never asked for. Tab clutter fights "simple". |
+| O3 Variation atlas (unusual) | a pattern: question type, word family, contrast | atlas tile of the last material | 1 click, if lists cluster well | a tile zooms to full canvas | small corner menu | Closest to his "familiarizing of question types and possibilities". Needs pattern tagging that does not exist; a pasted list may cluster badly and break "works immediately". |
+| Desk (`#desk`, Dec 11) | a spot in a guide | last guide spot | not covered | panel widens | none (links back to Lumen) | Best guide-course page. A separate root with no quick sets, lessons or admin. |
+
+An unanchored pass (sonnet, given only his quotes and the before frames) proposed O1, O2 and O3 independently and recommended O1. Desk is treated as an incumbent here, not as the new idea.
+
+**Why O1.** It is the only option that opens a pasted list as fast as course material and never resumes into admin. It also keeps every existing page and format working. O3 is the most interesting, so its tile view could later become how a course page looks inside the shelf, not the shell itself.
+
+## What the shelf removes and where things went
+
+| Before | Now in the shelf |
+|---|---|
+| Today dashboard as the launch page | Launch resumes the last study place. Due counts sit at the top of the shelf. Today stays under Workshop, "Today overview". |
+| Practice and Library hubs with tab rows | Shelf sections: Lessons, Courses, Quick sets (with Flip), Reading and questions |
+| Header search, sidebar search | One **Find** (⌘K palette) |
+| Save bar, sidebar and Settings backup reminders | One dot on Workshop, with the status inside the menu. Settings still shows the full backup state. |
+| Theme and avatar header | Workshop, Dark theme |
+| Settings, Recently deleted, Progress, Make questions, Study guides, Learning studio, All courses | Workshop menu, each one click |
+| Set folders and grouping | "All sets and folders" link under Quick sets; the Group by toggle stays on that page |
+
+## Verification, scripted browser only
+
+Evidence level is scripted browser on a production build in headless Chrome with fresh contexts. No installed, native or human evidence exists.
+
+- Matched walk `.local/ui-rethink/walk.mjs` PASS: cold relaunch after Settings returns to Skim 3 / 12. Keyboard-only path: Workshop opens with focus on its first item, arrows move, Enter opens Settings, focus lands on main, Tab reaches "Back to Study lab lessons", Enter returns to 3 / 12, and Escape returns focus to Workshop.
+- Adjacent case: a quick set with no course, flipped and left, appears under Continue after relaunch and reopens the same flashcard session.
+- Recovery: download a complete backup through Workshop, then restore it into an empty profile through Workshop. Both synthetic courses return, and the file lesson returns at Skim 3 / 12.
+- Gates with the switch off: `vitest` 1328 passed, 11 skipped (3 new shelf tests). `npm run proof` exit 0, axe 0 violations. `rehearsal-studio-proof.mjs` 10/10 PASS.
+- Frames are distinct by hash. The Desk frame was retaken on its own document with `.desk-shelf` asserted, after the first capture wrongly showed file study.
+
+## Still open
+
+- **F7.** Inner pages keep their excess. A course opened from the shelf still shows course tabs, a course picker and browse buttons (`after-8-course-in-shelf`). The shelf trims only the outer shell.
+- Phone layout is CSS only and untested. The shelf stacks above the page under 760 px.
+- Installed and native routes, a VoiceOver pass, and his own look-over.
+- F6 needs a check on the classic route.
+
+## Decisions for Weibao
+
+| # | Question | Default if you say yes |
+|---|---|---|
+| D1 | Direction: study shelf (O1), tabs (O2), atlas (O3), or keep the classic shell with the cut list (O0)? | O1, still behind the switch, for a look-over on your Mac with your real lessons |
+| D2 | Bring Desk inside the shelf, so a guide course opens as Desk's outline, page and drill panel with no separate root? | Next slice. This removes the third surface (F5). |
+| D3 | Is Workshop the right home for Progress and history, and is Today overview worth keeping at all? | Keep both in Workshop until you say otherwise |
+| D4 | Trim the inner course page (F7): drop the course picker and browse buttons, and fold Readings, Cards and Quizzes into the shelf? | Proposal only, after D1 |
+| D5 | Make the shelf the default and retire the classic sidebar | Only after D1 and D2, with the classic proofs moved over |

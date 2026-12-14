@@ -21,4 +21,16 @@ Weibao, December 7, 2026
 - **Editable material.** An agent or a person can find existing work, prepare readable files, validate them and preview the result. Keep accepted revisions and private attempts distinct. Preserve offline study, personal backups and the option to study without an agent or account.
 - **A useful return.** Surface an unfinished task or a fresh related case. Tell me when I have seen it before. Preserve the difference between seeing, getting help, answering independently and answering later.
 
+## Later corrections in his words
+
+Recovered on December 14, 2026 from Codex and Claude user turns (topic search, user lines only). These record what he said. They add no new decisions.
+
+- Dec 1 (claude:478a8768): "the ui flow is very unintuivite and its hard to find or note where things are"
+- Dec 6 (claude:85577df1): "Rather than drills I want a study sheet to read over with rules and then examples of solved probles and problem types"
+- Dec 7 (codex:01a24f50): "make the course pages, reader, and practice screens feel like the same app? Keep the explore → drill → return flow working the way it does now."
+- Dec 12 (codex:01a26b9a): "'B visually, C behind the scenes, with A always available.' This makes the most sense, consider my usage a while ago, it was mostly for rote familiarization and memorization"
+- Dec 14 (codex:01a2719e): "For lumen we can work on improving it from the groudns up for what itis? the UI still doesnt fit what is needed? we can trim the excess and more?"
+
+Read together, the later lines keep the visual style, short rote familiarization and a simple flow, and ask to trim surfaces. The December 14 shell comparison is in [UI rethink](docs/UI-RETHINK-2026-12-14.md). It is a proposal.
+
 The [original set brief](ORIGINAL-QUIZLET-PROMPT.md), [course brief](FULL-LEARNING-WORKSPACE-BRIEF.md), [interactive activity ideas](AI-NATIVE-BRIEF.md) and [teaching guidance](docs/TEACHING-GUIDANCE.md) supply the background. The December 13 decision authorizes recovery and a combined R2/R3 start. It leaves specific later features, public delivery and wholesale replacement of existing routes open.
