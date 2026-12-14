@@ -1,19 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import { FileUp } from "lucide-react";
 import sample from "../../studio/examples/rehearsal/study-lab.course.json";
+import ChoiceStudy from "./ChoiceStudy";
+import tickets from "../../studio/examples/rehearsal/tickets.md?raw";
 import station from "../../studio/examples/rehearsal/train-station.md?raw";
 import dispatch from "../../studio/examples/rehearsal/dispatch-handoff.md?raw";
 import type { Workspace } from "../model";
 import { browserDownload } from "../storage";
 import {
-  acceptRevision, activeRecord, fileCourse, inFileCourse, latestRevision, prepareRevision,
+  acceptRevision, checkLessonKinds, activeRecord, openSession, fileCourse, inFileCourse, latestRevision, prepareRevision,
   saveSession, sessionSelection, sourceName, useLatestSort, type FileCourse, type FileSession, type Revision,
 } from "./course-file";
 import { meaningKey } from "./lesson";
 import { SortStudy, VocabularyStudy } from "./RehearsalStudio";
 import "./rehearsal.css";
 
-const sampleSources = { "train-station.md": station, "dispatch-handoff.md": dispatch };
+const sampleSources = { "tickets.md": tickets, "train-station.md": station, "dispatch-handoff.md": dispatch };
 let openingSample: Promise<Revision> | undefined;
 const openSample = () => openingSample ??= prepareRevision(sample, sampleSources).catch(error => {
   openingSample = undefined;
@@ -35,10 +37,17 @@ function changes(previous: Revision, next: Revision) {
         if (was && meaningKey(was) !== meaningKey(item)) keys++;
       }
     }
+    if (lesson.kind === "choice" && old?.kind === "choice") {
+      for (const q of lesson.questions) {
+        const was = old.questions.find(entry => entry.id === q.id);
+        if (was && was.key !== q.key) keys++;
+      }
+    }
     if (lesson.kind === "sort" && old?.kind === "sort" &&
         JSON.stringify(old.challenge.placements) !== JSON.stringify(lesson.challenge.placements)) keys++;
   }
   return {
+    changed: after.filter(l => prior.has(l.id) && JSON.stringify(l) !== JSON.stringify(prior.get(l.id))).map(l => l.title),
     added: after.filter(lesson => !prior.has(lesson.id)).length,
     removed: before.filter(lesson => !newer.has(lesson.id)).length, keys,
     sources: Object.entries(next.sources).filter(([name, text]) => previous.sources[name] !== text).length,
@@ -91,6 +100,7 @@ export default function FileStudyPage({ w, change }: {
         (sampleRecord?.id === value?.id ? sampleRecord : undefined);
       const base = saved && latestRevision(saved);
       const revision = await prepareRevision(value, { ...base?.sources, ...Object.fromEntries(texts) });
+      if (saved) checkLessonKinds(saved, revision);
       if (base?.id === revision.id && workspace.current.fileCourses?.some(entry => entry.id === value?.id)) {
         setNote("This exact revision is already saved.");
         return;
@@ -139,8 +149,13 @@ export default function FileStudyPage({ w, change }: {
     })),
   ] : [];
   const anotherRevision = !!latest && latest.id !== selection?.revision.id;
-  const selectable = selection?.session.kind === "sort" && selection.session.phase !== "drill" &&
-    lessons.some(lesson => lesson.id === selection.session.lesson && lesson.kind === "sort");
+  const successor = lessons.find(l => l.id === selection?.session.lesson && l.kind === selection.session.kind);
+  const selectable = successor && selection && selection.session.kind !== "vocabulary" && selection.session.phase !== "drill";
+  const pinnedDrafts = before && pending ? before.sessions.flatMap(session => {
+    if (session.kind !== "vocabulary" || !session.draft) return [];
+    const preview = sessionSelection({ ...before, latest: pending.revision.id, revisions: [...before.revisions, pending.revision] }, session.lesson);
+    return preview.revision.id !== pending.revision.id ? [preview.lesson.title] : [];
+  }) : [];
 
   return <div className="rehearsal">
     <div className="rehearsal-body">
@@ -155,7 +170,7 @@ export default function FileStudyPage({ w, change }: {
           if (files.length) void readFiles(files);
         }} />
         <button className="rehearsal-secondary" disabled={reading} onClick={() => fileInput.current?.click()}>
-          <FileUp size={17} aria-hidden /> {reading ? "Checking files…" : "Open course files"}
+          <FileUp size={17} aria-hidden /> {reading ? "Checking files…" : <span><span className="file-verb">Open course </span>files</span>}
         </button>
       </header>
       {error && <p role="alert" className="rehearsal-notice">{error} The saved course is still available.</p>}
@@ -164,7 +179,9 @@ export default function FileStudyPage({ w, change }: {
         <h2>Review {pending.revision.file.title}</h2>
         <p>{pending.revision.file.lessons.length} lessons · {Object.keys(pending.revision.sources).length} validated source files</p>
         {difference && <p>{difference.added} added lessons · {difference.removed} removed lessons · {difference.keys} changed answer keys · {difference.sources} changed source files</p>}
-        <p>Checks use the answer keys in this file. Saving keeps earlier source snapshots and unfinished sorts.</p>
+        {!!difference?.changed.length && <p>Edited lessons · {difference.changed.join(", ")}</p>}
+        {pinnedDrafts.length > 0 && <p>Finish your draft on the original passage in {pinnedDrafts.join(", ")}. The edited version opens after you finish.</p>}
+        <p>Checks use the answer keys in this file. Unfinished questions keep their original sources and keys.</p>
         <div className="row wrap">
           <button className="rehearsal-primary" onClick={accept}>Save course revision</button>
           <button onClick={() => setPending(undefined)}>Cancel review</button>
@@ -177,7 +194,7 @@ export default function FileStudyPage({ w, change }: {
             put(state => ({ ...state.fileCourses!.find(entry => entry.id === id)!, updated: Date.now() }));
           }}>{w.fileCourses!.map(entry => <option key={entry.id} value={entry.id}>{latestRevision(entry).file.title}</option>)}</select>
         </label>}
-        {lessonChoices.length > 3
+        {lessonChoices.length > 4
           ? <label className="rehearsal-selector">Course lesson
               <select value={course.selected} onChange={event => changeSession(sessionSelection(course, event.target.value).session)}>
                 {lessonChoices.map(lesson => <option key={lesson.id} value={lesson.id}>{lesson.title}</option>)}
@@ -188,20 +205,36 @@ export default function FileStudyPage({ w, change }: {
                 onClick={() => changeSession(sessionSelection(course, lesson.id).session)}>{lesson.title}</button>)}
             </div>}
         {anotherRevision && <div className="rehearsal-notice">
-          <p>{selection.session.kind === "sort" && selection.session.phase === "drill"
+          <p>{selection.session.kind === "vocabulary" && selection.session.draft ? "Finish your draft on the original passage before changing revisions." :
+            selection.session.kind === "sort" && selection.session.phase === "drill"
             ? "You’re finishing a sort on its original course revision." : "This session is on an earlier course revision."}</p>
           {selectable && <button onClick={() => {
             const saved = selection.session;
-            if (saved.kind !== "sort") return;
-            changeSession(useLatestSort(course, saved));
+            if (saved.kind === "sort") changeSession(useLatestSort(course, saved));
+            if (saved.kind === "choice") {
+              const next = openSession(latest, successor);
+              if (next.kind === "choice") changeSession({ ...next, attempts: saved.attempts, assisted: saved.phase === "worked" && saved.assisted });
+            }
           }}>Use latest revision</button>}
         </div>}
         {selection.lesson.kind === "vocabulary" && selection.session.kind === "vocabulary" &&
           <VocabularyStudy key={course.id + selection.lesson.id + selection.revision.id} lesson={selection.lesson} session={selection.session}
             revision={selection.revision} change={changeSession} />}
+        {selection.lesson.kind === "choice" && selection.session.kind === "choice" &&
+          <ChoiceStudy key={course.id + selection.lesson.id + selection.revision.id} lesson={selection.lesson} session={selection.session}
+            revision={selection.revision} change={changeSession} />}
         {selection.lesson.kind === "sort" && selection.session.kind === "sort" &&
           <SortStudy key={course.id + selection.lesson.id + selection.revision.id} lesson={selection.lesson} session={selection.session}
             revision={selection.revision} change={changeSession} />}
+        {course.id === sample.id && !lessons.some(l => l.kind === "choice") && !pending &&
+          <button className="rehearsal-secondary" onClick={() => {
+            const file = { ...latest.file, lessons: [...lessons, ...sample.lessons.filter(l => l.kind === "choice")] };
+            const extra = station.slice(station.indexOf("## Early or late?"));
+            const original = latest.sources["train-station.md"] ?? station;
+            void readFiles([new File([JSON.stringify(file)], sample.id + ".course.json"),
+              new File([original.includes("{#timing}") ? original : original + "\n\n" + extra], "train-station.md"),
+              new File([latest.sources["tickets.md"] ?? tickets], "tickets.md")]);
+          }}>Review new sample lessons</button>}
         <details className="rehearsal-authoring">
           <summary>Course authoring files</summary>
           <p>Edit the JSON and Markdown in a text editor. Keep IDs and source anchors stable. Open the changed files together to review the revision.</p>

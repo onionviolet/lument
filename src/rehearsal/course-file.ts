@@ -36,10 +36,23 @@ const sortingSchema = z.object({
   variants: z.array(board.extend({ id, label, reason: sentence })).min(2).max(8),
   challenge: board.extend({ id, prompt: sentence, reason: sentence }),
 });
+const choiceSchema = z.object({
+  kind: z.literal("choice"), id, title: label, source: ref,
+  model: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("timing"), hour: z.number().int().min(3).max(10) }),
+    z.object({ kind: z.literal("draw"), total: z.number().int().min(2).max(100),
+      marked: z.number().int().positive(), seed: z.number().int().min(1).max(0xffffffff) }),
+    z.object({ kind: z.literal("worked"), example: sentence }),
+  ]),
+  questions: z.array(z.object({
+    id, prompt: sentence, key: id,
+    options: z.array(named.extend({ rationale: sentence, setting: z.union([z.literal(-1), z.literal(1)]).optional() })).min(2).max(8),
+  })).min(1).max(80),
+});
 const courseSchema = z.object({
   schema: z.literal("lumen-file-course-1"), id, title: label,
   provenance: z.enum(["synthetic", "authored"]),
-  lessons: z.array(z.discriminatedUnion("kind", [vocabularySchema, sortingSchema])).min(1).max(30),
+  lessons: z.array(z.discriminatedUnion("kind", [vocabularySchema, sortingSchema, choiceSchema])).min(1).max(30),
 });
 const sourceBody = z.string().min(1).max(200_000);
 const fileSources = z.record(z.string().regex(sourceName), sourceBody);
@@ -57,7 +70,15 @@ const sortState = z.object({
   phase: z.enum(["worked", "drill", "checked"]), exposed: z.array(id), placements: placement,
   assisted: z.boolean(), attempts: z.array(sortAttempt),
 });
-const lessonState = z.discriminatedUnion("kind", [vocabularyState, sortState]);
+const choiceState = z.object({
+  kind: z.literal("choice"), lesson: id, revision: digestSchema,
+  setting: z.number().int().min(-2).max(2), trial: z.number().int().min(1).max(100),
+  phase: z.enum(["worked", "drill", "checked"]), question: id, answer: id.optional(), assisted: z.boolean(),
+  attempts: z.array(z.object({ revision: digestSchema, question: id, answer: id, assisted: z.boolean() })),
+});
+export type ChoiceLesson = z.infer<typeof choiceSchema>;
+export type ChoiceSession = z.infer<typeof choiceState>;
+const lessonState = z.discriminatedUnion("kind", [vocabularyState, sortState, choiceState]);
 const recordSchema = z.object({
   id, updated: z.number().finite(), latest: revisionSchema.shape.id,
   selected: id, revisions: z.array(revisionSchema).min(1), sessions: z.array(lessonState),
@@ -101,6 +122,17 @@ function validateContent(file: CourseFile, sources: Record<string, string>) {
       continue;
     }
     cite(lesson.source);
+    if (lesson.kind === "choice") {
+      if (lesson.model.kind === "draw" && lesson.model.marked >= lesson.model.total)
+        throw new Error("Leave at least one ticket unmarked.");
+      if (!unique(lesson.questions)) throw new Error("Question IDs must be unique.");
+      for (const q of lesson.questions) {
+        if (!unique(q.options) || !q.options.some(o => o.id === q.key) ||
+            new Set(q.options.map(o => o.label.normalize("NFKC").toLowerCase())).size !== q.options.length)
+          throw new Error("Use distinct options and a valid answer key for " + q.id + ".");
+      }
+      continue;
+    }
     if (!unique(lesson.categories) || !unique(lesson.variants)) throw new Error("Sorting category and variant IDs must be unique.");
     const categories = new Set(lesson.categories.map(category => category.id));
     for (const example of [...lesson.variants, lesson.challenge]) {
@@ -121,7 +153,7 @@ export async function prepareRevision(value: unknown, sourceFiles: Record<string
   const file = checked(courseSchema, value);
   const sources = checked(fileSources, sourceFiles);
   validateContent(file, sources);
-  const referenced = new Set(file.lessons.flatMap(lesson => lesson.kind === "sort"
+  const referenced = new Set(file.lessons.flatMap(lesson => lesson.kind !== "vocabulary"
     ? [lesson.source.split("#")[0]] : lesson.items.map(item => item.source.split("#")[0])));
   const used = Object.fromEntries(Object.entries(sources).filter(([name]) => referenced.has(name)).sort(([a], [b]) => a.localeCompare(b)));
   const [digest, sectionHashes] = await Promise.all([
@@ -142,10 +174,18 @@ export function fileCourse(revision: Revision, now = currentTime()): FileCourse 
     revisions: [revision], sessions: [], updated: now };
 }
 
+export function checkLessonKinds(saved: FileCourse, revision: Revision) {
+  for (const lesson of revision.file.lessons) {
+    if (saved.sessions.some(s => s.lesson === lesson.id && s.kind !== lesson.kind))
+      throw new Error("Use a new lesson ID for " + lesson.title + ". A different activity already has progress under this ID.");
+  }
+}
+
 export function acceptRevision(saved: FileCourse, revision: Revision, expected: string, now = currentTime()): FileCourse {
   if (saved.id !== revision.file.id) throw new Error("The course ID changed.");
   if (saved.latest === revision.id) return saved;
   if (saved.latest !== expected) throw new Error("The course changed while this copy was open. Reopen the files to review again.");
+  checkLessonKinds(saved, revision);
   let next = { ...saved, latest: revision.id, updated: now,
     revisions: saved.revisions.some(item => item.id === revision.id) ? saved.revisions : [...saved.revisions, revision] };
   // Keep removed lessons reachable while a session on their old revision exists.
@@ -156,8 +196,19 @@ export function acceptRevision(saved: FileCourse, revision: Revision, expected: 
   return next;
 }
 
+export type ChoiceAttempt = { revision: string; question: string; answer: string; assisted: boolean };
+
+/** Attempts are keyed by question ID across revisions (a session is one lesson). A repeat after any earlier check
+ * has seen that question's rationales, so it is never independent evidence. */
+export function recallOf(attempts: ChoiceAttempt[], question: string, checked: boolean) {
+  const earlier = (checked ? attempts.slice(0, -1) : attempts).filter((a) => a.question === question);
+  return { seen: earlier.length, earlierAssisted: earlier.some((a) => a.assisted) };
+}
+
 export function openSession(revision: Revision, lesson: FileLesson): FileSession {
   const base = { revision: revision.id, lesson: lesson.id, assisted: false };
+  if (lesson.kind === "choice") return { ...base, kind: "choice", setting: -1, trial: 1,
+    question: lesson.questions[0].id, phase: "worked", attempts: [] };
   return lesson.kind === "vocabulary"
     ? { ...base, kind: "vocabulary", progress: reopen(lesson), draft: "" }
     : { ...base, kind: "sort", variant: lesson.variants[0].id, phase: "worked",
@@ -174,7 +225,7 @@ export function sessionSelection(record: FileCourse, lessonId = record.selected)
   const old = saved && record.revisions.find(revision => revision.id === saved.revision);
   const priorLesson = old?.file.lessons.find(lesson => lesson.id === lessonId);
   const newest = latest.file.lessons.find(lesson => lesson.id === lessonId);
-  const pinned = saved?.kind === "sort" ||
+  const pinned = saved?.kind === "sort" || saved?.kind === "choice" ||
     !!saved && !!priorLesson && (!newest || newest.kind !== saved.kind);
   const revision = old && pinned ? old : latest;
   const lesson = revision.file.lessons.find(entry => entry.id === lessonId)!;
@@ -185,6 +236,7 @@ export function sessionSelection(record: FileCourse, lessonId = record.selected)
     const priorItem = priorLesson.items.find(item => item.id === saved.progress.current);
     const item = lesson.items.find(candidate => candidate.id === progress.current)!;
     const sameCue = !!old && priorItem?.id === item.id && vocabularyEvidence(priorItem, old) === vocabularyEvidence(item, revision);
+    if (!sameCue && (saved.draft || saved.progress.result) && old) return { revision: old, lesson: priorLesson, session: saved };
     return { revision, lesson, session: { ...saved, revision: revision.id,
       progress: sameCue ? progress : { ...progress, result: null },
       draft: sameCue ? saved.draft : "", assisted: sameCue ? saved.assisted : false } };
@@ -197,6 +249,8 @@ export function fileStudyResume(records?: FileCourse[]) {
   if (!record) return undefined;
   const { lesson, session } = sessionSelection(record);
   let place: string | undefined;
+  if (session.kind === "choice") place = session.phase === "worked" ? "Worked example" :
+    session.phase === "checked" ? "Answer feedback" : session.answer ? "Choice saved" : "Multiple choice";
   if (lesson.kind === "sort" && session.kind === "sort" && session.phase === "drill")
     place = `${Object.keys(session.placements).length} of ${lesson.challenge.tokens.length} placed`;
   if (lesson.kind === "vocabulary" && session.kind === "vocabulary") {
@@ -243,6 +297,17 @@ export function validFileCourse(value: unknown): value is FileCourse {
         if (![session.progress.current, ...session.progress.order, ...session.progress.again, ...(session.progress.repeat ?? [])].every(id => ids.has(id)) ||
             session.progress.order.length !== ids.size || new Set(session.progress.order).size !== ids.size ||
             session.progress.repeat !== null && !session.progress.repeat.includes(session.progress.current)) return false;
+      }
+      if (session.kind === "choice" && lesson.kind === "choice") {
+        const q = lesson.questions.find(q => q.id === session.question);
+        if (!q || (session.answer && !q.options.some(o => o.id === session.answer))) return false;
+        const last = session.attempts.at(-1);
+        if (session.phase === "checked" && (!session.answer || last?.revision !== session.revision ||
+          last.question !== q.id || last.answer !== session.answer || last.assisted !== session.assisted)) return false;
+        for (const a of session.attempts) {
+          const prior = record.revisions.find(r => r.id === a.revision)?.file.lessons.find(l => l.id === session.lesson);
+          if (prior?.kind !== "choice" || !prior.questions.find(q => q.id === a.question)?.options.some(o => o.id === a.answer)) return false;
+        }
       }
       if (session.kind === "sort" && lesson.kind === "sort") {
         if (!lesson.variants.some(variant => variant.id === session.variant) ||

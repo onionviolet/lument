@@ -1,0 +1,24 @@
+# What Lumen is for
+
+Weibao approved the recovered direction on December 13, 2026. This page records the product intent. [ROADMAP](ROADMAP.md) owns sequencing and [PROJECT](PROJECT.md) owns delivery status.
+
+> Go ahead and update our roadmap and user vision accordingly, recover the prior work and then start implementing R2 and R3 together, keeping the technically extravagant aspect in mindq
+
+## A lesson you can play
+
+Turn my own material into a course I can explore, practice and return to. A pasted list should work immediately. A full course can connect original passages, notes, explanations, activities, questions and later review. A short pass through familiar words is worthwhile even if I never start a test.
+
+Weibao, December 7, 2026
+
+> I want to explore the variations first, drill when I feel ready, then come back to the same spot.
+
+**Technically extravagant** means a learner can change the condition that matters and see the consequences together. Move the expected time while the actual arrival stays fixed. Watch the wording and explanation change. Put a ticket back and see both the next draw and the probability change. Keep the first action simple and the underlying material inspectable. These examples are implementation choices.
+
+## What to preserve
+
+- **Useful practice.** Show a worked example, let me compare nearby cases, and offer an independent question. Explain what makes a tempting alternative wrong here and when it would fit. Give me short mixed practice, recognition and optional deeper work. Match the task to the skill. A recognized method and an executed solution are different evidence.
+- **One course, several ways to learn.** Use the original text when it teaches best. Give a diagram, code trace, argument or conversation room when it helps. Keep source, place, selected variation and work in progress through a detour. Keep formal assessment feedback separate.
+- **Editable material.** An agent or a person can find existing work, prepare readable files, validate them and preview the result. Keep accepted revisions and private attempts distinct. Preserve offline study, personal backups and the option to study without an agent or account.
+- **A useful return.** Surface an unfinished task or a fresh related case. Tell me when I have seen it before. Preserve the difference between seeing, getting help, answering independently and answering later.
+
+The [original set brief](ORIGINAL-QUIZLET-PROMPT.md), [course brief](FULL-LEARNING-WORKSPACE-BRIEF.md), [interactive activity ideas](AI-NATIVE-BRIEF.md) and [teaching guidance](docs/TEACHING-GUIDANCE.md) supply the background. The December 13 decision authorizes recovery and a combined R2/R3 start. It leaves specific later features, public delivery and wholesale replacement of existing routes open.

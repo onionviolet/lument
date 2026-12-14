@@ -105,3 +105,11 @@ Don’t worry, we still have time.
 火车八点十分出发。
 
 The train leaves at eight ten.
+
+## Early or late? {#timing}
+
+The station dialogue says 我八点才找到检票口。 The speaker stresses having to wait until eight. The original does not specify an expected hour.
+
+In these authored variations, keep the actual time fixed. Expecting seven makes eight feel late (才). Expecting nine makes it feel early (就). If you just want to report a time, you can omit both.
+
+The speaker's attitude matters. These are examples of time expressions, not a rule for every use of either word.

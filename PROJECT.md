@@ -1,6 +1,6 @@
 # Lumen project state
 
-Lumen turns material into practice. A learner can read a passage, try a question, check the answer against its source and return later. Quick sets work without a course, an account or AI. The [product brief](ONE-SHOT-PROMPT.md) names the original requirements. The [coverage map](docs/ROADMAP-COVERAGE-2026-12-11.md#roadmap) owns the sequence.
+Lumen turns material into practice. A learner can read a passage, try a question, check the answer against its source and return later. Quick sets work without a course, an account or AI. The [product brief](ONE-SHOT-PROMPT.md) names the original requirements. The [user vision](USER-VISION.md) and [roadmap](ROADMAP.md) own the current direction and sequence.
 
 ## Authorization
 
@@ -15,6 +15,8 @@ On December 11, 2026, Weibao accepted the defaults for D1 through D5: "For Lumen
 | D5 | Keep the coverage map in the public repo. The planning ledger and untracked dated delivery records have private archive copies outside it. |
 
 Push, publication, paid providers, global installation and real learner-data migration require separate authorization. Keep credentials, profiles, backups and learner material out of Git. Use synthetic fixtures for checks. Importing real Itembank folders or using the old Itembank repo or provider memories for product direction requires Weibao's direction.
+
+On December 13 Weibao approved R1 recovery and the combined R2/R3 start in [the roadmap](ROADMAP.md). Private snapshots of the full-roadmap, recognition-drill and X1 Mandarin candidate sources were verified against 2,593 files. Prior worktrees remain intact. This is separate from the earlier unattended lane rules.
 
 ## Current state
 
@@ -35,7 +37,7 @@ Push, publication, paid providers, global installation and real learner-data mig
 
 The [P6 roadmap](ROADMAP.md#p6-local-file-study-december-12) owns the local integration of the December 12 pilot. The trial uses editable course and source files, immediate skim and small repeat queues, optional independent checks, and original-source detours. Desk and the established reading routes retain their existing responsibilities.
 
-Resume from **Today → Start file study** or **Resume file study**. The bundled course has the Mandarin station lesson and the synthetic dispatch sort. The [authoring guide](studio/examples/rehearsal/README.md) explains the editable formats. Run the browser proof with `node scripts/verify/rehearsal-studio-proof.mjs` after building, with receipts under `work/rehearsal/p6/`. Rehearsal records use the existing workspace database and travel in v12 backups. Proof covers the local browser build and the staged macOS route in a hidden WKWebView with synthetic data. The [delivery record](ROADMAP.md#p6-local-delivery-check) links the reproducible checks. System file-picker interaction, human acceptance and linked-folder intake remain open.
+Resume from **Today → Start file study** or **Resume file study**. The local R2/R3 build adds **Compare 才 and 就** and **Draw two tickets** alongside station vocabulary and the dispatch sort. Existing saved samples can review the additions. The file lessons use the shared single-choice grader with revision-pinned file history. The probability lesson reuses the recovered candidate’s paired simulation. The other recovered features remain separate. The [authoring guide](studio/examples/rehearsal/README.md) explains the editable formats. Run the browser proof with `node scripts/verify/rehearsal-studio-proof.mjs` after building, with receipts under `work/rehearsal/p6/`. Rehearsal records use the existing workspace database and travel in v12 backups. Proof covers the local browser build and the staged macOS route in a hidden WKWebView with synthetic data. The [delivery record](ROADMAP.md#p6-local-delivery-check) links the reproducible checks. System file-picker interaction, human acceptance and linked-folder intake remain open.
 
 ## Checks and open work
 
@@ -44,3 +46,11 @@ Run `npm test`. For a production build use `npm run build`. For the browser flow
 The coverage map's F2 records 1,296 tests passed, 9 skipped, 58/58 EMT browser checks and zero axe violations on `a266338`, before the reader-practice source landed. The Mac Pinyin Return check, a screen-reader pass, learner usability feedback and independent clinical review of EMT content remain open. [Dated evidence](docs/ROADMAP-COVERAGE-2026-12-11.md#where-it-stands)
 
 The full course graph, general artifact workbench, Anki import and scheduling bridge, and voice teach-back remain open. The exam-window default for take-homes, review authority for imported draft keys and the default quiz's blueprint-tag requirement remain owner questions. The [roadmap](ROADMAP.md) keeps the product constraints and proposals.
+
+## December 13 · first combined R2/R3 check
+
+Local branch `codex/lumen-r2-r3` from `65aca98`. The first file-study examples pair expected-time changes and ticket replacement with two authored cases each. A wrong answer can reopen the example under the condition where that choice fits. The second check can use a different case. The activity labels repeats after both cases. The trial keeps private attempts in the file course rather than duplicating them in global quiz history.
+
+The December 13 local build and 1,317 unit tests passed, with 11 skipped. The standard browser run passed 58 checks and reported zero Axe violations. A subsequent mobile header and selected-hour adjustment passed the build and the dedicated desktop and phone walkthrough, including focused Axe checks, offline interrupted choice, edited key, older sample upgrade, repeat queue, original sort and source return. The full standard run predates the layout adjustment. Reproduce the dedicated walk after building with `node scripts/verify/rehearsal-studio-proof.mjs`. The new lessons have browser evidence only. Native delivery, actual picker use, human review and delayed learning benefit remain open.
+
+R1 recovery is a private source snapshot for each of the three candidates, including untracked source and a SHA-256 manifest. The local archive is in the dated Lumen planning archive under `2026-12-13-recovery`. It excludes disposable builds, installed dependencies and learner profiles. Only the paired draw math has been brought into this slice. X1 Mandarin Desk, X3 method recognition and the broader candidate still need separate evaluation.

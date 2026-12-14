@@ -1,7 +1,21 @@
 # Lumen product direction
 
-<a id="sequence-and-acceptance-gates"></a>The [December 11 coverage map](docs/ROADMAP-COVERAGE-2026-12-11.md#roadmap) owns the sequence. [Project state](PROJECT.md) records what has landed and what the supervisor may merge.
+<a id="sequence-and-acceptance-gates"></a>The [user vision](USER-VISION.md) and December 13 sequence below guide new work. The [December 11 coverage map](docs/ROADMAP-COVERAGE-2026-12-11.md#roadmap) retains the Desk decisions and earlier evidence. [Project state](PROJECT.md) records what has landed and what the supervisor may merge.
 
+
+## December 13 · recovered direction
+
+Weibao approved R1 and a joint R2/R3 start after the December 12 origins audit. Keep the direct study path and existing navigation. The first two demonstrations below are implementation choices. The previous draft P7–P10 sequence is superseded.
+
+| Stage | Learner outcome | Next evidence |
+| --- | --- | --- |
+| R1 · Recover | Preserve the full-roadmap, recognition and Mandarin Desk work before reusing it. | Verified private source snapshots on December 13. Compare features individually on the current app. The archived work is not integrated as a whole. |
+| R2 · Everyday study, active | Skim and repeat, choose a multiple-choice problem from the lesson, understand a wrong option and return to the same example. | Pair with R3. Check a source detour, an interrupted response, an edit and backup restore. Then compare the recovered X3 method drill, matching and mixed practice. |
+| R3 · Interactive teaching, active | Change a condition and see the reasoning change. | Start with Mandarin timing and probability with and without replacement. Compare with static worked pairs and ask for an unseen choice later before claiming learning benefit. |
+| R4 · Course intelligence, future | Find the original, reuse suitable existing questions and expose gaps before drafting more. | Try an objective with both adequate coverage and a missing distinction. Revisit X5 if manual file selection gets in the way. |
+| R5 · Long-term learning, future | Return to a prior confusion with a different case and keep portable history. | Distinguish fresh items from repeats and assisted checks. Evaluate the recovered scheduling and Anki work before choosing an integration. |
+
+X2 question types landed in 76a4705. X1 and X3 have separate candidates. X4 first use, X5 linked folders, X6 human review and X7 navigation changes retain their separate scope. The existing Desk, reader, guide, exam and quick-set routes stay available. A new release, installation or migration requires a separate decision.
 
 ## Product outcome
 
@@ -69,3 +83,23 @@ The P6 closeout checks use the existing reader, the matched Desk guide and Lumen
 | Native resume after edit | Browser proof previously covered the transition. Native delivery needed an isolated launch and restart using the actual production frontend. | A staged macOS proof executable passed 17 checks in a hidden WKWebView with a fresh synthetic data store. It accepted a changed JSON and Markdown pair, cold-reopened the partial sort on its earlier revision, checked it against that revision, and opened the new case separately. The proof exercises the file input handler with synthetic File objects. The system file picker and human interaction are outside that receipt. The installed executable checksum and frontmost app matched before and after the run. |
 
 Browser walk after a production build runs with `node scripts/verify/rehearsal-studio-proof.mjs`. To stage the native proof, build with `npx tauri build --features proof --no-bundle --config src-tauri/tauri.proof.conf.json` and run `node scripts/verify/tauri-file-study-proof.mjs`. Pass an executable path if using a separate Cargo target. The native test refuses a binary without the proof identity and background mode. Run logs and install checksum confirmation are under `work/rehearsal/delivery/`.
+
+### December 13, 2026 · Claude handoff
+
+Originating Codex thread `01a26c0c-848a-7e12-a9a8-85832f625a83`, coordination thread `01a2719e-1507-7e92-a43f-1d11361d68db`. [Weibao’s goal](USER-VISION.md) is “I want to explore the variations first, drill when I feel ready, then come back to the same spot.” R1 preserved three candidates. R2/R3 pair Mandarin timing and recovered ticket simulation with multiple choice. See [origins and transcript references](docs/LUMEN-ORIGINS-AND-DIRECTION-2026-12-12.md) and [delivery record](PROJECT.md).
+
+Use `/Users/weiwei/.codex/worktrees/9fad/lumen`, branch `codex/lumen-r2-r3`, HEAD `65aca98`, fetched main `03d5cdd`. All 18 R2/R3 paths are local, unstaged and unpushed. Modified here are PROJECT.md, ROADMAP.md, scripts/verify/rehearsal-studio-proof.mjs, src/rehearsal/{FileStudyPage.tsx, RehearsalStudio.tsx, course-file.ts, course-file.test.ts, rehearsal.css} and studio/examples/rehearsal/{README.md, study-lab.course.json, train-station.md}. New are USER-VISION.md, src/rehearsal/{ChoiceStudy.tsx, OriginalSource.tsx, choice.css, draw.ts, draw.test.ts} and studio/examples/rehearsal/tickets.md.
+
+Preserve the overlapping follow-up edits and ignored `work/rehearsal/p6/dec13-corrections.patch`. Reverse dry-check passed, so its changes are already present. Do not reapply. They retain checked vocabulary feedback on the old passage, carry help across revision adoption and prevent button contrast loss. The later `work/rehearsal/p6/contrast2.log` records eight browser passes. Earlier `work/r23/` totals predate those edits. No preview or proof listener on 5266–5268 or 5192 at handoff. No implementation process left running by this thread. Installed R2/R3, picker use and learner benefit remain unverified. P6 staged native proof covers only the earlier route.
+
+**Proposed audit, not a new decision.** Check transcripts and implementation quality even where tests pass. Compare Itembank’s distractor reasoning and the original interactive ambition with this observable test. Get help, edit the source, reopen offline and verify the original attempt stays assisted. Then change the deciding fact in an unseen problem, hide the worked answer and check whether the learner can choose independently and return to the same spot. Browser automation can verify labels and recovery. Installed delivery needs a separate check, and transfer needs an actual learner.
+
+### Claude coordinator, 2026-12-13
+
+Cause: ChoiceStudy counted prior attempts per revision (`prior`/`fresh`/`next`), so a repeat of a question already explained was labeled "Answered without help." after an edit or on the second pass. Attempts persist across adopt-latest (FileStudyPage `Use latest revision` copies `saved.attempts`), but the label and the fresh-question pick ignored them.
+
+Change: `recallOf` in `src/rehearsal/course-file.ts` keys attempts by question ID across revisions (a session is one lesson). `src/rehearsal/ChoiceStudy.tsx` picks a fresh question across all revisions and labels a repeat "Seen before[, after help]. Not counted as independent." The stored attempt shape and scoring are unchanged.
+
+Changed files: `src/rehearsal/course-file.ts`, `src/rehearsal/ChoiceStudy.tsx`, `src/rehearsal/course-file.test.ts` (new adopt-latest repeat test), `scripts/verify/rehearsal-studio-proof.mjs` (new repeat step; first-attempt "Answered without help" lines stay valid). Evidence: Vitest 1318 passed, 11 skipped; `npm run build` passed; `rehearsal-studio-proof.mjs` all journeys PASS headless. Not committed.
+
+Remains: transfer probe content with more questions and 3+ options, native proof extension, installed delivery (all need Weibao's yes or later work).

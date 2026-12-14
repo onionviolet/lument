@@ -255,6 +255,108 @@
         },
         "reason": "The case goes North because it has the only blue tag. The gold envelope and parcel go South."
       }
+    },
+    {
+      "kind": "choice",
+      "id": "timing",
+      "title": "Compare 才 and 就",
+      "source": "train-station.md#timing",
+      "model": {
+        "kind": "timing",
+        "hour": 8
+      },
+      "questions": [
+        {
+          "id": "library",
+          "prompt": "The library was supposed to open at ten. To my surprise, it opened at nine. 图书馆九点___开门了。",
+          "key": "jiu",
+          "options": [
+            {
+              "id": "cai",
+              "label": "才 · cái",
+              "rationale": "才 would emphasize a delay. It would fit if the library normally opened at eight and kept us waiting.",
+              "setting": -1
+            },
+            {
+              "id": "jiu",
+              "label": "就 · jiù",
+              "rationale": "Nine is earlier than ten. 就 shows how early the opening seemed to the speaker.",
+              "setting": 1
+            }
+          ]
+        },
+        {
+          "id": "train",
+          "prompt": "We expected the train at six. We waited until seven. 火车七点___到。",
+          "key": "cai",
+          "options": [
+            {
+              "id": "jiu",
+              "label": "就 · jiù",
+              "rationale": "就 would make seven sound early, for example if the train was due at eight.",
+              "setting": 1
+            },
+            {
+              "id": "cai",
+              "label": "才 · cái",
+              "rationale": "Seven is later than six. 才 emphasizes the wait until the train arrived.",
+              "setting": -1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "choice",
+      "id": "tickets",
+      "title": "Draw two tickets",
+      "source": "tickets.md#replacement",
+      "model": {
+        "kind": "draw",
+        "total": 5,
+        "marked": 2,
+        "seed": 571
+      },
+      "questions": [
+        {
+          "id": "keep",
+          "prompt": "Three of six tickets have stars. You draw two without returning the first. Which calculation gives the chance of two stars?",
+          "key": "keep",
+          "options": [
+            {
+              "id": "put",
+              "label": "3/6 × 3/6",
+              "rationale": "This works when you return the first ticket. Then all six are available again.",
+              "setting": 1
+            },
+            {
+              "id": "keep",
+              "label": "3/6 × 2/5",
+              "rationale": "After a first star, two of the remaining five tickets have stars.",
+              "setting": -1
+            }
+          ]
+        },
+        {
+          "id": "return",
+          "prompt": "Four of ten tickets have stars. You put the first ticket back and mix before drawing again. What is the chance of two stars?",
+          "key": "put",
+          "options": [
+            {
+              "id": "keep",
+              "label": "4/10 × 3/9",
+              "rationale": "This would fit if you kept the first star out of the bag.",
+              "setting": -1
+            },
+            {
+              "id": "put",
+              "label": "4/10 × 4/10",
+              "rationale": "Replacing the ticket restores all four stars and all ten tickets for the second draw.",
+              "setting": 1
+            }
+          ]
+        }
+      ]
     }
   ]
 }

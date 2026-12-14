@@ -2,7 +2,22 @@
 
 Open Lumen from the normal app URL and choose **Start file study** on Today. The bundled study course opens on its first Mandarin cue. Switch to **Sort a dispatch handoff** to move through the worked tag variants and try the separate sorting prompt.
 
-**Open course files** accepts one `.course.json` manifest and its Markdown sources. [study-lab.course.json](study-lab.course.json), [train-station.md](train-station.md) and [dispatch-handoff.md](dispatch-handoff.md) form a complete example. You can also download a saved course's authored files from **Course authoring files**. Those downloads contain material and answer keys. A workspace backup carries private progress alongside its source snapshots.
+**Open course files** accepts one `.course.json` manifest and its Markdown sources. [study-lab.course.json](study-lab.course.json), [train-station.md](train-station.md), [dispatch-handoff.md](dispatch-handoff.md) and [tickets.md](tickets.md) form a complete example. You can also download a saved course's authored files from **Course authoring files**. Those downloads contain material and answer keys. A workspace backup carries private progress alongside its source snapshots.
+
+## Worked comparisons and multiple choice
+
+Select **Compare 才 and 就**. Move the expected time across eight, then choose **Try multiple choice**. For **Draw two tickets**, switch the replacement rule and inspect one of 100 paired simulations. The lime cells are pairs with two stars. Change the rule while keeping the same pair selected to compare outcomes. If your saved sample predates these activities, choose **Review new sample lessons** before saving the update.
+
+A `choice` lesson has a stable ID, title, source anchor, worked model and one or more questions. For an ordinary question set use a model such as `{"kind":"worked","example":"A square has four equal sides and four right angles."}`. The two interactive models in the example accept the following data.
+
+| Model | Controls |
+| --- | --- |
+| `timing` | Set the actual arrival `hour` from 3 to 10. The expected time can move two hours in either direction. The Chinese examples are authored variants. |
+| `draw` | Set `total` to 2 through 100, `marked` to at least one and less than the total, and `seed` to an integer from 1 through 4294967295. The same seed replays the same pairs. |
+
+Give each question an `id`, `prompt`, `key` and two to eight distinct options. Each option needs an `id`, `label` and `rationale`. The key names one option. Explain when a tempting alternative would fit. An optional `setting` of -1 or 1 lets a learner revisit the example with that condition after a miss. For timing it means expect an hour earlier or later. For tickets it means keep out or put back.
+
+Check the examples, answers and citations before sharing. Validation checks structure. It cannot certify teaching accuracy. Attempts use the shared multiple-choice grader and stay in file study history. Opening the source during a question or going back for help marks the check as assisted. The original revision stays available for an interrupted question. Save a private workspace backup for personal history. Authoring downloads include keys and exclude learner responses.
 
 ## Editable contract
 
