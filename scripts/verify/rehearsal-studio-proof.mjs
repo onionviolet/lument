@@ -269,6 +269,38 @@ async function transferJourney() {
   } finally { await context.close(); }
 }
 
+async function phoneReachJourney() {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  page.setDefaultTimeout(7000);
+  const inView = name => expect(button(page, name)).toBeInViewport({ ratio: 1 });
+  try {
+    await openCourse(page);
+    await selectLesson(page, "Compare 才 and 就");
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await inView("Try multiple choice");
+    // The lab holds the hour fixed and the selected 8:00 says it is both the actual and the expected time.
+    await page.getByRole("button", { name: /^8:00/ }).tap();
+    await expect(page.getByRole("button", { name: "8:00 Actual · Expected" })).toBeVisible();
+    await button(page, "Try multiple choice").tap();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await inView("Check answer");
+    // Each radio sits beside its option text, not above it, so three options leave the action in reach.
+    const radio = await page.getByRole("radio").first().boundingBox();
+    const text = await page.locator(".choice-lab label span").first().boundingBox();
+    expect(text.x).toBeGreaterThan(radio.x + radio.width - 1);
+    expect(text.y).toBeLessThan(radio.y + radio.height);
+    await page.getByRole("radio").first().check();
+    await inView("Check answer");
+    await button(page, "Check answer").tap();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await inView("Return to example");
+    await capture(page, "27-phone-actions-within-reach");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    console.log("PASS Phone: Try multiple choice, Check answer and Return to example are on screen without scrolling; 8:00 reads Actual and Expected.");
+  } finally { await context.close(); }
+}
+
 async function choiceJourney() {
   const context = await browser.newContext({ viewport });
   const page = await context.newPage();
@@ -629,6 +661,7 @@ async function phone() {
 try {
   await choiceJourney();
   await transferJourney();
+  await phoneReachJourney();
   await upgradeJourney();
   await journey();
   await compareDesk();

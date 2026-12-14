@@ -64,7 +64,7 @@ function Timing({
             onClick={() => set(n)}
           >
             <span>{hour + n}:00</span>
-            <small>{n === 0 ? "Actual" : offset === n ? "Expected" : ""}</small>
+            <small>{n === 0 ? (offset === 0 ? "Actual · Expected" : "Actual") : offset === n ? "Expected" : ""}</small>
           </button>
         ))}
       </div>

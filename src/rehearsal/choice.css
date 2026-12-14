@@ -115,7 +115,8 @@
 }
 .choice-lab label {
   display: flex;
-  align-items: baseline;
+  flex-direction: row; /* the global label rule stacks, which put each radio above its text */
+  align-items: flex-start;
   gap: 12px;
   background: #ffffff10;
   padding: 15px;
@@ -176,3 +177,17 @@
   color: var(--studio-ink);
 }
 .ticket-lab input[type="range"] { margin-top: 12px; }
+
+/* On a phone the primary action sat below the first screen, and a three-option drill pushed Check answer further
+   down. Keep the controls row within reach. It only overlays content that would otherwise be off screen. */
+@media (max-width: 700px) {
+  .choice-lab .rehearsal-controls {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    margin-top: 0;
+    padding: 10px 0 calc(10px + env(safe-area-inset-bottom, 0px));
+    background: var(--studio-paper);
+    border-top: 1px solid var(--studio-line);
+  }
+}
