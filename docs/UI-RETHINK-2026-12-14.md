@@ -61,7 +61,7 @@ An unanchored pass (sonnet, given only his quotes and the before frames) propose
 
 Evidence level is scripted browser on a production build in headless Chrome with fresh contexts. No installed, native or human evidence exists.
 
-- Matched walk `.local/ui-rethink/walk.mjs` PASS: cold relaunch after Settings returns to Skim 3 / 12. Keyboard-only path: Workshop opens with focus on its first item, arrows move, Enter opens Settings, focus lands on main, Tab reaches "Back to Study lab lessons", Enter returns to 3 / 12, and Escape returns focus to Workshop.
+- Matched walk `scripts/verify/study-shelf-walk.mjs` PASS (run after `npm run build`). With the admin-skip on relaunch removed, the same walk fails with "Settings & backup" where "At the train station" was expected. Walk details: cold relaunch after Settings returns to Skim 3 / 12. Keyboard-only path: Workshop opens with focus on its first item, arrows move, Enter opens Settings, focus lands on main, Tab reaches "Back to Study lab lessons", Enter returns to 3 / 12, and Escape returns focus to Workshop.
 - Adjacent case: a quick set with no course, flipped and left, appears under Continue after relaunch and reopens the same flashcard session.
 - Recovery: download a complete backup through Workshop, then restore it into an empty profile through Workshop. Both synthetic courses return, and the file lesson returns at Skim 3 / 12.
 - Gates with the switch off: `vitest` 1328 passed, 11 skipped (3 new shelf tests). `npm run proof` exit 0, axe 0 violations. `rehearsal-studio-proof.mjs` 10/10 PASS.
