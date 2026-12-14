@@ -4,7 +4,7 @@ import { exportBackup, readBackup } from "../backup";
 import { blank } from "../model";
 import { merge } from "../storage";
 import {
-  acceptRevision, attemptPrint, fileCourse, latestRevision, manuscript, openSession, prepareRevision, recallOf, shuffledOptions,
+  acceptRevision, attemptPrint, fileCourse, fileStudyResume, latestRevision, manuscript, openSession, prepareRevision, recallOf, shuffledOptions,
   saveSession, sessionSelection, useLatestSort, vocabularyEvidence, type FileCourse, type SortSession, type VocabularySession,
 } from "./course-file";
 import { observe, tally } from "./lesson";
@@ -222,4 +222,17 @@ it("keeps the sample lessons answerable, with three or more options and a key th
     expect(qs.every((q) => q.options.length >= 3)).toBe(true);
     expect(new Set(qs.map((q) => q.options.findIndex((o) => o.id === q.key))).size).toBeGreaterThan(1);
   }
+});
+
+it("names the explored variation on the resume card so the learner knows which spot comes back", async () => {
+  const start = await fresh();
+  const at = (lesson: string, setting: number) => {
+    const { session } = sessionSelection(start, lesson);
+    if (session.kind !== "choice") throw Error("Expected multiple choice");
+    return fileStudyResume([saveSession(start, { ...session, setting }, 5)]);
+  };
+  expect(at("timing", 1)?.place).toBe("Worked example · expecting 9:00");
+  expect(at("timing", -2)?.place).toBe("Worked example · expecting 6:00");
+  expect(at("tickets", 1)?.place).toBe("Worked example · ticket put back");
+  expect(at("tickets", -1)?.place).toBe("Worked example · first ticket kept out");
 });

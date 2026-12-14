@@ -134,6 +134,14 @@ async function transferJourney() {
     await expect(lab).toContainText("4/25");
     await click("Keep the first out");
     await expect(lab).toContainText("2/20");
+    await click("Put it back");
+    await saved(page);
+    await page.getByText("Today", { exact: true }).first().click();
+    await expect(page.locator("#today-file-position")).toContainText("Worked example · ticket put back");
+    await click("Resume file study");
+    await expect(lab).toContainText("4/25");
+    await click("Keep the first out");
+    await expect(lab).toContainText("2/20");
     await click("Try multiple choice");
     const [keep] = tickets.questions;
     await expect(stem()).toHaveText(keep.prompt);

@@ -303,7 +303,11 @@ export function fileStudyResume(records?: FileCourse[]) {
   if (!record) return undefined;
   const { lesson, session } = sessionSelection(record);
   let place: string | undefined;
-  if (session.kind === "choice") place = session.phase === "worked" ? "Worked example" :
+  if (session.kind === "choice" && lesson.kind === "choice" && session.phase === "worked") {
+    const m = lesson.model;
+    place = m.kind === "timing" ? `Worked example · expecting ${m.hour + session.setting}:00`
+      : m.kind === "draw" ? `Worked example · ${session.setting > 0 ? "ticket put back" : "first ticket kept out"}` : "Worked example";
+  } else if (session.kind === "choice") place = session.phase === "worked" ? "Worked example" :
     session.phase === "checked" ? "Answer feedback" : session.answer ? "Choice saved" : "Multiple choice";
   if (lesson.kind === "sort" && session.kind === "sort" && session.phase === "drill")
     place = `${Object.keys(session.placements).length} of ${lesson.challenge.tokens.length} placed`;
