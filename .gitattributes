@@ -1,3 +1,6 @@
+# Check out every text file with LF on all platforms. Vitest fails on CRLF after a #! line, and golden prints compare bytes.
+* text=auto eol=lf
+
 scripts/import/itembank-to-lumen.mjs text eol=lf
 scripts/import/emt/emt-batches.mjs text eol=lf
 src/__snapshots__/formats.characterization.test.ts.snap text eol=lf
