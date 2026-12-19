@@ -250,7 +250,7 @@ export function SourcesPage(p: SourcesPageProps) {
         openSet={openSet}
       />
     ) : <>
-    {!sourceId && !noteId && <StudyFiles key={courseId ?? ""} w={w} initialCourseId={courseId} change={external} open={openStudyFile} read={openSource} folderImport={folderImport} folderImportDone={() => setFolderImport(undefined)} />}
+    {!sourceId && !noteId && <StudyFiles key={`files:${courseId ?? ""}`} w={w} initialCourseId={courseId} change={external} open={openStudyFile} read={openSource} folderImport={folderImport} folderImportDone={() => setFolderImport(undefined)} />}
     <ReadingReview drafts={w.readingImports ?? []} courses={w.courses} decide={(id, accept) => {
       if (!allowed()) return;
       external((current) => decideReadingImport(current, id, accept));
@@ -273,13 +273,7 @@ export function SourcesPage(p: SourcesPageProps) {
       } : undefined}
       onAddCourseSource={courseId ? () => beginCapture(true) : undefined}
       onPageChange={setSourcePage}
-      key={
-        (courseId || "") +
-        (sourceId || "") +
-        (sourceRevision || "") +
-        (assignmentId || "") +
-        (noteId || "")
-      }
+      key={JSON.stringify(["sources", courseId, sourceId, sourceRevision, assignmentId, noteId])}
       onNoteClose={() => setNoteId(undefined)}
       initialNoteId={noteId}
       initialRevision={sourceRevision}
