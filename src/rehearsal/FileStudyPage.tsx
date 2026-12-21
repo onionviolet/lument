@@ -152,6 +152,7 @@ export default function FileStudyPage({ w, change }: {
 
   function changeSession(session: FileSession) {
     if (!course) return;
+    setNote("");
     put(state => saveSession(state.fileCourses?.find(entry => entry.id === course.id) ?? course, session));
   }
 
@@ -212,22 +213,24 @@ export default function FileStudyPage({ w, change }: {
         </div>
       </section>}
       {course && selection && latest && <>
-        {(w.fileCourses?.length ?? 0) > 1 && <label className="rehearsal-selector">Course
-          <select value={course.id} onChange={event => {
-            const id = event.target.value;
-            put(state => ({ ...state.fileCourses!.find(entry => entry.id === id)!, updated: Date.now() }));
-          }}>{w.fileCourses!.map(entry => <option key={entry.id} value={entry.id}>{latestRevision(entry).file.title}</option>)}</select>
-        </label>}
-        {lessonChoices.length > 4
-          ? <label className="rehearsal-selector">Course lesson
-              <select value={course.selected} onChange={event => changeSession(sessionSelection(course, event.target.value).session)}>
-                {lessonChoices.map(lesson => <option key={lesson.id} value={lesson.id}>{lesson.title}</option>)}
-              </select>
-            </label>
-          : <div className="rehearsal-lesson-nav" role="group" aria-label="Course lessons">
-              {lessonChoices.map(lesson => <button key={lesson.id} aria-current={lesson.id === course.selected ? "page" : undefined}
-                onClick={() => changeSession(sessionSelection(course, lesson.id).session)}>{lesson.title}</button>)}
-            </div>}
+        <div className="rehearsal-switch">
+          {(w.fileCourses?.length ?? 0) > 1 && <label className="rehearsal-selector">Course
+            <select value={course.id} onChange={event => {
+              const id = event.target.value;
+              put(state => ({ ...state.fileCourses!.find(entry => entry.id === id)!, updated: Date.now() }));
+            }}>{w.fileCourses!.map(entry => <option key={entry.id} value={entry.id}>{latestRevision(entry).file.title}</option>)}</select>
+          </label>}
+          {lessonChoices.length > 4
+            ? <label className="rehearsal-selector">Course lesson
+                <select value={course.selected} onChange={event => changeSession(sessionSelection(course, event.target.value).session)}>
+                  {lessonChoices.map(lesson => <option key={lesson.id} value={lesson.id}>{lesson.title}</option>)}
+                </select>
+              </label>
+            : <div className="rehearsal-lesson-nav" role="group" aria-label="Course lessons">
+                {lessonChoices.map(lesson => <button key={lesson.id} aria-current={lesson.id === course.selected ? "page" : undefined}
+                  onClick={() => changeSession(sessionSelection(course, lesson.id).session)}>{lesson.title}</button>)}
+              </div>}
+        </div>
         {anotherRevision && <div className="rehearsal-notice">
           <p>{selection.session.kind === "vocabulary" && selection.session.draft ? "Finish your draft on the original passage before changing revisions." :
             selection.session.kind === "sort" && selection.session.phase === "drill"

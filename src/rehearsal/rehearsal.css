@@ -42,6 +42,9 @@
   gap: 16px 24px;
   margin-block-end: 16px;
 }
+/* Course and lesson pickers share a row, so the study card and its actions fit a laptop window. */
+.rehearsal-switch { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 20px; }
+.rehearsal-switch .rehearsal-selector select { max-width: 320px; }
 .rehearsal-heading p {
   display: flex;
   align-items: center;
@@ -345,7 +348,10 @@
 
 @media (max-width: 700px) {
   .rehearsal-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; margin-bottom: 8px; }
-  .rehearsal-heading p { font-size: 12px; margin-bottom: 3px; }
+  /* Course and lesson pickers share a row, so the study card and its actions fit a laptop window. */
+.rehearsal-switch { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 20px; }
+.rehearsal-switch .rehearsal-selector select { max-width: 320px; }
+.rehearsal-heading p { font-size: 12px; margin-bottom: 3px; }
   .rehearsal-heading h1 { font-size: 23px; overflow-wrap: anywhere; }
   .rehearsal-heading button.rehearsal-secondary { padding: 4px; }
   .rehearsal-heading .file-verb { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -355,3 +361,4 @@
   .choice-lab .rehearsal-card-bar button { white-space: nowrap; padding-inline: 8px; }
   .choice-lab .rehearsal-card-bar h2 { font-size: 16px; }
 }
+.rehearsal .choice-lab .rehearsal-card:has(> .worked-text) { min-height: 0; }

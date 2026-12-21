@@ -369,7 +369,7 @@ export default function ChoiceStudy(props: Props) {
           ) : model.kind === "draw" ? (
             <Tickets {...props} />
           ) : (
-            <p>{model.example}</p>
+            <p className="worked-text">{model.example}</p>
           )
         ) : (
           <fieldset disabled={checked}>
