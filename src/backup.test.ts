@@ -65,12 +65,15 @@ describe("zip", () => {
     const { execFileSync } = await node("node:child_process"),
       { mkdtempSync, readFileSync, rmSync, writeFileSync } = await node("node:fs"),
       { platform, tmpdir } = await node("node:os"),
+      { env } = await node("node:process"),
       { join } = await node("node:path");
     const dir = mkdtempSync(join(tmpdir(), "lumen-zip-"));
     try {
       const file = join(dir, "b.zip");
       writeFileSync(file, await bytes(zip));
-      if (platform() === "win32") execFileSync("tar.exe", ["-xf", file, "-C", dir]);
+      // Use Windows' own bsdtar by path: Git Bash puts GNU tar, which cannot read zips, first on PATH.
+      if (platform() === "win32")
+        execFileSync(join(env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe"), ["-xf", file, "-C", dir]);
       // macOS's bundled unzip misdecodes UTF-8 entry names. bsdtar honors the ZIP flag.
       else if (platform() === "darwin") execFileSync("bsdtar", ["-xf", file, "-C", dir]);
       else execFileSync("unzip", [file, "-d", dir]);
