@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { acceptRevision, fileCourse, latestRevision, prepareRevision, saveSession, sessionSelection, vocabularyEvidence, type VocabularySession } from "./course-file";
+import { acceptRevision, fileCourse, latestRevision, nextCase, prepareRevision, saveSession, sessionSelection, vocabularyEvidence, type ChoiceSession, type VocabularySession } from "./course-file";
 import { matchesMeaning, observe, tally } from "./lesson";
 import { noteCourse } from "./note-lesson";
 
@@ -61,4 +61,36 @@ it("opens a note without blanks, splits long word lists and names what is wrong"
   await expect(noteCourse("plain.md", "# Plain\n\nNo marks.")).rejects.toThrow(/no \{\{word/);
   await expect(noteCourse("a.md", note.replace("| 出发, 车站", "| 飞机"))).rejects.toThrow(/Mark "飞机"/);
   await expect(noteCourse("a.md", note.replace("| 出发, 车站", ""))).rejects.toThrow(/Write each blank/);
+});
+
+it("keeps history for the other words when a word joins a one-paragraph list", async () => {
+  const list = "# W\n\n## List\n\n{{甲|jiǎ|one}}、{{乙|yǐ|two}}\n";
+  const start = await load(list, "w.md");
+  const next = await load(list.replace("{{乙|yǐ|two}}", "{{乙|yǐ|two}}、{{丙|bǐng|three}}"), "w.md");
+  const [before, after] = [start, next].map(revision => revision.file.lessons[0]);
+  if (before.kind !== "vocabulary" || after.kind !== "vocabulary") throw Error("Expected words");
+  expect(before.items.map(item => vocabularyEvidence(item, start)))
+    .toEqual(after.items.slice(0, 2).map(item => vocabularyEvidence(item, next)));
+});
+
+it("finishes an open blank on its old sentence and drops an edited miss from the retries", async () => {
+  const start = fileCourse(await load(), 1);
+  const open = sessionSelection(start, "blanks").session as ChoiceSession;
+  const edited = await load(note.replace("- 我昨天[[预订]]了两张票。", "- 今天我[[预订]]了两张票。"));
+  const accepted = acceptRevision(saveSession(start, { ...open, phase: "drill" }), edited, start.latest);
+  const pinned = sessionSelection(accepted, "blanks");
+  if (pinned.lesson.kind !== "choice") throw Error("Expected blanks");
+  expect(pinned.revision.id).toBe(start.latest);
+  expect(pinned.lesson.questions.find(q => q.id === open.question)).toBeDefined();
+
+  const old = latestRevision(start).file.lessons[1];
+  const fresh = edited.file.lessons[1];
+  if (old.kind !== "choice" || fresh.kind !== "choice") throw Error("Expected blanks");
+  const gone = old.questions[0];
+  const miss = { revision: start.latest, question: gone.id, answer: gone.options.find(o => o.id !== gone.key)!.id, assisted: false };
+  const session: ChoiceSession = { ...open, phase: "checked", question: gone.id, answer: miss.answer, attempts: [miss] };
+  const next = nextCase(fresh, session, [latestRevision(start), edited])!;
+  expect(fresh.questions.map(q => q.id)).toContain(next.question.id);
+  expect(next.retry).toBe(0);
+  expect(next.kind).toBe("fresh");
 });

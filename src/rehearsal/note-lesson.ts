@@ -55,6 +55,9 @@ export async function noteCourse(fileName: string, text: string) {
   if (!words.size) throw new Error("This note has no {{word|pinyin|meaning}} words. For a .course.json course, select it together with its source files.");
 
   const prose = paragraphs.filter(paragraph => isProse(paragraph.raw));
+  // A list paragraph changes whenever a word joins it, so its words are cited one
+  // by one and keep their history.
+  const listed = new Map<string, { section: string; anchor: string; text: string }>();
   const vocabulary = [];
   for (const section of new Set(paragraphs.map(paragraph => paragraph.section))) {
     const items = new Map<string, unknown>();
@@ -64,9 +67,14 @@ export async function noteCourse(fileName: string, text: string) {
         if (items.has(word.id)) continue;
         const found = prose.find(entry => plain(entry.raw).includes(word.hanzi));
         const example = found && sentences(found.raw).find(sentence => sentence.includes(word.hanzi));
+        let cite = found && example ? found.anchor : isProse(paragraph.raw) ? paragraph.anchor : "";
+        if (!cite) {
+          cite = "w-" + await digest(section + "\n" + word.hanzi);
+          listed.set(cite, { section, anchor: cite, text: word.hanzi });
+        }
         items.set(word.id, { ...word, accepted: accepted(word.meaning),
           example: cut(example ?? word.hanzi, 500), exampleMeaning: cut(found && example ? found.section : section, 500),
-          source: source + "#" + (found && example ? found : paragraph).anchor });
+          source: source + "#" + cite });
       }
     }
     const list = [...items.values()];
@@ -111,7 +119,11 @@ export async function noteCourse(fileName: string, text: string) {
       questions,
     }] : []],
   };
-  const body = `# ${title}\n\n` + paragraphs.map(paragraph =>
-    `## ${paragraph.section} · ${cut(plain(paragraph.raw).replace(/\s+/g, " "), 14)} {#${paragraph.anchor}}\n\n${plain(paragraph.raw).replace(/^(#+) /gm, "")}\n`).join("\n");
+  // Every paragraph that is cited or readable prose, then the single list words.
+  const used = new Set(JSON.stringify([vocabulary, cited.anchor]).match(/p-[0-9a-f]{12}(?:-2)*/g));
+  const kept = [...paragraphs.filter(paragraph => isProse(paragraph.raw) || used.has(paragraph.anchor))
+    .map(({ section, anchor, raw }) => ({ section, anchor, text: plain(raw) })), ...listed.values()];
+  const body = `# ${title}\n\n` + kept.map(entry =>
+    `## ${entry.section} · ${cut(entry.text.replace(/\s+/g, " "), 14)} {#${entry.anchor}}\n\n${entry.text.replace(/^(#+) /gm, "")}\n`).join("\n");
   return { file, sources: { [source]: body } };
 }

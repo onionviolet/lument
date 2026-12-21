@@ -20,7 +20,7 @@ Open Lumen from the normal app URL and choose **Start file study** on Today. The
 - 我昨天[[预订]]了两张票。 | 出发
 ```
 
-A `## 填空` (or `## Blanks`) section is optional. Each line is a sentence with the answer in `[[ ]]`, then `|` and the wrong words. Every answer and wrong word must be marked somewhere in the note. Semicolons in a meaning separate accepted answers. Lumen saves a copy of the note's text for citations and does not change your file. Editing the note and opening it again under the same file name shows a revision review. History is kept for words whose meaning and paragraph did not change.
+A `## 填空` (or `## Blanks`) section is optional. Each line is a sentence with the answer in `[[ ]]`, then `|` and the wrong words. Every answer and wrong word must be marked somewhere in the note. Semicolons in a meaning separate accepted answers. Lumen saves a copy of the note's text for citations and does not change your file. Editing the note and opening it again under the same file name shows a revision review. History is kept while a word's meaning stays the same. A word shown with an example sentence also starts over if that sentence's paragraph is edited.
 
 ## Worked comparisons and multiple choice
 
