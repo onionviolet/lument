@@ -4,8 +4,8 @@ import { exportBackup, readBackup } from "../backup";
 import { blank } from "../model";
 import { merge } from "../storage";
 import {
-  acceptRevision, attemptPrint, fileCourse, fileStudyResume, latestRevision, manuscript, openSession, prepareRevision, recallOf, shuffledOptions,
-  saveSession, sessionSelection, useLatestSort, vocabularyEvidence, type FileCourse, type SortSession, type VocabularySession,
+  acceptRevision, attemptPrint, timingPair, choicePrint, fileCourse, fileStudyResume, latestRevision, manuscript, openSession, prepareRevision, recallOf, shuffledOptions,
+  saveSession, sessionSelection, useLatestSort, validFileCourse, vocabularyEvidence, type FileCourse, type SortSession, type VocabularySession,
 } from "./course-file";
 import { observe, tally } from "./lesson";
 import fixture from "../../studio/examples/rehearsal/study-lab.course.json";
@@ -249,4 +249,193 @@ it("describes a choice drill in progress by cases checked and the last result", 
   expect(at({ phase: "drill", attempts: [hit] })).toBe("Multiple choice · 1 of 6 cases checked · last answer correct");
   expect(at({ phase: "drill", attempts: [hit, miss], answer: miss.answer, question: second.id })).toBe("Choice saved · 2 of 6 cases checked · last answer missed");
   expect(at({ phase: "checked", attempts: [hit, hit] })).toBe("Answer feedback · 1 of 6 cases checked · last answer correct");
+});
+
+it("counts a renamed case but leaves a replacement under the same ID unchecked after restore", async () => {
+  const start = await fresh();
+  const { session } = sessionSelection(start, "tickets");
+  if (session.kind !== "choice") throw Error("Expected multiple choice");
+  const [one, two] = choice("tickets");
+  const edit = structuredClone(fixture);
+  const questions = edit.lessons[3].questions!;
+  questions[0].options.find(o => o.id === one.key)!.label = "3/9 × 2/8";
+  questions[1].id = "renamed";
+  const revision = await prepareRevision(edit, sourceFiles);
+  const accepted = acceptRevision(start, revision, start.latest);
+  const resume = async (question: typeof one) => {
+    const record = saveSession(accepted, { ...session, phase: "drill", revision: revision.id, question: one.id,
+      attempts: [{ revision: start.latest, question: question.id, answer: question.key, assisted: true }] });
+    const backup = await exportBackup({ ...blank(), fileCourses: [record] }, async () => undefined);
+    return fileStudyResume((await readBackup(backup.blob)).workspace.fileCourses)?.place;
+  };
+  expect(await resume(one)).toBe("Multiple choice · 0 of 6 cases checked · last answer correct (assisted) on an earlier revision");
+  expect(await resume(two)).toContain("1 of 6 cases checked");
+});
+
+it("keeps a comparison on its checked revision through a private backup without scoring another attempt", async () => {
+  const start = await fresh();
+  const { session } = sessionSelection(start, "tickets");
+  if (session.kind !== "choice") throw Error("Expected multiple choice");
+  const attempt = { revision: start.latest, question: "keep", answer: "put", assisted: false };
+  const comparing = { ...session, answer: "put", phase: "checked" as const, comparisonRule: -1 as const, attempts: [attempt] };
+  const record = saveSession(start, comparing);
+  expect(validFileCourse(record)).toBe(true);
+  expect(validFileCourse(saveSession(start, { ...comparing, phase: "drill" }))).toBe(false);
+  const backup = await exportBackup({ ...blank(), fileCourses: [record] }, async () => undefined);
+  const restored = (await readBackup(backup.blob)).workspace.fileCourses!;
+  expect(sessionSelection(restored[0]).session).toEqual(comparing);
+  expect(fileStudyResume(restored)?.place).toBe("Comparing draws · first ticket kept out · 1 of 6 cases checked · last answer missed");
+});
+
+it("keeps a renamed fraction product seen through spacing edits without changing historical backup validation", async () => {
+  const start = await fresh();
+  const [original] = choice("tickets");
+  const attempt = { revision: start.latest, question: original.id, answer: original.key, assisted: true };
+  const history = () => attemptPrint(start.revisions, "tickets", attempt);
+  const edited = { ...original, id: "compact", options: original.options.map(o => ({ ...o, label: o.label.replaceAll(" × ", "×") })) };
+  expect(recallOf([attempt], edited, false, history)).toEqual({ seen: 1, earlierAssisted: true, edited: false });
+  const different = { ...edited, options: edited.options.map(o => ({ ...o, label: o.label.replace("2/5", "2/4") })) };
+  expect(recallOf([attempt], different, false, history).seen).toBe(0);
+
+  // Previously accepted courses could include both renderings. They must still restore.
+  const older = structuredClone(fixture);
+  older.lessons[3].questions!.push(edited as never);
+  const course = fileCourse(await prepareRevision(older, sourceFiles));
+  const backup = await exportBackup({ ...blank(), fileCourses: [course] }, async () => undefined);
+  expect((await readBackup(backup.blob)).workspace.fileCourses).toEqual([course]);
+});
+
+it("keeps an explained product seen only for the same prompt, distinct products and key", async () => {
+  const start = await fresh();
+  const [q] = choice("tickets");
+  const attempt = { revision: start.latest, question: q.id, answer: q.key, assisted: true };
+  const history = () => attemptPrint(start.revisions, "tickets", attempt);
+  const explained = { ...q, id: "with-reasons", options: q.options.map(o => ({
+    ...o, label: o.label.replaceAll(" × ", "×") + " because " + o.rationale,
+  })).reverse() };
+  const recall = (item: Q) => recallOf([attempt], item, false, history);
+  expect(recall(explained)).toEqual({ seen: 1, earlierAssisted: true, edited: false });
+  expect(recall({ ...explained, id: q.id, prompt: "The bag now has seven tickets." }).seen).toBe(0);
+  expect(recall({ ...explained, key: q.options.find(o => o.id !== q.key)!.id }).seen).toBe(0);
+  const replace = (label: string) => ({ ...explained, options: explained.options.map((o, i) => i ? o : { ...o, label }) });
+  expect(recall(replace("3/6 × 2/4 because the total changed")).seen).toBe(0);
+  expect(recall(replace(q.options[0].label + " because a different reason applies")).seen).toBe(0);
+  expect(recall(replace(q.options[2].label + " + 1 because another outcome counts")).seen).toBe(0);
+});
+
+it("distinguishes a familiar solution from completion of the expanded question", async () => {
+  const start = await fresh();
+  const [q] = choice("tickets");
+  const first = { revision: start.latest, question: q.id, answer: q.key, assisted: true };
+  const history = () => attemptPrint(start.revisions, "tickets", first);
+  const extra = { id: "conditional", label: "2/5 because the first outcome is known", rationale: "Conditional only." };
+  const expanded = { ...q, id: "extended", options: [extra, ...q.options].reverse() };
+  const recall = (item: Q) => recallOf([first], item, false, history);
+  expect(recall(expanded)).toMatchObject({ expanded: true, seen: 0, earlierAssisted: true });
+  const tidy = { ...expanded, prompt: "  " + q.prompt.toUpperCase().replace(/\s+/g, "  ") + "!" };
+  expect(recall(tidy)).toMatchObject({ expanded: true, seen: 0, earlierAssisted: true });
+  const decimal = (value: string) => ({ ...q, prompt: "Use " + value + " as the multiplier." });
+  expect(recallOf([first], { ...expanded, prompt: decimal("12").prompt }, false,
+    () => choicePrint(decimal("1.2")))).toMatchObject({ seen: 0, earlierAssisted: false });
+
+  expect(recall({ ...expanded, prompt: "What if the first ticket goes back?" }).expanded).toBeFalsy();
+  expect(recall({ ...expanded, key: extra.id }).expanded).toBeFalsy();
+  const duplicate = { ...extra, label: q.options[0].label + " because of a different rule" };
+  expect(recall({ ...expanded, options: [...q.options, duplicate] }).expanded).toBeFalsy();
+  expect(recallOf([first], expanded, true, history).expanded).toBeFalsy();
+});
+
+it("keeps earlier help separate from the number of times the expanded version was checked", () => {
+  const [q] = choice("tickets");
+  const extra = { id: "conditional", label: "2/5", rationale: "Given the first draw." };
+  const expanded = { ...q, options: [...q.options, extra] };
+  const helped = { question: q.id, answer: q.key, revision: "original", assisted: true };
+  const repeat = { ...helped, revision: "expanded", assisted: false };
+  const review = (original: Q) => recallOf([helped, repeat, repeat], expanded, true,
+    a => choicePrint(a.revision === "original" ? original : expanded));
+  expect(review(q)).toEqual({ seen: 1, earlierAssisted: true, edited: false });
+  expect(review({ ...q, prompt: "A different bag" }).earlierAssisted).toBe(false);
+  expect(review({ ...q, key: q.options.find(o => o.id !== q.key)!.id }).earlierAssisted).toBe(false);
+});
+
+it("keeps all seven authored timing cases tied to their own event and clock", async () => {
+  const start = await fresh();
+  const { lesson } = sessionSelection(start, "timing");
+  if (lesson.kind !== "choice") throw Error("Expected timing lesson");
+  const pairs = lesson.questions.map(timingPair);
+  expect(pairs.map(p => [p?.prefix, p?.verb, p?.original])).toEqual([
+    ["图书馆九点", "开门", "later"], ["火车七点", "到", "earlier"],
+    ["梅八点", "到教室", "later"], ["他八点半", "到", "earlier"],
+    ["商店十一点", "开门", "earlier"], ["飞机四点", "起飞", "earlier"],
+    ["他十点", "到", "actual"],
+  ]);
+  const [q] = lesson.questions;
+  expect(timingPair({ ...q, timing: undefined })).toBeUndefined();
+  expect(timingPair({ ...q, prompt: q.prompt.replace("九点", "八点") })).toBeUndefined();
+  const edit = structuredClone(fixture);
+  const library = edit.lessons[2].questions![0];
+  if (!("timing" in library)) throw Error("Missing library times");
+  library.timing.earlier = "11:00";
+  await expect(prepareRevision(edit, sourceFiles)).rejects.toThrow();
+});
+
+it("restores a timing comparison without changing the checked miss or adding help", async () => {
+  const start = await fresh();
+  const { session } = sessionSelection(start, "timing");
+  if (session.kind !== "choice") throw Error("Expected timing lesson");
+  const attempt = { revision: start.latest, question: "library", answer: "cai", assisted: false };
+  const comparing = { ...session, answer: "cai", phase: "checked" as const, timingChoice: "later" as const, attempts: [attempt] };
+  const record = saveSession(start, comparing);
+  expect(validFileCourse(record)).toBe(true);
+  expect(validFileCourse(saveSession(start, { ...comparing, phase: "drill" }))).toBe(false);
+  const backup = await exportBackup({ ...blank(), fileCourses: [record] }, async () => undefined);
+  const restored = (await readBackup(backup.blob)).workspace.fileCourses!;
+  expect(sessionSelection(restored[0]).session).toEqual(comparing);
+  expect(fileStudyResume(restored)?.place).toBe("Comparing times · expecting 10:00 · 1 of 7 cases checked · last answer missed");
+});
+
+it.each([["2.4", "24"], [".5", "5"], ["1:20", "120"], ["2,4", "24"]])(
+  "keeps the old attempt but removes credit when %s becomes %s", async (before, after) => {
+    const file = structuredClone(fixture);
+    const q = file.lessons[3].questions![0];
+    const answer = q.options.find(o => o.id === q.key)!;
+    answer.label = before;
+    const start = fileCourse(await prepareRevision(file, sourceFiles));
+    const { session } = sessionSelection(start, "tickets");
+    if (session.kind !== "choice") throw Error("Expected multiple choice");
+    const attempt = { revision: start.latest, question: q.id, answer: q.key, assisted: false };
+    const revise = async (label: string) => {
+      answer.label = label;
+      const revision = await prepareRevision(file, sourceFiles);
+      const record = saveSession(acceptRevision(start, revision, start.latest), {
+        ...session, revision: revision.id, phase: "drill", attempts: [attempt],
+      });
+      const backup = await exportBackup({ ...blank(), fileCourses: [record] }, async () => undefined);
+      return fileStudyResume((await readBackup(backup.blob)).workspace.fileCourses)?.place;
+    };
+    expect(await revise(before + "!")).toContain("1 of 6 cases checked");
+    expect(await revise(after)).toContain("0 of 6 cases checked · last answer correct on an earlier revision");
+  });
+
+it("does not read eleven as one and restores a legacy mismatched comparison to the checked miss", async () => {
+  const edit = structuredClone(fixture);
+  const shop = edit.lessons[2].questions!.find(q => q.id === "shop")!;
+  if (!("timing" in shop)) throw Error("Missing shop times");
+  shop.timing = { earlier: "12:00", actual: "13:00", later: "14:00" };
+  const start = fileCourse(await prepareRevision(edit, sourceFiles));
+  const { session, lesson } = sessionSelection(start, "timing");
+  if (lesson.kind !== "choice" || session.kind !== "choice") throw Error("Expected timing");
+  const question = lesson.questions.find(q => q.id === "shop")!;
+  expect(timingPair(question)).toBeUndefined();
+  expect(timingPair({ ...question, prompt: "商店一点___开门。" })?.prefix).toBe("商店一点");
+  const attempt = { revision: start.latest, question: "shop", answer: "jiu", assisted: false };
+  const legacy = saveSession(start, { ...session, ...attempt, phase: "checked", timingChoice: "later", attempts: [attempt] });
+  expect(validFileCourse(legacy)).toBe(true);
+  const archive = await exportBackup({ ...blank(), fileCourses: [legacy] }, async () => undefined);
+  const records = (await readBackup(archive.blob)).workspace.fileCourses!;
+  expect(records[0]).toEqual(legacy);
+  const restored = sessionSelection(records[0]).session;
+  expect(restored).toMatchObject({ ...attempt, phase: "checked", attempts: [attempt] });
+  expect(restored).not.toHaveProperty("timingChoice", "later");
+  expect(fileStudyResume(records)?.place).toBe("Answer feedback · 1 of 7 cases checked · last answer missed");
 });

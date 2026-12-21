@@ -1,3 +1,5 @@
+import { fileStudyResume } from "../rehearsal/course-file";
+import { currentRevision, guideLock, progressFor, saveProgress, type StudyGuide } from "../guide";
 import type { Navigation } from "../course-workspace";
 import type { Workspace } from "../model";
 
@@ -87,7 +89,10 @@ export function placeLabel(w: Workspace, n: Navigation): { title: string; where:
   const set = w.sets.find(s => s.id === n.selected);
   const course = w.courses.find(c => c.id === n.courseId);
   switch (n.page) {
-    case "file-study": return { title: "Study lab lessons", where: "File lessons" };
+    case "file-study": {
+      const resume = fileStudyResume(w.fileCourses);
+      return { title: "Study lab lessons", where: resume ? [resume.title, resume.place].filter(Boolean).join(" · ") : "File lessons" };
+    }
     case "reader": return { title: "Lesson reader", where: "Desktop lessons" };
     case "study": return { title: set?.title ?? "Study session", where: (n.mode ?? "Study") + " in progress" };
     case "setup": return { title: set?.title ?? "Study set", where: "Choosing how to study" };
@@ -102,23 +107,27 @@ export function placeLabel(w: Workspace, n: Navigation): { title: string; where:
   }
 }
 
-// The guide item last open in each course's embedded Desk. Kept out of the URL
-// so scrolling through a guide does not add a history entry per item.
-const deskKey = "lumen.shell.desk.v1";
-export function readDeskSpot(courseId: string, guideId: string): string | null {
-  try {
-    const saved = JSON.parse(localStorage.getItem(deskKey) || "{}")[courseId];
-    return saved && saved.guide === guideId && typeof saved.spot === "string" ? saved.spot : null;
-  } catch {
-    return null;
+// Reader state travels in complete backups. This key has no revision/item separator,
+// so it cannot collide with an exercise widget. Never resume a renumbered revision.
+const bookmark = "#study-shelf";
+export function readDeskSpot(w: Workspace, g: StudyGuide): string | null {
+  const saved = progressFor(w, g).widgets[bookmark];
+  let spot = saved?.[0] === g.current ? saved[1] : null;
+  if (!saved && g.courseId && g.revisions.length === 1) {
+    // Read the original trial's device-only bookmark until the first portable save.
+    try {
+      const old = JSON.parse(localStorage.getItem("lumen.shell.desk.v1") || "{}")[g.courseId];
+      if (old?.guide === g.id) spot = old.spot;
+    } catch { return null; }
   }
+  return currentRevision(g).sheet.questions.some(q => q.id === spot) ? spot : null;
 }
-export function writeDeskSpot(courseId: string, guideId: string, spot: string) {
-  try {
-    const all = JSON.parse(localStorage.getItem(deskKey) || "{}");
-    if (all[courseId]?.guide === guideId && all[courseId]?.spot === spot) return;
-    localStorage.setItem(deskKey, JSON.stringify({ ...all, [courseId]: { guide: guideId, spot } }));
-  } catch {
-    /* The spot is a convenience; the guide still opens at its first item. */
-  }
+
+export function writeDeskSpot(w: Workspace, opened: StudyGuide, spot: string): Workspace {
+  const g = w.guides?.find(candidate => candidate.id === opened.id);
+  if (!g || g.current !== opened.current || g.courseId !== opened.courseId || guideLock(w, g, Date.now())) return w;
+  if (spot.length > 200 || g.current.length > 200 || !currentRevision(g).sheet.questions.some(q => q.id === spot)) return w;
+  const saved = progressFor(w, g).widgets[bookmark];
+  if (saved?.[0] === g.current && saved[1] === spot) return w;
+  return saveProgress(w, g, p => ({ widgets: { ...p.widgets, [bookmark]: [g.current, spot] } }));
 }

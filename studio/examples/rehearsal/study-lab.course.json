@@ -268,6 +268,7 @@
       "questions": [
         {
           "id": "library",
+          "timing": { "earlier": "08:00", "actual": "09:00", "later": "10:00" },
           "prompt": "The library was supposed to open at ten. To my surprise, it opened at nine. 图书馆九点___开门了。",
           "key": "jiu",
           "options": [
@@ -292,6 +293,7 @@
         },
         {
           "id": "train",
+          "timing": { "earlier": "06:00", "actual": "07:00", "later": "08:00" },
           "prompt": "We expected the train at six. We waited until seven. 火车七点___到。",
           "key": "cai",
           "options": [
@@ -316,6 +318,7 @@
         },
         {
           "id": "class",
+          "timing": { "earlier": "07:00", "actual": "08:00", "later": "09:00" },
           "prompt": "Class starts at nine. Mei walked in at eight. 梅八点___到教室了。",
           "key": "jiu",
           "options": [
@@ -340,6 +343,7 @@
         },
         {
           "id": "dinner",
+          "timing": { "earlier": "19:00", "actual": "20:30", "later": "22:00" },
           "prompt": "Dinner was at seven. Li arrived at half past eight. 他八点半___到。",
           "key": "cai",
           "options": [
@@ -364,6 +368,7 @@
         },
         {
           "id": "shop",
+          "timing": { "earlier": "10:00", "actual": "11:00", "later": "12:00" },
           "prompt": "The shop is supposed to open at ten. Today it opened at eleven. 商店十一点___开门。",
           "key": "cai",
           "options": [
@@ -388,6 +393,7 @@
         },
         {
           "id": "flight",
+          "timing": { "earlier": "12:00", "actual": "16:00", "later": "18:00" },
           "prompt": "Our flight was due at noon. It did not leave until four. 飞机四点___起飞。",
           "key": "cai",
           "options": [
@@ -412,6 +418,7 @@
         },
         {
           "id": "exact",
+          "timing": { "earlier": "09:00", "actual": "10:00", "later": "11:00" },
           "prompt": "The meeting was set for ten. Dan arrived at ten. 他十点___到。",
           "key": "plain",
           "options": [

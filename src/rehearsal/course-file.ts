@@ -1,3 +1,4 @@
+import { drawComparison, fractionProductLabel } from "./draw";
 import { z } from "zod";
 import { lessonSections } from "../lesson-sections";
 import { sha256 } from "../media";
@@ -36,6 +37,9 @@ const sortingSchema = z.object({
   variants: z.array(board.extend({ id, label, reason: sentence })).min(2).max(8),
   challenge: board.extend({ id, prompt: sentence, reason: sentence }),
 });
+const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const timingSchema = z.object({ earlier: clockTime, actual: clockTime, later: clockTime })
+  .refine(t => t.earlier < t.actual && t.actual < t.later, "Put the three times in order on one day.");
 const choiceSchema = z.object({
   kind: z.literal("choice"), id, title: label, source: ref,
   model: z.discriminatedUnion("kind", [
@@ -45,7 +49,7 @@ const choiceSchema = z.object({
     z.object({ kind: z.literal("worked"), example: sentence }),
   ]),
   questions: z.array(z.object({
-    id, prompt: sentence, key: id,
+    id, prompt: sentence, key: id, timing: timingSchema.optional(),
     options: z.array(named.extend({ rationale: sentence, setting: z.union([z.literal(-1), z.literal(1)]).optional() })).min(2).max(8),
   })).min(1).max(80),
 });
@@ -73,11 +77,39 @@ const sortState = z.object({
 const choiceState = z.object({
   kind: z.literal("choice"), lesson: id, revision: digestSchema,
   setting: z.number().int().min(-2).max(2), trial: z.number().int().min(1).max(100),
+  timingChoice: z.enum(["earlier", "actual", "later"]).optional(),
+  comparisonRule: z.union([z.literal(-1), z.literal(1)]).optional(),
   phase: z.enum(["worked", "drill", "checked"]), question: id, answer: id.optional(), assisted: z.boolean(),
   attempts: z.array(z.object({ revision: digestSchema, question: id, answer: id, assisted: z.boolean() })),
 });
 export type ChoiceLesson = z.infer<typeof choiceSchema>;
 export type ChoiceSession = z.infer<typeof choiceState>;
+// Only the authored timing exercise opts into this sentence pattern. Keep
+// the question's subject, time and verb, including a half-hour when present.
+export function timingPair(q: ChoiceLesson["questions"][number]) {
+  const pair = storedTimingPair(q);
+  if (!pair) return;
+  // Match the whole numeral. 一点 is also the suffix of 十一点.
+  const clock = pair.prefix.match(/[零〇一二两三四五六七八九十百千万亿]+点半?$/u)?.[0];
+  return clock === pair.clock ? pair : undefined;
+}
+
+// Retain the original suffix rule for validating old saved comparisons.
+// A previously accepted backup must still open when the display rule tightens.
+function storedTimingPair(q: ChoiceLesson["questions"][number]) {
+  if (!q.timing) return;
+  const parts = q.prompt.match(/([\p{Script=Han}]+点半?)___([\p{Script=Han}]+?)了?。$/u);
+  const [hour, minute] = q.timing.actual.split(":").map(Number);
+  const numeral = ["十二", "一", "两", "三", "四", "五", "六", "七", "八", "九", "十", "十一"][hour % 12];
+  const clock = numeral + "点" + (minute ? "半" : "");
+  if (!parts || ![0, 30].includes(minute) || !parts[1].endsWith(clock)) return;
+  const key = q.options.find(o => o.id === q.key);
+  if (!key || !q.options.some(o => o.setting === -1 && o.label.startsWith("才")) ||
+      !q.options.some(o => o.setting === 1 && o.label.startsWith("就"))) return;
+  const original = key.setting === -1 ? "earlier" : key.setting === 1 ? "later" : "actual";
+  if (!key.setting && !key.label.startsWith("不加词")) return;
+  return { clock, times: q.timing, prefix: parts[1], verb: parts[2], original };
+}
 const lessonState = z.discriminatedUnion("kind", [vocabularyState, sortState, choiceState]);
 const recordSchema = z.object({
   id, updated: z.number().finite(), latest: revisionSchema.shape.id,
@@ -128,9 +160,12 @@ function validateContent(file: CourseFile, sources: Record<string, string>) {
       if (!unique(lesson.questions)) throw new Error("Question IDs must be unique.");
       const printed = new Map<string, string>();
       for (const q of lesson.questions) {
-        const twin = printed.get(choicePrint(q).full);
+        // Retain the original file validation rules. Backups revalidate every
+        // historical revision, including ones written before spacing was ignored.
+        const identity = choicePrint(q, plain).full;
+        const twin = printed.get(identity);
         if (twin) throw new Error("Question " + q.id + " repeats " + twin + " under a new ID. Change what is asked or remove it.");
-        printed.set(choicePrint(q).full, q.id);
+        printed.set(identity, q.id);
       }
       for (const q of lesson.questions) {
         if (!unique(q.options) || !q.options.some(o => o.id === q.key) ||
@@ -204,17 +239,50 @@ export function acceptRevision(saved: FileCourse, revision: Revision, expected: 
 
 export type ChoiceAttempt = { revision: string; question: string; answer: string; assisted: boolean };
 
-const plain = (text: string) => text.normalize("NFKC").toLowerCase().replace(/[.,;:!?'"‘’“”()。，！？；：、]/g, "").replace(/\s+/g, " ").trim();
+// Punctuation can carry numeric meaning, including a leading decimal point.
+// Preserve it before a digit while still ignoring sentence punctuation.
+const plain = (text: string) => text.normalize("NFKC").toLowerCase()
+  .replace(/[.,:](?!\d)|[;!?'"‘’“”()。！？；、]/g, "").replace(/\s+/g, " ").trim();
 type Asked = ChoiceLesson["questions"][number];
 
-/** Identity of what was asked, by text: prompt, option set and key, ignoring IDs, option order, case and punctuation.
+/** Identity of what was asked, by text: prompt, option set and key, ignoring IDs, option order, case and sentence punctuation.
  * It is deliberately exact. A changed number or condition is a different problem, so this catches a relabeled copy
  * but not a paraphrase. `answers` is the part a key depends on: the options and which one is right. */
-export type Print = { full: string; answers: string };
-export function choicePrint(question: Asked): Print {
+export type Print = { full: string; answers: string; calculation?: ReturnType<typeof calculationOf> };
+
+// An explanation can expose the same calculation again. Keep this separate
+// from grading, revision warnings and the file format's duplicate check.
+function calculationOf(question: Asked) {
+  const products: string[] = [];
+  let key: string | undefined;
+  for (const option of question.options) {
+    const expression = option.label.split(/\s+because\s+(?=\S)/i, 1)[0];
+    const product = fractionProductLabel(expression);
+    if (/^\d+\/\d+×\d+\/\d+$/.test(product)) {
+      products.push(product);
+      if (option.id === question.key) key = product;
+    } else if (!/^\s*(?:\d+\s*×\s*)?\d+\s*\/\s*\d+(?:\s*×\s*\d+\s*\/\s*\d+)?\s*$/.test(expression)) {
+      return;
+    }
+  }
+  // Two reasons for the same product make the reasoning itself a choice.
+  if (!key || new Set(products).size !== products.length) return;
+  // Use the same prompt identity for added distractors as for exact repeats.
+  return { prompt: plain(question.prompt), products, key, count: question.options.length };
+}
+
+// Adding distractors leaves a new version to check, but the learner has
+// already seen the solution. Never mark that version complete by inference.
+function retainsProducts(before: Print | undefined, now: Print) {
+  const a = before?.calculation, b = now.calculation;
+  return !!a && !!b && a.count === a.products.length && a.prompt === b.prompt &&
+    a.key === b.key && a.products.every(product => b.products.includes(product));
+}
+const historyLabel = (label: string) => plain(fractionProductLabel(label));
+export function choicePrint(question: Asked, optionText = historyLabel): Print {
   const key = question.options.find((option) => option.id === question.key)?.label ?? "";
-  const answers = JSON.stringify([question.options.map((option) => plain(option.label)).sort(), plain(key)]);
-  return { full: JSON.stringify([plain(question.prompt), answers]), answers };
+  const answers = JSON.stringify([question.options.map((option) => optionText(option.label)).sort(), optionText(key)]);
+  return { full: JSON.stringify([plain(question.prompt), answers]), answers, calculation: optionText === historyLabel ? calculationOf(question) : undefined };
 }
 
 /** What an earlier attempt asked, read from the revision it was checked on. */
@@ -224,6 +292,10 @@ export function attemptPrint(revisions: Revision[], lesson: string, attempt: Cho
   return asked && choicePrint(asked);
 }
 
+function sameContent(before: Print, now: Print) {
+  return before.full === now.full || (before.calculation?.count === now.calculation?.count && retainsProducts(before, now));
+}
+
 /** Whether an earlier check was of this question. Identical text always is, whatever the ID. Under the same ID the
  * options and key must be unchanged, so a cosmetic or wording edit stays seen but a changed key or option set is a
  * new question. If the earlier text cannot be read back, fall back to the ID, which under-claims independence. */
@@ -231,18 +303,27 @@ export function sameAsked(attempt: ChoiceAttempt, question: Asked, printOf: (att
   const before = printOf(attempt);
   const now = choicePrint(question);
   if (!before) return attempt.question === question.id;
-  return before.full === now.full || (attempt.question === question.id && before.answers === now.answers);
+  return sameContent(before, now) || (attempt.question === question.id && before.answers === now.answers);
 }
 
 /** An earlier check of the same question means the learner has already seen its rationales, so a repeat is never
  * independent evidence. */
 export function recallOf(attempts: ChoiceAttempt[], question: Asked, checked: boolean, printOf: (attempt: ChoiceAttempt) => Print | undefined) {
-  const earlier = (checked ? attempts.slice(0, -1) : attempts).filter((a) => sameAsked(a, question, printOf));
-  const now = choicePrint(question).full;
+  const prior = checked ? attempts.slice(0, -1) : attempts;
+  const earlier = prior.filter((a) => sameAsked(a, question, printOf));
+  const now = choicePrint(question);
   // An earlier check of a stem that has since changed wording is still counted as seen, because its options and key
   // match. Say so rather than guess whether the change touched the deciding fact.
-  const edited = earlier.some((a) => { const before = printOf(a); return !!before && before.full !== now; });
-  return { seen: earlier.length, earlierAssisted: earlier.some((a) => a.assisted), edited };
+  const edited = earlier.some((a) => { const before = printOf(a); return !!before && !sameContent(before, now); });
+  // Help follows the calculation even after the expanded version has its
+  // own checks. Only checks of this version affect the repeat count and order.
+  const smaller = now.calculation ? prior.filter(a => {
+    const before = printOf(a);
+    return before?.calculation && before.calculation.count < question.options.length && retainsProducts(before, now);
+  }) : [];
+  const earlierAssisted = earlier.some(a => a.assisted) || smaller.some(a => a.assisted);
+  if (!earlier.length && smaller.length) return { seen: 0, earlierAssisted, edited, expanded: true };
+  return { seen: earlier.length, earlierAssisted, edited };
 }
 
 /** Option order for one showing. It comes from persisted facts only, so a reload shows the same order. */
@@ -284,6 +365,11 @@ export function sessionSelection(record: FileCourse, lessonId = record.selected)
   const revision = old && pinned ? old : latest;
   const lesson = revision.file.lessons.find(entry => entry.id === lessonId)!;
   if (!saved) return { revision, lesson, session: openSession(revision, lesson) };
+  if (saved.kind === "choice" && saved.timingChoice && lesson.kind === "choice") {
+    const question = lesson.questions.find(q => q.id === saved.question);
+    // Resume the checked answer, leaving the archived attempt and source intact.
+    if (question && !timingPair(question)) return { revision, lesson, session: { ...saved, timingChoice: undefined } };
+  }
   if (saved.revision === revision.id) return { revision, lesson, session: saved };
   if (saved.kind === "vocabulary" && lesson.kind === "vocabulary" && priorLesson?.kind === "vocabulary") {
     const progress = reopen(lesson, saved.progress, priorLesson);
@@ -308,15 +394,22 @@ export function fileStudyResume(records?: FileCourse[]) {
     place = m.kind === "timing" ? `Worked example · expecting ${m.hour + session.setting}:00`
       : m.kind === "draw" ? `Worked example · ${session.setting > 0 ? "ticket put back" : "first ticket kept out"}` : "Worked example";
   } else if (session.kind === "choice") {
-    place = session.phase === "worked" ? "Worked example" :
+    const times = lesson.kind === "choice" && lesson.questions.find(q => q.id === session.question)?.timing;
+    place = session.timingChoice && times ? `Comparing times · expecting ${times[session.timingChoice]}` :
+      session.comparisonRule ? `Comparing draws · ${session.comparisonRule > 0 ? "ticket put back" : "first ticket kept out"}` :
+      session.phase === "worked" ? "Worked example" :
       session.phase === "checked" ? "Answer feedback" : session.answer ? "Choice saved" : "Multiple choice";
     if (lesson.kind === "choice" && session.attempts.length) {
-      const checkedIds = new Set(session.attempts.map((a) => a.question));
+      // Match the drill's notion of "seen". An author can keep an ID while replacing
+      // its answers, or give the same question a new ID and reorder its choices.
+      const prints = new Map(session.attempts.map(a => [a, attemptPrint(record.revisions, lesson.id, a)]));
+      const checked = lesson.questions.filter(q => session.attempts.some(a => sameAsked(a, q, prior => prints.get(prior))));
       const last = session.attempts.at(-1)!;
       const was = record.revisions.find((r) => r.id === last.revision)?.file.lessons.find((l) => l.id === lesson.id);
       const key = was?.kind === "choice" ? was.questions.find((q) => q.id === last.question)?.key : undefined;
-      place += ` · ${lesson.questions.filter((q) => checkedIds.has(q.id)).length} of ${lesson.questions.length} cases checked` +
-        (key ? ` · last answer ${last.answer === key ? "correct" : "missed"}` : "");
+      place += ` · ${checked.length} of ${lesson.questions.length} cases checked` +
+        (key ? ` · last answer ${last.answer === key ? "correct" : "missed"}` +
+          (last.assisted ? " (assisted)" : "") + (last.revision !== session.revision ? " on an earlier revision" : "") : "");
     }
   }
   if (lesson.kind === "sort" && session.kind === "sort" && session.phase === "drill")
@@ -369,6 +462,10 @@ export function validFileCourse(value: unknown): value is FileCourse {
       if (session.kind === "choice" && lesson.kind === "choice") {
         const q = lesson.questions.find(q => q.id === session.question);
         if (!q || (session.answer && !q.options.some(o => o.id === session.answer))) return false;
+        if (session.timingChoice && (session.phase !== "checked" || lesson.model.kind !== "timing" ||
+          session.answer === q.key || !q.options.find(o => o.id === session.answer)?.setting || !storedTimingPair(q))) return false;
+        if (session.comparisonRule && (session.phase !== "checked" || lesson.model.kind !== "draw" ||
+          !drawComparison(q.options.find(o => o.id === q.key), q.options.find(o => o.id === session.answer)))) return false;
         const last = session.attempts.at(-1);
         if (session.phase === "checked" && (!session.answer || last?.revision !== session.revision ||
           last.question !== q.id || last.answer !== session.answer || last.assisted !== session.assisted)) return false;

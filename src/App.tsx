@@ -1469,10 +1469,10 @@ export default function App() {
       const deskGuide = deskGuides.find((g) => g.id === guideId) ?? deskGuides[0];
       if (deskCourse && deskGuide) return (
         <GuideDesk key={deskGuide.id} w={w} course={deskCourse} courses={w.courses} guide={deskGuide}
-          openingSpot={guideBlock ?? readDeskSpot(deskCourse.id, deskGuide.id)}
+          openingSpot={guideBlock ?? readDeskSpot(w, deskGuide)}
           change={(next) => mutate(next)} saveState={status}
           chooseCourse={(id) => openCourse(id)} chooseGuide={(id) => { setGuideId(id); setGuideBlock(undefined); }}
-          embedded={{ onSpot: (spot) => writeDeskSpot(deskCourse.id, deskGuide.id, spot) }} />
+          embedded={{ record, onSpot: (spot) => update(current => writeDeskSpot(current, deskGuide, spot)) }} />
       );
       return (
       <CoursesPage

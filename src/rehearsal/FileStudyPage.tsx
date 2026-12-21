@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FileUp } from "lucide-react";
 import sample from "../../studio/examples/rehearsal/study-lab.course.json";
 import ChoiceStudy from "./ChoiceStudy";
@@ -11,6 +11,8 @@ import {
   acceptRevision, checkLessonKinds, activeRecord, openSession, fileCourse, inFileCourse, latestRevision, prepareRevision,
   saveSession, sessionSelection, sourceName, useLatestSort, type FileCourse, type FileSession, type Revision,
 } from "./course-file";
+import { sampleTimingUpdate } from "./sample-timing";
+import { fractionProductLabel } from "./draw";
 import { meaningKey } from "./lesson";
 import { SortStudy, VocabularyStudy } from "./RehearsalStudio";
 import "./rehearsal.css";
@@ -28,6 +30,8 @@ function changes(previous: Revision, next: Revision) {
   const prior = new Map(before.map(lesson => [lesson.id, lesson]));
   const newer = new Set(after.map(lesson => lesson.id));
   let keys = 0;
+  let timingAdded = 0;
+  const changedAnswers: string[] = [];
   for (const lesson of after) {
     const old = prior.get(lesson.id);
     if (lesson.kind === "vocabulary" && old?.kind === "vocabulary") {
@@ -38,9 +42,18 @@ function changes(previous: Revision, next: Revision) {
       }
     }
     if (lesson.kind === "choice" && old?.kind === "choice") {
-      for (const q of lesson.questions) {
+      for (const [index, q] of lesson.questions.entries()) {
         const was = old.questions.find(entry => entry.id === q.id);
-        if (was && was.key !== q.key) keys++;
+        if (!was) continue;
+        if (!was.timing && q.timing && lesson.model.kind === "timing") timingAdded++;
+        // An AI edit can replace the calculation without touching the option ID.
+        // Compare the keyed text and identify the case without revealing either answer.
+        const beforeKey = was.options.find(o => o.id === was.key)?.label;
+        const afterKey = q.options.find(o => o.id === q.key)?.label;
+        if (fractionProductLabel(beforeKey ?? "") !== fractionProductLabel(afterKey ?? "")) {
+          keys++;
+          changedAnswers.push(`${lesson.title} · case ${index + 1}`);
+        }
       }
     }
     if (lesson.kind === "sort" && old?.kind === "sort" &&
@@ -50,6 +63,7 @@ function changes(previous: Revision, next: Revision) {
     changed: after.filter(l => prior.has(l.id) && JSON.stringify(l) !== JSON.stringify(prior.get(l.id))).map(l => l.title),
     added: after.filter(lesson => !prior.has(lesson.id)).length,
     removed: before.filter(lesson => !newer.has(lesson.id)).length, keys,
+    changedAnswers, timingAdded,
     sources: Object.entries(next.sources).filter(([name, text]) => previous.sources[name] !== text).length,
   };
 }
@@ -64,6 +78,12 @@ export default function FileStudyPage({ w, change }: {
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [reading, setReading] = useState(false);
+  const review = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!pending) return;
+    review.current?.focus({ preventScroll: true });
+    review.current?.scrollIntoView({ block: "start" });
+  }, [pending]);
   const fileInput = useRef<HTMLInputElement>(null);
   const workspace = useRef(w);
   workspace.current = w;
@@ -73,12 +93,12 @@ export default function FileStudyPage({ w, change }: {
   }), immediate);
 
   useEffect(() => {
-    if (current) return;
+    if (current && current.id !== sample.id) return;
     let live = true;
     void openSample().then(next => { if (live) setSampleRecord(fileCourse(next, 0)); })
       .catch(reason => { if (live) setError(String(reason)); });
     return () => { live = false; };
-  }, [!!current]);
+  }, [current?.id]);
 
   async function readFiles(files: File[]) {
     setPending(undefined);
@@ -140,6 +160,8 @@ export default function FileStudyPage({ w, change }: {
   const difference = before && pending ? changes(latestRevision(before), pending.revision) : undefined;
   const selection = course && sessionSelection(course);
   const latest = course && latestRevision(course);
+  const timingUpdate = useMemo(() => latest && sampleRecord
+    ? sampleTimingUpdate(latest.file, latestRevision(sampleRecord).file) : undefined, [latest, sampleRecord]);
   const lessons = latest?.file.lessons ?? [];
   const retired = course?.sessions.filter(session => !lessons.some(lesson => lesson.id === session.lesson)) ?? [];
   const lessonChoices = course ? [
@@ -175,10 +197,12 @@ export default function FileStudyPage({ w, change }: {
       </header>
       {error && <p role="alert" className="rehearsal-notice">{error} The saved course is still available.</p>}
       {note && <p role="status" className="rehearsal-notice">{note}</p>}
-      {pending && <section className="rehearsal-review panel" aria-label="Review course revision">
+      {pending && <section ref={review} tabIndex={-1} className="rehearsal-review panel" aria-label="Review course revision">
         <h2>Review {pending.revision.file.title}</h2>
         <p>{pending.revision.file.lessons.length} lessons · {Object.keys(pending.revision.sources).length} validated source files</p>
-        {difference && <p>{difference.added} added lessons · {difference.removed} removed lessons · {difference.keys} changed answer keys · {difference.sources} changed source files</p>}
+        {difference && <p>{difference.added} added lessons · {difference.removed} removed lessons · {difference.keys} changed answer {difference.keys === 1 ? "key" : "keys"} · {difference.sources} changed source files</p>}
+        {!!difference?.timingAdded && <p>{difference.timingAdded} new timing {difference.timingAdded === 1 ? "comparison" : "comparisons"} for 才 and 就.</p>}
+        {!!difference?.changedAnswers.length && <p>Correct answer changed for {difference.changedAnswers.join(", ")}. Earlier checks keep their original answers.</p>}
         {!!difference?.changed.length && <p>Edited lessons · {difference.changed.join(", ")}</p>}
         {pinnedDrafts.length > 0 && <p>Finish your draft on the original passage in {pinnedDrafts.join(", ")}. The edited version opens after you finish.</p>}
         <p>Checks use the answer keys in this file. Unfinished questions keep their original sources and keys.</p>
@@ -226,6 +250,9 @@ export default function FileStudyPage({ w, change }: {
         {selection.lesson.kind === "sort" && selection.session.kind === "sort" &&
           <SortStudy key={course.id + selection.lesson.id + selection.revision.id} lesson={selection.lesson} session={selection.session}
             revision={selection.revision} change={changeSession} />}
+        {timingUpdate && !pending && <button className="rehearsal-secondary" disabled={reading} onClick={() =>
+          void readFiles([new File([JSON.stringify(timingUpdate.file)], sample.id + ".course.json")])
+        }>Review timing comparisons</button>}
         {course.id === sample.id && !lessons.some(l => l.kind === "choice") && !pending &&
           <button className="rehearsal-secondary" onClick={() => {
             const file = { ...latest.file, lessons: [...lessons, ...sample.lessons.filter(l => l.kind === "choice")] };

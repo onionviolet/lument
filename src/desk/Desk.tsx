@@ -87,14 +87,15 @@ export default function Desk() {
 type Props = DeskCourseProps & { w: Workspace; guide: StudyGuide; openingSpot: string | null;
   change: (next: Workspace) => void; chooseGuide: (id: string) => void;
   // Inside the study shelf: the app owns the URL and the outer navigation.
-  embedded?: { onSpot: (itemId: string) => void } };
+  embedded?: { record: (next: Workspace) => void; onSpot: (itemId: string) => void } };
 
 export function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, chooseCourse, chooseGuide, embedded }: Props) {
   const sheet = currentRevision(guide).sheet;
   const locked = !!guideLock(w, guide, Date.now());
   const items = locked ? [] : sheet.questions;
   const [spot, setSpot] = useState(openingSpot);
-  const [jump, setJump] = useState(openingSpot ?? undefined);
+  const [jump, setJump] = useState(openingSpot ?? (embedded ? items[0]?.id : undefined));
+  const record = embedded?.record ?? change;
   const spotItem = items.find(q => q.id === spot) ?? items[0];
   const [drill, setDrill] = useState<Drill | null>(null);
   const run = drill ? w.assessmentRuns?.find(r => r.id === drill.runId) : undefined;
@@ -152,7 +153,10 @@ export function GuideDesk({ w, course, courses, guide, openingSpot, change, save
       frame = requestAnimationFrame(() => {
         const top = reader.getBoundingClientRect().top;
         const first = [...reader.querySelectorAll(".guide-item")].find(el => el.getBoundingClientRect().bottom > top + 120);
-        if (first) setSpot(first.id.slice("guide-item-".length));
+        // Reading the introduction must not replace a saved item with Q1.
+        if (first && (!embedded || first.getBoundingClientRect().top <= top + 120)) {
+          setSpot(first.id.slice("guide-item-".length));
+        }
       });
     };
     reader.addEventListener("scroll", follow);
@@ -177,7 +181,7 @@ export function GuideDesk({ w, course, courses, guide, openingSpot, change, save
     try {
       const origin = captureSpot(readRef.current, item);
       const { next, runId } = beginDrill(w, guide, spotItem.id, pool, revealed.current);
-      change(next);
+      record(next);
       setDrill({ runId, origin });
       setShelfOpen(false);
       setSheetOpen(true);
@@ -186,7 +190,7 @@ export function GuideDesk({ w, course, courses, guide, openingSpot, change, save
   };
   const endDrill = (workspace = w) => {
     if (!drill) return;
-    change(submitRun(workspace, drill.runId));
+    record(submitRun(workspace, drill.runId));
     const attempts = [...(quizRunLookup(workspace, drill.runId).attempts?.values() ?? [])];
     if (attempts.length && spotItem) setLastDrill(s => ({ ...s, [spotItem.id]: `Drilled · ${attempts.filter(a => a.correct).length} of ${attempts.length}` }));
     returning.current = drill.origin;
@@ -195,12 +199,12 @@ export function GuideDesk({ w, course, courses, guide, openingSpot, change, save
   };
   const check = () => {
     if (!drill?.picked || !question || attempt || guideLock(w, guide, Date.now())) return;
-    change(checkDrill(w, drill.runId, question.id, drill.picked));
+    record(checkDrill(w, drill.runId, question.id, drill.picked));
   };
   const next = () => {
     if (!drill || !run) return;
     if (lastQuestion && firstUnchecked < 0) return endDrill();
-    change(setRunProgress(w, drill.runId, { position: lastQuestion ? firstUnchecked : position + 1 }));
+    record(setRunProgress(w, drill.runId, { position: lastQuestion ? firstUnchecked : position + 1 }));
     setDrill({ ...drill, picked: undefined });
   };
 
@@ -227,6 +231,18 @@ export function GuideDesk({ w, course, courses, guide, openingSpot, change, save
     : [{ label: "Items", qs: items }];
   const loose = items.filter((q) => !styles.some((st) => st.id === q.style));
   if (loose.length && styles.length) groups.push({ label: "Other", qs: loose });
+  const overview = embedded && !locked ? (
+    <button className="quiet desk-overview" disabled={!!drill} onClick={() => {
+      setShelfOpen(false);
+      if (!jump && spotItem) {
+        setJump(spotItem.id);
+        return;
+      }
+      setJump(undefined);
+      readRef.current?.scrollTo({ top: 0 });
+      readRef.current?.focus({ preventScroll: true });
+    }}>{!jump && spotItem ? `Back to ${spotItem.id}` : "Guide notes"}</button>
+  ) : null;
   const spotMiss = spotItem && itemState(spotItem.id) === "miss";
   // The app shell already has a main landmark; the embedded reading column is a region.
   const Read = embedded ? "section" : "main";
@@ -236,6 +252,7 @@ export function GuideDesk({ w, course, courses, guide, openingSpot, change, save
       section={sheet.title} spot={spotItem?.id} drilling={!!drill} wide={wide} shelfOpen={shelfOpen}
       setShelfOpen={setShelfOpen} sheetOpen={sheetOpen} shelf={<>
         <p className="desk-shelf-head">Guide · {sheet.title}</p>
+        {overview}
         {groups.map((g) => (
           <div key={g.label} className="desk-group">
             <p className="desk-group-label">{g.label}</p>
@@ -254,9 +271,9 @@ export function GuideDesk({ w, course, courses, guide, openingSpot, change, save
         ))}
       </>}>
 
-      <Read className="desk-read" ref={readRef} inert={!!drill} aria-label={embedded ? "Guide" : undefined}
+      <Read tabIndex={embedded ? -1 : undefined} className="desk-read" ref={readRef} inert={!!drill} aria-label={embedded ? "Guide" : undefined}
         onClick={(e) => { const a = (e.target as HTMLElement).closest(".guide-item"); if (a && !drill) setSpot(a.id.replace("guide-item-", "")); }}>
-        <CourseGuide w={w} change={change} record={change} course={course} guideId={guide.id} block={jump} choose={chooseGuide} />
+        <CourseGuide w={w} change={change} record={record} course={course} guideId={guide.id} block={jump} choose={chooseGuide} />
       </Read>
 
       <aside className="desk-panel" ref={panelRef} aria-label={drill ? "Drill" : "This spot"}>
@@ -274,7 +291,7 @@ export function GuideDesk({ w, course, courses, guide, openingSpot, change, save
               {" · "}<span className={spotMiss ? "bad" : ""}>{spotMiss ? "Missed last time" : itemState(spotItem.id) === "ok" ? "Right last time" : "Not tried"}</span>
             </p>
             {lastDrill[spotItem.id] && <p className="desk-chip" role="status">{lastDrill[spotItem.id]} · just now</p>}
-            <h3>Ways this is asked</h3>
+            <h3>{embedded ? "Practice questions" : "Ways this is asked"}</h3>
             {pool.length === 0 && <p className="desk-empty">No reviewed drill questions are linked to this item or its neighbours.</p>}
             <ol className="desk-ways">
               {pool.map(({ q, itemId }) => {
@@ -302,7 +319,7 @@ export function GuideDesk({ w, course, courses, guide, openingSpot, change, save
             if (guideLock(w, guide, Date.now())) return endDrill();
             const updatedRun = updated.assessmentRuns?.find(r => r.id === drill.runId);
             if (updatedRun?.submitted !== undefined) endDrill(updated);
-            else change(updated);
+            else record(updated);
           }}
             leaveLabel={`Back to ${spotItem?.id}`} exit={() => endDrill()}
             openSource={(sourceId, sourceRevision, sourcePage) => window.open(toHash({ page: "sources", sourceId, sourceRevision, sourcePage }), "_blank", "noopener")}

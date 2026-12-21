@@ -136,3 +136,27 @@ export function runDrawSimulation(
     keptCounts,
   };
 }
+
+// Ignore spacing around the operators in a fraction product. Never join
+// separate numbers or evaluate arbitrary expressions from an authored file.
+export function fractionProductLabel(label: string) {
+  return /^\s*\d+\s*\/\s*\d+\s*×\s*\d+\s*\/\s*\d+\s*$/.test(label)
+    ? label.replace(/\s+/g, "") : label;
+}
+
+// Recognize only the two exact products that the paired simulation can explain.
+// Derive the counts from the pinned answers, never from prose or a question ID.
+type DrawOption = { label: string; setting?: number };
+export function drawComparison(key?: DrawOption, choice?: DrawOption) {
+  if (!key?.setting || !choice?.setting || key.setting !== -choice.setting || Math.abs(key.setting) !== 1) return;
+  const compact = (o: DrawOption) => o.label.replace(/\s+/g, "");
+  const match = /^(\d{1,3})\/(\d{1,3})×/.exec(compact(key));
+  if (!match) return;
+  const marked = Number(match[1]), total = Number(match[2]);
+  if (marked < 1 || marked >= total || total > 100) return;
+  const fits = (o: DrawOption) => {
+    const removed = o.setting === -1 ? 1 : 0;
+    return compact(o) === `${marked}/${total}×${marked - removed}/${total - removed}`;
+  };
+  if (fits(key) && fits(choice)) return { marked, total, correctRule: key.setting };
+}

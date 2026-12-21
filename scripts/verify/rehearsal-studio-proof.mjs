@@ -5,10 +5,13 @@ import { chromium, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { preview } from "vite";
 import { fresh } from "../../src/desk/walk/common.mjs";
+import { longChoice } from "./long-choice.mjs";
+import { playlistEdit } from "./playlist-edit.mjs";
 import { openSidebarPage } from "./sidebar-nav.mjs";
 
 const root = "studio/examples/rehearsal";
-const out = "work/rehearsal/p6";
+const desktopTransfer = process.argv.includes("--desktop-transfer");
+const out = desktopTransfer ? "work/desktop-lesson/transfer" : "work/rehearsal/p6";
 const base = "http://127.0.0.1:5266/";
 const viewport = { width: 1280, height: 850 };
 const manifest = JSON.parse(await readFile(root + "/study-lab.course.json", "utf8"));
@@ -69,6 +72,123 @@ async function importFiles(page, files) {
   await page.locator(".rehearsal input[type=file]").setInputFiles(files);
 }
 
+async function shopClockJourney() {
+  const context = await browser.newContext({ viewport, acceptDownloads: true });
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(6500);
+    const click = name => button(page, name).click();
+    await openCourse(page);
+    const edit = structuredClone(manifest);
+    const lesson = edit.lessons.find(l => l.id === "timing");
+    const shop = lesson.questions.find(q => q.id === "shop");
+    lesson.questions = [shop];
+    shop.timing = { earlier: "12:00", actual: "13:00", later: "14:00" };
+    await importFiles(page, [{ name: "shop.course.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(edit)) }]);
+    await click("Save course revision");
+    await selectLesson(page, "Compare 才 and 就");
+    await click("Try multiple choice");
+    await page.getByRole("radio", { name: /就/ }).check();
+    await click("Check answer");
+    await expect(button(page, "Show when my choice fits")).toHaveCount(0);
+    await expect(button(page, "Compare the lesson example")).toBeVisible();
+    await expect(page.locator(".choice-lab")).toContainText("Eleven is later than ten");
+    await saved(page);
+    await page.reload();
+    await expect(page.getByRole("radio", { name: /就/ })).toBeChecked();
+    await expect(page.locator(".choice-lab")).toContainText("1 check on this revision · 0 assisted");
+    console.log("PASS A 13:00 edit cannot turn 十一点 into one o’clock. Reload preserves the miss.");
+  } finally { await context.close(); }
+}
+
+async function savedTimingJourney() {
+  const context = await browser.newContext({ viewport, acceptDownloads: true });
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(7000);
+    const click = name => button(page, name).click();
+    await openCourse(page);
+    const older = structuredClone(manifest);
+    const questions = older.lessons.find(l => l.id === "timing").questions;
+    for (const q of questions) delete q.timing;
+    older.lessons[0].items[0].exampleMeaning = "My station note.";
+    questions[1].options[0].rationale += " My note about the train.";
+    questions[2].prompt = "A different example. " + questions[2].prompt;
+    await importFiles(page, [{ name: "saved.course.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(older)) }]);
+    await click("Save course revision");
+    await selectLesson(page, "Compare 才 and 就");
+    await click("Try multiple choice");
+    const answer = page.getByRole("radio", { name: /才/ });
+    await answer.check();
+    await saved(page);
+    await page.reload();
+    await expect(answer).toBeChecked();
+    await click("Review timing comparisons");
+    const review = page.locator(".rehearsal-review");
+    await expect(review).toContainText("6 new timing comparisons");
+    await expect(review).toContainText("0 changed answer keys");
+    await click("Cancel review");
+    await expect(answer).toBeChecked();
+    await click("Review timing comparisons");
+    await click("Save course revision");
+    await saved(page);
+    await page.reload();
+    await expect(answer).toBeChecked();
+    await expect(button(page, "Use latest revision")).toHaveCount(0);
+    await click("Check answer");
+    await expect(button(page, "Compare the lesson example")).toBeVisible();
+    await click("Use latest revision");
+    await click("Try another case");
+    await expect(page.locator(".choice-lab legend")).toContainText("train");
+    await page.getByRole("radio", { name: /就/ }).check();
+    await click("Check answer");
+    await expect(page.locator(".choice-lab")).toContainText("My note about the train.");
+    await click("Show when my choice fits");
+    await expect(page.locator(".timing-line")).toHaveText("火车七点就到了。");
+    await expect(page.locator(".choice-lab")).toContainText("1 check on 1 earlier revision");
+    await expect(button(page, "Review timing comparisons")).toHaveCount(0);
+    await capture(page, "upgraded-train");
+    await page.getByText("Course authoring files", { exact: true }).click();
+    const downloading = page.waitForEvent("download");
+    await click("Download course JSON");
+    const exported = JSON.parse(await readFile(await (await downloading).path(), "utf8"));
+    for (const [i, q] of questions.entries()) if (i !== 2) q.timing = timing.questions[i].timing;
+    expect(exported).toEqual(older);
+    console.log("PASS Saved timing upgrade keeps an interrupted answer, personal edits and prior checks. Only six matching questions change.");
+  } finally { await context.close(); }
+}
+
+async function timingJourney() {
+  const context = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+  try {
+    const page = await context.newPage();
+    const click = name => button(page, name).click();
+    await openCourse(page);
+    await selectLesson(page, "Compare 才 and 就");
+    await click("Try multiple choice");
+    await expect(page.locator(".choice-lab legend")).toContainText("library");
+    await page.getByRole("radio", { name: /才/ }).check();
+    await click("Check answer");
+    await click("Show when my choice fits");
+    const line = page.locator(".timing-line");
+    await capture(page, "library");
+    await expect(line).toHaveText("图书馆九点才开门。");
+    await click("Expect 10:00");
+    await expect(line).toHaveText("图书馆九点就开门了。");
+    await click("Original source");
+    await expect(page.locator("#rehearsal-source-timing")).toBeFocused();
+    await click("Back to study");
+    await saved(page);
+    await page.reload();
+    await expect(line).toHaveText("图书馆九点就开门了。");
+    await expect(button(page, "Back to answer review")).toBeInViewport({ ratio: 1 });
+    await click("Back to answer review");
+    await expect(page.getByRole("radio", { name: /才/ })).toBeChecked();
+    await expect(page.locator(".choice-lab")).toContainText("1 check on this revision · 0 assisted");
+    console.log("PASS Library opening stays at nine through changed expectation, source, reload and return to the miss.");
+  } finally { await context.close(); }
+}
+
 async function upgradeJourney() {
   const context = await browser.newContext({ viewport });
   const page = await context.newPage();
@@ -96,7 +216,7 @@ async function upgradeJourney() {
     const edit = structuredClone(manifest);
     edit.lessons[2].questions[0].key = "cai";
     await importFiles(page, [asFile(edit)]);
-    await expect(page.locator(".rehearsal-review")).toContainText("1 changed answer keys");
+    await expect(page.locator(".rehearsal-review")).toContainText("1 changed answer key");
     await click("Save course revision");
     await expect(button(page, "Use latest revision")).toHaveCount(0);
     await click("Check answer");
@@ -115,6 +235,254 @@ async function upgradeJourney() {
     await expect(draft).toHaveValue("reserve");
     console.log("PASS Earlier sample review, retained draft, answer checked against original key and fresh revision.");
   } finally { await context.close(); }
+}
+
+async function longReviewJourney() {
+  const context = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(8000);
+    await openCourse(page);
+    const course = longChoice(JSON.parse(await readFile(root + "/ticket-method.course.json", "utf8")));
+    const file = { name: "long.course.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(course)) };
+    const source = { name: "tickets.md", mimeType: "text/markdown", buffer: await readFile(root + "/tickets.md") };
+    await importFiles(page, [file, source]);
+    await button(page, "Save course revision").click();
+    await button(page, "Try multiple choice").click();
+    const lab = page.locator(".choice-lab");
+    const pick = lab.getByRole("radio", { name: /spinning the drum/ });
+    await pick.check();
+    await page.keyboard.press("Tab");
+    await expect(button(page, "Check answer")).toBeFocused();
+    await page.keyboard.press("Enter");
+    const status = lab.getByRole("status");
+    const back = button(page, "Return to example");
+    await expect(status).toContainText("That choice doesn’t fit this case. Answered without help.");
+    await saved(page);
+    await page.evaluate(() => document.fonts.ready);
+    await capture(page, "long-miss");
+    console.log("Long review", await lab.evaluate(panel => ({
+      height: innerHeight, panel: panel.offsetHeight,
+      verdict: panel.querySelector("[role=status]").getBoundingClientRect().bottom,
+      back: panel.querySelector(".rehearsal-controls button").getBoundingClientRect().bottom,
+    })));
+    for (const element of [lab.locator("legend"), status, back, lab.locator("label[data-picked=true]"), lab.getByText(/· Correct/).first()]) {
+      await expect(element).toBeInViewport({ ratio: 1 });
+    }
+    await page.reload();
+    await expect(pick).toBeChecked();
+    await expect(back).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Tab");
+    await expect(button(page, "Original source")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#rehearsal-source-replacement")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(button(page, "Original source")).toBeFocused();
+    await expect(pick).toBeChecked();
+    await expect(status).toContainText("Answered without help.");
+    await page.keyboard.press("Tab");
+    await expect(back).toBeFocused();
+    const others = lab.locator(".choice-others summary");
+    await page.keyboard.press("Tab");
+    await expect(others).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(lab.locator(".choice-others dd")).toHaveCount(4);
+    for (const option of course.lessons[0].questions[0].options) {
+      await expect(lab.getByText(option.rationale, { exact: true })).toBeVisible();
+    }
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Shift+Tab");
+    await expect(back).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(lab.getByRole("heading", { name: "Worked example" })).toBeFocused();
+    await expect(lab).toContainText("1 check on this revision · 0 assisted");
+    console.log("PASS Long wrong answer, saved review, source and keyboard return.");
+  } finally { await context.close(); }
+}
+
+// A source-assisted example, a method decision and a calculation are three different checks.
+async function methodJourney() {
+  const context = await browser.newContext({ viewport });
+  let restored;
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(8000);
+    await openCourse(page);
+    const manifest = root + "/ticket-method.course.json";
+    await importFiles(page, [manifest, root + "/tickets.md"]);
+    await button(page, "Save course revision").click();
+    const lab = page.locator(".choice-lab");
+    await expect(lab).toContainText("2 of 5 have stars");
+    await button(page, "Try multiple choice").click();
+    await button(page, "Original source").click();
+    await expect(page.locator("#rehearsal-source-replacement")).toBeFocused();
+    await button(page, "Back to study").click();
+    await page.getByRole("radio", { name: /Yes, the first winner/ }).check();
+    await button(page, "Check answer").click();
+    await expect(lab).toContainText("Correct. Example or source opened · assisted");
+    await saved(page);
+
+    // Simulate an editor changing the first item's ID and moving its options.
+    const edit = JSON.parse(await readFile(manifest, "utf8"));
+    const first = edit.lessons[0].questions[0];
+    first.id = "spin-again";
+    first.options.reverse();
+    await importFiles(page, [{ name: "revision.course.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(edit)) }]);
+    await button(page, "Save course revision").click();
+    await button(page, "Use latest revision").click();
+    await saved(page);
+    await openSidebarPage(page, "Settings & backup");
+    const [download] = await Promise.all([page.waitForEvent("download"), button(page, "Download complete backup").click()]);
+    const path = out + "/method.lumen.zip";
+    await download.saveAs(path);
+    await context.close();
+
+    restored = await fresh(browser, base, viewport, path);
+    const later = restored.page;
+    later.setDefaultTimeout(8000);
+    await later.getByText("Today", { exact: true }).first().click();
+    await button(later, "Resume file study").click();
+    const click = name => button(later, name).click();
+    const current = later.locator(".choice-lab");
+    await click("Try another case");
+    await expect(current.locator("legend")).toContainText("one handful");
+    await later.getByRole("radio", { name: /Keep the first out/ }).check();
+    await click("Check answer");
+    await expect(current).toContainText("Correct. Answered without help.");
+    await expect(current).toContainText("1 check on this revision · 0 assisted");
+    await expect(current).toContainText("1 check on 1 earlier revision (1 assisted)");
+    await saved(later);
+    await capture(later, "method-recognition");
+    await click("Return to example");
+    await click("Try another case");
+    await expect(current.locator("legend")).toContainText("envelope");
+    await click("Original source");
+    await expect(later.locator("#rehearsal-source-replacement")).toBeFocused();
+    await click("Back to study");
+    await later.getByRole("radio", { name: "4/11 × 4/11" }).check();
+    await click("Check answer");
+    await expect(current).toContainText("That choice doesn’t fit this case. Example or source opened · assisted");
+    await expect(current).toContainText("2 checks on this revision · 1 assisted");
+    await click("Show when my choice fits");
+    await expect(current).toContainText("4/11 × 4/11 = 16/121");
+    await click("Keep the first out");
+    await expect(current).toContainText("4/11 × 3/10 = 12/110");
+    await saved(later);
+    await capture(later, "method-calculation");
+    await click("Back to answer review");
+    await click("Return to example");
+    await click("Repeat a case");
+    await expect(current.locator("legend")).toHaveText(first.prompt);
+    await later.getByRole("radio", { name: /Yes, the first winner/ }).check();
+    await click("Check answer");
+    await expect(current).toContainText("Seen before, after help. Not counted as independent.");
+    console.log("PASS Source help, edited ID, empty-profile restore, correct method, separate calculation miss and assisted repeat.");
+
+    // A new context follows the ticket checks. A cosmetic math edit must not jump the queue.
+    const playlist = playlistEdit(edit);
+    await importFiles(later, [{ name: "playlist.course.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(playlist)) }]);
+    await click("Save course revision");
+    await click("Use latest revision");
+    await click("Try another case");
+    await saved(later);
+    await later.reload();
+    await expect(current.locator("legend")).toBeVisible();
+    const choice = later.getByRole("radio", { name: "4/11", exact: true });
+    const reach = async (name, action) => {
+      await later.evaluate(() => document.fonts.ready);
+      await later.waitForTimeout(250);
+      const control = button(later, action);
+      const box = await control.boundingBox();
+      console.log(name, { y: box.y, bottom: box.y + box.height, height: later.viewportSize().height,
+        focus: await later.evaluate(() => document.activeElement.tagName) });
+      await capture(later, name);
+      return control;
+    };
+    const blankCheck = await reach("method-return", "Check answer");
+    await expect(blankCheck).toBeInViewport({ ratio: 1 });
+    await expect(current.locator("legend")).toBeInViewport({ ratio: 1 });
+    await expect(current.locator("legend")).toContainText("shuffles 12 different songs");
+    await expect(current.locator(".ticket-lab")).toHaveCount(0);
+    const beforePick = await later.evaluate(() => scrollY);
+    await choice.check();
+    await saved(later);
+    expect(await later.evaluate(() => scrollY)).toBe(beforePick);
+    await later.getByText("Today", { exact: true }).first().click();
+    await expect(later.locator("#today-file-position")).toContainText("Choice saved");
+    await button(later, "Resume file study").click();
+    await expect(choice).toBeChecked();
+    await expect(current.getByRole("status")).toHaveText("Answer selected. Ready to check.");
+    const check = await reach("method-saved", "Check answer");
+    await expect(check).toBeInViewport({ ratio: 1 });
+    await expect(choice).toBeFocused();
+    await later.setViewportSize({ width: 1366, height: 768 });
+    await later.reload();
+    await expect(choice).toBeFocused();
+    await reach("method-laptop", "Check answer");
+    await expect(check).toBeInViewport({ ratio: 1 });
+    await expect(current.locator("legend")).toBeInViewport({ ratio: 1 });
+    await later.keyboard.press("Tab");
+    await expect(check).toBeFocused();
+    await later.keyboard.press("Enter");
+    await expect(current).toContainText("Correct. Answered without help.");
+    await expect(current).toContainText("4 checks on 2 earlier revisions (2 assisted)");
+    const back = await reach("method-playlist", "Return to example");
+    await expect(current.locator("legend")).toBeInViewport({ ratio: 1 });
+    await expect(current.getByRole("status")).toBeInViewport({ ratio: 1 });
+    await expect(back).toBeInViewport({ ratio: 1 });
+    await back.click();
+    await expect(current.getByRole("heading", { name: "Worked example" })).toBeFocused();
+    await later.setViewportSize(viewport);
+    await expect(button(later, "Repeat a case")).toBeVisible();
+    // Cycle past the method prompt, then check the reformatted product itself.
+    for (const question of playlist.lessons[0].questions.slice(1, 3)) {
+      await click("Repeat a case");
+      await expect(current.locator("legend")).toHaveText(question.prompt);
+      await answerFromKey(later, playlist.lessons[0]);
+      await expect(current).toContainText(question.id === "envelope-reformatted"
+        ? "Seen before, after help. Not counted as independent."
+        : "Seen before. Not counted as independent.");
+      await click("Return to example");
+    }
+    const expanded = longChoice(edit);
+    // An editor can also tidy punctuation while adding distractors.
+    const target = expanded.lessons[0].questions[0];
+    target.prompt = target.prompt.replace(/[.?!]+$/, "") + "!";
+    await importFiles(later, [{ name: "expanded.course.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(expanded)) }]);
+    await click("Save course revision");
+    await click("Use latest revision");
+    await click("Try another case");
+    await expect(current.getByRole("radio")).toHaveCount(6);
+    await answerFromKey(later, expanded.lessons[0]);
+    await saved(later);
+    await later.reload();
+    await expect(current.getByRole("status")).toContainText("Correct. Same calculation with more choices. Previously tried with help. Not counted as independent.");
+    await capture(later, "expanded-review");
+    await click("Return to example");
+    await click("Repeat a case");
+    await answerFromKey(later, expanded.lessons[0]);
+    await saved(later);
+    await openSidebarPage(later, "Settings & backup");
+    const archive = later.waitForEvent("download");
+    await button(later, "Download complete backup").click();
+    const backup = out + "/expanded.lumen.zip";
+    await (await archive).saveAs(backup);
+    await restored.ctx.close();
+    restored = await fresh(browser, base, viewport, backup);
+    const resumed = restored.page;
+    await resumed.getByText("Today", { exact: true }).first().click();
+    await button(resumed, "Resume file study").click();
+    const review = resumed.locator(".choice-lab");
+    await expect(review).toContainText("2 checks on this revision · 0 assisted");
+    await capture(resumed, "expanded-restored");
+    await expect(review.getByRole("status")).toContainText("Correct. Seen before, after help. Not counted as independent.");
+    console.log("PASS Earlier source help survives two unassisted six-choice attempts and an empty-profile restore.");
+    console.log("PASS Six choices remain playable without fresh credit for a familiar solution after reload.");
+    console.log("PASS A renamed product with explanations stays seen. The next case resumes in a new context without the ticket model.");
+  } finally {
+    await restored?.ctx.close();
+    await context.close();
+  }
 }
 
 async function transferJourney() {
@@ -215,8 +583,21 @@ async function transferJourney() {
     await expect(lab).toContainText("This works when you return the first ticket. Then all nine are available again.");
     await capture(page, "22-wrong-answer-reasoning");
     await click("Show when my choice fits");
-    await expect(lab).toContainText("4/25");
-    await expect(lab.getByRole("heading", { name: "Worked example" })).toBeVisible();
+    await capture(page, "22a-compare-rules");
+    await expect(lab).toContainText(nine.prompt);
+    await expect(lab).toContainText("3/9 × 3/9 = 9/81");
+    await expect(lab).toContainText("Your choice fits");
+    await click("Keep the first out");
+    await expect(lab).toContainText("3/9 × 2/8 = 6/72");
+    await expect(lab).toContainText("The question asks");
+    await saved(page);
+    await page.reload();
+    await expect(lab).toContainText("3/9 × 2/8 = 6/72");
+    await capture(page, "22b-reopened-comparison");
+    await click("Back to answer review");
+    await expect(lab).toContainText("That choice doesn’t fit this case. Answered without help.");
+    await click("Return to example");
+    await expect(lab).toContainText("2 of 5 have stars");
 
     // Everything is now seen once, so the next case is the renamed copy, and it is not independent evidence.
     await click("Repeat a case");
@@ -227,7 +608,7 @@ async function transferJourney() {
     await expect(lab).not.toContainText("Answered without help");
     await capture(page, "23-renamed-copy-seen-before");
     // The footer tells the same story as the label: the help happened on an earlier revision.
-    await expect(lab).toContainText("7 checks on this revision · 0 assisted · 1 earlier on other revision (1 assisted)");
+    await expect(lab).toContainText("7 checks on this revision · 0 assisted · 1 check on 1 earlier revision (1 assisted)");
     // The learner's own choice reads as selected in review, not only in the text.
     const mine = page.getByRole("radio", { name: relabeled.options.find(o => o.id === relabeled.key).label });
     await expect(mine).toBeChecked();
@@ -376,7 +757,9 @@ async function choiceJourney() {
     await expect(lab).toContainText("kept us waiting");
     await expect(lab).toContainText("1 assisted");
     await click("Show when my choice fits");
-    await expect(lab).toContainText("我八点才到");
+    await expect(lab).toContainText("图书馆九点才开门");
+    await click("Back to answer review");
+    await click("Return to example");
     await click("Try another case");
     await page.getByRole("radio", { name: /才/ }).check();
     await click("Check answer");
@@ -520,7 +903,7 @@ async function journey() {
     await expect(page.locator(".rehearsal").getByRole("alert")).toContainText("Missing source dispatch-handoff.md#missing");
     await expect(page.getByText("1 of 3 tokens placed.")).toBeVisible();
     await importFiles(page, [coursePath, sourcePath]);
-    await expect(page.getByRole("region", { name: "Review course revision" })).toContainText("1 changed answer keys");
+    await expect(page.getByRole("region", { name: "Review course revision" })).toContainText("1 changed answer key");
     await capture(page, "04-review-edit-offline");
     await button(page, "Save course revision").click();
     await expect(page.getByText(/finishing a sort on its original course revision/)).toBeVisible();
@@ -698,13 +1081,23 @@ async function phone() {
 }
 
 try {
-  await choiceJourney();
-  await transferJourney();
-  await phoneReachJourney();
-  await upgradeJourney();
-  await journey();
-  await compareDesk();
-  await phone();
+  if (desktopTransfer) {
+    await shopClockJourney();
+    await savedTimingJourney();
+    await timingJourney();
+    await longReviewJourney();
+    await methodJourney();
+    await upgradeJourney();
+    await transferJourney();
+  } else {
+    await choiceJourney();
+    await transferJourney();
+    await phoneReachJourney();
+    await upgradeJourney();
+    await journey();
+    await compareDesk();
+    await phone();
+  }
 } finally {
   await browser.close();
   await new Promise((resolve, reject) => server.httpServer.close(error => error ? reject(error) : resolve()));

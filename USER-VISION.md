@@ -4,6 +4,10 @@ Weibao approved the recovered direction on December 13, 2026. This page records 
 
 > Go ahead and update our roadmap and user vision accordingly, recover the prior work and then start implementing R2 and R3 together, keeping the technically extravagant aspect in mindq
 
+## A desktop app built around local lessons
+
+Weibao’s December 14, 2026 correction confirms the file-based direction he described on December 8 below. AI creates and revises readable local lesson files. I can inspect the changes, accept a revision and study offline. If an edit changes a problem while I’m answering, I can finish against the original, then try the new version. My history should tell me which one I answered and what help I used. Phone work is out of scope for now.
+
 ## A lesson you can play
 
 Turn my own material into a course I can explore, practice and return to. A pasted list should work immediately. A full course can connect original passages, notes, explanations, activities, questions and later review. A short pass through familiar words is worthwhile even if I never start a test.

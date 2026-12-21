@@ -15,7 +15,11 @@ A `choice` lesson has a stable ID, title, source anchor, worked model and one or
 | `timing` | Set the actual arrival `hour` from 3 to 10. The expected time can move two hours in either direction. The Chinese examples are authored variants. |
 | `draw` | Set `total` to 2 through 100, `marked` to at least one and less than the total, and `seed` to an integer from 1 through 4294967295. The same seed replays the same pairs. |
 
-Give each question an `id`, `prompt`, `key` and two to eight distinct options. Each option needs an `id`, `label` and `rationale`. The key names one option. Explain when a tempting alternative would fit. An optional `setting` of -1 or 1 lets a learner revisit the example with that condition after a miss. For timing it means expect an hour earlier or later. For tickets it means keep out or put back.
+Give each question an `id`, `prompt`, `key` and two to eight distinct options. Each option needs an `id`, `label` and `rationale`. The key names one option. Explain when a tempting alternative would fit. An optional `setting` of -1 or 1 lets a learner revisit the example with that condition after a miss. For timing, -1 marks an earlier expectation (才) and 1 a later one (就). For tickets it means keep out or put back.
+
+If your saved sample already has **Compare 才 and 就**, choose **Review timing comparisons** to preview missing times. The update keeps your notes and skips rewritten questions, changed keys, altered choices and existing times. Cancel to keep the course as it is. After saving, finish an open question on its original revision, then choose **Use latest revision**. The update changes the saved sample only. Your original files stay on disk.
+
+For the Mandarin timing exercise, give a question its own optional `"timing": { "earlier": "08:00", "actual": "09:00", "later": "10:00" }`. Use ordered, same-day 24-hour times. End the prompt with a sentence like `图书馆九点___开门了。` and keep the actual hour or half hour consistent. The comparison fills the blank with 才 for a delayed event, 就 for an early one and neither for an on-time event. It adds final 了 only in the early version. Use this pattern only where all three sentences make sense. Check the keyed expectation against the story. Older questions without these times can still open the introductory example.
 
 Check the examples, answers and citations before sharing. Validation checks structure. It cannot certify teaching accuracy. Attempts use the shared multiple-choice grader and stay in file study history. Opening the source during a question or going back for help marks the check as assisted. The original revision stays available for an interrupted question. Save a private workspace backup for personal history. Authoring downloads include keys and exclude learner responses.
 
@@ -33,3 +37,13 @@ Edit a copy in a text editor and reopen it. Leave stable IDs in place when the i
 A vocabulary copy edit keeps the current cue and meaningful recall history. If a cue, accepted meaning or cited section changes, its earlier evidence stays in history, while the old check drops out of the current totals. An unfinished sort stays on the original revision and answer key. Finish it, return to the worked example, then use **Use latest revision** when ready. A repeated prompt can show whether a response matched before help. A fresh transfer exercise is needed to judge more than that.
 
 This browser route loads the files you select. Keep the master copies in your own folder. The workspace uses the normal Lumen backup path for moving saved progress between profiles.
+
+### Comparing two draw rules after a miss
+
+For a draw question, give the two rules opposite settings and write their products with the multiplication sign. For three stars among nine tickets, use `3/9 × 2/8` with `setting: -1` and `3/9 × 3/9` with `setting: 1`. Leave the setting off distractors that describe neither rule. Make sure the stem and rationale describe the same bag. The reader checks the two products against each other. It cannot verify the prose.
+
+After a miss on the opposite rule, the learner can switch between both calculations on that question, then return to the original answer review. Other notation still works for grading. If the products cannot be paired, the button identifies the comparison as the lesson example.
+
+### Try a method before the arithmetic
+
+Open [ticket-method.course.json](ticket-method.course.json) and [tickets.md](tickets.md) together in **Open course files**. Compare both settings in the worked example. Try the first question with **Original source** if needed. On return, decide which rule fits a handful of tickets, then try a calculation involving a sealed envelope. The three responses have separate question IDs. A correct rule choice alone says nothing about whether you can set up the product.

@@ -274,7 +274,7 @@
 }
 
 /* Keep the source passage readable beside the outline and practice panel on laptops. */
-@media (min-width: 1180px) and (max-width: 1439px) {
+@media (min-width: 1180px) {
   .app-shell[data-shell="study"]:has(.desk.embedded) {
     --study-shelf-width: clamp(200px, 16vw, 230px);
   }

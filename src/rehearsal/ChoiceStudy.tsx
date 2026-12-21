@@ -1,9 +1,9 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { ArrowRight, Star } from "lucide-react";
 import { blankFor } from "../assessment";
 import { FORMATS } from "../formats";
-import { attemptPrint, recallOf, sameAsked, shuffledOptions, type ChoiceLesson, type ChoiceSession, type Revision } from "./course-file";
-import { drawProbabilities, runDrawSimulation } from "./draw";
+import { timingPair, attemptPrint, recallOf, sameAsked, shuffledOptions, type ChoiceLesson, type ChoiceSession, type Revision } from "./course-file";
+import { drawComparison, drawProbabilities, runDrawSimulation } from "./draw";
 import OriginalSource from "./OriginalSource";
 import "./choice.css";
 
@@ -94,11 +94,16 @@ function Timing({
   );
 }
 
-function Tickets({ lesson, session, change }: Props) {
-  const model = lesson.model;
-  if (model.kind !== "draw") return null;
+function Tickets({ lesson, session, change, comparison }: Props & {
+  comparison?: ReturnType<typeof drawComparison>;
+}) {
+  if (lesson.model.kind !== "draw") return null;
+  const model = comparison ? { ...lesson.model, ...comparison } : lesson.model;
+  const setRule = (rule: -1 | 1) => change(comparison
+    ? { ...session, comparisonRule: rule }
+    : { ...session, setting: rule });
   const { total, marked } = model;
-  const returned = session.setting > 0;
+  const returned = (session.comparisonRule ?? session.setting) > 0;
   const mode = returned ? "withReplacement" : "withoutReplacement";
   const { numerator, denominator } = drawProbabilities(model)[mode];
   const run = runDrawSimulation(model, 100);
@@ -111,24 +116,26 @@ function Tickets({ lesson, session, change }: Props) {
   );
   return (
     <div className="ticket-lab">
-      <p>
-        How often will both tickets have stars? {marked} of {total} have stars.
-      </p>
+      {comparison ? <p>{lesson.questions.find(q => q.id === session.question)?.prompt}</p> :
+        <p>How often will both tickets have stars? {marked} of {total} have stars.</p>}
       <div className="row wrap">
         <button
           aria-pressed={!returned}
-          onClick={() => change({ ...session, setting: -1 })}
+          onClick={() => setRule(-1)}
         >
           Keep the first out
         </button>
         <button
           aria-pressed={returned}
-          onClick={() => change({ ...session, setting: 1 })}
+          onClick={() => setRule(1)}
         >
           Put it back
         </button>
       </div>
       <div aria-live="polite">
+        {comparison && <p><strong>
+          {session.comparisonRule === comparison.correctRule ? "The question asks for this rule." : "Your choice fits this rule."}
+        </strong></p>}
         <p className="ticket-equation">
           {marked}/{total} × {returned ? marked : marked - 1}/
           {returned ? total : total - 1} ={" "}
@@ -185,6 +192,7 @@ export default function ChoiceStudy(props: Props) {
   const question = questions.find((q) => q.id === session.question)!;
   const prior = session.attempts.filter((a) => a.revision === revision.id);
   const elsewhere = session.attempts.filter((a) => a.revision !== revision.id);
+  const earlierRevisions = new Set(elsewhere.map(a => a.revision)).size;
   const printOf = (a: ChoiceSession["attempts"][number]) => attemptPrint(props.revisions, lesson.id, a);
   const isSeen = (q: typeof question) => session.attempts.some((a) => sameAsked(a, q, printOf));
   const fresh = questions.find((q) => !isSeen(q));
@@ -192,6 +200,13 @@ export default function ChoiceStudy(props: Props) {
   const recall = recallOf(session.attempts, question, checked, printOf);
   const shown = shuffledOptions(question.options, [lesson.id, question.id, recall.seen].join("|"));
   const selected = question.options.find((o) => o.id === session.answer);
+  const comparison = checked && model.kind === "draw"
+    ? drawComparison(question.options.find(o => o.id === question.key), selected)
+    : undefined;
+  const timing = checked && model.kind === "timing" && selected?.setting && selected.id !== question.key
+    ? timingPair(question) : undefined;
+  const expected = session.timingChoice;
+  const comparing = !!(comparison && session.comparisonRule || timing && expected);
   const spec = FORMATS["single-choice"];
   const item = {
     ...blankFor("single-choice", {
@@ -211,12 +226,38 @@ export default function ChoiceStudy(props: Props) {
   };
   const answer = selected ? [selected.id] : [];
   const matched = checked && spec.grade(item, answer);
+  const lab = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const previous = useRef(session.phase);
+  const view = comparing ? "comparison" : session.phase;
+  const previous = useRef(view);
+  const [compactReview, setCompactReview] = useState(false);
+  const otherChoices = compactReview && view === "checked"
+    ? shown.filter(o => o.id !== session.answer && o.id !== question.key)
+    : [];
   useLayoutEffect(() => {
-    if (previous.current !== session.phase) heading.current?.focus();
-    previous.current = session.phase;
-  }, [session.phase]);
+    const changed = previous.current !== view;
+    previous.current = view;
+    const panel = lab.current;
+    if (view !== "checked") setCompactReview(false);
+    if (!panel || !window.matchMedia("(min-width: 701px)").matches) {
+      if (changed) heading.current?.focus();
+      return;
+    }
+    // On open or reload, reveal the example and practice action together
+    // without moving focus off the lesson picker. Leave tall examples at the top.
+    const bounds = panel.getBoundingClientRect();
+    const fits = bounds.height <= window.innerHeight - 32;
+    if (!changed && view === "worked") {
+      if (fits && bounds.bottom > window.innerHeight - 16) panel.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    const saved = panel.querySelector<HTMLInputElement>("fieldset:enabled input:checked");
+    (saved ?? heading.current)?.focus({ preventScroll: true });
+    // Measure the whole review before folding anything. Keep both explanations
+    // that resolve a miss next to the question, even if the key was shuffled last.
+    if (view === "checked" && !fits) setCompactReview(true);
+    panel.scrollIntoView({ block: fits ? "nearest" : "start" });
+  }, [view]);
   const back = (setting = session.setting) =>
     change({
       ...session,
@@ -242,11 +283,11 @@ export default function ChoiceStudy(props: Props) {
     });
   }
   return (
-    <section className="choice-lab" aria-label="Interactive lesson">
+    <section ref={lab} className="choice-lab" aria-label="Interactive lesson">
       <div className="rehearsal-card">
         <div className="rehearsal-card-bar">
           <h2 tabIndex={-1} ref={heading}>
-            {worked
+            {comparing ? timing ? "Change the expected time" : "Compare the two rules" : worked
               ? "Worked example"
               : checked
                 ? "Answer review"
@@ -261,7 +302,30 @@ export default function ChoiceStudy(props: Props) {
             }}
           />
         </div>
-        {worked ? (
+        {timing && expected ? (
+          <div className="timing-lab">
+            <p>{question.prompt}</p>
+            <div aria-live="polite">
+              <p className="timing-line" lang="zh-Hans">
+                {timing.prefix}<mark>{expected === "earlier" ? "才" : expected === "later" ? "就" : ""}</mark>{timing.verb}{expected === "later" ? "了" : ""}。
+              </p>
+              <p>Actual time {timing.times.actual} · Expected {timing.times[expected]}</p>
+            </div>
+            <div className="timing-track timing-pair" role="group" aria-label="Change the expected time">
+              {(["earlier", "actual", "later"] as const).map(t => (
+                <button key={t} aria-pressed={expected === t} onClick={() => change({ ...session, timingChoice: t })}>
+                  Expect {timing.times[t]}
+                </button>
+              ))}
+            </div>
+            <p className="lab-insight" aria-live="polite">
+              {expected === timing.original ? "In the question, " : "With this change, "}
+              {expected === "earlier" ? "the wait ran long. 才 emphasizes the delay."
+                : expected === "later" ? "it happened early. 就 emphasizes how soon it happened."
+                  : "it happened on time. Neither word is needed."}
+            </p>
+          </div>
+        ) : comparing ? <Tickets {...props} comparison={comparison} /> : worked ? (
           model.kind === "timing" ? (
             <Timing
               hour={model.hour}
@@ -276,7 +340,7 @@ export default function ChoiceStudy(props: Props) {
         ) : (
           <fieldset disabled={checked}>
             <legend>{question.prompt}</legend>
-            {shown.map((o, index) => (
+            {shown.map((o, index) => otherChoices.includes(o) ? null : (
               <label key={o.id} data-picked={o.id === session.answer}>
                 <input
                   type="radio"
@@ -299,7 +363,7 @@ export default function ChoiceStudy(props: Props) {
             ))}
           </fieldset>
         )}
-        {!worked && (
+        {!worked && !comparing && (
           <p role="status">
             {checked &&
               (matched ? "Correct. " : "That choice doesn’t fit this case. ")}
@@ -308,14 +372,20 @@ export default function ChoiceStudy(props: Props) {
               : checked
                 ? recall.seen
                   ? `Seen before${recall.earlierAssisted ? ", after help" : ""}. Not counted as independent.${recall.edited ? " Edited since you answered. It counts as seen because its options and key are unchanged." : ""}`
-                  : "Answered without help."
-                : "Choose one answer."}
+                  : recall.expanded
+                    ? `Same calculation with more choices.${recall.earlierAssisted ? " Previously tried with help." : ""} Not counted as independent.`
+                    : "Answered without help."
+                : selected ? "Answer selected. Ready to check." : "Choose one answer."}
             {recall.seen > 0 && session.assisted && " · seen before"}
           </p>
         )}
       </div>
       <div className="rehearsal-controls">
-        {worked ? (
+        {comparing ? (
+          <button className="rehearsal-primary" onClick={() => change({ ...session, comparisonRule: undefined, timingChoice: undefined })}>
+            Back to answer review
+          </button>
+        ) : worked ? (
           <button
             className="rehearsal-primary"
             onClick={() =>
@@ -341,9 +411,13 @@ export default function ChoiceStudy(props: Props) {
             {!matched && selected?.setting && model.kind !== "worked" && (
               <button
                 className="rehearsal-primary"
-                onClick={() => back(selected.setting)}
+                onClick={() => timing
+                  ? change({ ...session, timingChoice: selected.setting === -1 ? "earlier" : "later" })
+                  : comparison
+                  ? change({ ...session, comparisonRule: selected.setting })
+                  : back(selected.setting)}
               >
-                Show when my choice fits
+                {!timing && !comparison ? "Compare the lesson example" : "Show when my choice fits"}
               </button>
             )}
           </>
@@ -363,9 +437,22 @@ export default function ChoiceStudy(props: Props) {
           {prior.length} {prior.length === 1 ? "check" : "checks"} on this
           revision · {prior.filter((a) => a.assisted).length} assisted
           {elsewhere.length > 0 &&
-            ` · ${elsewhere.length} earlier on other ${elsewhere.length === 1 ? "revision" : "revisions"} (${elsewhere.filter((a) => a.assisted).length} assisted)`}
+            ` · ${elsewhere.length} ${elsewhere.length === 1 ? "check" : "checks"} on ${earlierRevisions} earlier ${earlierRevisions === 1 ? "revision" : "revisions"} (${elsewhere.filter((a) => a.assisted).length} assisted)`}
         </span>
       </div>
+      {otherChoices.length > 0 && (
+        <details className="choice-others">
+          <summary>Why the other {otherChoices.length === 1 ? "choice" : "choices"} didn’t fit ({otherChoices.length})</summary>
+          <dl>
+            {otherChoices.map(o => (
+              <div key={o.id}>
+                <dt>{o.label}</dt>
+                <dd>{o.rationale}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      )}
     </section>
   );
 }

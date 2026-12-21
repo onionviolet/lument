@@ -3,6 +3,9 @@
   margin-inline: auto;
   overflow-wrap: anywhere;
 }
+@media (min-width: 701px) {
+  .choice-lab { scroll-margin-block: 16px; }
+}
 .choice-lab .rehearsal-card {
   gap: 18px;
 }
@@ -51,6 +54,7 @@
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 4px;
 }
+.timing-track.timing-pair { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .timing-track button {
   display: grid;
   padding: 9px 0;
@@ -190,4 +194,25 @@
     background: var(--studio-paper);
     border-top: 1px solid var(--studio-line);
   }
+}
+
+.choice-others {
+  margin-top: 12px;
+  background: #fff;
+  border: 1px solid var(--studio-line);
+  border-radius: var(--r-m);
+}
+.choice-others summary {
+  padding: 12px 16px;
+  color: var(--studio-action);
+  cursor: pointer;
+  font-weight: 600;
+}
+.choice-others summary:focus-visible { outline: 3px solid var(--studio-action); }
+.choice-others dl { margin: 0 16px; }
+.choice-others dl > div { padding-block: 12px; border-top: 1px solid var(--studio-line); }
+.choice-others dt { font-weight: 600; }
+.choice-others dd { margin: 6px 0 0; line-height: 1.5; color: var(--studio-muted); }
+@media (hover: hover) {
+  .choice-others summary:hover { text-decoration: underline; }
 }

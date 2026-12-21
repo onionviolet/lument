@@ -1,0 +1,46 @@
+{
+  "schema": "lumen-file-course-1",
+  "id": "ticket-method",
+  "title": "Probability practice",
+  "provenance": "authored",
+  "lessons": [
+    {
+      "kind": "choice",
+      "id": "two-stars",
+      "title": "Can the same ticket win twice?",
+      "source": "tickets.md#replacement",
+      "model": { "kind": "draw", "marked": 2, "total": 5, "seed": 571 },
+      "questions": [
+        {
+          "id": "reset",
+          "prompt": "A host draws a ticket, reads the number, slips it back into the drum and spins again. Could the same ticket win both prizes?",
+          "key": "back",
+          "options": [
+            { "id": "back", "label": "Yes, the first winner is in the drum again.", "rationale": "Every ticket is eligible on the second draw. Mixing changes the order, but the ticket going back is what makes a repeat possible." },
+            { "id": "spin", "label": "No, spinning rules out a repeat.", "rationale": "Spinning mixes the tickets. To rule out a repeat, the host would have to set the winning ticket aside." }
+          ]
+        },
+        {
+          "id": "handful",
+          "prompt": "A different host takes two tickets from a drum in one handful. Both can have stars. Which rule models this draw?",
+          "key": "distinct",
+          "options": [
+            { "id": "distinct", "label": "Keep the first out. Each ticket can appear only once.", "rationale": "Look at one ticket in the handful. The other must be a different physical ticket, even if both carry the same symbol." },
+            { "id": "reset", "label": "Put the first back. Both tickets can show the same symbol.", "rationale": "Two stars can come from two different tickets. Putting one back would also allow that very ticket to appear twice." },
+            { "id": "order", "label": "Neither rule works because there is no first draw.", "rationale": "Imagine revealing the two tickets one at a time. The order of revealing them cannot change whether both have stars." }
+          ]
+        },
+        {
+          "id": "envelope",
+          "prompt": "A drum has 11 tickets, 4 with stars. The host seals the first ticket in an envelope before drawing again. Which product gives the chance of two stars?",
+          "key": "kept",
+          "options": [
+            { "id": "kept", "label": "4/11 × 3/10", "setting": -1, "rationale": "The first star has chance 4/11. Given that star is sealed away, 3 stars remain among 10 tickets. Both draws must succeed, so multiply to get 12/110." },
+            { "id": "returned", "label": "4/11 × 4/11", "setting": 1, "rationale": "This would fit if the first ticket went back in the drum. The envelope keeps it out." },
+            { "id": "mixed", "label": "4/11 × 3/11", "rationale": "Removing the first star removes its ticket too. Count the tickets still in the drum to get 10." }
+          ]
+        }
+      ]
+    }
+  ]
+}
