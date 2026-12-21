@@ -14,7 +14,11 @@ export type Item = z.infer<typeof vocabItemSchema>;
 const normalizeMeaning = (value: string) => value.normalize("NFKC").toLowerCase()
   .replaceAll("’", "'").replace(/\s+/g, " ").trim();
 const acceptedMeanings = (item: Item) => [...new Set([item.meaning, ...item.accepted].map(normalizeMeaning))].sort();
-export const matchesMeaning = (item: Item, answer: string) => acceptedMeanings(item).includes(normalizeMeaning(answer));
+// Ending punctuation is typing habit, not meaning. Stripped only when grading: meaningKey keys
+// stored results and must not move.
+const unpunctuated = (value: string) => value.replace(/[\s.。!！?？,，;；]+$/u, "");
+export const matchesMeaning = (item: Item, answer: string) =>
+  acceptedMeanings(item).map(unpunctuated).includes(unpunctuated(normalizeMeaning(answer)));
 // Example copy can be revised without changing what a meaning prompt measures.
 export const meaningKey = (item: Item) => JSON.stringify([item.hanzi, item.pinyin, acceptedMeanings(item)]);
 
@@ -64,6 +68,8 @@ export function observe(progress: Progress, item: Item, result: Result | "seen",
   next.seen++;
   return {
     ...progress,
+    // A recall miss joins the repeat queue; the learner can still unmark it.
+    again: result === "miss" && !progress.again.includes(item.id) ? [...progress.again, item.id] : progress.again,
     result: result === "seen" ? progress.result : result,
     evidence: [...progress.evidence.filter(entry => entry !== past), next],
   };

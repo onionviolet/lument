@@ -4,7 +4,7 @@ import { exportBackup, readBackup } from "../backup";
 import { blank } from "../model";
 import { merge } from "../storage";
 import {
-  acceptRevision, attemptPrint, timingPair, choicePrint, fileCourse, fileStudyResume, latestRevision, manuscript, openSession, prepareRevision, recallOf, shuffledOptions,
+  acceptRevision, nextCase, attemptPrint, timingPair, choicePrint, fileCourse, fileStudyResume, latestRevision, manuscript, openSession, prepareRevision, recallOf, shuffledOptions,
   saveSession, sessionSelection, useLatestSort, validFileCourse, vocabularyEvidence, type FileCourse, type SortSession, type VocabularySession,
 } from "./course-file";
 import { observe, tally } from "./lesson";
@@ -438,4 +438,25 @@ it("does not read eleven as one and restores a legacy mismatched comparison to t
   expect(restored).toMatchObject({ ...attempt, phase: "checked", attempts: [attempt] });
   expect(restored).not.toHaveProperty("timingChoice", "later");
   expect(fileStudyResume(records)?.place).toBe("Answer feedback · 1 of 7 cases checked · last answer missed");
+});
+
+it("brings missed cases back first once every case has been checked", async () => {
+  const start = await fresh();
+  const { session, lesson } = sessionSelection(start, "tickets");
+  if (session.kind !== "choice" || lesson.kind !== "choice") throw Error("Expected multiple choice");
+  const questions = lesson.questions;
+  const answered = (index: number, right: boolean) => ({ revision: start.latest, question: questions[index].id, assisted: false,
+    answer: right ? questions[index].key : questions[index].options.find(o => o.id !== questions[index].key)!.id });
+  const offer = (attempts: ReturnType<typeof answered>[]) => {
+    const at = attempts.at(-1);
+    return nextCase(lesson, { ...session, attempts, question: at?.question ?? session.question }, start.revisions);
+  };
+  const pass = questions.map((_, i) => answered(i, i !== 1 && i !== 3));
+  expect(offer(pass.slice(0, 2))).toMatchObject({ kind: "fresh", question: { id: questions[2].id }, retry: 1 });
+  expect(offer(pass)).toMatchObject({ kind: "retry", question: { id: questions[1].id }, retry: 2 });
+  expect(offer([...pass, answered(1, false)])).toMatchObject({ kind: "retry", question: { id: questions[3].id } });
+  expect(offer([...pass, answered(1, false), answered(3, true)])).toMatchObject({ question: { id: questions[1].id }, retry: 1 });
+  // The only miss is on screen: something else comes first, never the same case twice running.
+  const one = questions.map((_, i) => answered(i, i !== questions.length - 1));
+  expect(offer(one)).toMatchObject({ kind: "repeat", question: { id: questions[0].id }, retry: 1 });
 });

@@ -6,7 +6,7 @@ import { exportBackup } from "../backup";
 import { importGuide } from "../guide";
 import { blank } from "../model";
 import type { StudySheet } from "../study-sheet";
-import { observe, reopen, tally, savedState } from "./lesson";
+import { matchesMeaning, meaningKey, observe, reopen, tally, savedState } from "./lesson";
 import defaultLesson from "../../studio/examples/rehearsal/train-station.lesson.json";
 
 it("resumes the marked subset by ID and keeps recall results across an editorial edit", () => {
@@ -83,4 +83,15 @@ it.skipIf(!out)("writes a synthetic matched Desk backup from the same rehearsal 
   expect(missing).toEqual([]);
   mkdirSync(out!, { recursive: true });
   writeFileSync(join(out!, "rehearsal-desk.lumen.zip"), Buffer.from(await blob.arrayBuffer()));
+});
+
+it("accepts ending punctuation and queues a recall miss for repeat without moving its key", () => {
+  const first = { ...defaultLesson.items[0], meaning: "to reserve.", accepted: ["to book"] };
+  expect(["to reserve", "to reserve.", "To book!", "to book。"].every(answer => matchesMeaning(first, answer))).toBe(true);
+  expect(matchesMeaning(first, "to reserve a table")).toBe(false);
+  expect(meaningKey(first)).toContain("to reserve.");
+  const start = reopen(defaultLesson);
+  const missed = observe(observe(start, defaultLesson.items[0], "miss"), defaultLesson.items[0], "miss");
+  expect(missed.again).toEqual([defaultLesson.items[0].id]);
+  expect(observe(start, defaultLesson.items[0], "assisted").again).toEqual([]);
 });

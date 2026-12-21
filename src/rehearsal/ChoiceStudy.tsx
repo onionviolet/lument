@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { ArrowRight, Star } from "lucide-react";
 import { blankFor } from "../assessment";
 import { FORMATS } from "../formats";
-import { timingPair, attemptPrint, recallOf, sameAsked, shuffledOptions, type ChoiceLesson, type ChoiceSession, type Revision } from "./course-file";
+import { timingPair, attemptPrint, nextCase, recallOf, shuffledOptions, type ChoiceLesson, type ChoiceSession, type Revision } from "./course-file";
 import { drawComparison, drawProbabilities, runDrawSimulation } from "./draw";
 import OriginalSource from "./OriginalSource";
 import "./choice.css";
@@ -194,9 +194,7 @@ export default function ChoiceStudy(props: Props) {
   const elsewhere = session.attempts.filter((a) => a.revision !== revision.id);
   const earlierRevisions = new Set(elsewhere.map(a => a.revision)).size;
   const printOf = (a: ChoiceSession["attempts"][number]) => attemptPrint(props.revisions, lesson.id, a);
-  const isSeen = (q: typeof question) => session.attempts.some((a) => sameAsked(a, q, printOf));
-  const fresh = questions.find((q) => !isSeen(q));
-  const next = fresh ?? questions[session.attempts.length % questions.length];
+  const next = nextCase(lesson, session, props.revisions);
   const recall = recallOf(session.attempts, question, checked, printOf);
   const shown = shuffledOptions(question.options, [lesson.id, question.id, recall.seen].join("|"));
   const selected = question.options.find((o) => o.id === session.answer);
@@ -392,17 +390,17 @@ export default function ChoiceStudy(props: Props) {
               change({
                 ...session,
                 phase: "drill",
-                question: next.id,
+                question: next.question.id,
                 answer: undefined,
                 assisted: session.assisted,
               })
             }
           >
-            {fresh
+            {next.kind === "fresh"
               ? session.attempts.length
                 ? "Try another case"
                 : "Try multiple choice"
-              : "Repeat a case"}{" "}
+              : next.kind === "retry" ? "Retry a missed case" : "Repeat a case"}{" "}
             <ArrowRight size={17} aria-hidden />
           </button>
         ) : checked ? (
@@ -436,6 +434,7 @@ export default function ChoiceStudy(props: Props) {
         <span>
           {prior.length} {prior.length === 1 ? "check" : "checks"} on this
           revision · {prior.filter((a) => a.assisted).length} assisted
+          {next.retry > 0 && ` · ${next.retry} to retry`}
           {elsewhere.length > 0 &&
             ` · ${elsewhere.length} ${elsewhere.length === 1 ? "check" : "checks"} on ${earlierRevisions} earlier ${earlierRevisions === 1 ? "revision" : "revisions"} (${elsewhere.filter((a) => a.assisted).length} assisted)`}
         </span>

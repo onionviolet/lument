@@ -326,6 +326,28 @@ export function recallOf(attempts: ChoiceAttempt[], question: Asked, checked: bo
   return { seen: earlier.length, earlierAssisted, edited };
 }
 
+/** Which case to offer next. Unchecked cases come first. After a full pass, the ones whose latest
+ * check missed come back, longest ago first; then whatever was checked longest ago. The case on screen
+ * goes last, so a miss is not asked again straight under its own explanation. */
+export function nextCase(lesson: ChoiceLesson, session: ChoiceSession, revisions: Revision[]) {
+  const prints = new Map(session.attempts.map(a => [a, attemptPrint(revisions, lesson.id, a)]));
+  const keyOf = (a: ChoiceAttempt) => {
+    const then = revisions.find(r => r.id === a.revision)?.file.lessons.find(l => l.id === lesson.id);
+    return then?.kind === "choice" ? then.questions.find(q => q.id === a.question)?.key : undefined;
+  };
+  const rows = lesson.questions.map(question => {
+    const at = session.attempts.map(a => sameAsked(a, question, prior => prints.get(prior))).lastIndexOf(true);
+    return { question, at, missed: at >= 0 && session.attempts[at].answer !== keyOf(session.attempts[at]) };
+  });
+  const retry = rows.filter(row => row.missed).length;
+  const fresh = rows.find(row => row.at < 0);
+  if (fresh) return { question: fresh.question, kind: "fresh" as const, retry };
+  const others = rows.filter(row => row.question.id !== session.question);
+  const oldest = (list: typeof rows) => [...list].sort((a, b) => a.at - b.at)[0];
+  const row = oldest(others.filter(r => r.missed)) ?? oldest(others) ?? rows[0];
+  return { question: row.question, kind: row.missed ? "retry" as const : "repeat" as const, retry };
+}
+
 /** Option order for one showing. It comes from persisted facts only, so a reload shows the same order. */
 export function shuffledOptions<T extends { id: string }>(options: T[], seed: string) {
   let h = 2166136261;
