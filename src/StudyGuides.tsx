@@ -1,3 +1,4 @@
+import { noteSheet } from "./note-guide";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollRegion } from "./ScrollRegion";
 import { cellResultMessage, cellStates, ResultCell } from "./cell-results";
@@ -107,12 +108,15 @@ export function StudyGuides({
     if (!sheetFile) return;
     try {
       let sheet: StudySheet;
+      const note = /\.(md|markdown)$/i.test(sheetFile.name);
+      const text = await readText(sheetFile, 5_000_000);
       try {
-        sheet = JSON.parse(await readText(sheetFile, 5_000_000));
+        sheet = note ? noteSheet(sheetFile.name, text) : JSON.parse(text);
       } catch (e) {
-        throw new Error((e as Error).message.includes("larger") ? (e as Error).message : "That guide file is not valid JSON.");
+        throw new Error(note ? (e as Error).message : "That guide file is not valid JSON.");
       }
-      const review = reviewFile ? { name: reviewFile.name, text: await readText(reviewFile, 2_000_000) } : undefined;
+      const review = reviewFile ? { name: reviewFile.name, text: await readText(reviewFile, 2_000_000) }
+        : note ? { name: sheetFile.name, text } : undefined;
       const result = importGuide(w, sheet, { courseId: courseId || undefined, review });
       if (result.workspace !== w) change(result.workspace);
       setMessage({ text: guideImportMessage(w, result, sheet.title, courseId || undefined) });
@@ -162,8 +166,8 @@ export function StudyGuides({
         <h2>Import a study guide</h2>
         <div className="guide-import-fields">
           <label>
-            Guide file (.sheet.json)
-            <input key={"sheet" + pickerKey} type="file" accept=".json,application/json" aria-label="Guide file" onChange={(e) => { setSheetFile(e.target.files?.[0] ?? null); setMessage(null); }} />
+            Guide file (.sheet.json or a practice note .md)
+            <input key={"sheet" + pickerKey} type="file" accept=".json,application/json,.md,.markdown" aria-label="Guide file" onChange={(e) => { setSheetFile(e.target.files?.[0] ?? null); setMessage(null); }} />
           </label>
           <label>
             Original review, optional (.md or .txt)
@@ -224,7 +228,7 @@ export function StudyGuides({
         </>
       ) : (
         <p className="muted">
-          No study guides yet. A study sheet is a worked review saved as a .sheet.json file: each question comes with its steps and an answer you can check. To get one, ask your AI assistant to turn a review or practice set into a study sheet and save the file, then import it above.
+          No study guides yet. A study sheet is a worked review saved as a .sheet.json file: each question comes with its steps and an answer you can check. To get one, ask your AI assistant to turn a review or practice set into a study sheet and save the file, then import it above. You can also write a practice note yourself: code to trace, output to predict or an answer to write under each ## heading.
         </p>
       )}
     </section>
