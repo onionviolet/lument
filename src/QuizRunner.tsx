@@ -57,6 +57,7 @@ import {
   quizRunLookup,
   runLines,
 } from "./emt";
+import { AgentCheckedBadge, stillAgentChecked } from "./agent-checked";
 
 const wanted = (q: ChoiceItem) => FORMATS[q.format].wanted(q);
 type ReviewView = { topic: string; filter: string; grouping: DiagnosticGrouping; page: number };
@@ -779,6 +780,7 @@ export default function QuizRunner({
           {flagged(item) ? " · Flagged" : ""}
           {live(item.id)?.meta?.starred ? " · Starred" : ""}
         </h3>
+        {stillAgentChecked(item, live(item.id)) && <div className="quiz-chips"><AgentCheckedBadge /></div>}
         {!l.pending && <p className="muted small" aria-label="Response assistance">{responseAssistanceLabel(l.assistance)}</p>}
         {item.case && (
           <aside className="quiz-case" aria-label="Case">
@@ -1636,13 +1638,16 @@ export default function QuizRunner({
         answered={answered} checked={checked} go={go} />}
       <article className="panel quiz-card">
         <div className="row between wrap">
-          <span className="badge">
-            {q.format === "single-choice" &&
-            q.options.length === 2 &&
-            q.options.every((o) => /^(true|false)$/i.test(o.text.trim()))
-              ? "True or false"
-              : FORMAT_LABEL[q.format]}{" "}
-            · {wanted(q)}
+          <span className="row wrap">
+            <span className="badge">
+              {q.format === "single-choice" &&
+              q.options.length === 2 &&
+              q.options.every((o) => /^(true|false)$/i.test(o.text.trim()))
+                ? "True or false"
+                : FORMAT_LABEL[q.format]}{" "}
+              · {wanted(q)}
+            </span>
+            {stillAgentChecked(q, live(q.id)) && <AgentCheckedBadge />}
           </span>
           <span className="row">
             {!compact && star}

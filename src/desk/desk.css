@@ -111,6 +111,7 @@
 .desk-ways li.miss { border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
 .desk-way-head { display: flex; gap: 0.6rem; margin: 0; font-size: 0.74rem; color: var(--muted); }
 .desk-way-head span:first-child { color: var(--accent); font-weight: 600; }
+.desk-way-head .badge { font-weight: 400; }
 .desk-way-q { margin: 0.25rem 0; font-size: 0.9rem; }
 .desk-way-a { margin: 0; font-size: 0.82rem; color: var(--ok); }
 .desk-way-a span { color: var(--muted); }

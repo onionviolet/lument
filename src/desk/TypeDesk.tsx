@@ -3,6 +3,7 @@ import { submitRun } from "../assessment";
 import { DOMAIN_LABEL, type Placed } from "../emt";
 import { displayOptions, FORMATS } from "../formats";
 import type { Workspace } from "../model";
+import { AgentCheckedBadge, isAgentChecked } from "../agent-checked";
 import { examples } from "../QuestionTypeExplorer";
 import { practiceProgress } from "../quiz-practice";
 import QuizRunner from "../QuizRunner";
@@ -144,7 +145,7 @@ export function TypeDesk({ w, change, openingSpot, ...frame }: Props) {
 // The question objects stay stable while the learner types and checks answers in the panel.
 const CourseQuestion = memo(function CourseQuestion({ q, domain, collection }: Pick<Placed, "q" | "domain" | "collection">) {
   return <li id={"question-" + q.id} className="desk-type-anchor" tabIndex={-1}>
-    <p className="desk-way-head">{domain ? DOMAIN_LABEL[domain] : collection}</p>
+    <p className="desk-way-head">{domain ? DOMAIN_LABEL[domain] : collection}{isAgentChecked(q) && <AgentCheckedBadge />}</p>
     {q.case && <Rich text={q.case.text} />}
     <Rich text={q.prompt} />
     {q.image && <MediaImage className="quiz-image" value={q.image.src} alt={q.image.alt} />}

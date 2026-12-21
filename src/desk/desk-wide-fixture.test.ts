@@ -54,16 +54,16 @@ function workspace() {
   return saveCollection(w, { id: "strip-questions", title: "SYNTHETIC strip questions", updated: 1, items });
 }
 
-it("includes reviewed linked wide and narrow questions, excluding unsupported, draft and stale links", () => {
+it("includes reviewed linked wide and narrow questions, of any format, excluding draft and stale links", () => {
   const w = workspace();
   const guide = w.guides![0];
   const bank = w.questionCollections![0].items;
   const q = bank[0];
-  bank.push({ ...q, id: "unsupported", format: "matching" },
+  bank.push({ ...q, id: "Q4-matching", format: "matching" },
     { ...q, id: "draft-wide", meta: { ...q.meta, status: "draft" } },
     { ...q, id: "stale-wide", meta: { ...q.meta, guideRef: { ...q.meta!.guideRef!, revisionId: "old" } } });
   expect(guideChoices(w, guide).map(link => link.q.id)).toEqual([
-    "Q2-category-sort", "Q2-single-choice", "Q3-options-table", "Q3-single-choice", "Q4-hotspot", "Q4-single-choice",
+    "Q2-category-sort", "Q2-single-choice", "Q3-options-table", "Q3-single-choice", "Q4-hotspot", "Q4-single-choice", "Q4-matching",
   ]);
 });
 

@@ -7,6 +7,8 @@ import { activeTest, setRunProgress, submitRun } from "../assessment";
 import QuizRunner, { keyLines } from "../QuizRunner";
 import { FORMATS } from "../formats";
 import { toHash } from "../routes";
+import { refText } from "../study-sheet";
+import { AgentCheckedBadge, isAgentChecked, stillAgentChecked } from "../agent-checked";
 import { quizRunLookup } from "../emt";
 import { lockedSetTest } from "../engine";
 import { practiceRecord } from "../quiz-history";
@@ -102,6 +104,8 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
   const position = run?.position ?? 0;
   const question = run?.items[position];
   const wide = isWideDrill(question?.format);
+  // Single choice has its own short card here. Every other format answers in the shared runner.
+  const inRunner = !!question && question.format !== "single-choice";
   const attempts = run && quizRunLookup(w, run.id).attempts;
   const attempt = question && attempts?.get(question.id);
   const lastQuestion = !!run && position === run.items.length - 1;
@@ -216,7 +220,7 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
       if (drill && e.key === "Escape") { e.preventDefault(); endDrill(); return; }
       if ((e.target as HTMLElement)?.closest("input, textarea, select, [contenteditable]")) return;
       if (!drill && e.key.toLowerCase() === "d") { e.preventDefault(); startDrill(own.length ? own : nearby); }
-      else if (wide) return; // QuizRunner handles the active widget and its own shortcuts.
+      else if (inRunner) return; // QuizRunner handles the active widget and its own shortcuts.
       else if (drill && question && /^[1-9]$/.test(e.key) && !attempt) {
         const opt = question.options[Number(e.key) - 1];
         if (opt) setDrill({ ...drill, picked: opt.id });
@@ -239,7 +243,7 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
       const key = q.format === "single-choice" && q.options.find((o) => o.id === q.key[0]);
       return (
         <li key={q.id} className={latest[q.id] === false ? "miss" : ""}>
-          <p className="desk-way-head"><span>{FORMATS[q.format].label}</span>{named && <span>from {itemId}</span>}{latest[q.id] === false && <span className="bad">missed</span>}</p>
+          <p className="desk-way-head"><span>{FORMATS[q.format].label}</span>{named && <span>from {itemId}</span>}{latest[q.id] === false && <span className="bad">missed</span>}{isAgentChecked(q) && <AgentCheckedBadge />}</p>
           <p className="desk-way-q">{strip(q.prompt)}</p>
           <details className="desk-way-a" onToggle={e => { if (e.currentTarget.open) revealed.current.add(q.id); }}>
             <summary>Show answer</summary>
@@ -289,7 +293,7 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
             <p className="desk-eyebrow">You are on</p>
             <h2><b>{spotItem.id}</b> {strip(spotItem.prompt)}</h2>
             <p className="desk-meta">
-              {spotItem.ref?.page ? `Source ${spotItem.ref.label} · p. ${spotItem.ref.page}` : "Draft: no source location"}
+              {spotItem.ref ? `Source ${refText(spotItem.ref)}` : "Draft: no source location"}
               {" · "}<span className={spotMiss ? "bad" : ""}>{spotLabel(spotItem.id)}</span>
             </p>
             {lastDrill[spotItem.id] && <p className="desk-chip" role="status">{lastDrill[spotItem.id]} · just now</p>}
@@ -310,7 +314,7 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
             </details>}
           </div>
         )}
-        {!locked && drill && wide && (
+        {!locked && drill && inRunner && (
           <QuizRunner compact w={w} runId={drill.runId} change={updated => {
             if (guideLock(w, guide, Date.now())) return endDrill();
             const updatedRun = updated.assessmentRuns?.find(r => r.id === drill.runId);
@@ -321,14 +325,14 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
             openSource={(sourceId, sourceRevision, sourcePage) => window.open(toHash({ page: "sources", sourceId, sourceRevision, sourcePage }), "_blank", "noopener")}
             openRun={quizRunId => window.open(toHash({ page: "quiz", quizRunId }), "_blank", "noopener")} />
         )}
-        {!locked && drill && run && question && !wide && (
+        {!locked && drill && run && question && !inRunner && (
           <div className="desk-drillbox">
             <div className="desk-drill-head">
               <span>Drill · {drill.nearby ? `near ${spotItem?.id}` : spotItem?.id}</span>
               <span>{position + 1} of {run.items.length}</span>
             </div>
             <div className="desk-progress"><i style={{ width: `${(100 * (position + (attempt ? 1 : 0))) / run.items.length}%` }} /></div>
-            <p className="desk-way-head"><span>Multiple choice</span><span>from {question.meta?.guideRef?.itemId}</span></p>
+            <p className="desk-way-head"><span>Multiple choice</span><span>from {question.meta?.guideRef?.itemId}</span>{stillAgentChecked(question, linked.find(l => l.q.id === question.id)?.q) && <AgentCheckedBadge />}</p>
             {question.case && <Rich text={question.case.text} />}
             <div className="desk-drill-q"><Rich text={question.prompt} /></div>
             {question.image && <MediaImage className="quiz-image" value={question.image.src} alt={question.image.alt} />}

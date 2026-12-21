@@ -1,3 +1,4 @@
+import { isAgentChecked } from "./agent-checked";
 import { QuestionTypeExplorer, typePracticeScope } from "./QuestionTypeExplorer";
 import { completedQuizHistory } from "./quiz-unmarked-history";
 import { ANNOTATION_PAGE_SIZE, findQuizAnnotations } from "./quiz-annotation-search";
@@ -967,7 +968,7 @@ export default function QuizHub({
               }
             />
             <p className="muted small">
-              {statusOf(q)} · {FORMAT_LABEL[q.format]} ·{" "}
+              {statusOf(q)}{isAgentChecked(q) && " (AI-checked)"} · {FORMAT_LABEL[q.format]} ·{" "}
               {p.domain ? DOMAIN_LABEL[p.domain] : "no domain"} ·{" "}
               {p.jurisdiction}
               {q.meta?.audit?.accuracy === "conflicts"
