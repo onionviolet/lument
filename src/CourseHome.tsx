@@ -196,6 +196,11 @@ export function CourseHome({
           {lessonFolder?.linked && <button onClick={() => lessonFolder.open(lessonFolder.linked)}>Open course lessons</button>}
           <button onClick={() => onTab("Cards")}>Browse study sets</button>
           <button onClick={() => onTab("Quizzes")}>Explore question types</button>
+          {hasGuide && <button onClick={() => {
+            // The desk is its own root, so it needs a real load. Unsaved edits still prompt.
+            location.hash = "desk&" + new URLSearchParams({ course: course.id });
+            location.reload();
+          }}>Open course desk</button>}
         </div>
         {guide}
       </>}

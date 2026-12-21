@@ -20,7 +20,10 @@ const bookmark = "lumen.desk.place";
 function openingPlace() {
   const explicit = new URLSearchParams(location.hash.slice(1).replace(/^desk&?/, ""));
   try {
-    return explicit.size ? explicit : new URLSearchParams(localStorage.getItem(bookmark) ?? "");
+    const saved = new URLSearchParams(localStorage.getItem(bookmark) ?? "");
+    // A link that names only the course returns to the last item read in it.
+    const onlyCourse = [...explicit.keys()].join() === "course" && explicit.get("course") === saved.get("course");
+    return !explicit.size || onlyCourse ? saved : explicit;
   } catch {
     return explicit;
   }
