@@ -235,6 +235,8 @@
   padding: 14px 20px;
 }
 .rehearsal-reader header h2 { margin: 0; }
+/* The reader is opened from inside the dark study card, whose white button text would vanish here. */
+.rehearsal .rehearsal-reader header button { color: var(--studio-ink); background: #fff; border-color: var(--studio-line); }
 .rehearsal-reader article { padding: 20px; }
 .rehearsal-reader article section { padding: 13px; border-inline-start: 3px solid transparent; }
 .rehearsal-reader article section[data-current="true"] { background: #f0eeff; border-color: var(--studio-action); }
