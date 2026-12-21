@@ -27,6 +27,7 @@ const card = (c: any) =>
   c.revision >= 1 &&
   string(c.term) &&
   string(c.definition) &&
+  optString(c.readerDefinition) &&
   list(c.alternatives, string) &&
   string(c.explanation) &&
   string(c.notes) &&

@@ -8,7 +8,7 @@ import { PinyinBook } from "./PinyinBook";
 import { ChineseLessonHelp, indexLessonHelp, lessonHelpPaths } from "./chinese-lesson-help";
 import { useReaderZoom } from "./reader-zoom";
 import { fileLabel, groupLessonFiles, lessonSiblings, parseLessonName, partLabel, splitAuthorNotes } from "./lesson-files";
-import { starredEntries, type StarredEntry } from "./starred-cards";
+import { lessonMeanings, starredEntries, type StarredEntry } from "./starred-cards";
 import { extractTerms, mergeTerms, TermGlossary, type TermEntry, type TermIndex } from "./term-glossary";
 import { useChineseDictionary } from "./chinese-dictionary";
 import type { SetData } from "./model";
@@ -17,6 +17,7 @@ import type { ReaderDrillPlace } from "./reader-drill";
 export type StarredSetActions = {
   add: (title: string, entries: StarredEntry[]) => { set: SetData; added: number } | undefined;
   open: (set: SetData) => void;
+  refresh?: (title: string, define: (term: string) => string | undefined) => void;
   drill?: (title: string, entries: StarredEntry[], place: ReaderDrillPlace) => void;
 };
 import { chineseVoices, saveSpeechSettings, speechRates, speechSettings, useUnsureWords } from "./reader-marks";
@@ -322,6 +323,12 @@ export function FolderReader({
   );
 }
 
+function starredTitle(path: string) {
+  const name = path.split(pathSeparator).at(-1) ?? path;
+  const lesson = parseLessonName(name);
+  return `Starred · ${lesson ? `${lesson.lesson} ${lesson.title}` : fileLabel(name)}`;
+}
+
 function ReaderFile({
   list, openFile, refreshCount, ...props
 }: Parameters<typeof Lesson>[0] & {
@@ -366,6 +373,9 @@ function ReaderFile({
     return () => { live = false; };
   }, [path, list, refreshCount]);
   const [help, setHelp] = useState<ReturnType<typeof indexLessonHelp>>();
+  // Cards are corrected only once every source of meanings has loaded; a missing word list
+  // must not make the note's older gloss look like a correction.
+  const [helpLoaded, setHelpLoaded] = useState(false);
   useEffect(() => {
     const directory = path.split(pathSeparator).slice(0, -1).join("/");
     let live = true;
@@ -374,23 +384,47 @@ function ReaderFile({
         const siblings = (await list(directory)).filter((file) => !file.directory).map((file) => file.path);
         if (!live) return;
         const { vocabulary, passage, assigned } = lessonHelpPaths(path, siblings);
-        if (!vocabulary) return setHelp(undefined);
+        if (!vocabulary) {
+          setHelp(undefined);
+          return setHelpLoaded(true);
+        }
         // The vocabulary list, read-aloud passage and assigned list feed every hover card in this lesson.
         const [listText, reading, assignedText] = await Promise.all([
           read(vocabulary),
           passage ? read(passage).catch(() => "") : "",
           assigned ? read(assigned).catch(() => "") : "",
         ]);
-        if (live) setHelp(indexLessonHelp(listText, reading, assignedText));
+        if (!live) return;
+        setHelp(indexLessonHelp(listText, reading, assignedText));
+        setHelpLoaded(true);
       } catch {
         // An unavailable companion leaves the original note and offline dictionary usable.
         if (live) setHelp(undefined);
       }
     }
     if (/^(?:(?:Simplified|Traditional) )?L\d+[_. ]/i.test(path.split(pathSeparator).at(-1) ?? "")) void loadHelp();
+    else setHelpLoaded(true);
     return () => { live = false; };
   }, [path, read, list, refreshCount]);
-  const main = path.endsWith(".pinyin.json") ? <PinyinBook {...props} /> : <Lesson {...props} />;
+  // The other files that feed the same card set. Unread ones leave the cards alone.
+  const [others, setOthers] = useState<string[]>();
+  useEffect(() => {
+    const directory = path.split(pathSeparator).slice(0, -1).join("/");
+    let live = true;
+    async function load() {
+      try {
+        const siblings = (await list(directory)).filter((file) => !file.directory && file.path !== path &&
+          /\.(md|markdown)$/i.test(file.name) && starredTitle(file.path) === starredTitle(path));
+        const texts = await Promise.all(siblings.map((file) => read(file.path)));
+        if (live) setOthers(texts);
+      } catch {
+        if (live) setOthers(undefined);
+      }
+    }
+    void load();
+    return () => { live = false; };
+  }, [path, read, list, refreshCount]);
+  const main = path.endsWith(".pinyin.json") ? <PinyinBook {...props} /> : <Lesson {...props} siblingTexts={helpLoaded && terms ? others : undefined} />;
   const tabs = family.length > 1 && (
     <nav className="lesson-tabs workspace-tabs" aria-label="Files in this lesson">
       {family.map((file) => (
@@ -471,7 +505,10 @@ function Lesson({
   starredSet,
   returnPlace,
   practiceOpen,
+  siblingTexts,
 }: {
+  // Set once every source of meanings has loaded.
+  siblingTexts?: string[];
   folder: string;
   path: string;
   read: (path: string) => Promise<string>;
@@ -515,12 +552,17 @@ function Lesson({
   );
   const [unsureOnly, setUnsureOnly] = useState(false);
   const dictionary = useChineseDictionary(!!starredSet && chinese && unsureHere > 0);
+  // Carry a corrected meaning to cards already made from this lesson.
+  const refreshCards = useRef(starredSet?.refresh);
+  refreshCards.current = starredSet?.refresh;
+  useEffect(() => {
+    if (!text || !siblingTexts) return;
+    refreshCards.current?.(starredTitle(path), lessonMeanings([text, ...siblingTexts], help, terms));
+  }, [text, siblingTexts, help, terms, path]);
   function useStarredSet(drill = false) {
     if (!starredSet || !text) return;
     const words = [...unsureWords].filter((word) => text.includes(word));
-    const name = path.split(pathSeparator).at(-1) ?? path;
-    const lesson = parseLessonName(name);
-    const title = `Starred · ${lesson ? `${lesson.lesson} ${lesson.title}` : fileLabel(name)}`;
+    const title = starredTitle(path);
     const entries = words.map((word) => {
       const term = terms?.get(word.toLowerCase());
       return term ? { term: term.term, definition: term.summary } : starredEntries([word], text, help, dictionary)[0];

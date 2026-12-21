@@ -26,6 +26,9 @@ export interface Card {
   revision: number;
   term: string;
   definition: string;
+  // What the lesson reader last wrote as the definition. While they match, a corrected
+  // lesson may replace it; a hand edit makes them differ.
+  readerDefinition?: string;
   termImage?: string;
   definitionImage?: string;
   // A diagram label: the marker's place on definitionImage, as fractions of its

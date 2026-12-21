@@ -10,7 +10,7 @@ import type { SavedStudyFile } from "./study-files";
 import { dismissFolderFile, knownFileNames, newFolderFiles, type FolderEntry } from "./folder-notice";
 import type { FolderImport } from "./StudyFiles";
 import { PanelResize, usePanelWidth } from "./PanelResize";
-import { addStarredSet } from "./starred-set";
+import { addStarredSet, refreshStarredSet } from "./starred-set";
 import type { StarredEntry } from "./starred-cards";
 import { readPdfResume, writePdfResume } from "./pdf-resume";
 import Tooltips from "./Tooltip";
@@ -615,6 +615,10 @@ export default function App() {
     const result = addStarredSet(w.sets, title, entries);
     mutate({ ...w, sets: result.sets });
     return result;
+  }
+  // Never rewrites cards under a test in progress.
+  function refreshStarred(title: string, define: (term: string) => string | undefined) {
+    if (allowed()) external((current) => refreshStarredSet(current, title, define));
   }
   function create() {
     if (!w || !allowed()) return;
@@ -1437,7 +1441,7 @@ export default function App() {
           }}
           focused={readerFocus}
           toggleFocus={() => setReaderFocus((focused) => !focused)}
-          starredSet={{ add: addStarred, open: openSet, drill: startReaderDrill }}
+          starredSet={{ add: addStarred, open: openSet, drill: startReaderDrill, refresh: refreshStarred }}
           returnPlace={readerReturnPlace}
           practiceOpen={!!(readerState.folder && readerState.last &&
             findReaderDrill(w.sessions, readerState.folder, readerState.last))}
