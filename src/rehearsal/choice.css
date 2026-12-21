@@ -135,6 +135,9 @@
   border-color: var(--studio-lime);
   background: #ffffff24;
 }
+/* After checking, the right answer and a wrong pick must not look alike. */
+.choice-lab label[data-verdict="right"] { border: 2px solid var(--studio-lime); background: #d8ff6a26; }
+.choice-lab label[data-verdict="wrong"] { border: 2px dashed #ffb1a6; background: #ff6f6126; }
 /* Drawn by hand so the learner's own choice stays filled in review, where the fieldset is disabled. */
 .choice-lab input[type="radio"] {
   appearance: none;
@@ -158,6 +161,7 @@
 }
 .choice-lab label small {
   display: block;
+  font-size: 14px;
   margin-top: 6px;
   line-height: 1.5;
 }

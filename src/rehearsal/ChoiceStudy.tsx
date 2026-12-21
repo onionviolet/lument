@@ -353,7 +353,8 @@ export default function ChoiceStudy(props: Props) {
           <fieldset disabled={checked}>
             <legend>{question.prompt}</legend>
             {shown.map((o, index) => otherChoices.includes(o) ? null : (
-              <label key={o.id} data-picked={o.id === session.answer}>
+              <label key={o.id} data-picked={o.id === session.answer}
+                data-verdict={!checked ? undefined : o.id === question.key ? "right" : o.id === session.answer ? "wrong" : undefined}>
                 <input
                   type="radio"
                   name="file-answer"
