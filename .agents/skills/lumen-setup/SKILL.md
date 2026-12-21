@@ -13,4 +13,6 @@ Work from the repository root. Lumen needs Node 22.18 or newer. Rust is only nee
 4. Connect an agent: the MCP server is `node scripts/lumen-mcp.mjs --root /absolute/path/to/linked/lesson/folder [--course-id COURSE_ID]`. Register it as a stdio server in the host (for Claude Code, `claude mcp add lumen -- node /absolute/path/to/lumen/scripts/lumen-mcp.mjs --root ...`). The background queue needs the desktop build; set `LUMEN_LAUNCH_BINARY` to its executable if it is not in the default place. `docs/BACKGROUND-MCP.md` owns the tool contract.
 5. Lesson studio (optional): `node studio/server.mjs --out /absolute/output/dir` as a second stdio MCP server for study sheets.
 
+To make a course from the user's own notes next, use the lumen-build-course skill. It needs neither the desktop app nor the MCP server.
+
 Do not import real learner data, enable a paid AI provider or install anything globally without the user's say-so. Finish with what runs, what was verified, and what was skipped.

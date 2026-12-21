@@ -86,7 +86,9 @@ With a matching desktop build, an agent can queue set changes, propose study fil
 
 On macOS, `./scripts/lumen link <folder>` and `./scripts/lumen open <file.md>` open material in the desktop app.
 
-The bundled skills for Codex and Claude Code are `lumen-setup`, `lumen-import-itembank`, `lumen-study-sheet` and `lumen-problem-sets`. [Skill instructions](.agents/skills/)
+To turn a syllabus or a folder of notes into a course, ask your agent to use the `lumen-build-course` skill. It writes a study guide, linked questions and cards, checks them, and packs one file for **Settings & backup**. It works with the browser app and needs no MCP server. Questions that only an AI has checked are labelled **AI-checked**. [Question format](docs/QUESTION-FORMAT.md) · [Example course](studio/examples/courses/counting-basics/)
+
+The bundled skills for Codex and Claude Code are `lumen-build-course`, `lumen-setup`, `lumen-import-itembank`, `lumen-study-sheet` and `lumen-problem-sets`. [Skill instructions](.agents/skills/)
 
 ## Limits and project notes
 

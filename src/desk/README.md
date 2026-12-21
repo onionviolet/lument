@@ -1,6 +1,6 @@
 # Course desk
 
-Open `#desk` to read a course guide and drill its linked multiple-choice, category-sort, options-table and hotspot questions in place. To open a particular item, use a link such as `#desk&course=c-num&spot=Q2`. The desk remembers the last course, guide and item on this device.
+Open `#desk` to read a course guide and drill its linked questions in place, in any format. To open a particular item, use a link such as `#desk&course=c-num&spot=Q2`. The desk remembers the last course, guide and item on this device.
 
 For a course without a guide, the shelf lists its reviewed question types. Open a type to compare worked variations where available and read the course prompts. Drill this type starts up to three matching questions. Finish or Escape returns to the same part of the reading column. A type link uses the format ID, for example `#desk&course=emt&spot=options-table`.
 
@@ -26,6 +26,10 @@ and measures the reader and panel through category sorting, an options table and
 Each question is followed by a narrow choice in the same practice run. At both viewport sizes
 the walk checks a direct return and a return via the narrow question, then reloads to verify the
 item's saved results. Captures and the fixture go to `work/n4-captures/`.
+
+For the new-user course walk, run `npm run build` and then `node src/desk/walk/desk-course-walk.mjs`.
+It packs `studio/examples/courses/counting-basics`, restores it beside the sample courses on port 5266
+and drills a typed and a multiple-choice question. Captures go to `work/course-captures/`.
 
 For the question-type walk, generate the standard EMT backup, build, then run:
 
