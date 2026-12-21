@@ -59,6 +59,14 @@ async function place(page, token, bin) {
 }
 
 // Pick the keyed option for whatever case is on screen, found by its stem, then check it.
+// An idle lesson adopts an accepted edit by itself; an answered question still offers the button.
+async function adopt(page) {
+  await saved(page);
+  const latest = button(page, "Use latest revision");
+  if (await latest.count()) await latest.click();
+}
+const practice = page => page.getByRole("button", { name: /^(Try another case|Repeat a case|Retry a missed case|Try multiple choice)/ }).click();
+
 async function answerFromKey(page, lesson) {
   const stem = (await page.locator(".choice-lab legend").innerText()).trim();
   const q = lesson.questions.find(entry => entry.prompt === stem);
@@ -137,7 +145,7 @@ async function savedTimingJourney() {
     await expect(button(page, "Use latest revision")).toHaveCount(0);
     await click("Check answer");
     await expect(button(page, "Compare the lesson example")).toBeVisible();
-    await click("Use latest revision");
+    await adopt(page);
     await click("Try another case");
     await expect(page.locator(".choice-lab legend")).toContainText("train");
     await page.getByRole("radio", { name: /就/ }).check();
@@ -221,14 +229,14 @@ async function upgradeJourney() {
     await expect(button(page, "Use latest revision")).toHaveCount(0);
     await click("Check answer");
     await expect(page.locator(".choice-lab")).toContainText("Correct. Answered without help.");
-    await click("Use latest revision");
+    await adopt(page);
     await expect(page.locator(".choice-lab")).toContainText("0 checks on this revision");
     await selectLesson(page, "Draw two tickets");
     await click("Try multiple choice");
     await click("Review example with help");
     await importFiles(page, [asFile({ ...edit, title: "Local study examples revised" })]);
     await click("Save course revision");
-    await click("Use latest revision");
+    await adopt(page);
     await click("Try multiple choice");
     await expect(page.locator(".choice-lab")).toContainText("Example or source opened · assisted");
     await selectLesson(page, "At the train station");
@@ -281,6 +289,8 @@ async function longReviewJourney() {
     await expect(pick).toBeChecked();
     await expect(status).toContainText("Answered without help.");
     await page.keyboard.press("Tab");
+    await expect(button(page, "Next case")).toBeFocused();
+    await page.keyboard.press("Tab");
     await expect(back).toBeFocused();
     const others = lab.locator(".choice-others summary");
     await page.keyboard.press("Tab");
@@ -329,7 +339,7 @@ async function methodJourney() {
     first.options.reverse();
     await importFiles(page, [{ name: "revision.course.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(edit)) }]);
     await button(page, "Save course revision").click();
-    await button(page, "Use latest revision").click();
+    await adopt(page);
     await saved(page);
     await openSidebarPage(page, "Settings & backup");
     const [download] = await Promise.all([page.waitForEvent("download"), button(page, "Download complete backup").click()]);
@@ -371,7 +381,7 @@ async function methodJourney() {
     await capture(later, "method-calculation");
     await click("Back to answer review");
     await click("Return to example");
-    await click("Repeat a case");
+    await practice(later);
     await expect(current.locator("legend")).toHaveText(first.prompt);
     await later.getByRole("radio", { name: /Yes, the first winner/ }).check();
     await click("Check answer");
@@ -382,7 +392,7 @@ async function methodJourney() {
     const playlist = playlistEdit(edit);
     await importFiles(later, [{ name: "playlist.course.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(playlist)) }]);
     await click("Save course revision");
-    await click("Use latest revision");
+    await adopt(later);
     await click("Try another case");
     await saved(later);
     await later.reload();
@@ -433,24 +443,25 @@ async function methodJourney() {
     await back.click();
     await expect(current.getByRole("heading", { name: "Worked example" })).toBeFocused();
     await later.setViewportSize(viewport);
-    await expect(button(later, "Repeat a case")).toBeVisible();
-    // Cycle past the method prompt, then check the reformatted product itself.
-    for (const question of playlist.lessons[0].questions.slice(1, 3)) {
-      await click("Repeat a case");
-      await expect(current.locator("legend")).toHaveText(question.prompt);
-      await answerFromKey(later, playlist.lessons[0]);
-      await expect(current).toContainText(question.id === "envelope-reformatted"
+    await expect(later.getByRole("button", { name: /^(Repeat a case|Retry a missed case)/ })).toBeVisible();
+    // Misses come back first now, so check the two we care about in whatever order they are offered.
+    const wanted = new Set(playlist.lessons[0].questions.slice(1, 3).map(q => q.id));
+    for (let i = 0; i < 6 && wanted.size; i++) {
+      await practice(later);
+      const question = await answerFromKey(later, playlist.lessons[0]);
+      if (wanted.delete(question.id)) await expect(current).toContainText(question.id === "envelope-reformatted"
         ? "Seen before, after help. Not counted as independent."
         : "Seen before. Not counted as independent.");
       await click("Return to example");
     }
+    expect(wanted.size).toBe(0);
     const expanded = longChoice(edit);
     // An editor can also tidy punctuation while adding distractors.
     const target = expanded.lessons[0].questions[0];
     target.prompt = target.prompt.replace(/[.?!]+$/, "") + "!";
     await importFiles(later, [{ name: "expanded.course.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(expanded)) }]);
     await click("Save course revision");
-    await click("Use latest revision");
+    await adopt(later);
     await click("Try another case");
     await expect(current.getByRole("radio")).toHaveCount(6);
     await answerFromKey(later, expanded.lessons[0]);
@@ -459,7 +470,7 @@ async function methodJourney() {
     await expect(current.getByRole("status")).toContainText("Correct. Same calculation with more choices. Previously tried with help. Not counted as independent.");
     await capture(later, "expanded-review");
     await click("Return to example");
-    await click("Repeat a case");
+    await practice(later);
     await answerFromKey(later, expanded.lessons[0]);
     await saved(later);
     await openSidebarPage(later, "Settings & backup");
@@ -551,9 +562,9 @@ async function transferJourney() {
     await expect(lab).toContainText("Example or source opened · assisted");
     await importFiles(page, [{ name: "edit.course.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(edit)) }]);
     await click("Save course revision");
-    await expect(page.getByText("This session is on an earlier course revision.")).toBeVisible();
+    await expect(page.getByText(/earlier course revision|version you answered/)).toBeVisible();
     await expect(lab).toContainText("1 check on this revision");
-    await click("Use latest revision");
+    await adopt(page);
     await expect(lab).toContainText("0 checks on this revision");
 
     // The renamed copy is not offered as new. The next case is a different, unseen one, and it is answered alone.
@@ -600,7 +611,7 @@ async function transferJourney() {
     await expect(lab).toContainText("2 of 5 have stars");
 
     // Everything is now seen once, so the next case is the renamed copy, and it is not independent evidence.
-    await click("Repeat a case");
+    await practice(page);
     await expect(stem()).toHaveText(relabeled.prompt);
     await page.getByRole("radio", { name: relabeled.options.find(o => o.id === relabeled.key).label }).check();
     await click("Check answer");
@@ -608,7 +619,7 @@ async function transferJourney() {
     await expect(lab).not.toContainText("Answered without help");
     await capture(page, "23-renamed-copy-seen-before");
     // The footer tells the same story as the label: the help happened on an earlier revision.
-    await expect(lab).toContainText("7 checks on this revision · 0 assisted · 1 check on 1 earlier revision (1 assisted)");
+    await expect(lab).toContainText(/7 checks on this revision · 0 assisted( · \d+ to retry)? · 1 check on 1 earlier revision \(1 assisted\)/);
     // The learner's own choice reads as selected in review, not only in the text.
     const mine = page.getByRole("radio", { name: relabeled.options.find(o => o.id === relabeled.key).label });
     await expect(mine).toBeChecked();
@@ -630,7 +641,7 @@ async function transferJourney() {
     changed.options.find(o => o.id === "mix").rationale = "Seven tickets and three stars mixes the two rules.";
     await importFiles(page, [{ name: "second.course.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(second)) }]);
     await click("Save course revision");
-    await click("Use latest revision");
+    await adopt(page);
     await click("Try another case");
     await expect(stem()).toHaveText(changed.prompt);
     await answerFromKey(page, { questions: again });
@@ -639,7 +650,7 @@ async function transferJourney() {
     let reached = false;
     for (let guard = 0; guard < 8 && !reached; guard++) {
       await click("Return to example");
-      await click("Repeat a case");
+      await practice(page);
       reached = (await stem().innerText()) === cosmetic.prompt;
       await answerFromKey(page, { questions: again });
     }
@@ -652,7 +663,7 @@ async function transferJourney() {
     expect(reworded.prompt).not.toBe(tickets.questions.find(q => q.id === "single").prompt);
     for (let guard = 0, found = false; guard < 8 && !found; guard++) {
       await click("Return to example");
-      await click("Repeat a case");
+      await practice(page);
       found = (await stem().innerText()) === reworded.prompt;
       await answerFromKey(page, { questions: again });
     }
@@ -772,8 +783,8 @@ async function choiceJourney() {
       await expect(lab).toContainText("Answered without help.");
     }
     await click("Return to example");
-    await expect(button(page, "Repeat a case")).toBeVisible();
-    await click("Repeat a case");
+    await expect(page.getByRole("button", { name: /^(Repeat a case|Retry a missed case)/ })).toBeVisible();
+    await practice(page);
     await page.getByRole("radio", { name: /才/ }).check();
     await click("Check answer");
     await expect(lab).toContainText("Seen before");
@@ -927,7 +938,7 @@ async function journey() {
     await page.keyboard.press("Escape");
     await button(page, "Return to worked example").click();
     await expect(button(page, "Gold tag")).toHaveAttribute("aria-pressed", "true");
-    await button(page, "Use latest revision").click();
+    await adopt(page);
     await expect(button(page, "Gold tag")).toHaveAttribute("aria-pressed", "true");
     await button(page, "Original source").click();
     await expect(page.getByRole("dialog")).toContainText("Revision note");

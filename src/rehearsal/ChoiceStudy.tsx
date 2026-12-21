@@ -268,6 +268,16 @@ export default function ChoiceStudy(props: Props) {
       assisted: !checked,
       setting,
     });
+  const ask = () => change({
+    ...session,
+    revision: upcoming.revision.id,
+    phase: "drill",
+    question: next.question.id,
+    answer: undefined,
+    timingChoice: undefined,
+    comparisonRule: undefined,
+    assisted: session.phase === "worked" && session.assisted,
+  });
   function check() {
     if (!selected || checked) return;
     change({
@@ -388,19 +398,7 @@ export default function ChoiceStudy(props: Props) {
             Back to answer review
           </button>
         ) : worked ? (
-          <button
-            className="rehearsal-primary"
-            onClick={() =>
-              change({
-                ...session,
-                revision: upcoming.revision.id,
-                phase: "drill",
-                question: next.question.id,
-                answer: undefined,
-                assisted: session.assisted,
-              })
-            }
-          >
+          <button className="rehearsal-primary" onClick={ask}>
             {next.kind === "fresh"
               ? session.attempts.length
                 ? "Try another case"
@@ -410,10 +408,13 @@ export default function ChoiceStudy(props: Props) {
           </button>
         ) : checked ? (
           <>
+            {/* A miss goes by way of the worked example; a right answer goes straight on. */}
+            <button className="rehearsal-primary" onClick={() => matched ? ask() : back()}>
+              Next case <ArrowRight size={17} aria-hidden />
+            </button>
             <button onClick={() => back()}>Return to example</button>
             {!matched && selected?.setting && model.kind !== "worked" && (
               <button
-                className="rehearsal-primary"
                 onClick={() => timing
                   ? change({ ...session, timingChoice: selected.setting === -1 ? "earlier" : "later" })
                   : comparison
