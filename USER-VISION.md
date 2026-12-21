@@ -35,6 +35,9 @@ The December 1 to 14 quotes were recovered on December 14, 2026 from Codex and C
 - Dec 12 (codex:01a26b9a): "'B visually, C behind the scenes, with A always available.' This makes the most sense, consider my usage a while ago, it was mostly for rote familiarization and memorization" (the options were A, an intelligent textbook; B, an interactive studio of manipulable examples; C, a tutor who prepared the material)
 - Dec 14 (codex:01a2719e): "For lumen we can work on improving it from the groudns up for what itis? the UI still doesnt fit what is needed? we can trim the excess and more?"
 - Dec 21 (relayed by the planning session, not matched against a source log): "Lumen needs some sort of reimagining maybe"
+- Dec 21 (relayed, not matched): "turn on the finished stuff that's hidden by default" and "Without changelogs or stuff its easy for those to get lost"
+- Dec 21 (relayed, not matched): "first fully address and improve prior work accordingly" and "we can do things in advance this time and plan thigns we can have it cover before we get to it like what I needed for mandarin"
+- Dec 21 (relayed, not matched): "Rather than creating the stuff, we can create the stuff we could needed like the mando study stuff"
 
 Agent reading, not his words: the later lines keep the visual style, short rote familiarization and a simple flow, and ask to trim surfaces. The December 14 shell comparison is in [UI rethink](docs/UI-RETHINK-2026-12-14.md). It is a proposal.
 
@@ -42,4 +45,4 @@ The [original set brief](ORIGINAL-QUIZLET-PROMPT.md), [course brief](FULL-LEARNI
 
 ## Open exploration, December 21, 2026
 
-Relayed reading of his "maybe", not his words: show what Lumen could be, without replacing the app. No direction has been chosen. The study shelf remains a candidate he has not confirmed. Three local sketches (a shelf, a lesson page that is the whole app, and a cover sheet for rote review) are kept outside this repository because they use real course material. The [roadmap's Now section](ROADMAP.md#now) says what comes first.
+Relayed reading of his "maybe", not his words: show what Lumen could be, without replacing the app. No direction has been chosen. The study shelf remains a candidate he has not confirmed. A separate chat now owns the redesign. Three local sketches (a shelf, a lesson page that is the whole app, and a cover sheet for rote review) are kept outside this repository because they use real course material. The [roadmap's Now section](ROADMAP.md#now) says what comes first.
