@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { load, save } from "../db";
 import { defaultPalette, type Workspace } from "../model";
 import { CourseGuide } from "../StudyGuides";
-import { currentRevision, guideLock, type StudyGuide } from "../guide";
+import { currentRevision, guideLock, itemStanding, itemView, policyFor, progressFor, type StudyGuide } from "../guide";
 import { activeTest, setRunProgress, submitRun } from "../assessment";
 import QuizRunner, { keyLines } from "../QuizRunner";
 import { FORMATS } from "../formats";
@@ -11,7 +11,7 @@ import { quizRunLookup } from "../emt";
 import { lockedSetTest } from "../engine";
 import { practiceRecord } from "../quiz-history";
 import { MediaImage, Rich } from "../ui";
-import { beginDrill, captureSpot, checkDrill, guideChoices, isWideDrill, returnToSpot, type ReadingSpot } from "./drill";
+import { beginDrill, captureSpot, checkDrill, drillChoices, guideChoices, isWideDrill, returnToSpot, spotState, type Linked, type ReadingSpot, type SpotState } from "./drill";
 import { DeskFrame, useCategoryEdgeScroll, type DeskCourseProps } from "./DeskFrame";
 import { TypeDesk } from "./TypeDesk";
 import "./desk.css";
@@ -26,7 +26,10 @@ function openingPlace() {
   }
 }
 const strip = (text: string) => text.replace(/<[^>]+>/g, "").replace(/\*\*/g, "");
-type Drill = { runId: string; origin: ReadingSpot; picked?: string };
+type Drill = { runId: string; origin: ReadingSpot; nearby: boolean; picked?: string };
+const stateLabels: Record<SpotState, string> = {
+  miss: "Missed last time", ok: "Right last time", part: "Right so far, some not tried", none: "Not tried",
+};
 
 export default function Desk() {
   const [initial] = useState(openingPlace);
@@ -115,15 +118,21 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
 
   const linked = useMemo(() => locked ? [] : guideChoices(w, guide), [w, guide, locked]);
   const latest = Object.fromEntries(linked.map(({ q }) => [q.id, practiceRecord(w, q).lastCorrect]));
-  const itemState = (itemId: string) => {
-    const results = linked.filter(link => link.itemId === itemId).map(link => latest[link.q.id]);
-    if (results.some(result => result === false)) return "miss";
-    if (results.length && results.every(result => result === true)) return "ok";
-    return "none";
-  };
-  const index = items.findIndex(q => q.id === spotItem?.id);
-  const pool = [spotItem, items[index - 1], items[index + 1]]
-    .flatMap(item => item ? linked.filter(link => link.itemId === item.id) : []).slice(0, 5);
+  const drillResults = (itemId: string) => linked.filter(link => link.itemId === itemId).map(link => latest[link.q.id]);
+  const standing = useMemo(() => {
+    const policy = policyFor(w, guide), progress = progressFor(w, guide);
+    const checks = (w.guideAttempts ?? []).filter(a => a.guideId === guide.id);
+    return new Map(items.map(item => [item.id, itemStanding(itemView(guide, guide.current, item, policy, progress), checks, guide.current)]));
+  }, [w, guide, locked]);
+  const itemState = (itemId: string) => spotState(drillResults(itemId), standing.get(itemId));
+  const spotLabel = (itemId: string) => standing.get(itemId) === "missed" && !drillResults(itemId).includes(false)
+    ? "Missed the check on the page" : stateLabels[itemState(itemId)];
+  // The item's footer names its drill results beside its own checks, so the two never disagree.
+  const drillNotes = Object.fromEntries(items.flatMap(item => {
+    const state = spotState(drillResults(item.id));
+    return state === "none" ? [] : [[item.id, stateLabels[state].toLowerCase()]];
+  }));
+  const { own, nearby } = drillChoices(linked, items.map(item => item.id), spotItem?.id ?? "");
 
   useEffect(() => {
     if (!spotItem) return;
@@ -168,14 +177,14 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
 
   useCategoryEdgeScroll(panelRef, question?.format);
 
-  const startDrill = () => {
+  const startDrill = (pool: Linked[]) => {
     const item = document.getElementById("guide-item-" + spotItem?.id);
     if (!pool.length || !item || !readRef.current || drill || guideLock(w, guide, Date.now())) return;
     try {
       const origin = captureSpot(readRef.current, item);
       const { next, runId } = beginDrill(w, guide, spotItem.id, pool, revealed.current);
       change(next);
-      setDrill({ runId, origin });
+      setDrill({ runId, origin, nearby: pool !== own });
       setShelfOpen(false);
       setSheetOpen(true);
       setProblem("");
@@ -185,7 +194,7 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
     if (!drill) return;
     change(submitRun(workspace, drill.runId));
     const attempts = [...(quizRunLookup(workspace, drill.runId).attempts?.values() ?? [])];
-    if (attempts.length && spotItem) setLastDrill(s => ({ ...s, [spotItem.id]: `Drilled · ${attempts.filter(a => a.correct).length} of ${attempts.length}` }));
+    if (attempts.length && spotItem) setLastDrill(s => ({ ...s, [spotItem.id]: `${drill.nearby ? "Nearby drill" : "Drilled"} · ${attempts.filter(a => a.correct).length} of ${attempts.length}` }));
     returning.current = drill.origin;
     setDrill(null);
     setSheetOpen(false);
@@ -206,7 +215,7 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
       if (e.defaultPrevented || e.isComposing || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
       if (drill && e.key === "Escape") { e.preventDefault(); endDrill(); return; }
       if ((e.target as HTMLElement)?.closest("input, textarea, select, [contenteditable]")) return;
-      if (!drill && e.key.toLowerCase() === "d") { e.preventDefault(); startDrill(); }
+      if (!drill && e.key.toLowerCase() === "d") { e.preventDefault(); startDrill(own.length ? own : nearby); }
       else if (wide) return; // QuizRunner handles the active widget and its own shortcuts.
       else if (drill && question && /^[1-9]$/.test(e.key) && !attempt) {
         const opt = question.options[Number(e.key) - 1];
@@ -225,6 +234,21 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
   const loose = items.filter((q) => !styles.some((st) => st.id === q.style));
   if (loose.length && styles.length) groups.push({ label: "Other", qs: loose });
   const spotMiss = spotItem && itemState(spotItem.id) === "miss";
+  const ways = (choices: Linked[], named: boolean) => <ol className="desk-ways">
+    {choices.map(({ q, itemId }) => {
+      const key = q.format === "single-choice" && q.options.find((o) => o.id === q.key[0]);
+      return (
+        <li key={q.id} className={latest[q.id] === false ? "miss" : ""}>
+          <p className="desk-way-head"><span>{FORMATS[q.format].label}</span>{named && <span>from {itemId}</span>}{latest[q.id] === false && <span className="bad">missed</span>}</p>
+          <p className="desk-way-q">{strip(q.prompt)}</p>
+          <details className="desk-way-a" onToggle={e => { if (e.currentTarget.open) revealed.current.add(q.id); }}>
+            <summary>Show answer</summary>
+            <p>{keyLines(q).join(" · ")}{key && key.rationale && <span> · {key.rationale}</span>}</p>
+          </details>
+        </li>
+      );
+    })}
+  </ol>;
 
   return (
     <DeskFrame course={course} courses={courses} chooseCourse={chooseCourse} saveState={saveState}
@@ -239,7 +263,7 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
                 <li key={q.id}>
                   <a href={`#guide-item-${q.id}`} aria-current={q.id === spotItem?.id ? "true" : undefined}
                     onClick={(e) => { e.preventDefault(); setSpot(q.id); setShelfOpen(false); setJump(q.id); document.getElementById(`guide-item-${q.id}`)?.scrollIntoView({ block: "start" }); }}>
-                    <i className={`desk-dot ${itemState(q.id)}`} aria-label={itemState(q.id) === "miss" ? "missed last time" : itemState(q.id) === "ok" ? "right last time" : "not tried"} />
+                    <i className={`desk-dot ${itemState(q.id)}`} aria-label={spotLabel(q.id)} />
                     <b>{q.id}</b> <span>{strip(q.prompt).slice(0, 34)}</span>
                   </a>
                 </li>
@@ -251,49 +275,43 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
 
       <main className="desk-read" ref={readRef} inert={!!drill}
         onClick={(e) => { const a = (e.target as HTMLElement).closest(".guide-item"); if (a && !drill) setSpot(a.id.replace("guide-item-", "")); }}>
-        <CourseGuide w={w} change={change} record={change} course={course} guideId={guide.id} block={jump} choose={chooseGuide} />
+        <CourseGuide w={w} change={change} record={change} course={course} guideId={guide.id} block={jump} choose={chooseGuide} drillNotes={drillNotes} />
       </main>
 
       <aside className="desk-panel" ref={panelRef} aria-label={drill ? "Drill" : "This spot"}>
         {problem && <p role="alert">{problem}</p>}
         {(spotItem || drill) && <div className="desk-phone-bar"><button className="desk-sheet-handle quiet" aria-expanded={sheetOpen} onClick={() => (drill ? endDrill() : setSheetOpen(!sheetOpen))}>
-          {run ? `Drill ${position + 1} of ${run.items.length} · back to ${spotItem?.id}` : `${spotItem?.id} · ${pool.length} ways it is asked`}
+          {run ? `Drill ${position + 1} of ${run.items.length} · back to ${spotItem?.id}` : `${spotItem?.id} · ${own.length ? `${own.length} ${own.length === 1 ? "way" : "ways"} it is asked` : `${nearby.length} nearby`}`}
         </button>
-        {!drill && spotItem && <button className="primary desk-quick-drill" disabled={!pool.length} onClick={startDrill}>Drill {spotItem.id}</button>}</div>}
+        {!drill && spotItem && <button className="primary desk-quick-drill" disabled={!own.length && !nearby.length} onClick={() => startDrill(own.length ? own : nearby)}>{own.length || !nearby.length ? `Drill ${spotItem.id}` : "Drill nearby"}</button>}</div>}
         {!drill && spotItem && (
           <div className="desk-explore">
             <p className="desk-eyebrow">You are on</p>
             <h2><b>{spotItem.id}</b> {strip(spotItem.prompt)}</h2>
             <p className="desk-meta">
               {spotItem.ref?.page ? `Source ${spotItem.ref.label} · p. ${spotItem.ref.page}` : "Draft: no source location"}
-              {" · "}<span className={spotMiss ? "bad" : ""}>{spotMiss ? "Missed last time" : itemState(spotItem.id) === "ok" ? "Right last time" : "Not tried"}</span>
+              {" · "}<span className={spotMiss ? "bad" : ""}>{spotLabel(spotItem.id)}</span>
             </p>
             {lastDrill[spotItem.id] && <p className="desk-chip" role="status">{lastDrill[spotItem.id]} · just now</p>}
             <h3>Ways this is asked</h3>
-            {pool.length === 0 && <p className="desk-empty">No reviewed drill questions are linked to this item or its neighbours.</p>}
-            <ol className="desk-ways">
-              {pool.map(({ q, itemId }) => {
-                const key = q.format === "single-choice" && q.options.find((o) => o.id === q.key[0]);
-                return (
-                  <li key={q.id} className={latest[q.id] === false ? "miss" : ""}>
-                    <p className="desk-way-head"><span>{FORMATS[q.format].label}</span><span>{itemId === spotItem.id ? "from this item" : `from ${itemId}`}</span>{latest[q.id] === false && <span className="bad">missed</span>}</p>
-                    <p className="desk-way-q">{strip(q.prompt)}</p>
-                    <details className="desk-way-a" onToggle={e => { if (e.currentTarget.open) revealed.current.add(q.id); }}>
-                      <summary>Show answer</summary>
-                      <p>{keyLines(q).join(" · ")}{key && key.rationale && <span> · {key.rationale}</span>}</p>
-                    </details>
-                  </li>
-                );
-              })}
-            </ol>
-            <button className="primary desk-drill" disabled={!pool.length} onClick={startDrill}>
-              Drill these {pool.length}, answers hidden <kbd>D</kbd>
-            </button>
-            <p className="desk-note">The drill opens here. The guide stays where it is, so Esc brings you back to {spotItem.id}.</p>
+            {own.length === 0 ? <p className="desk-empty">No reviewed questions are linked to {spotItem.id} yet.</p> : <>
+              {ways(own, false)}
+              <button className="primary desk-drill" onClick={() => startDrill(own)}>
+                Drill {own.length === 1 ? "this way" : `these ${own.length} ways`}, answers hidden <kbd>D</kbd>
+              </button>
+              <p className="desk-note">The drill opens here. The guide stays where it is, so Esc brings you back to {spotItem.id}.</p>
+            </>}
+            {nearby.length > 0 && <details key={spotItem.id} className="desk-nearby" open={!own.length}>
+              <summary>Nearby · {nearby.length} from {[...new Set(nearby.map(link => link.itemId))].join(" and ")}</summary>
+              {ways(nearby, true)}
+              <button className={own.length ? "desk-drill" : "primary desk-drill"} onClick={() => startDrill(nearby)}>
+                Drill {nearby.length} nearby, answers hidden {!own.length && <kbd>D</kbd>}
+              </button>
+            </details>}
           </div>
         )}
         {!locked && drill && wide && (
-          <QuizRunner w={w} runId={drill.runId} change={updated => {
+          <QuizRunner compact w={w} runId={drill.runId} change={updated => {
             if (guideLock(w, guide, Date.now())) return endDrill();
             const updatedRun = updated.assessmentRuns?.find(r => r.id === drill.runId);
             if (updatedRun?.submitted !== undefined) endDrill(updated);
@@ -306,7 +324,7 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
         {!locked && drill && run && question && !wide && (
           <div className="desk-drillbox">
             <div className="desk-drill-head">
-              <span>Drill · {spotItem?.id} and neighbours</span>
+              <span>Drill · {drill.nearby ? `near ${spotItem?.id}` : spotItem?.id}</span>
               <span>{position + 1} of {run.items.length}</span>
             </div>
             <div className="desk-progress"><i style={{ width: `${(100 * (position + (attempt ? 1 : 0))) / run.items.length}%` }} /></div>

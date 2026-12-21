@@ -4,7 +4,7 @@ Open `#desk` to read a course guide and drill its linked multiple-choice, catego
 
 For a course without a guide, the shelf lists its reviewed question types. Open a type to compare worked variations where available and read the course prompts. Drill this type starts up to three matching questions. Finish or Escape returns to the same part of the reading column. A type link uses the format ID, for example `#desk&course=emt&spot=options-table`.
 
-The guide panel uses questions pinned to the current guide revision. It offers the current item first, then its neighbours, up to five questions. Each Check records a practice attempt in the normal quiz history. Answers opened in the preview count as revealed for that drill. Guide checks and self-marks use the embedded course guide's own history. Finish and Escape return focus and scroll position to the reading item.
+The guide panel uses questions pinned to the current guide revision. "Ways this is asked" lists the current item's own questions. Up to five from the neighbouring items stay under Nearby and drill separately. Worked answers on the page are hidden during a drill, without moving it. An item's dot and label read both its drills and its check on the page. Each Check records a practice attempt in the normal quiz history. Answers opened in the preview count as revealed for that drill. Guide checks and self-marks use the embedded course guide's own history. Finish and Escape return focus and scroll position to the reading item.
 
 ## Synthetic walk
 

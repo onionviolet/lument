@@ -94,7 +94,7 @@ async function walk(browser, viewport) {
       const before = await geometry(item);
       expect(before.scroll).toBeGreaterThan(0);
       await capture("reading");
-      const start = panel.locator(phone ? ".desk-quick-drill" : ".desk-drill");
+      const start = panel.locator(phone ? ".desk-quick-drill" : ".desk-explore > .desk-drill");
       await page.evaluate(() => {
         window.deskStartClicks = 0;
         window.countDeskClick = () => window.deskStartClicks++;
@@ -117,6 +117,13 @@ async function walk(browser, viewport) {
         expect(wide.width).toBeGreaterThan(before.width);
         expect(wide.left).toBeLessThan(before.left);
       }
+      // The task leads: no clock or study tools above it, and its first control is on screen.
+      await expect(panel.locator(".quiz-timer")).toHaveCount(0);
+      await expect(panel.locator(".quiz-mark-controls")).toBeHidden();
+      const control = format === "category-sort" ? panel.getByRole("button", { name: "Left patch", exact: true })
+        : format === "options-table" ? panel.getByRole("radio", { name: "Left patch: Dark" }) : panel.locator(".diagram.placing img");
+      const seen = await control.boundingBox(), bar = await panel.locator(".quiz-bar").boundingBox();
+      expect(seen.y + seen.height).toBeLessThanOrEqual(bar.y);
       await capture("wide");
       if (phone && format === "category-sort") await checkEdgeDrag(page, panel);
       await answer(panel, format);

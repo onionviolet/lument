@@ -63,7 +63,9 @@
 .desk-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; border: 1.5px solid var(--line); }
 .desk-dot.miss { background: var(--bad); border-color: var(--bad); }
 .desk-dot.ok { background: var(--ok); border-color: var(--ok); }
-.desk-read { overflow: auto; scrollbar-gutter: stable; padding: 1.25rem 2rem 40vh; min-width: 0; scroll-padding-top: 1rem; }
+.desk-dot.part { border-color: var(--ok); }
+/* The app-wide main rule centres with auto margins, which would size this column to its text. */
+.desk-read { margin: 0; max-width: none; overflow: auto; scrollbar-gutter: stable; padding: 1.25rem 2rem 40vh; min-width: 0; scroll-padding-top: 1rem; }
 .desk.drilling .desk-read { overflow: hidden; }
 .desk-read .study-guides { max-width: 760px; margin: 0 auto; }
 .desk-read .guide-course { display: none; }
@@ -78,6 +80,15 @@
   position: absolute; top: 0.8rem; right: 1rem;
   font-size: 0.78rem; color: var(--accent); background: var(--soft);
   border-radius: var(--r-s); padding: 0.15rem 0.5rem;
+}
+
+/* Worked answers keep their space during a drill, so hiding them never moves the page. */
+.desk.drilling .desk-read .guide-item > :not(.guide-item-head, .guide-prompt, .guide-visual),
+.desk.drilling .desk-read .guide-lesson > :not(summary),
+.desk.drilling .desk-type-reading details > :not(summary) { visibility: hidden; }
+.desk.drilling .desk-read .desk-spot > .guide-steps::before {
+  content: "Answers are hidden until the drill ends.";
+  visibility: visible; position: absolute; font-size: 0.84rem; color: var(--muted);
 }
 
 .desk-panel {
@@ -104,6 +115,9 @@
 .desk-way-a { margin: 0; font-size: 0.82rem; color: var(--ok); }
 .desk-way-a span { color: var(--muted); }
 .desk-drill { width: 100%; margin-top: 0.9rem; padding: 0.65rem; }
+.desk-nearby { margin-top: 1.1rem; border-top: 1px solid var(--line); padding-top: 0.8rem; }
+.desk-nearby > summary { cursor: pointer; font-size: 0.88rem; color: var(--accent); margin-bottom: 0.5rem; }
+@media (hover: hover) { .desk-nearby > summary:hover { background: var(--soft); } }
 
 .desk-drillbox { display: grid; gap: 0.6rem; }
 .desk-drill-head { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--muted); }
@@ -169,6 +183,13 @@
 .desk-panel .quiz-shell { min-width: 0; padding-bottom: 0; }
 .desk-panel .quiz-header { position: static; }
 .desk-panel .quiz-bar { position: sticky; bottom: 0; }
+/* The panel is the card: one surface, with the question at the top. */
+.desk-panel .quiz-shell.compact .quiz-header { background: none; border: 0; padding: 0; margin-bottom: 0.6rem; }
+.desk-panel .quiz-shell.compact .workspace-toolbar { min-height: 0; padding: 0; justify-content: flex-start; }
+.desk-panel .quiz-shell.compact .quiz-progress { height: 4px; margin-top: 0.4rem; }
+.desk-panel .quiz-shell.compact .quiz-card { border: 0; box-shadow: none; padding: 0; background: none; }
+.desk-panel .quiz-shell.compact .quiz-count { margin: 0.5rem 0 0.2rem; }
+.desk-panel .quiz-tools { margin-top: 1rem; }
 .desk.wide-drill .desk-panel { overscroll-behavior: contain; }
 
 .desk-type-reading { max-width: 46rem; margin-inline: auto; }

@@ -237,8 +237,8 @@ function fmtTime(t: number) {
 
 // A course's Guide tab: the course's guides, most recently updated first.
 export function CourseGuide({
-  w, change, record, course, guideId, block, choose,
-}: Props & { course: Course; guideId?: string; block?: string; choose: (id: string) => void }) {
+  w, change, record, course, guideId, block, choose, drillNotes,
+}: Props & { drillNotes?: Record<string, string>; course: Course; guideId?: string; block?: string; choose: (id: string) => void }) {
   const guides = (w.guides || []).filter((g) => g.courseId === course.id).sort((a, b) => b.updated - a.updated);
   const guide = guides.find((g) => g.id === guideId) ?? guides[0];
   if (!guide) return null;
@@ -253,7 +253,7 @@ export function CourseGuide({
         </label>
       )}
       <GuideView key={guide.id} w={w} guide={guide} change={change} record={record} close={() => {}} message={null}
-        block={guide.id === guideId ? block : undefined} embedded />
+        block={guide.id === guideId ? block : undefined} drillNotes={drillNotes} embedded />
     </>
   );
 }
@@ -268,8 +268,9 @@ function GuideView({
   close,
   message,
   block,
+  drillNotes,
   embedded = false,
-}: Props & { guide: StudyGuide; close: () => void; message: { text: string; error?: boolean } | null; block?: string; embedded?: boolean }) {
+}: Props & { drillNotes?: Record<string, string>; guide: StudyGuide; close: () => void; message: { text: string; error?: boolean } | null; block?: string; embedded?: boolean }) {
   const rev = currentRevision(guide);
   const sheet = rev.sheet;
   const policy = policyFor(w, guide);
@@ -447,6 +448,7 @@ function GuideView({
                     revisionId={rev.id}
                     view={views.find((v) => v.item.id === q.id)!}
                     mark={revMarks.marks.get(q.id)}
+                    drillNote={drillNotes?.[q.id]}
                     progress={progress}
                     policy={policy}
                     attempts={attempts.filter((a) => a.revisionId === rev.id && a.itemId === q.id)}
@@ -574,12 +576,15 @@ function GuideItem({
   policy,
   attempts,
   mark,
+  drillNote,
   change,
   record,
 }: {
   w: Workspace;
   guide: StudyGuide;
   revisionId: string;
+  /** The latest results of the questions linked to this item, when the page drills them. */
+  drillNote?: string;
   mark?: "new" | "changed";
   view: ItemView;
   progress: GuideProgress;
@@ -844,7 +849,8 @@ function GuideItem({
             <span className="muted small">
               {attempts.length
                 ? `${attempts.length} attempt${attempts.length === 1 ? "" : "s"} on this revision · last ${last!.correct === null ? "unmarked" : last!.correct ? "correct" : "missed"} (${markLabel(last!)}${last!.scored ? "" : ", not scored"})`
-                : "No attempts yet"}
+                : drillNote ? "Not checked on this page" : "No attempts yet"}
+              {drillNote && ` · Drill: ${drillNote}`}
             </span>
             {!q.collected && (
               <button

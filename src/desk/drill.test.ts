@@ -6,7 +6,7 @@ import { currentRevision, importGuide } from "../guide";
 import { newItem, submitRun } from "../assessment";
 import { questionActivity } from "../question-activity";
 import { practiceRecord } from "../quiz-history";
-import { beginDrill, captureSpot, checkDrill, guideChoices, isWideDrill, returnToSpot } from "./drill";
+import { beginDrill, captureSpot, checkDrill, drillChoices, guideChoices, isWideDrill, returnToSpot, spotState, type Linked } from "./drill";
 
 function fixture() {
   const sheet = JSON.parse(readFileSync(new URL("../../studio/examples/number-theory-review.sheet.json", import.meta.url), "utf8"));
@@ -45,6 +45,28 @@ it("saves a checked variation with its run, source and reveal history exactly on
   expect(practiceRecord(loaded, q).lastCorrect).toBe(false);
   expect(questionActivity(loaded, "all").scored).toBe(1);
   expect(practiceRecord(loaded, { ...q, key: ["b"] }).lastCorrect).toBeUndefined();
+});
+
+it("keeps an item's own questions apart from its neighbours'", () => {
+  const link = (itemId: string, id: string) => ({ itemId, q: { id } }) as Linked;
+  const linked = [link("Q1", "a"), link("Q2", "b"), link("Q2", "c"), link("Q3", "d"), link("Q4", "e")];
+  const ids = (choices: Linked[]) => choices.map(choice => choice.q.id);
+  const at = (spot: string) => drillChoices(linked, ["Q1", "Q2", "X", "Q3", "Q4"], spot);
+  expect([ids(at("Q2").own), ids(at("Q2").nearby)]).toEqual([["b", "c"], ["a"]]);
+  expect([ids(at("X").own), ids(at("X").nearby)]).toEqual([[], ["b", "c", "d"]]);
+  expect(at("gone")).toEqual({ own: [], nearby: [] });
+});
+
+it("reads one state from drills and the check on the page", () => {
+  expect(spotState([])).toBe("none");
+  expect(spotState([undefined, undefined])).toBe("none");
+  expect(spotState([true, undefined])).toBe("part");
+  expect(spotState([true, true])).toBe("ok");
+  expect(spotState([true, false])).toBe("miss");
+  expect(spotState([true], "missed")).toBe("miss");
+  expect(spotState([], "correct")).toBe("ok");
+  expect(spotState([undefined], "correct")).toBe("part");
+  expect(spotState([], "excluded")).toBe("none");
 });
 
 it("returns focus and the original item offset even when layout above it changes", () => {

@@ -122,7 +122,7 @@ export function TypeDesk({ w, change, openingSpot, ...frame }: Props) {
     </main>
     <aside ref={panel} className="desk-panel" aria-label={run ? "Drill" : "This spot"}>
       {error && <p role="alert">{error}</p>}
-      {run ? <QuizRunner w={w} runId={run.id} change={next => {
+      {run ? <QuizRunner compact w={w} runId={run.id} change={next => {
         if (next.assessmentRuns?.find(r => r.id === run.id)?.submitted !== undefined) finish(next);
         else change(next);
       }} leaveLabel={`Back to ${label}`} exit={() => finish()}
