@@ -340,6 +340,8 @@ export function nextCase(lesson: ChoiceLesson, session: ChoiceSession, revisions
     return { question, at, missed: at >= 0 && session.attempts[at].answer !== keyOf(session.attempts[at]) };
   });
   const retry = rows.filter(row => row.missed).length;
+  const left = session.phase === "worked" && session.assisted && rows.find(row => row.question.id === session.question);
+  if (left) return { question: left.question, kind: left.at < 0 ? "fresh" as const : "repeat" as const, retry };
   const fresh = rows.find(row => row.at < 0);
   if (fresh) return { question: fresh.question, kind: "fresh" as const, retry };
   const others = rows.filter(row => row.question.id !== session.question);
@@ -392,6 +394,13 @@ export function sessionSelection(record: FileCourse, lessonId = record.selected)
     // Resume the checked answer, leaving the archived attempt and source intact.
     if (question && !timingPair(question)) return { revision, lesson, session: { ...saved, timingChoice: undefined } };
   }
+  // An accepted edit applies as soon as no question is open. A choice question left for the worked
+  // example with help is still open: the learner is coming back to it.
+  if ((saved.kind === "choice" && !saved.assisted || saved.kind === "sort") && saved.phase === "worked" &&
+      saved.revision !== latest.id) {
+    const session = adoptLatest(latest, saved);
+    if (session) return { revision: latest, lesson: newest!, session };
+  }
   if (saved.revision === revision.id) return { revision, lesson, session: saved };
   if (saved.kind === "vocabulary" && lesson.kind === "vocabulary" && priorLesson?.kind === "vocabulary") {
     const progress = reopen(lesson, saved.progress, priorLesson);
@@ -443,14 +452,25 @@ export function fileStudyResume(records?: FileCourse[]) {
   return { title: lesson.title, place };
 }
 
+/** Move a session onto the latest revision at its worked example, keeping history, the example's
+ * setting and the case. Nothing when the lesson is gone or has become another kind of activity. */
+export function adoptLatest(latest: Revision, saved: ChoiceSession | SortSession): FileSession | undefined {
+  const lesson = latest.file.lessons.find(entry => entry.id === saved.lesson);
+  if (lesson?.kind !== saved.kind) return;
+  const session = openSession(latest, lesson);
+  if (session.kind === "sort" && saved.kind === "sort") {
+    const variant = lesson.kind === "sort" && lesson.variants.some(v => v.id === saved.variant) ? saved.variant : session.variant;
+    return { ...session, variant, attempts: saved.attempts };
+  }
+  if (session.kind !== "choice" || saved.kind !== "choice" || lesson.kind !== "choice") return;
+  const question = lesson.questions.some(q => q.id === saved.question) ? saved.question : session.question;
+  return { ...session, question, setting: saved.setting, trial: saved.trial, attempts: saved.attempts,
+    assisted: saved.phase === "worked" && saved.assisted };
+}
+
 export function useLatestSort(record: FileCourse, saved: SortSession): FileSession {
-  const revision = latestRevision(record);
-  const lesson = revision.file.lessons.find(entry => entry.id === saved.lesson);
-  if (lesson?.kind !== "sort" || saved.phase === "drill") return saved;
-  const session = openSession(revision, lesson);
-  if (session.kind !== "sort") return saved;
-  const variant = lesson.variants.some(entry => entry.id === saved.variant) ? saved.variant : session.variant;
-  return { ...session, variant, attempts: saved.attempts };
+  if (saved.phase === "drill") return saved;
+  return adoptLatest(latestRevision(record), saved) ?? saved;
 }
 
 export function saveSession(record: FileCourse, session: FileSession, now = currentTime()): FileCourse {

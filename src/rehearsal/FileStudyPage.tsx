@@ -8,8 +8,8 @@ import dispatch from "../../studio/examples/rehearsal/dispatch-handoff.md?raw";
 import type { Workspace } from "../model";
 import { browserDownload } from "../storage";
 import {
-  acceptRevision, checkLessonKinds, activeRecord, openSession, fileCourse, inFileCourse, latestRevision, prepareRevision,
-  saveSession, sessionSelection, sourceName, useLatestSort, type FileCourse, type FileSession, type Revision,
+  acceptRevision, checkLessonKinds, activeRecord, adoptLatest, fileCourse, inFileCourse, latestRevision, prepareRevision,
+  saveSession, sessionSelection, sourceName, type FileCourse, type FileSession, type Revision,
 } from "./course-file";
 import { sampleTimingUpdate } from "./sample-timing";
 import { fractionProductLabel } from "./draw";
@@ -231,24 +231,22 @@ export default function FileStudyPage({ w, change }: {
         {anotherRevision && <div className="rehearsal-notice">
           <p>{selection.session.kind === "vocabulary" && selection.session.draft ? "Finish your draft on the original passage before changing revisions." :
             selection.session.kind === "sort" && selection.session.phase === "drill"
-            ? "You’re finishing a sort on its original course revision." : "This session is on an earlier course revision."}</p>
+            ? "You’re finishing a sort on its original course revision." : selectable
+            ? "You’re on the version you answered. Your edit applies from the next step." : "This session is on an earlier course revision."}</p>
           {selectable && <button onClick={() => {
             const saved = selection.session;
-            if (saved.kind === "sort") changeSession(useLatestSort(course, saved));
-            if (saved.kind === "choice") {
-              const next = openSession(latest, successor);
-              if (next.kind === "choice") changeSession({ ...next, attempts: saved.attempts, assisted: saved.phase === "worked" && saved.assisted });
-            }
+            const next = saved.kind !== "vocabulary" && adoptLatest(latest, saved);
+            if (next) changeSession(next);
           }}>Use latest revision</button>}
         </div>}
         {selection.lesson.kind === "vocabulary" && selection.session.kind === "vocabulary" &&
           <VocabularyStudy key={course.id + selection.lesson.id + selection.revision.id} lesson={selection.lesson} session={selection.session}
             revision={selection.revision} change={changeSession} />}
         {selection.lesson.kind === "choice" && selection.session.kind === "choice" &&
-          <ChoiceStudy key={course.id + selection.lesson.id + selection.revision.id} lesson={selection.lesson} session={selection.session}
-            revision={selection.revision} revisions={course.revisions} change={changeSession} />}
+          <ChoiceStudy key={course.id + selection.lesson.id} lesson={selection.lesson} session={selection.session}
+            revision={selection.revision} revisions={course.revisions} latest={latest} change={changeSession} />}
         {selection.lesson.kind === "sort" && selection.session.kind === "sort" &&
-          <SortStudy key={course.id + selection.lesson.id + selection.revision.id} lesson={selection.lesson} session={selection.session}
+          <SortStudy key={course.id + selection.lesson.id} lesson={selection.lesson} session={selection.session}
             revision={selection.revision} change={changeSession} />}
         {timingUpdate && !pending && <button className="rehearsal-secondary" disabled={reading} onClick={() =>
           void readFiles([new File([JSON.stringify(timingUpdate.file)], sample.id + ".course.json")])

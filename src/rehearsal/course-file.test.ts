@@ -460,3 +460,20 @@ it("brings missed cases back first once every case has been checked", async () =
   const one = questions.map((_, i) => answered(i, i !== questions.length - 1));
   expect(offer(one)).toMatchObject({ kind: "repeat", question: { id: questions[0].id }, retry: 1 });
 });
+
+it("applies an accepted edit as soon as no question is open, keeping history and setting", async () => {
+  const start = await fresh();
+  const { session } = sessionSelection(start, "tickets");
+  if (session.kind !== "choice") throw Error("Expected multiple choice");
+  const attempts = [{ revision: start.latest, question: "keep", answer: "put", assisted: false }];
+  const idle = { ...session, setting: 1, trial: 26, question: "keep", attempts };
+  const edit = structuredClone(fixture);
+  edit.lessons[3].title = "Draw two, edited";
+  const next = await prepareRevision(edit, sourceFiles);
+  const after = (saved: typeof idle | (Omit<typeof idle, "phase"> & { phase: "drill" | "checked"; answer?: string })) =>
+    sessionSelection(acceptRevision(saveSession(start, saved), next, start.latest), "tickets");
+  expect(after(idle)).toMatchObject({ revision: { id: next.id }, session: { revision: next.id, setting: 1, trial: 26, question: "keep", attempts } });
+  for (const open of [{ ...idle, phase: "drill" as const }, { ...idle, phase: "checked" as const, answer: "put" }, { ...idle, assisted: true }]) {
+    expect(after(open)).toMatchObject({ revision: { id: start.latest }, session: open });
+  }
+});

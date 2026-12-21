@@ -12,6 +12,7 @@ interface Props {
   session: ChoiceSession;
   revision: Revision;
   revisions: Revision[];
+  latest: Revision;
   change: (session: ChoiceSession) => void;
 }
 
@@ -194,7 +195,10 @@ export default function ChoiceStudy(props: Props) {
   const elsewhere = session.attempts.filter((a) => a.revision !== revision.id);
   const earlierRevisions = new Set(elsewhere.map(a => a.revision)).size;
   const printOf = (a: ChoiceSession["attempts"][number]) => attemptPrint(props.revisions, lesson.id, a);
-  const next = nextCase(lesson, session, props.revisions);
+  // The next case comes from the latest accepted version, even straight from an older answer.
+  const newer = props.latest.file.lessons.find(l => l.id === lesson.id);
+  const upcoming = newer?.kind === "choice" ? { revision: props.latest, lesson: newer } : { revision, lesson };
+  const next = nextCase(upcoming.lesson, session, props.revisions);
   const recall = recallOf(session.attempts, question, checked, printOf);
   const shown = shuffledOptions(question.options, [lesson.id, question.id, recall.seen].join("|"));
   const selected = question.options.find((o) => o.id === session.answer);
@@ -389,6 +393,7 @@ export default function ChoiceStudy(props: Props) {
             onClick={() =>
               change({
                 ...session,
+                revision: upcoming.revision.id,
                 phase: "drill",
                 question: next.question.id,
                 answer: undefined,
