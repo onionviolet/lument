@@ -1,7 +1,17 @@
 # Lumen product direction
 
-<a id="sequence-and-acceptance-gates"></a>The [user vision](USER-VISION.md) and December 13 sequence below guide new work. The [December 11 coverage map](docs/ROADMAP-COVERAGE-2026-12-11.md#roadmap) retains the Desk decisions and earlier evidence. [Project state](PROJECT.md) records what has landed and what the supervisor may merge.
+<a id="sequence-and-acceptance-gates"></a>[Now](#now) comes first. The [user vision](USER-VISION.md) and the December 13 stages below keep the later order. The [December 11 coverage map](docs/ROADMAP-COVERAGE-2026-12-11.md#roadmap) retains the Desk decisions and earlier evidence. [Project state](PROJECT.md) records what has landed and what the supervisor may merge.
 
+
+<a id="now"></a>
+## Now · study one real lesson from start to finish
+
+As of December 21, 2026. Open a real Mandarin lesson, explore it, drill it, miss something, see why and return to the same place another day. The lesson and its course files stay outside this public repository.
+
+- **Current branch:** `claude/lumen-ui-rethink-1214`, local only. It holds the December 21 fixes, `origin/main` and a copy of the unpushed commit on local `main`.
+- **Installed app:** the December 15 local build (executable `af449f6d5d56…`). It has none of the December 21 fixes.
+- **Open:** an exploration of what Lumen could be ([user vision](USER-VISION.md#open-exploration-december-21-2026)). The classic sidebar stays the default, the study shelf is a candidate, and no route is removed.
+- **Not authorized by this section:** unattended work, installing, merging or pushing. The December 11 unattended rule names the earlier "Now [C]" slices and has not been extended to this one.
 
 ## December 13 · recovered direction
 
@@ -125,13 +135,15 @@ The October 21 course-workspace direction called for course navigation, contextu
 
 ## P6 local file study, December 12
 
+The P6 rows below were the December 12 priorities. [Now](#now) replaces them as current work.
+
 Weibao chose the interactive studio, agent-prepared course material and original reading within reach. Earlier use was mostly rote familiarization and memorization. The December 12 instruction to implement and keep working authorizes the local P6 slice below. The December 11 Desk and reader decisions still guide those routes. This section records the file-study sequence.
 
 | Horizon | Learner outcome | Check or dependency |
 | --- | --- | --- |
-| Now · P6.1 | Open Today and start file study immediately. Skim the Mandarin examples, repeat two marked words, try an optional meaning check, and return from the cited passage. | Compare the same terms with Desk and the existing lesson reader's return. Keep existing links and app navigation. |
-| Now · P6.2 | Play the synthetic tag example, switch one bag's tag to see its destination change, then sort a separate case with the key hidden. | Close halfway through, edit the source and course files, reopen offline, finish the original exercise, and use the new revision for a fresh drill. |
-| Now · P6.3 | Open editable JSON and Markdown from a local agent, review validation and revision changes, and keep a bad import from altering the saved course. | Stable IDs, local snapshots, progress and a backup round trip with existing workspace material. |
+| P6.1 | Open Today and start file study immediately. Skim the Mandarin examples, repeat two marked words, try an optional meaning check, and return from the cited passage. | Compare the same terms with Desk and the existing lesson reader's return. Keep existing links and app navigation. |
+| P6.2 | Play the synthetic tag example, switch one bag's tag to see its destination change, then sort a separate case with the key hidden. | Close halfway through, edit the source and course files, reopen offline, finish the original exercise, and use the new revision for a fresh drill. |
+| P6.3 | Open editable JSON and Markdown from a local agent, review validation and revision changes, and keep a bad import from altering the saved course. | Stable IDs, local snapshots, progress and a backup round trip with existing workspace material. |
 | Next · proposal | Review changes from a linked folder with a source-level diff and see why a changed key needs review. Connect selected material to an existing Lumen course or Desk. | Use real course materials only with separate authorization. First check if manual intake and the Today route are discoverable. |
 | Later · proposal | Try a manipulable visual model for material that needs spatial or causal reasoning, linked to an independent rehearsal. | Choose a real teaching case, measure transfer, and retain accessible alternatives. Decide portability for linked PDFs, audio and annotations before generalizing authored interactions. |
 

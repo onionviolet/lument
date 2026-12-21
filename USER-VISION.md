@@ -27,14 +27,19 @@ Weibao, December 7, 2026
 
 ## Later corrections in his words
 
-Recovered on December 14, 2026 from Codex and Claude user turns (topic search, user lines only). Each quote was matched verbatim in its source log. These record what he said and add no new decisions.
+The December 1 to 14 quotes were recovered on December 14, 2026 from Codex and Claude user turns (topic search, user lines only) and matched verbatim in their source logs. These record what he said and add no new decisions.
 
 - Dec 1 (claude:478a8768): "For lumen can we improve the app so that it is easier to work with as a human? the ui flow is very unintuivite and its hard to find or note where things are"
 - Dec 7 (codex:01a24f50): "make the course pages, reader, and practice screens feel like the same app? Keep the explore → drill → return flow working the way it does now."
 - Dec 8 (codex:01a254dd): "What about reimagine based on core identiy, now that it would be more of a file based app with instructions and stuff for ai to drive and create and put in ccontent? kind of like a learning harness app that is adaptable to the needs and interpretable by humans and ai?"
 - Dec 12 (codex:01a26b9a): "'B visually, C behind the scenes, with A always available.' This makes the most sense, consider my usage a while ago, it was mostly for rote familiarization and memorization" (the options were A, an intelligent textbook; B, an interactive studio of manipulable examples; C, a tutor who prepared the material)
 - Dec 14 (codex:01a2719e): "For lumen we can work on improving it from the groudns up for what itis? the UI still doesnt fit what is needed? we can trim the excess and more?"
+- Dec 21 (relayed by the planning session, not matched against a source log): "Lumen needs some sort of reimagining maybe"
 
 Agent reading, not his words: the later lines keep the visual style, short rote familiarization and a simple flow, and ask to trim surfaces. The December 14 shell comparison is in [UI rethink](docs/UI-RETHINK-2026-12-14.md). It is a proposal.
 
 The [original set brief](ORIGINAL-QUIZLET-PROMPT.md), [course brief](FULL-LEARNING-WORKSPACE-BRIEF.md), [interactive activity ideas](AI-NATIVE-BRIEF.md) and [teaching guidance](docs/TEACHING-GUIDANCE.md) supply the background. The December 13 decision authorizes recovery and a combined R2/R3 start. It leaves specific later features, public delivery and wholesale replacement of existing routes open.
+
+## Open exploration, December 21, 2026
+
+Relayed reading of his "maybe", not his words: show what Lumen could be, without replacing the app. No direction has been chosen. The study shelf remains a candidate he has not confirmed. Three local sketches (a shelf, a lesson page that is the whole app, and a cover sheet for rote review) are kept outside this repository because they use real course material. The [roadmap's Now section](ROADMAP.md#now) says what comes first.
