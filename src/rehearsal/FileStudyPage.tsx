@@ -8,10 +8,10 @@ import dispatch from "../../studio/examples/rehearsal/dispatch-handoff.md?raw";
 import type { Workspace } from "../model";
 import { browserDownload } from "../storage";
 import {
-  acceptRevision, checkLessonKinds, activeRecord, adoptLatest, fileCourse, inFileCourse, latestRevision, prepareRevision,
+  acceptRevision, checkLessonKinds, activeRecord, adoptLatest, fileCourse, inFileCourse, latestRevision, manuscript, prepareRevision,
   saveSession, sessionSelection, sourceName, type FileCourse, type FileSession, type Revision,
 } from "./course-file";
-import { noteCourse } from "./note-lesson";
+import { notesCourse } from "./note-lesson";
 import { sampleTimingUpdate } from "./sample-timing";
 import { fractionProductLabel } from "./draw";
 import { meaningKey } from "./lesson";
@@ -108,17 +108,17 @@ export default function FileStudyPage({ w, change }: {
     setReading(true);
     try {
       const manifests = files.filter(file => file.name.endsWith(".course.json"));
-      const note = files.length === 1 && /\.md$/i.test(files[0].name) ? files[0] : undefined;
-      if (!note && (manifests.length !== 1 || files.some(file => file !== manifests[0] && !sourceName.test(file.name)) ||
+      const notes = files.length <= 8 && files.every(file => /\.md$/i.test(file.name));
+      if (!notes && (manifests.length !== 1 || files.some(file => file !== manifests[0] && !sourceName.test(file.name)) ||
           files.length > 32 || new Set(files.map(file => file.name)).size !== files.length))
-        throw new Error("Select one lesson note, or one .course.json file with its Markdown source files. Keep each file name unique.");
+        throw new Error("Select up to eight lesson notes, or one .course.json file with its Markdown source files. Keep each file name unique.");
       if (files.some(file => file.size > 400_000)) throw new Error("Each selected file must be smaller than 400 KB.");
       const texts = new Map(await Promise.all(files.map(async file => [
         file.name, new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer()),
       ] as const)));
       let value;
-      if (note) {
-        const built = await noteCourse(note.name, texts.get(note.name)!);
+      if (notes) {
+        const built = await notesCourse(files.map(file => ({ name: file.name, text: texts.get(file.name)! })));
         value = built.file;
         texts.clear();
         for (const [name, body] of Object.entries(built.sources)) texts.set(name, body);
@@ -171,6 +171,8 @@ export default function FileStudyPage({ w, change }: {
   const difference = before && pending ? changes(latestRevision(before), pending.revision) : undefined;
   const selection = course && sessionSelection(course);
   const latest = course && latestRevision(course);
+  const madeFrom = course?.id.startsWith("note-") && latest
+    ? manuscript(latest.sources["note.md"] ?? "").intro.replace(/^From: /, "") : "";
   const timingUpdate = useMemo(() => latest && sampleRecord
     ? sampleTimingUpdate(latest.file, latestRevision(sampleRecord).file) : undefined, [latest, sampleRecord]);
   const lessons = latest?.file.lessons ?? [];
@@ -203,9 +205,11 @@ export default function FileStudyPage({ w, change }: {
           if (files.length) void readFiles(files);
         }} />
         <button className="rehearsal-secondary" disabled={reading} onClick={() => fileInput.current?.click()}>
-          <FileUp size={17} aria-hidden /> {reading ? "Checking files…" : <span><span className="file-verb">Open course </span>files</span>}
+          <FileUp size={17} aria-hidden /> {reading ? "Checking files…" : madeFrom ? "Update from my notes"
+            : <span><span className="file-verb">Open course </span>files</span>}
         </button>
       </header>
+      {madeFrom && !pending && <p className="rehearsal-made">Made from {madeFrom}. To update it, choose the same files. Other files make a new course.</p>}
       {error && <p role="alert" className="rehearsal-notice">{error} The saved course is still available.</p>}
       {note && <p role="status" className="rehearsal-notice">{note}</p>}
       {pending && <section ref={review} tabIndex={-1} className="rehearsal-review panel" aria-label="Review course revision">

@@ -25,11 +25,24 @@ function accepted(meaning: string) {
 type Word = { id: string; hanzi: string; pinyin: string; meaning: string };
 
 export async function noteCourse(fileName: string, text: string) {
-  const sections = lessonSections(text);
-  const named = sections.filter(section => !section.intro);
-  const parts = named.length ? named : sections;
-  const heading = /^ {0,3}#\s+(.+?)\s*#*\s*$/m.exec(text)?.[1];
-  const title = cut(heading ? plainHeading(heading) : fileName.replace(/\.md$/i, ""), 160);
+  return notesCourse([{ name: fileName, text }]);
+}
+
+// Several notes can make one course, such as a word list, its reading text and a
+// page of blanks. Choosing the same files again updates that course.
+export async function notesCourse(files: { name: string; text: string }[]) {
+  const notes = [...files].map(file => ({ ...file, name: file.name.normalize("NFC") }))
+    .sort((a, b) => a.name < b.name ? -1 : 1);
+  const read = notes.map(({ name, text }) => {
+    const sections = lessonSections(text);
+    const named = sections.filter(section => !section.intro);
+    const heading = /^ {0,3}#\s+(.+?)\s*#*\s*$/m.exec(text)?.[1];
+    const title = cut(heading ? plainHeading(heading) : name.replace(/\.md$/i, ""), 160);
+    // A note without "##" headings is one section named after the note.
+    return { title, parts: (named.length ? named : sections).map(part => part.intro ? { ...part, title } : part) };
+  });
+  const parts = read.flatMap(note => note.parts);
+  const title = read[0].title;
   const source = "note.md";
 
   const words = new Map<string, Word>();
@@ -37,9 +50,9 @@ export async function noteCourse(fileName: string, text: string) {
   const anchors = new Set<string>();
   for (const part of parts) {
     if (blanksHeading.test(part.title)) continue;
-    const body = part.body.replace(/^ {0,3}#\s+.*$/m, "");
+    const body = part.intro ? part.body.replace(/^ {0,3}#\s+.*$/m, "") : part.body;
     for (const raw of body.split(/\n\s*\n/).map(block => block.trim()).filter(Boolean)) {
-      const section = part.intro ? title : part.title;
+      const section = part.title;
       // Keyed by content, so editing one paragraph leaves the others' history alone.
       let anchor = "p-" + await digest(section + "\n" + plain(raw));
       while (anchors.has(anchor)) anchor += "-2";
@@ -111,7 +124,7 @@ export async function noteCourse(fileName: string, text: string) {
   }
 
   const file = {
-    schema: "lumen-file-course-1" as const, id: "note-" + await digest(fileName.normalize("NFC").toLowerCase()),
+    schema: "lumen-file-course-1" as const, id: "note-" + await digest(notes.map(note => note.name.toLowerCase()).join("\n")),
     title, provenance: "authored" as const,
     lessons: [...vocabulary, ...questions.length ? [{
       kind: "choice" as const, id: "blanks", title: "填空", source: source + "#" + cited.anchor,
@@ -123,7 +136,7 @@ export async function noteCourse(fileName: string, text: string) {
   const used = new Set(JSON.stringify([vocabulary, cited.anchor]).match(/p-[0-9a-f]{12}(?:-2)*/g));
   const kept = [...paragraphs.filter(paragraph => isProse(paragraph.raw) || used.has(paragraph.anchor))
     .map(({ section, anchor, raw }) => ({ section, anchor, text: plain(raw) })), ...listed.values()];
-  const body = `# ${title}\n\n` + kept.map(entry =>
+  const body = `# ${title}\n\nFrom: ${notes.map(note => note.name).join(", ")}\n\n` + kept.map(entry =>
     `## ${entry.section} · ${cut(entry.text.replace(/\s+/g, " "), 14)} {#${entry.anchor}}\n\n${entry.text.replace(/^(#+) /gm, "")}\n`).join("\n");
   return { file, sources: { [source]: body } };
 }

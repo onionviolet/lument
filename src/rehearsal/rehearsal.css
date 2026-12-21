@@ -362,3 +362,4 @@
   .choice-lab .rehearsal-card-bar h2 { font-size: 16px; }
 }
 .rehearsal .choice-lab .rehearsal-card:has(> .worked-text) { min-height: 0; }
+.rehearsal-made { margin: -8px 0 10px; color: var(--studio-muted); font-size: 13px; }

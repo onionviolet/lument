@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { acceptRevision, fileCourse, latestRevision, nextCase, prepareRevision, saveSession, sessionSelection, vocabularyEvidence, type ChoiceSession, type VocabularySession } from "./course-file";
 import { matchesMeaning, observe, tally } from "./lesson";
-import { noteCourse } from "./note-lesson";
+import { noteCourse, notesCourse } from "./note-lesson";
 
 const note = `# Lesson 0 The station
 
@@ -93,4 +93,17 @@ it("finishes an open blank on its old sentence and drops an edited miss from the
   expect(fresh.questions.map(q => q.id)).toContain(next.question.id);
   expect(next.retry).toBe(0);
   expect(next.kind).toBe("fresh");
+});
+
+it("makes one course from several notes and updates it from the same files in any order", async () => {
+  const list = { name: "b-list.md", text: "# List\n\n## Words\n\n{{甲|jiǎ|one}}、{{乙|yǐ|two}}\n" };
+  const blanks = { name: "a-blanks.md", text: "# Blanks\n\n## Text\n\n我有甲。\n\n## 填空\n\n- 我有[[甲]]。 | 乙\n" };
+  const built = await notesCourse([list, blanks]);
+  const first = await prepareRevision(built.file, built.sources);
+  expect(first.file.lessons.map(lesson => lesson.kind)).toEqual(["vocabulary", "choice"]);
+  const again = await notesCourse([blanks, { ...list, text: list.text.replace("two", "second") }]);
+  expect(again.file.id).toBe(built.file.id);
+  const next = await prepareRevision(again.file, again.sources);
+  expect(acceptRevision(fileCourse(first, 1), next, first.id).latest).toBe(next.id);
+  expect((await notesCourse([list])).file.id).not.toBe(built.file.id);
 });
