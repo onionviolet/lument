@@ -4,6 +4,24 @@ Open Lumen from the normal app URL and choose **Start file study** on Today. The
 
 **Open course files** accepts one `.course.json` manifest and its Markdown sources. [study-lab.course.json](study-lab.course.json), [train-station.md](train-station.md), [dispatch-handoff.md](dispatch-handoff.md) and [tickets.md](tickets.md) form a complete example. You can also download a saved course's authored files from **Course authoring files**. Those downloads contain material and answer keys. A workspace backup carries private progress alongside its source snapshots.
 
+## Open one lesson note
+
+**Open course files** also accepts a single Markdown note with no `.course.json`. Mark words as `{{word|pinyin|meaning}}`. Each `##` section with marked words becomes a word list (80 words a list at most). The file name can be in any language.
+
+```markdown
+# Lesson 0 The station
+
+## 课文
+
+我昨天{{预订|yù dìng|to book; to order}}了两张票。火车八点{{出发|chū fā|set out}}。
+
+## 填空
+
+- 我昨天[[预订]]了两张票。 | 出发
+```
+
+A `## 填空` (or `## Blanks`) section is optional. Each line is a sentence with the answer in `[[ ]]`, then `|` and the wrong words. Every answer and wrong word must be marked somewhere in the note. Semicolons in a meaning separate accepted answers. Lumen saves a copy of the note's text for citations and does not change your file. Editing the note and opening it again under the same file name shows a revision review. History is kept for words whose meaning and paragraph did not change.
+
 ## Worked comparisons and multiple choice
 
 Select **Compare 才 and 就**. Move the expected time across eight, then choose **Try multiple choice**. For **Draw two tickets**, switch the replacement rule and inspect one of 100 paired simulations. The lime cells are pairs with two stars. Change the rule while keeping the same pair selected to compare outcomes. If your saved sample predates these activities, choose **Review new sample lessons** before saving the update.

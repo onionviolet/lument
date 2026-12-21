@@ -36,7 +36,7 @@ On December 13 Weibao approved R1 recovery and the combined R2/R3 start in [the 
 
 ## File-based rehearsal
 
-**December 21 (branch only, not installed).** Missed cases return first after a full pass and recall misses join the repeat queue. An accepted file correction applies once no question is open. "Next case" is the main button after an answer. Keyboard answering, a visible source-panel close button and clearer right and wrong picks were added. `npm test` passed 1,360 with 11 skipped. The native file-study proof still expects the old "Use latest revision" step and needs updating.
+**December 21 (branch only, not installed).** One Markdown note with marked words now opens as a file course without hand-written JSON ([format](studio/examples/rehearsal/README.md#open-one-lesson-note)), at Weibao's request. Missed cases return first after a full pass and recall misses join the repeat queue. An accepted file correction applies once no question is open. "Next case" is the main button after an answer. Keyboard answering, a visible source-panel close button and clearer right and wrong picks were added. `npm test` passed 1,363 with 11 skipped. The native file-study proof still expects the old "Use latest revision" step and needs updating.
 
 The [P6 roadmap](ROADMAP.md#p6-local-file-study-december-12) owns the local integration of the December 12 pilot. The trial uses editable course and source files, immediate skim and small repeat queues, optional independent checks, and original-source detours. Desk and the established reading routes retain their existing responsibilities.
 

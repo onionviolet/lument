@@ -11,6 +11,7 @@ import {
   acceptRevision, checkLessonKinds, activeRecord, adoptLatest, fileCourse, inFileCourse, latestRevision, prepareRevision,
   saveSession, sessionSelection, sourceName, type FileCourse, type FileSession, type Revision,
 } from "./course-file";
+import { noteCourse } from "./note-lesson";
 import { sampleTimingUpdate } from "./sample-timing";
 import { fractionProductLabel } from "./draw";
 import { meaningKey } from "./lesson";
@@ -107,15 +108,24 @@ export default function FileStudyPage({ w, change }: {
     setReading(true);
     try {
       const manifests = files.filter(file => file.name.endsWith(".course.json"));
-      if (manifests.length !== 1 || files.some(file => file !== manifests[0] && !sourceName.test(file.name)) ||
-          files.length > 32 || new Set(files.map(file => file.name)).size !== files.length)
-        throw new Error("Select one .course.json file and its Markdown source files. Keep each file name unique.");
+      const note = files.length === 1 && /\.md$/i.test(files[0].name) ? files[0] : undefined;
+      if (!note && (manifests.length !== 1 || files.some(file => file !== manifests[0] && !sourceName.test(file.name)) ||
+          files.length > 32 || new Set(files.map(file => file.name)).size !== files.length))
+        throw new Error("Select one lesson note, or one .course.json file with its Markdown source files. Keep each file name unique.");
       if (files.some(file => file.size > 400_000)) throw new Error("Each selected file must be smaller than 400 KB.");
       const texts = new Map(await Promise.all(files.map(async file => [
         file.name, new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer()),
       ] as const)));
-      const value = JSON.parse(texts.get(manifests[0].name)!);
-      texts.delete(manifests[0].name);
+      let value;
+      if (note) {
+        const built = await noteCourse(note.name, texts.get(note.name)!);
+        value = built.file;
+        texts.clear();
+        for (const [name, body] of Object.entries(built.sources)) texts.set(name, body);
+      } else {
+        value = JSON.parse(texts.get(manifests[0].name)!);
+        texts.delete(manifests[0].name);
+      }
       const saved = workspace.current.fileCourses?.find(entry => entry.id === value?.id) ??
         (sampleRecord?.id === value?.id ? sampleRecord : undefined);
       const base = saved && latestRevision(saved);
