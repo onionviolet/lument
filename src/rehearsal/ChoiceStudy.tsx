@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowRight, Star } from "lucide-react";
 import { blankFor } from "../assessment";
 import { FORMATS } from "../formats";
@@ -294,6 +294,28 @@ export default function ChoiceStudy(props: Props) {
       ],
     });
   }
+  // Number keys pick and Enter checks or moves on, as in quizzes and the desk.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.repeat || event.metaKey || event.ctrlKey || event.altKey ||
+          document.querySelector("dialog[open]") || comparing || worked) return;
+      const target = event.target instanceof HTMLElement ? event.target : undefined;
+      // Buttons, pickers and text boxes keep their own keys.
+      if (target?.closest("button, a, summary, select, textarea, input:not([type=radio]):not([type=range])")) return;
+      const picked = /^[1-8]$/.test(event.key) ? Number(event.key) - 1 : -1;
+      if (!checked && picked >= 0 && picked < shown.length) {
+        event.preventDefault();
+        change({ ...session, answer: shown[picked].id });
+      } else if (event.key === "Enter" && (checked || selected)) {
+        event.preventDefault();
+        if (!checked) check();
+        else if (matched) ask();
+        else back();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
   return (
     <section ref={lab} className="choice-lab" aria-label="Interactive lesson">
       <div className="rehearsal-card">
