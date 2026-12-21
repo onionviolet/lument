@@ -51,8 +51,18 @@ export function VocabularyStudy({ lesson, session, revision, change }: {
     event.preventDefault();
     if (showing || !session.draft.trim()) return;
     const result = session.assisted ? "assisted" : matchesMeaning(item, session.draft) ? "match" : "miss";
-    apply(record(progress, item, result), "", false);
+    // Keep what was typed, so a miss can be compared with the lesson's wording.
+    apply(record(progress, item, result), session.draft, false);
   }
+
+  // Recall is typed: put the cursor in the box for each new word and on Next after it, so a run
+  // through the lesson is type, Enter, Enter.
+  const answerBox = useRef<HTMLInputElement>(null);
+  const nextButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!recall) return;
+    (showing ? nextButton : answerBox).current?.focus({ preventScroll: true });
+  }, [recall, showing, item.id]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -85,6 +95,7 @@ export function VocabularyStudy({ lesson, session, revision, change }: {
             {progress.result && <p className="rehearsal-result" role="status">
               {progress.result === "match" ? "Matched before reveal" : progress.result === "miss" ?
                 "Didn’t match the lesson’s accepted wording" : "Answer revealed · assisted"}
+              {recall && session.draft && ` · you typed “${session.draft}”`}
             </p>}
             <p className="rehearsal-meaning">{item.meaning}</p>
             <p className="rehearsal-example"><span lang="zh-Hans">{item.example}</span> {item.exampleMeaning}</p>
@@ -92,7 +103,7 @@ export function VocabularyStudy({ lesson, session, revision, change }: {
             <label htmlFor="rehearsal-meaning">What does this mean here?</label>
             {session.assisted && <p className="rehearsal-result">Source opened · this check will be assisted</p>}
             <div>
-              <input id="rehearsal-meaning" value={session.draft} onChange={event => apply(progress, event.target.value)}
+              <input id="rehearsal-meaning" ref={answerBox} value={session.draft} onChange={event => apply(progress, event.target.value)}
                 autoComplete="off" maxLength={160} />
               <button className="rehearsal-primary" disabled={!session.draft.trim()}>Check meaning</button>
               <button type="button" onClick={() => apply(record(progress, item, "assisted"), "", false)}>Reveal answer</button>
@@ -104,7 +115,7 @@ export function VocabularyStudy({ lesson, session, revision, change }: {
           {!progress.repeat && <button className="rehearsal-mark" aria-pressed={marked} onClick={() => apply({
             ...progress, again: marked ? progress.again.filter(id => id !== item.id) : [...progress.again, item.id],
           })}><Repeat2 size={17} aria-hidden /> Mark for repeat</button>}
-          <button data-keys="→" className="rehearsal-primary" disabled={index >= order.length - 1} onClick={() => step(1)}>Next <ArrowRight size={17} aria-hidden /></button>
+          <button ref={nextButton} data-keys="→" className="rehearsal-primary" disabled={index >= order.length - 1} onClick={() => step(1)}>Next <ArrowRight size={17} aria-hidden /></button>
         </nav>
         <div className="rehearsal-options">
           <button className="rehearsal-secondary" onClick={() => go(item.id, { ...progress, mode: recall ? "skim" : "recall" })}>
