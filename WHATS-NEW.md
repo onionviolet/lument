@@ -17,11 +17,14 @@ Newest first. "Installed" means it is in the Mac app on the maintainer's compute
 | Study shelf layout (`?shell=study`, or Settings → Layout) | A layout candidate that has not been chosen. | Question: should the shelf, a new design, or today's sidebar be the default? |
 | AI help | Uses a paid provider. | Your explicit yes, then Settings. |
 | Automatic folder backups | Needs a folder. | Choose one in Settings. |
-| Four GitHub `main` commits of December 21: compact desk drills, AI-checked labels, package security updates, courses from plain files | Merging conflicts in the desk drill panel, which changed on both sides. | Resolve `src/desk/Desk.tsx` by hand and recheck the desk. Recommended next. |
+| Package security updates on GitHub `main` (December 21) | Not brought over yet. Applies cleanly. | Cherry-pick and rerun the checks. Recommended next. |
+| Courses built from a folder of plain files by a script or agent, on GitHub `main` (December 21) | Not brought over yet. Applies cleanly. It packs a backup to restore, which complements the in-app note import. | Cherry-pick and check. |
+| Newer course desk on GitHub `main`: compact drills, answers hidden while drilling, AI-checked labels, all question formats. The installed desk is the older one. | Conflicts in `src/desk/Desk.tsx`, which changed on both sides. | Resolve by hand and rerun the desk walks. |
 | Recognition drill: name the method before solving (`claude/recognition-drill`) | On its own branch since December 6, never merged. | Worth bringing over if you want method drills. It needs a merge and a fresh check. |
 | Guide rename and Recently deleted for guides (`claude/guide-trash`) | Unfinished. Waiting on whether purging is allowed. | That decision, then finishing it. |
 | Progress page limits (`claude/progress-caps`) | Unfinished. | Finishing and checking it. |
 | Uncommitted work in three older worktrees (full roadmap, reader practice, course-first navigation) | Not reviewed, and partly superseded. | A review of each before anything is deleted or merged. |
+| Older branches with nothing left to bring: `claude/mcp-sets-reader-comfort-561490` (its features are in the app under different commits), `claude/proof-scope` (working rules) and `claude/roadmap-2026-12-08` (a roadmap proposal) | Superseded or not a feature. | Nothing. |
 | Desk and decision mock-ups (`claude/lumen-desk-proto-2026-12-11`, `mockup/owner-decisions`) | Throwaway sketches. | Nothing. Keep for reference. |
 
 Update this file in the same commit as any change to what a learner sees or what is off.

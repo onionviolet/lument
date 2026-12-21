@@ -71,3 +71,7 @@ it("says which item is wrong and how", () => {
   expect(() => noteSheet("a.md", "## T\n| a | b |\n|---|---|\n| 1 | 2 |")).toThrow(/put the code/);
   expect(() => noteSheet("a.md", "no headings")).toThrow(/## heading/);
 });
+
+it("keeps two different notes with one file name apart", () => {
+  expect(noteSheet("week1.md", note).id).not.toBe(noteSheet("week1.md", note.replace("# Loops and recursion", "# Trees")).id);
+});

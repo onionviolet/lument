@@ -8,4 +8,4 @@ Each `##` heading is one item. Write the question, then exactly one of:
 - **Predict output:** a code fence and `### Output` with the expected output.
 - **Write it:** `### Answer` with a model answer. Optional `### Check` bullets list what a good answer needs.
 
-`### Why` adds an explanation, one step per paragraph. Code is shown, never run, so keys are the ones you write. Importing an edited note with the same file name adds a revision and keeps your attempts.
+`### Why` adds an explanation, one step per paragraph. Code is shown, never run, so keys are the ones you write. Importing an edited note with the same file name and `#` title adds a revision and keeps your attempts.

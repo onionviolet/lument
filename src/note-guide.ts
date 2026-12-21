@@ -76,7 +76,8 @@ export function noteSheet(fileName: string, text: string): StudySheet {
   }
   if (!questions.length) throw new Error("Start each item with a ## heading.");
   return {
-    schema: "lumen-study-sheet-2", id: "note-" + contentHash(fileName.normalize("NFC").toLowerCase()),
+    schema: "lumen-study-sheet-2", // Name and title together, so two different "week1.md" notes stay apart.
+    id: "note-" + contentHash(fileName.normalize("NFC").toLowerCase() + "\n" + title),
     title: title.slice(0, 300), source: { label: fileName.slice(0, 200), file: fileName.slice(0, 200) },
     styles: [{ id: "note", name: "Practice", lesson: {
       idea: "Answer before you look.", spot: "Code to trace, output to predict or an answer to write.",

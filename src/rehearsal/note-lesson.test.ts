@@ -107,3 +107,12 @@ it("makes one course from several notes and updates it from the same files in an
   expect(acceptRevision(fileCourse(first, 1), next, first.id).latest).toBe(next.id);
   expect((await notesCourse([list])).file.id).not.toBe(built.file.id);
 });
+
+it("carries a correction made in one of two notes that gloss the same word", async () => {
+  const passage = { name: "a.md", text: "# P\n\n## Text\n\n我有{{甲|jiǎ|one}}。\n" };
+  const list = (meaning: string) => ({ name: "b.md", text: `# L\n\n## List\n\n{{甲|jiǎ|${meaning}}}、{{乙|yǐ|two}}\n` });
+  const meanings = async (meaning: string) => (await notesCourse([passage, list(meaning)])).file.lessons
+    .flatMap(lesson => lesson.kind === "vocabulary" && lesson.title === "List" ? lesson.items.map(item => (item as { meaning: string }).meaning) : []);
+  expect(await meanings("one")).toEqual(["one", "two"]);
+  expect(await meanings("first")).toEqual(["first", "two"]);
+});

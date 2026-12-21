@@ -59,6 +59,9 @@ export function ModelAnswerWidget({
           maxLength={MODEL_ANSWER_MAX}
           value={text}
           autoComplete="off"
+          spellCheck={false}
+          autoCorrect="off"
+          autoCapitalize="off"
           onChange={(e) => {
             dirty.current = true;
             setText(e.target.value);

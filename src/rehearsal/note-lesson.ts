@@ -75,8 +75,9 @@ export async function notesCourse(files: { name: string; text: string }[]) {
   for (const section of new Set(paragraphs.map(paragraph => paragraph.section))) {
     const items = new Map<string, unknown>();
     for (const paragraph of paragraphs.filter(entry => entry.section === section)) {
-      for (const [, hanzi] of paragraph.raw.matchAll(mark)) {
-        const word = words.get(hanzi.trim())!;
+      for (const [, hanzi, pinyin, meaning] of paragraph.raw.matchAll(mark)) {
+        // A list shows what its own note says, so a correction there is not masked by another note.
+        const word = { ...words.get(hanzi.trim())!, pinyin: cut(pinyin.trim(), 160), meaning: cut(meaning.trim(), 160) };
         if (items.has(word.id)) continue;
         const found = prose.find(entry => plain(entry.raw).includes(word.hanzi));
         const example = found && sentences(found.raw).find(sentence => sentence.includes(word.hanzi));
