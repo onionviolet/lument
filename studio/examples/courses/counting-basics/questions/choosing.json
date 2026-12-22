@@ -1,0 +1,271 @@
+{
+  "id": "choosing",
+  "title": "Order does not matter",
+  "items": [
+    {
+      "id": "toppings",
+      "format": "single-choice",
+      "prompt": "A pizza gets 2 different toppings from a list of 8. How many topping pairs are there?",
+      "options": [
+        {
+          "id": "a",
+          "text": "56",
+          "rationale": "Counts each pair twice, once in each order."
+        },
+        {
+          "id": "b",
+          "text": "16",
+          "rationale": "This is 8 × 2."
+        },
+        {
+          "id": "c",
+          "text": "64",
+          "rationale": "Allows a repeat and counts order."
+        },
+        {
+          "id": "d",
+          "text": "28",
+          "rationale": "8 × 7 / 2."
+        }
+      ],
+      "key": [
+        "d"
+      ],
+      "explanation": "8 × 7 = 56 ordered picks, and each pair appears twice: 28.",
+      "source": {
+        "id": "choosing",
+        "excerpt": "Each group of k objects can be listed in k! orders. So the number of groups is the number of ordered lists divided by k!."
+      },
+      "guideItem": "Q4",
+      "check": {
+        "reviewer": "Claude (example author)",
+        "date": "2026-12-21",
+        "basis": "Worked the answer independently and matched the cited passage."
+      }
+    },
+    {
+      "id": "handshakes",
+      "format": "numeric",
+      "prompt": "Nine people meet and every pair shakes hands once. How many handshakes are there?",
+      "options": [
+        {
+          "id": "u",
+          "text": "handshakes",
+          "rationale": ""
+        }
+      ],
+      "key": [
+        "36",
+        "0"
+      ],
+      "explanation": "C(9, 2) = 9 × 8 / 2 = 36.",
+      "source": {
+        "id": "choosing",
+        "excerpt": "Each group of k objects can be listed in k! orders. So the number of groups is the number of ordered lists divided by k!."
+      },
+      "guideItem": "Q4",
+      "check": {
+        "reviewer": "Claude (example author)",
+        "date": "2026-12-21",
+        "basis": "Worked the answer independently and matched the cited passage."
+      }
+    },
+    {
+      "id": "order-or-not",
+      "format": "category-sort",
+      "prompt": "Does order matter in each selection?",
+      "options": [
+        {
+          "id": "y",
+          "text": "Order matters",
+          "rationale": ""
+        },
+        {
+          "id": "n",
+          "text": "Order does not matter",
+          "rationale": ""
+        }
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "text": "Picking a chair and a secretary",
+          "rationale": "Swapping the two people changes who does which job."
+        },
+        {
+          "id": "r2",
+          "text": "Picking two people to carry boxes",
+          "rationale": "Swapping them leaves the same pair."
+        },
+        {
+          "id": "r3",
+          "text": "Setting a 4-digit door code",
+          "rationale": "1234 and 4321 are different codes."
+        },
+        {
+          "id": "r4",
+          "text": "Dealing a hand of 5 cards",
+          "rationale": "The hand is the same however the cards arrived."
+        }
+      ],
+      "key": [
+        "r1=y",
+        "r2=n",
+        "r3=y",
+        "r4=n"
+      ],
+      "explanation": "Swap two picks. If the result changes, order matters.",
+      "source": {
+        "id": "choosing",
+        "excerpt": "Ask whether swapping two picks changes the result."
+      },
+      "guideItem": "Q5",
+      "check": {
+        "reviewer": "Claude (example author)",
+        "date": "2026-12-21",
+        "basis": "Worked the answer independently and matched the cited passage."
+      }
+    },
+    {
+      "id": "name-it",
+      "format": "fill-blank",
+      "prompt": "What is a selection called when order does not matter?",
+      "options": [
+        {
+          "id": "one",
+          "text": "combination",
+          "rationale": ""
+        },
+        {
+          "id": "two",
+          "text": "a combination",
+          "rationale": ""
+        }
+      ],
+      "key": [
+        "one",
+        "two"
+      ],
+      "explanation": "It is a combination.",
+      "source": {
+        "id": "choosing",
+        "excerpt": "A selection in which order does not matter is called a combination."
+      },
+      "guideItem": "Q5",
+      "check": {
+        "reviewer": "Claude (example author)",
+        "date": "2026-12-21",
+        "basis": "Worked the answer independently and matched the cited passage."
+      }
+    },
+    {
+      "id": "captain",
+      "format": "single-choice",
+      "prompt": "A team of 6 picks a captain and a deputy, and separately picks 2 players to clean up. Which pair of counts is right?",
+      "options": [
+        {
+          "id": "a",
+          "text": "15 for captain and deputy, 30 for the cleaners",
+          "rationale": "Has the two cases the wrong way round."
+        },
+        {
+          "id": "b",
+          "text": "30 for captain and deputy, 15 for the cleaners",
+          "rationale": "6 × 5 ordered, then halved for the unordered pair."
+        },
+        {
+          "id": "c",
+          "text": "30 for both",
+          "rationale": "Counts each pair of cleaners twice."
+        },
+        {
+          "id": "d",
+          "text": "15 for both",
+          "rationale": "Ignores that captain and deputy are different jobs."
+        }
+      ],
+      "key": [
+        "b"
+      ],
+      "explanation": "The jobs have names, so 30. The cleaners do not, so 30 / 2 = 15.",
+      "source": {
+        "id": "choosing",
+        "excerpt": "Ask whether swapping two picks changes the result."
+      },
+      "guideItem": "Q5",
+      "check": {
+        "reviewer": "Claude (example author)",
+        "date": "2026-12-21",
+        "basis": "Worked the answer independently and matched the cited passage."
+      }
+    },
+    {
+      "id": "panel",
+      "format": "numeric",
+      "prompt": "A panel of 2 is chosen from 5 teachers and 3 students. How many panels include at least one student?",
+      "options": [
+        {
+          "id": "u",
+          "text": "panels",
+          "rationale": ""
+        }
+      ],
+      "key": [
+        "18",
+        "0"
+      ],
+      "explanation": "C(8, 2) − C(5, 2) = 28 − 10 = 18.",
+      "source": {
+        "id": "choosing",
+        "excerpt": "To count the selections that contain at least one special object, count all selections and subtract the selections that contain none."
+      },
+      "guideItem": "Q6",
+      "check": {
+        "reviewer": "Claude (example author)",
+        "date": "2026-12-21",
+        "basis": "Worked the answer independently and matched the cited passage."
+      }
+    },
+    {
+      "id": "pair-with-twins",
+      "format": "single-choice",
+      "prompt": "Two of 6 children are twins. In how many ways can 2 children be chosen so that at least one twin is picked?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10",
+          "rationale": "Picks a twin, then any of the other 5, counting the twin pair twice."
+        },
+        {
+          "id": "b",
+          "text": "8",
+          "rationale": "Counts exactly one twin and forgets the pair of twins."
+        },
+        {
+          "id": "c",
+          "text": "9",
+          "rationale": "C(6, 2) − C(4, 2) = 15 − 6."
+        },
+        {
+          "id": "d",
+          "text": "15",
+          "rationale": "Counts every pair."
+        }
+      ],
+      "key": [
+        "c"
+      ],
+      "explanation": "All pairs 15, pairs with no twin 6, so 9.",
+      "source": {
+        "id": "choosing",
+        "excerpt": "To count the selections that contain at least one special object, count all selections and subtract the selections that contain none."
+      },
+      "guideItem": "Q6",
+      "check": {
+        "reviewer": "Claude (example author)",
+        "date": "2026-12-21",
+        "basis": "Worked the answer independently and matched the cited passage."
+      }
+    }
+  ]
+}

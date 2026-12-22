@@ -25,6 +25,7 @@ import { CourseReadingSchedule } from "./CourseReadingSchedule";
 import { courseTab, courseTabsFor } from "./course-tabs";
 import { StudyFileList } from "./StudyFiles";
 import type { SavedStudyFile } from "./study-files";
+import { agentCheckedCount } from "./agent-checked";
 
 export function CourseHome({
   w,
@@ -432,7 +433,7 @@ export function CourseHome({
                   onClick={() => questions(c.id)}
                 >
                   <h3>{c.title}</h3>
-                  <span>{c.items.length} reviewed questions</span>
+                  <span>{c.items.length} reviewed questions{agentCheckedCount(c.items) > 0 && ` · ${agentCheckedCount(c.items)} AI-checked`}</span>
                 </button>
               ))}
           </div>

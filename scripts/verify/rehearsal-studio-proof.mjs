@@ -992,9 +992,9 @@ async function compareDesk() {
     await expect(page.locator(".desk-explore h2")).toContainText("才");
     await capture(page, "baseline-desk");
     await page.locator(".desk-shelf a[href='#guide-item-jiu']").click();
-    await page.locator(".desk-drill").click();
+    await page.locator(".desk-drill.primary").click();
     await expect(page.locator(".desk-drill-q")).toContainText("就");
-    await expect(page.locator(".desk-drill-head")).toContainText("1 of 3");
+    await expect(page.locator(".desk-drill-head")).toContainText("1 of 1");
     await page.getByRole("radio", { name: /already by then/ }).click();
     const bookmarked = page.url();
     await page.close();

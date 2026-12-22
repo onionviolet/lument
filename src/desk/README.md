@@ -1,10 +1,10 @@
 # Course desk
 
-Open `#desk` to read a course guide and drill its linked multiple-choice, category-sort, options-table and hotspot questions in place. To open a particular item, use a link such as `#desk&course=c-num&spot=Q2`. The desk remembers the last course, guide and item on this device.
+Open `#desk` to read a course guide and drill its linked questions in place, in any format. To open a particular item, use a link such as `#desk&course=c-num&spot=Q2`. The desk remembers the last course, guide and item on this device.
 
 For a course without a guide, the shelf lists its reviewed question types. Open a type to compare worked variations where available and read the course prompts. Drill this type starts up to three matching questions. Finish or Escape returns to the same part of the reading column. A type link uses the format ID, for example `#desk&course=emt&spot=options-table`.
 
-The guide panel uses questions pinned to the current guide revision. It offers the current item first, then its neighbours, up to five questions. Each Check records a practice attempt in the normal quiz history. Answers opened in the preview count as revealed for that drill. Guide checks and self-marks use the embedded course guide's own history. Finish and Escape return focus and scroll position to the reading item.
+The guide panel uses questions pinned to the current guide revision. "Ways this is asked" lists the current item's own questions. Up to five from the neighbouring items stay under Nearby and drill separately. Worked answers on the page are hidden during a drill, without moving it. An item's dot and label read both its drills and its check on the page. Each Check records a practice attempt in the normal quiz history. Answers opened in the preview count as revealed for that drill. Guide checks and self-marks use the embedded course guide's own history. Finish and Escape return focus and scroll position to the reading item.
 
 ## Synthetic walk
 
@@ -26,6 +26,10 @@ and measures the reader and panel through category sorting, an options table and
 Each question is followed by a narrow choice in the same practice run. At both viewport sizes
 the walk checks a direct return and a return via the narrow question, then reloads to verify the
 item's saved results. Captures and the fixture go to `work/n4-captures/`.
+
+For the new-user course walk, run `npm run build` and then `node src/desk/walk/desk-course-walk.mjs`.
+It packs `studio/examples/courses/counting-basics`, restores it beside the sample courses on port 5266
+and drills a typed and a multiple-choice question. Captures go to `work/course-captures/`.
 
 For the question-type walk, generate the standard EMT backup, build, then run:
 

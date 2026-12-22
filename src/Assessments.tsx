@@ -42,6 +42,7 @@ import { download } from "./storage";
 import { collectionGroups } from "./collection-groups";
 import FileCollections from "./FileCollections";
 import { unfileCollection } from "./collection-filing";
+import { agentCheckedCount } from "./agent-checked";
 
 export default function Assessments({
   w,
@@ -682,6 +683,7 @@ export default function Assessments({
                         const n = c.items.filter((q) => runnable(q) && !dueState.tried(q)).length;
                         return n ? ` · ${n} not tried` : "";
                       })()}
+                      {agentCheckedCount(c.items) > 0 && ` · ${agentCheckedCount(c.items)} AI-checked`}
                     </p>
                   </button>
                   {w.courses.some((x) => x.questionCollectionIds?.includes(c.id)) && (

@@ -54,7 +54,7 @@ async function walk(kind) {
     await expect(current).toHaveText("Q2");
   }
   const before = (await q2.boundingBox()).y;
-  const drillButton = phone ? p.locator(".desk-quick-drill") : p.locator(".desk-drill");
+  const drillButton = phone ? p.locator(".desk-quick-drill") : p.locator(".desk-drill.primary");
   await drillButton.click();
   await expect(p.locator(".desk-drillbox .desk-way-head")).toContainText("from Q2");
   r.clicksToDrill = await p.evaluate(() => window.walkClicks);

@@ -57,6 +57,7 @@ import {
   quizRunLookup,
   runLines,
 } from "./emt";
+import { AgentCheckedBadge, stillAgentChecked } from "./agent-checked";
 
 const wanted = (q: ChoiceItem) => FORMATS[q.format].wanted(q);
 type ReviewView = { topic: string; filter: string; grouping: DiagnosticGrouping; page: number };
@@ -321,6 +322,7 @@ export default function QuizRunner({
   exitLabel = "Back to quizzes",
   leaveLabel,
   glossary,
+  compact = false,
 }: {
   w: Workspace;
   runId: string;
@@ -333,6 +335,8 @@ export default function QuizRunner({
   exitLabel?: string;
   leaveLabel?: string;
   glossary?: TermEntry[];
+  /** Beside a page that already names the place: the question leads, and study tools fold below it. */
+  compact?: boolean;
 }) {
   const run = w.assessmentRuns?.find((r) => r.id === runId);
   const latest = useRef({ w, change });
@@ -776,6 +780,7 @@ export default function QuizRunner({
           {flagged(item) ? " · Flagged" : ""}
           {live(item.id)?.meta?.starred ? " · Starred" : ""}
         </h3>
+        {stillAgentChecked(item, live(item.id)) && <div className="quiz-chips"><AgentCheckedBadge /></div>}
         {!l.pending && <p className="muted small" aria-label="Response assistance">{responseAssistanceLabel(l.assistance)}</p>}
         {item.case && (
           <aside className="quiz-case" aria-label="Case">
@@ -1244,7 +1249,7 @@ export default function QuizRunner({
     return (
       <fieldset disabled={dis} className="quiz-options">
         <legend className="sr-only">Answer choices</legend>
-        {!locked && <p className="muted small">Crossing out a choice does not change your answer; crossed-out choices remain selectable.</p>}
+        {!locked && !compact && <p className="muted small">Crossing out a choice does not change your answer; crossed-out choices remain selectable.</p>}
         {item.options.map((o, i) => {
           const on = response.includes(o.id);
           const isKey = item.key.includes(o.id);
@@ -1561,14 +1566,14 @@ export default function QuizRunner({
     return (
       <header className="quiz-header">
         <div className="workspace-toolbar">
-          <div className="workspace-context">
+          {!compact && <div className="workspace-context">
             <h1 className="study-title">{run!.title}</h1>
             <p className="workspace-detail">
               {exam ? "Test · answers after you submit" : "Practice · answer shown after each check"}
             </p>
-          </div>
+          </div>}
           <div className="workspace-toolbar-actions">
-            <QuizClock started={run!.started} deadline={run!.deadline} expire={finishTimedRun} announce={setAnnounce} />
+            {(!compact || run!.deadline) && <QuizClock started={run!.started} deadline={run!.deadline} expire={finishTimedRun} announce={setAnnounce} />}
             <button className="quiet" onClick={exit} aria-label={leaveLabel ?? "Leave this quiz"}
               data-tip={run!.deadline ? "Your answers are saved. The exam clock keeps running while you are away." : undefined}>
               {leaveLabel ? <ArrowLeft size={16} aria-hidden="true" /> : <X size={16} aria-hidden="true" />} {leaveLabel ?? "Leave"}
@@ -1598,37 +1603,54 @@ export default function QuizRunner({
     (e) => e.itemId === q.id && e.kind === "hint",
   );
   const last = position === run.items.length - 1;
+  const star = live(q.id) && (
+    <button
+      aria-pressed={!!live(q.id)?.meta?.starred}
+      className={live(q.id)?.meta?.starred ? "flag-on" : ""}
+      onClick={toggleStar}
+    >
+      <Star size={15} aria-hidden="true" />{" "}
+      {live(q.id)?.meta?.starred ? "Starred" : "Star"}
+    </button>
+  );
+  const marks = <QuizMarkControls key={`marks:${q.id}`} owner={`${run.id}:${q.id}`} container={promptBox}
+    highlights={run.highlights?.[q.id] || []} underlines={run.underlines?.[q.id] || []}
+    offsets={run.markOffsets?.[q.id]}
+    save={(patch) => saveNote(q.id, patch)} error={setError} />;
+  const note = <NoteBox
+    key={q.id}
+    itemId={q.id}
+    value={run.notes?.[q.id] ?? ""}
+    save={(text) => saveNote(q.id, { note: text })}
+  />;
+  const shortcuts = <QuizShortcuts enabled={shortcutsEnabled} change={enabled => {
+    setShortcutsEnabled(enabled); writeQuizShortcuts(enabled);
+  }} keys={FORMATS[q.format].keys} exam={exam} forward={run.nav === "forward"} />;
   return (
-    <section className="quiz-shell" aria-label="Quiz">
+    <section className={"quiz-shell" + (compact ? " compact" : "")} aria-label="Quiz">
       {Header()}
       {error && (
         <p role="alert" className="error">
           {error}
         </p>
       )}
-      {run.nav !== "forward" && <QuizNavigator key={run.id} run={run} position={position} progressCount={progressCount}
+      {!compact && run.nav !== "forward" && <QuizNavigator key={run.id} run={run} position={position} progressCount={progressCount}
         answered={answered} checked={checked} go={go} />}
       <article className="panel quiz-card">
         <div className="row between wrap">
-          <span className="badge">
-            {q.format === "single-choice" &&
-            q.options.length === 2 &&
-            q.options.every((o) => /^(true|false)$/i.test(o.text.trim()))
-              ? "True or false"
-              : FORMAT_LABEL[q.format]}{" "}
-            · {wanted(q)}
+          <span className="row wrap">
+            <span className="badge">
+              {q.format === "single-choice" &&
+              q.options.length === 2 &&
+              q.options.every((o) => /^(true|false)$/i.test(o.text.trim()))
+                ? "True or false"
+                : FORMAT_LABEL[q.format]}{" "}
+              · {wanted(q)}
+            </span>
+            {stillAgentChecked(q, live(q.id)) && <AgentCheckedBadge />}
           </span>
           <span className="row">
-            {live(q.id) && (
-              <button
-                aria-pressed={!!live(q.id)?.meta?.starred}
-                className={live(q.id)?.meta?.starred ? "flag-on" : ""}
-                onClick={toggleStar}
-              >
-                <Star size={15} aria-hidden="true" />{" "}
-                {live(q.id)?.meta?.starred ? "Starred" : "Star"}
-              </button>
-            )}
+            {!compact && star}
             {exam && (
               <button
                 aria-pressed={flagged(q)}
@@ -1668,10 +1690,7 @@ export default function QuizRunner({
           act(() => change(discloseDefinition(w, run.id, q.id, term)));
         }} />}
         {q.calculator && <QuizCalculator key={`calculator:${q.id}`} permission={q.calculator} />}
-        <QuizMarkControls key={`marks:${q.id}`} owner={`${run.id}:${q.id}`} container={promptBox}
-          highlights={run.highlights?.[q.id] || []} underlines={run.underlines?.[q.id] || []}
-          offsets={run.markOffsets?.[q.id]}
-          save={(patch) => saveNote(q.id, patch)} error={setError} />
+        {!compact && marks}
         {Answer()}
         {!locked && (q.format === "single-choice" || q.format === "number-line") && (
           <button type="button" className="quiet" disabled={!response.length} onClick={() => put([], () => {
@@ -1679,15 +1698,10 @@ export default function QuizRunner({
             setAnnounce("Answer cleared.");
           })}>Clear answer</button>
         )}
-        <details className="quiz-notes" open={!!run.notes?.[q.id]}>
+        {!compact && <details className="quiz-notes" open={!!run.notes?.[q.id]}>
           <summary>Note on this question</summary>
-          <NoteBox
-            key={q.id}
-            itemId={q.id}
-            value={run.notes?.[q.id] ?? ""}
-            save={(note) => saveNote(q.id, { note })}
-          />
-        </details>
+          {note}
+        </details>}
         {!exam && !isChecked && q.hints.length > events.length && (
           <button
             onClick={() => act(() => change(disclose(w, run.id, q.id, "hint")))}
@@ -1726,6 +1740,13 @@ export default function QuizRunner({
             <PracticeNext w={w} run={run} position={position} go={go} />
           </div>
         )}
+        {compact && <details className="quiz-notes quiz-tools" open={!!run.notes?.[q.id]}>
+          <summary>Star, mark or note this question</summary>
+          {star}
+          {marks}
+          {note}
+          {shortcuts}
+        </details>}
       </article>
       <nav className="quiz-bar" aria-label="Quiz navigation">
         {run.nav !== "forward" ? (
@@ -1762,9 +1783,7 @@ export default function QuizRunner({
           </button>
         )}
       </nav>
-      <QuizShortcuts enabled={shortcutsEnabled} change={enabled => {
-        setShortcutsEnabled(enabled); writeQuizShortcuts(enabled);
-      }} keys={q ? FORMATS[q.format].keys : "Keys: 1–9 choose"} exam={exam} forward={run.nav === "forward"} />
+      {!compact && shortcuts}
     </section>
   );
 }

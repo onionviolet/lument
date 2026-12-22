@@ -1,0 +1,12 @@
+{
+  "id": "terms",
+  "title": "Counting terms and rules",
+  "cards": [
+    { "term": "Multiplication rule", "definition": "For stages done one after another, multiply the number of choices at each stage." },
+    { "term": "Addition rule", "definition": "For one pick from groups that do not overlap, add the sizes of the groups." },
+    { "term": "n factorial (n!)", "definition": "n × (n − 1) × ... × 2 × 1, the number of ways to line up n different objects." },
+    { "term": "Combination", "definition": "A selection in which order does not matter." },
+    { "term": "C(n, k)", "definition": "n! / (k! × (n − k)!), the number of groups of k from n.", "alternatives": ["n choose k"] },
+    { "term": "Counting \"at least one\"", "definition": "All selections minus the selections with none of the special objects." }
+  ]
+}

@@ -1,0 +1,316 @@
+{
+  "id": "arranging",
+  "title": "Order matters",
+  "items": [
+    {
+      "id": "lunch",
+      "format": "single-choice",
+      "prompt": "A cafe has 3 soups and 5 rolls. A lunch is one soup and one roll. How many different lunches are there?",
+      "options": [
+        {
+          "id": "a",
+          "text": "8",
+          "rationale": "Adds the two numbers, which counts one item, not a pair."
+        },
+        {
+          "id": "b",
+          "text": "15",
+          "rationale": "3 × 5: every soup goes with every roll."
+        },
+        {
+          "id": "c",
+          "text": "125",
+          "rationale": "This is 5 × 5 × 5, three picks from 5."
+        },
+        {
+          "id": "d",
+          "text": "243",
+          "rationale": "This is 3 × 3 × 3 × 3 × 3."
+        }
+      ],
+      "key": [
+        "b"
+      ],
+      "explanation": "Choose the soup, then the roll: 3 × 5 = 15.",
+      "source": {
+        "id": "arranging",
+        "excerpt": "When a result is built in stages and the number of choices at each stage does not depend on what was picked before, multiply the numbers of choices."
+      },
+      "guideItem": "Q1",
+      "check": {
+        "reviewer": "Claude (example author)",
+        "date": "2026-12-21",
+        "basis": "Worked the answer independently and matched the cited passage."
+      }
+    },
+    {
+      "id": "add-or-multiply",
+      "format": "category-sort",
+      "prompt": "For each task, do you add or multiply the two counts?",
+      "options": [
+        {
+          "id": "x",
+          "text": "Multiply",
+          "rationale": ""
+        },
+        {
+          "id": "p",
+          "text": "Add",
+          "rationale": ""
+        }
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "text": "Pick one hat and one scarf",
+          "rationale": "Both are picked, so every hat pairs with every scarf."
+        },
+        {
+          "id": "r2",
+          "text": "Travel by one of the bus routes or one of the train routes",
+          "rationale": "Only one route is used."
+        },
+        {
+          "id": "r3",
+          "text": "Choose a starter, then a main course",
+          "rationale": "Two stages in turn."
+        },
+        {
+          "id": "r4",
+          "text": "Take one dessert, either a cake or an ice cream",
+          "rationale": "One item from two separate groups."
+        }
+      ],
+      "key": [
+        "r1=x",
+        "r2=p",
+        "r3=x",
+        "r4=p"
+      ],
+      "explanation": "Stages that all happen multiply. A single pick from separate groups adds.",
+      "source": {
+        "id": "arranging",
+        "excerpt": "When the result comes from exactly one of several groups that do not overlap, add the sizes of the groups."
+      },
+      "guideItem": "Q1",
+      "check": {
+        "reviewer": "Claude (example author)",
+        "date": "2026-12-21",
+        "basis": "Worked the answer independently and matched the cited passage."
+      }
+    },
+    {
+      "id": "queue",
+      "format": "numeric",
+      "prompt": "Six people form a single queue. How many different queues are possible?",
+      "options": [
+        {
+          "id": "u",
+          "text": "queues",
+          "rationale": ""
+        }
+      ],
+      "key": [
+        "720",
+        "0"
+      ],
+      "explanation": "6! = 6 × 5 × 4 × 3 × 2 × 1 = 720.",
+      "source": {
+        "id": "arranging",
+        "excerpt": "The number of ways to put n different objects in a row is n factorial"
+      },
+      "guideItem": "Q2",
+      "check": {
+        "reviewer": "Claude (example author)",
+        "date": "2026-12-21",
+        "basis": "Worked the answer independently and matched the cited passage."
+      }
+    },
+    {
+      "id": "flags",
+      "format": "single-choice",
+      "prompt": "Four different flags are hung one above another on a pole, all of them used. How many signals can be made?",
+      "options": [
+        {
+          "id": "a",
+          "text": "16",
+          "rationale": "This is 4 × 4, which lets a flag appear twice."
+        },
+        {
+          "id": "b",
+          "text": "10",
+          "rationale": "This is 4 + 3 + 2 + 1; the stages multiply."
+        },
+        {
+          "id": "c",
+          "text": "24",
+          "rationale": "4 × 3 × 2 × 1."
+        },
+        {
+          "id": "d",
+          "text": "4",
+          "rationale": "Counts only which flag is on top."
+        }
+      ],
+      "key": [
+        "c"
+      ],
+      "explanation": "4! = 24.",
+      "source": {
+        "id": "arranging",
+        "excerpt": "The number of ways to put n different objects in a row is n factorial"
+      },
+      "guideItem": "Q2",
+      "check": {
+        "reviewer": "Claude (example author)",
+        "date": "2026-12-21",
+        "basis": "Worked the answer independently and matched the cited passage."
+      }
+    },
+    {
+      "id": "medals",
+      "format": "numeric",
+      "prompt": "Nine swimmers race with no ties. In how many ways can gold, silver and bronze be awarded?",
+      "options": [
+        {
+          "id": "u",
+          "text": "results",
+          "rationale": ""
+        }
+      ],
+      "key": [
+        "504",
+        "0"
+      ],
+      "explanation": "9 × 8 × 7 = 504.",
+      "source": {
+        "id": "arranging",
+        "excerpt": "To fill k ordered places from n different objects without repeats, multiply k factors that count down from n"
+      },
+      "guideItem": "Q3",
+      "check": {
+        "reviewer": "Claude (example author)",
+        "date": "2026-12-21",
+        "basis": "Worked the answer independently and matched the cited passage."
+      }
+    },
+    {
+      "id": "pin",
+      "format": "single-choice",
+      "prompt": "A 3-digit code uses the digits 1 to 5 with no digit repeated. How many codes are there?",
+      "options": [
+        {
+          "id": "a",
+          "text": "60",
+          "rationale": "5 × 4 × 3."
+        },
+        {
+          "id": "b",
+          "text": "125",
+          "rationale": "Allows repeated digits."
+        },
+        {
+          "id": "c",
+          "text": "10",
+          "rationale": "Counts groups of digits, ignoring their order."
+        },
+        {
+          "id": "d",
+          "text": "15",
+          "rationale": "Multiplies 5 by 3 instead of counting down."
+        }
+      ],
+      "key": [
+        "a"
+      ],
+      "explanation": "Three ordered places from five digits: 5 × 4 × 3 = 60.",
+      "source": {
+        "id": "arranging",
+        "excerpt": "To fill k ordered places from n different objects without repeats, multiply k factors that count down from n"
+      },
+      "guideItem": "Q3",
+      "check": {
+        "reviewer": "Claude (example author)",
+        "date": "2026-12-21",
+        "basis": "Worked the answer independently and matched the cited passage."
+      }
+    },
+    {
+      "id": "repeats",
+      "format": "options-table",
+      "prompt": "Codes of length 3 are made from the letters A, B, C and D. How many codes does each rule allow?",
+      "options": [
+        {
+          "id": "all",
+          "text": "64",
+          "rationale": ""
+        },
+        {
+          "id": "distinct",
+          "text": "24",
+          "rationale": ""
+        },
+        {
+          "id": "n",
+          "text": "4",
+          "rationale": ""
+        }
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "text": "A letter may be used again",
+          "rationale": "4 × 4 × 4."
+        },
+        {
+          "id": "r2",
+          "text": "No letter is used twice",
+          "rationale": "4 × 3 × 2."
+        },
+        {
+          "id": "r3",
+          "text": "All three letters are the same",
+          "rationale": "One code for each of the four letters."
+        }
+      ],
+      "key": [
+        "r1=all",
+        "r2=distinct",
+        "r3=n"
+      ],
+      "explanation": "Repeats keep 4 choices at every place. Without repeats the choices drop.",
+      "source": {
+        "id": "arranging",
+        "excerpt": "If an object may be used again, every place has all n choices, so there are n^k results."
+      },
+      "guideItem": "Q3",
+      "check": {
+        "reviewer": "Claude (example author)",
+        "date": "2026-12-21",
+        "basis": "Worked the answer independently and matched the cited passage."
+      }
+    },
+    {
+      "id": "bench",
+      "format": "numeric",
+      "prompt": "Seven people want to sit on a bench with 2 seats, left and right. In how many ways can the seats be filled?",
+      "options": [
+        {
+          "id": "u",
+          "text": "seatings",
+          "rationale": ""
+        }
+      ],
+      "key": [
+        "42",
+        "0"
+      ],
+      "explanation": "7 × 6 = 42.",
+      "source": {
+        "id": "arranging",
+        "excerpt": "To fill k ordered places from n different objects without repeats, multiply k factors that count down from n"
+      },
+      "guideItem": "Q3"
+    }
+  ]
+}

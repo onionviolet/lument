@@ -1,0 +1,14 @@
+{
+  "schema": "lumen-course-1",
+  "id": "counting-basics",
+  "title": "Counting basics: arranging and choosing",
+  "subject": "Mathematics",
+  "description": "A short example course on counting arrangements and selections.",
+  "sources": [
+    { "id": "arranging", "file": "sources/arranging.md", "title": "Arranging things", "author": "Lumen example" },
+    { "id": "choosing", "file": "sources/choosing.md", "title": "Choosing things", "author": "Lumen example" }
+  ],
+  "guide": "guide.sheet.json",
+  "questions": ["questions/arranging.json", "questions/choosing.json"],
+  "cards": ["cards/terms.json"]
+}

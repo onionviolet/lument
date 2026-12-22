@@ -1,0 +1,149 @@
+{
+  "schema": "lumen-study-sheet-2",
+  "id": "counting-basics-guide",
+  "title": "Arranging and choosing",
+  "source": {
+    "label": "Lumen counting example",
+    "note": "Written for this example. Every answer was worked by hand."
+  },
+  "styles": [
+    {
+      "id": "order",
+      "name": "Order matters: build it in stages",
+      "lesson": {
+        "idea": "Fill the places one at a time and multiply the number of choices.",
+        "spot": "Outfits, codes, rankings, seats in a row, jobs with different names.",
+        "move": "Draw one blank per place, write how many choices each has, then multiply.",
+        "why": "Every choice for one place can be followed by every choice for the next.",
+        "trap": "Decide whether an object can be used again before writing the second number."
+      }
+    },
+    {
+      "id": "group",
+      "name": "Order does not matter: count groups",
+      "lesson": {
+        "idea": "Count ordered lists, then divide by the number of orders of one group.",
+        "spot": "Committees, teams, toppings, handshakes, \"choose\".",
+        "move": "Swap two picks. If nothing changes, divide by k!. For \"at least one\", subtract the selections with none.",
+        "why": "Each group appears once for every order of its members.",
+        "trap": "Picking one special member first and filling the rest counts some groups twice."
+      }
+    }
+  ],
+  "questions": [
+    {
+      "id": "Q1",
+      "style": "order",
+      "ref": {
+        "label": "1"
+      },
+      "prompt": "A stall sells 3 kinds of bread and 4 kinds of filling. How many sandwiches use one bread and one filling?",
+      "steps": [
+        "Pick the bread: 3 choices.",
+        "For each bread, pick the filling: 4 choices.",
+        "3 × 4 = **12**."
+      ],
+      "teach": "\"One of this and one of that\" means multiply.",
+      "check": {
+        "kind": "numeric",
+        "answer": 12,
+        "key": "computed"
+      }
+    },
+    {
+      "id": "Q2",
+      "style": "order",
+      "ref": {
+        "label": "2"
+      },
+      "prompt": "In how many orders can 5 different books stand on a shelf?",
+      "steps": [
+        "The first place has 5 choices, then 4, 3, 2 and 1.",
+        "5! = 5 × 4 × 3 × 2 × 1 = **120**."
+      ],
+      "teach": "Using every object in a row is a factorial.",
+      "check": {
+        "kind": "numeric",
+        "answer": 120,
+        "key": "computed"
+      }
+    },
+    {
+      "id": "Q3",
+      "style": "order",
+      "ref": {
+        "label": "3"
+      },
+      "prompt": "Eight runners race with no ties. In how many ways can first, second and third place be filled?",
+      "steps": [
+        "First place: 8 choices.",
+        "Second: 7, because one runner is taken. Third: 6.",
+        "8 × 7 × 6 = **336**."
+      ],
+      "teach": "Stop multiplying when the places run out.",
+      "check": {
+        "kind": "numeric",
+        "answer": 336,
+        "key": "computed"
+      }
+    },
+    {
+      "id": "Q4",
+      "style": "group",
+      "ref": {
+        "label": "4"
+      },
+      "prompt": "How many 3-person committees can be formed from 7 people?",
+      "steps": [
+        "Ordered picks: 7 × 6 × 5 = 210.",
+        "Each committee was counted 3! = 6 times.",
+        "210 / 6 = **35**."
+      ],
+      "teach": "A committee has no first member, so divide by the orders.",
+      "check": {
+        "kind": "numeric",
+        "answer": 35,
+        "key": "computed"
+      }
+    },
+    {
+      "id": "Q5",
+      "style": "group",
+      "ref": {
+        "label": "5"
+      },
+      "prompt": "From 10 people, how many ways are there to pick 2 volunteers with the same job?",
+      "steps": [
+        "Ordered picks: 10 × 9 = 90.",
+        "Swapping the two volunteers changes nothing, so divide by 2.",
+        "90 / 2 = **45**.",
+        "If the jobs were president and treasurer, the answer would stay 90."
+      ],
+      "teach": "Swap two picks and ask whether the result changed.",
+      "check": {
+        "kind": "numeric",
+        "answer": 45,
+        "key": "computed"
+      }
+    },
+    {
+      "id": "Q6",
+      "style": "group",
+      "ref": {
+        "label": "6"
+      },
+      "prompt": "A committee of 3 is chosen from 7 people, 2 of whom are seniors. How many committees include at least one senior?",
+      "steps": [
+        "All committees: C(7, 3) = 35.",
+        "Committees with no senior use the other 5 people: C(5, 3) = 10.",
+        "35 − 10 = **25**."
+      ],
+      "teach": "\"At least one\" is everything minus none.",
+      "check": {
+        "kind": "numeric",
+        "answer": 25,
+        "key": "computed"
+      }
+    }
+  ]
+}

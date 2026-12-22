@@ -66,6 +66,7 @@ async function walk(browser, viewport) {
     const clicks = await page.evaluate(() => window.clickCount);
     expect(clicks).toBe(1);
     await expect.poll(() => shelf.evaluate(el => getComputedStyle(el).opacity)).toBe("0.3");
+    await expect(anchor.getByText(/Received completes the first sentence/)).toBeHidden();
     let answered = 0;
     for (let i = 0; i < 3; i++) {
       await panel.getByRole("radio", { name: /-A: Synthetic option \d+-1$/ }).check();

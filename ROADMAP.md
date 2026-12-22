@@ -8,7 +8,7 @@
 
 As of December 21, 2026. Open a real Mandarin lesson, explore it, drill it, miss something, see why and return to the same place another day. The lesson and its course files stay outside this public repository.
 
-- **Before winter classes (January 7):** have the study tools ready so course material can drop in when it arrives: hover and read-aloud text, practice notes for code tracing and written answers, and next a generator for binary, hex and small assembly questions. Prepare tools, not course lessons.
+- **Before the next term:** have the study tools ready so course material can drop in when it arrives: hover and read-aloud text, practice notes for code tracing and written answers, and next a generator for binary, hex and small assembly questions. Prepare tools, not course lessons.
 - **Current branch:** `claude/lumen-ui-rethink-1214`, local only. It holds the December 21 fixes, `origin/main` and a copy of the unpushed commit on local `main`.
 - **Installed app:** installed December 21 from `b3bf294` (executable `295e3eb3a0b3…`). Later commits need another install.
 - **Open:** an exploration of what Lumen could be ([user vision](USER-VISION.md#open-exploration-december-21-2026)). The classic sidebar stays the default, the study shelf is a candidate, and no route is removed.

@@ -1,6 +1,6 @@
-import { answerRun, checkPractice, disclose, startRun, type ChoiceFormat } from "../assessment";
+import { answerRun, CHOICE_FORMATS, checkPractice, disclose, startRun, type ChoiceFormat } from "../assessment";
 import { originsOf, pool, type Placed } from "../emt";
-import { currentRevision, guideLock, itemView, policyFor, progressFor, type StudyGuide } from "../guide";
+import { currentRevision, guideLock, itemView, policyFor, progressFor, type ItemStanding, type StudyGuide } from "../guide";
 import type { Workspace } from "../model";
 
 export type Linked = Placed & { itemId: string };
@@ -21,11 +21,28 @@ export function guideChoices(w: Workspace, guide: StudyGuide): Linked[] {
     return !view.collected && !view.disputed;
   }).map(item => item.id));
 
-  return pool(w, { formats: ["single-choice", ...wideFormats] }).flatMap(question => {
+  return pool(w, { formats: CHOICE_FORMATS }).flatMap(question => {
     const ref = question.q.meta?.guideRef;
     return ref?.guideId === guide.id && ref.revisionId === revision.id && eligible.has(ref.itemId)
       ? [{ ...question, itemId: ref.itemId }] : [];
   });
+}
+
+// The item's own questions are the ways it is asked. Its neighbours' questions are other problems.
+export function drillChoices(linked: Linked[], itemIds: string[], spot: string) {
+  const index = itemIds.indexOf(spot);
+  const from = (id?: string) => id === undefined ? [] : linked.filter(link => link.itemId === id);
+  if (index < 0) return { own: [], nearby: [] };
+  return { own: from(spot), nearby: [...from(itemIds[index - 1]), ...from(itemIds[index + 1])].slice(0, 5) };
+}
+
+export type SpotState = "miss" | "ok" | "part" | "none";
+
+// One reading of an item from both histories: its drill questions and the check on the page.
+export function spotState(drills: (boolean | undefined)[], page: ItemStanding = "open"): SpotState {
+  if (page === "missed" || drills.includes(false)) return "miss";
+  if (page !== "correct" && !drills.includes(true)) return "none";
+  return drills.every(result => result === true) ? "ok" : "part";
 }
 
 export function beginDrill(w: Workspace, guide: StudyGuide, spot: string, questions: Linked[], revealed: Set<string>) {
