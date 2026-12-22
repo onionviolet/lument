@@ -1,6 +1,6 @@
 # Lumen UI rethink, December 14, 2026
 
-*Proposal by Claude (W-LUMEN2), 2026-12-14. Nothing here is a decision until Weibao says yes. Branch `claude/lumen-ui-rethink-1214`, cut from `b1f4914`. Synthetic profile only; the installed app was not touched.*
+*Proposal by Claude (W-LUMEN2), 2026-12-14. Nothing here is a decision until Weibao says yes. Branch `claude/lumen-ui-rethink-1214`, cut from `ff63a62`. Synthetic profile only; the installed app was not touched.*
 
 His words, Dec 14 (codex:01a2719e, 00:39): "For lumen we can work on improving it from the groudns up for what itis? the UI still doesnt fit what is needed? we can trim the excess and more?" The relayed brief adds: open material simply, explore variations, practice, return to the same place, move setup and admin out of routine study, and keep quick sets, sources, backups and history reachable. His Dec 8 and Dec 12 lines keep the visual style, short rote familiarization and a simple flow.
 
@@ -122,8 +122,8 @@ Gates after Round 2, switch off by default: `vitest` 1328 passed, 11 skipped; `n
 - Installed and native routes, a VoiceOver pass, and his own look-over.
 - F6 needs a check on the classic route.
 
-- **State at handoff (Dec 14, 02:40 CST).** Head `34d29ba` on `claude/lumen-ui-rethink-1214`, nothing uncommitted outside `.local/`. Not yet checked:
-  - DONE (Dec 14 02:50, head `784712e`, scripted browser, light machine load): Desk's four walks (`desk`, `desk-wide`, `desk-emt`, `inc`) pass on a fresh build after the `Desk.tsx`, `DeskFrame.tsx` and `LocationBar.tsx` edits. Logs in `.local/coord-1214/walk3-*.log`.
+- **State at handoff (Dec 14, 02:40 CST).** Head `e142f73` on `claude/lumen-ui-rethink-1214`, nothing uncommitted outside `.local/`. Not yet checked:
+  - DONE (Dec 14 02:50, head `a56ed45`, scripted browser, light machine load): Desk's four walks (`desk`, `desk-wide`, `desk-emt`, `inc`) pass on a fresh build after the `Desk.tsx`, `DeskFrame.tsx` and `LocationBar.tsx` edits. Logs in `.local/coord-1214/walk3-*.log`.
   - DONE: `renderPage` and the location bar now share `courseGuides`/`hasCourseGuide` in `src/StudyGuides.tsx`, covered by `src/course-guides.test.ts`; vitest 1330 pass.
   - The cost on the phone is larger than the table shows. The guide starts at y 224 in the shelf against 64 standalone at 390, and at 121 against 68 at 1440. Four rows sit above it: Shelf bar, save status, location bar, Contents.
   - "Desk's keys still work" is proven for 1 and Enter only. D and Esc are untested.
@@ -148,7 +148,7 @@ At 1366 × 768 the production walk failed the existing reading width check at 48
 
 ### December 14 · Desktop file lessons after an edit
 
-Weibao’s desktop correction supersedes the phone work above. Local changes on top of `670fbeb` keep Classic as the default. The desktop trial still uses `?shell=study`. AI-style edits below are deterministic file edits on a disposable copy. No provider or learner profile was used.
+Weibao’s desktop correction supersedes the phone work above. Local changes on top of `d8d0806` keep Classic as the default. The desktop trial still uses `?shell=study`. AI-style edits below are deterministic file edits on a disposable copy. No provider or learner profile was used.
 
 **F1 · A changed answer was invisible.** I opened the course JSON and three Markdown files from `studio/examples/rehearsal/`, explored replacement in Draw two tickets, asked for help and chose 3/6 × 2/5. While that choice was pending, I changed six tickets to nine, including the options and explanations, preserving IDs. The old review reported zero changed keys. It could also open above the viewport. The review now takes focus, names the affected lesson and case and compares the keyed option text. It keeps answers hidden. Accepting the file and reloading still let me finish against six tickets.
 

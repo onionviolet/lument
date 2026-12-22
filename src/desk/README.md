@@ -18,7 +18,7 @@ node src/desk/walk/desk-walk.mjs
 
 The walk starts a production preview on port 5262. At each viewport it restores the synthetic backup through Settings & backup in a fresh Chrome context, scrolls to Q2, counts every click until the drill opens, checks the return position within 4 px and verifies the changed shelf dot after reload. It prints the measurements and writes four captures per viewport to `work/n3-captures/`.
 
-`walk/inc-walk.mjs` is the historical comparison from prototype commit `fe125ce`. It targets the incumbent shell from that comparison on port 5261.
+`walk/inc-walk.mjs` is the historical comparison from prototype commit `203236e`. It targets the incumbent shell from that comparison on port 5261.
 
 For the wide-format walk, run `npm run build` and then `node src/desk/walk/desk-wide-walk.mjs`.
 It generates its own SYNTHETIC strip course, restores it in fresh Chrome contexts on port 5263
