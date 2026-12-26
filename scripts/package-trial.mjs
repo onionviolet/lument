@@ -1,7 +1,7 @@
 // Build an isolated, ad-hoc signed Mac trial. No registration, release or upload.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { resolve, join } from "node:path";
 
 if (process.platform !== "darwin") throw Error("This disk image needs macOS.");
@@ -26,7 +26,6 @@ const value = key => execFileSync("/usr/libexec/PlistBuddy", ["-c", "Print :" + 
 if (value("CFBundleIdentifier") !== id || value("CFBundleShortVersionString") !== version ||
     value("CFBundleExecutable") !== "lumen-desktop") throw Error("Unexpected bundle identity or version.");
 run("ditto", app, join(stage, "Lumen.app"));
-symlinkSync("/Applications", join(stage, "Applications"));
 writeFileSync(join(stage, "Start here.txt"), [
   "Lumen offline trial " + version, "On a clean Mac, drag Lumen to Applications and open it.",
   "If you already use Lumen, keep this copy in a separate folder. Do not replace your app.",
@@ -35,7 +34,14 @@ writeFileSync(join(stage, "Start here.txt"), [
   "For your own Markdown, choose Browse a study folder. Select a word for Mandarin review.",
   "Make a complete backup in Settings & backup before updating. Restore into a fresh library."
 ].join("\n") + "\n");
-run("hdiutil", "create", "-quiet", "-format", "UDZO", "-volname", "Lumen", "-srcfolder", stage, image);
+// Include the drop target in the image only. Never leave it for local file walkers.
+const shortcut = join(stage, "Applications");
+symlinkSync("/Applications", shortcut);
+try {
+  run("hdiutil", "create", "-quiet", "-format", "UDZO", "-volname", "Lumen", "-srcfolder", stage, image);
+} finally {
+  unlinkSync(shortcut);
+}
 const sha256 = createHash("sha256").update(readFileSync(image)).digest("hex");
 const receipt = { version, commit, sha256, architecture: process.arch, bundleIdentifier: id,
   runtime: "Tauri", channel: "local trial", signing: "ad hoc", notarized: false, cleanInstall: "pending", acceptance: "pending" };

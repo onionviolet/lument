@@ -5,6 +5,6 @@ export default defineConfig({
   plugins: [react()],
   worker: { format: "es" },
   build: { chunkSizeWarningLimit: 1100 },
-  // Agent worktrees and scratch output hold other checkouts' tests.
-  test: { exclude: [...configDefaults.exclude, ".claude/**", "work/**", ".worktrees/**"] },
+  // Scratch builds can include a disk image shortcut to /Applications.
+  test: { exclude: [...configDefaults.exclude, ".claude/**", ".local/**", "work/**", ".worktrees/**"] },
 });
