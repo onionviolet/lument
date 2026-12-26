@@ -54,8 +54,10 @@ describe("zip", () => {
     const zip = await buildZip([
       { name: "manifest.json", blob: new Blob(['{"ok":true}']) },
       { name: "media/ä.bin", blob: new Blob([new Uint8Array([0, 1, 2, 255])]) },
+      { name: "media/中文.txt", blob: new Blob(["请问"]) },
     ]);
     const entries = await readZip(zip);
+    expect(await entries.get("media/中文.txt")!.blob.text()).toBe("请问");
     expect(await entries.get("manifest.json")!.blob.text()).toBe('{"ok":true}');
     expect([...(await bytes(entries.get("media/ä.bin")!.blob))]).toEqual([
       0, 1, 2, 255,
@@ -79,6 +81,7 @@ describe("zip", () => {
       else execFileSync("unzip", [file, "-d", dir]);
       expect(readFileSync(join(dir, "manifest.json"), "utf8")).toBe('{"ok":true}');
       expect([...readFileSync(join(dir, "media", "ä.bin"))]).toEqual([0, 1, 2, 255]);
+      expect(readFileSync(join(dir, "media", "中文.txt"), "utf8")).toBe("请问");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

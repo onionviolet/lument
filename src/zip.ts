@@ -69,7 +69,10 @@ export async function buildZip(entries: { name: string; blob: Blob }[], opts: Zi
     l.b.set(name, 30);
     const c = header(46 + name.length);
     c.v.setUint32(0, 0x02014b50, true);
-    c.v.setUint16(4, 20, true);
+    // Info-ZIP transcodes DOS-origin names even with bit 11 set. Use Unix
+    // origin with regular, owner-only files so Unicode names survive extraction.
+    c.v.setUint16(4, (3 << 8) | 20, true);
+    c.v.setUint32(38, 0o100600 << 16, true);
     c.v.setUint16(6, 20, true);
     c.v.setUint16(8, 0x0800, true);
     c.v.setUint16(10, 0, true);
