@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Workspace } from "./model";
 import { editNote, saveStudyFile, studyFilePlan, type SavedStudyFile, type StudyFileRevision } from "./study-files";
-import { nextMorning, noteLinkNames, prediction, remember, resolveNote, reviewLabel, type Recall } from "./lesson-recall";
+import { lessonText, nextMorning, noteLinkNames, prediction, remember, resolveNote, reviewLabel, type Recall } from "./lesson-recall";
 import { Rich } from "./ui";
 import { download } from "./storage";
 import { SentenceReview } from "./ChineseReader";
@@ -36,7 +36,7 @@ export function LessonPage({ file, revision, w, change, open, saved }: Props) {
   const recalling = words.some(row => row.due! <= now && !row.responses?.length);
   const task = prediction(revision.body);
   const available = !!guess?.due && now >= guess.due;
-  const shown = task ? task.intro + "\n" + task.source : revision.body;
+  const shown = task ? task.intro + "\n" + task.source : lessonText(revision.body);
   const links = noteLinkNames(shown);
   const back = (w.studyFiles ?? []).filter(f => f !== file && f.courseId === file.courseId &&
     noteLinkNames(f.revisions.at(-1)!.body).some(l => resolveNote(f, l.split("|")[0], w.studyFiles!) === file));
@@ -87,25 +87,25 @@ export function LessonPage({ file, revision, w, change, open, saved }: Props) {
       <Rich text={task.intro} />
       <div className="lesson-question">
         <Rich text={task.guess} />
-        {guess ? <p><b>Your first guess</b> {guess.first}</p> :
+        {guess ? <p><b className="guess-label">Your first guess</b> {guess.first}</p> :
           <Guess label="First guess" save={first => record({ id: crypto.randomUUID(), kind: "prediction", revision: revision.id, first, saved: Date.now() })} />}
         <button className="quiet" onClick={() => { source.current?.focus(); source.current?.scrollIntoView({block:"start"}); }}>Read the cited passage</button>
       </div>
     </>}
-    {/\p{Script=Han}/u.test(shown) && <label className="row">
+    {/\p{Script=Han}/u.test(shown) && <label className="check">
       <input type="checkbox" checked={chinese} onChange={e => setChinese(e.target.checked)} />
       Mandarin word help · Select a word to review its sentence tomorrow
     </label>}
     <div ref={source} tabIndex={-1} className="lesson-source">
       <SentenceReview.Provider value={star}>
-        <Rich text={task ? task.source : revision.body} chineseReading={chinese && /\p{Script=Han}/u.test(shown)} />
+        <Rich text={task ? task.source : shown} chineseReading={chinese && /\p{Script=Han}/u.test(shown)} />
       </SentenceReview.Provider>
     </div>
     {task && <div className="lesson-question">
       <Rich text={task.tomorrow} />
       {!guess ? <p>Save your first guess above to make a prediction for tomorrow.</p> :
         !guess.second ? <Guess label="Second guess" save={second => record({ ...guess, second, due: nextMorning(Date.now()) })} /> :
-          <><p><b>Your second guess</b> {guess.second}</p>
+          <><p><b className="guess-label">Your second guess</b> {guess.second}</p>
             {!available ? <p role="status">Your answer opens on {new Date(guess.due!).toLocaleDateString()}.</p> :
               <><Rich text={task.answer} />
                 {!guess.responses?.length ? <Guess label="What changed" save={text => respond(guess, text)} /> :

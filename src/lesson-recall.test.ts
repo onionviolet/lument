@@ -57,6 +57,17 @@ describe("Study yesterday's note", () => {
     expect(resolveNote(a.file, "A/Tea#Hot", d.workspace.studyFiles!)).toBe(b.file);
     expect(noteLinkNames("![[picture.png]] [[A/Tea|茶]]")).toEqual(["A/Tea|茶"]);
   });
+  it("hides the leading file identity while retaining it for revision matching and export", async () => {
+    const header = "\uFEFF<!-- lumen-id: my-lesson -->\r\n";
+    const text = "# Station\r\n\r\nKeep <!-- lumen-id: inline --> in the body.";
+    const note = await parseStudyFile("station.md", header + text);
+    expect(visiblePreview(note.body)).toBe(text);
+    expect(note.body).toBe(header + text);
+    expect(note.authorId).toBe("my-lesson");
+    const lesson = header + "# A\n<!-- lumen:guess -->\nWhen?\n<!-- lumen:source -->\nNow.\n<!-- lumen:tomorrow -->\nNext?\n<!-- lumen:answer -->\nLater.";
+    expect(prediction(lesson)?.intro.trim()).toBe("# A");
+    expect(visiblePreview(lesson)).not.toContain("lumen-id");
+  });
   it("does not include solutions in the import preview", () => {
     const body = "# A\n<!-- lumen:guess -->\nWhen?\n<!-- lumen:source -->\nNow.\n<!-- lumen:tomorrow -->\nNext?\n<!-- lumen:answer -->\nLater.";
     expect(prediction(body)?.answer.trim()).toBe("Later.");

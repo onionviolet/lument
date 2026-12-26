@@ -1,4 +1,4 @@
-import { validRecall, type Recall } from "./lesson-recall";
+import { lessonHeader, validRecall, type Recall } from "./lesson-recall";
 import type { Source, Workspace } from "./model";
 import { sha256 } from "./media";
 import { validateStudySheet, type StudySheet } from "./study-sheet";
@@ -66,7 +66,7 @@ export function studyFileTitle(content: StudyFileContent) {
 }
 
 function lessonId(body: string) {
-  return /^\uFEFF?<!--\s*lumen-id:\s*([A-Za-z0-9_-]{1,100})\s*-->/.exec(body)?.[1];
+  return lessonHeader.exec(body)?.[1];
 }
 
 export async function parseStudyFile(name: string, body: string, locator?: string): Promise<StudyFileContent> {

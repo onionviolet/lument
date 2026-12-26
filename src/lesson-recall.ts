@@ -43,17 +43,24 @@ export function remember(w: Workspace, file: SavedStudyFile, entry: Recall) {
   return { ...w, studyFiles: w.studyFiles!.map(f => f === file ? { ...f, recall } : f) };
 }
 
+// Keep author metadata in the saved revision and export, out of the reading view.
+export const lessonHeader = /^\uFEFF?<!--\s*lumen-id:\s*([A-Za-z0-9_-]{1,100})\s*-->/;
+export function lessonText(body: string) {
+  const header = lessonHeader.exec(body);
+  return header ? body.slice(header[0].length).replace(/^\r?\n/, "") : body;
+}
+
 export function prediction(body: string) {
   const parts = body.split(/^<!-- lumen:(?:guess|source|tomorrow|answer) -->\r?$/m);
   if (parts.length !== 5 || parts.some(s => !s.trim()) ||
       [...body.matchAll(/^<!-- lumen:(guess|source|tomorrow|answer) -->\r?$/gm)].map(m => m[1]).join() !== "guess,source,tomorrow,answer") return;
   const [intro, guess, source, tomorrow, answer] = parts;
-  return { intro, guess, source, tomorrow, answer };
+  return { intro: lessonText(intro), guess, source, tomorrow, answer };
 }
 
 export function visiblePreview(body: string) {
   const lesson = prediction(body);
-  return lesson ? lesson.intro + "\n" + lesson.guess : body;
+  return lesson ? lesson.intro + "\n" + lesson.guess : lessonText(body);
 }
 
 export function resolveNote(from: SavedStudyFile, target: string, files: SavedStudyFile[]) {

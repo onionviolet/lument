@@ -6074,6 +6074,7 @@ nav.lesson-tabs.workspace-tabs {
 .category-sort-help { margin-block: 8px; }
 
 .lesson-page { max-width: 76ch; margin: 1rem auto; overflow-wrap: anywhere; }
+.lesson-page .guess-label { display: block; margin-top: .65rem; }
 .lesson-page .lesson-source { scroll-margin-top: 6rem; }
 .lesson-question { padding: 1rem; border-left: 3px solid var(--accent); margin: 1rem 0; background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
 .lesson-page textarea { display: block; box-sizing: border-box; width: 100%; margin: .5rem 0; }
