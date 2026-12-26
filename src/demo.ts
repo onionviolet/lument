@@ -157,3 +157,33 @@ export function demo(): Workspace {
   }
   return w;
 }
+
+// A new profile gets fresh random IDs for the same samples. Drop that seed
+// only for an explicit restore, never for ordinary imports or edited libraries.
+function sampleContent({ courses, sets, sources }: Workspace) {
+  const ids = new Map<string, number>();
+  return JSON.stringify({ courses, sets, sources }, (key, value) => {
+    if (["updated", "modified", "created"].includes(key) && typeof value === "number") return 0;
+    if (["id", "sourceId", "setId", "current", "sourceRevision"].includes(key) && typeof value === "string") {
+      if (!ids.has(value)) ids.set(value, ids.size);
+      return ids.get(value);
+    }
+    return value && typeof value === "object" && !Array.isArray(value)
+      ? Object.fromEntries(Object.keys(value).sort().map(k => [k, value[k]])) : value;
+  });
+}
+
+export function restoreDestination(current: Workspace, incoming: Workspace): Workspace {
+  if (!current.courses.length || !incoming.courses.some(c => c.demo)) return current;
+  for (const key of ["courses", "sets", "sources"] as const) {
+    if (current[key].some(item => !item.demo || incoming[key].some(other => other.id === item.id))) return current;
+  }
+  // Even one saved note, policy, attempt or trashed record might refer to a
+  // sample. Future non-empty collections should also keep the normal merge.
+  for (const [key, value] of Object.entries(current)) {
+    if (["schema", "courses", "sets", "sources", "ai", "preferences"].includes(key)) continue;
+    if (value !== undefined && !(Array.isArray(value) && !value.length)) return current;
+  }
+  if (sampleContent(current) !== sampleContent(demo())) return current;
+  return { ...current, courses: [], sources: [], sets: [] };
+}

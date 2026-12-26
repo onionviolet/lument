@@ -64,6 +64,7 @@ import {
   id,
   defaults,
 } from "./model";
+import { restoreDestination } from "./demo";
 import { download, merge } from "./storage";
 import { getBlob, onRepairUnsaved, putBlobs, storageMode, storageNotice } from "./db";
 import { exportBackup, inlineMedia, nameMissing, type ReadBackup } from "./backup";
@@ -2135,7 +2136,9 @@ export default function App() {
           )}
           <p>
             This adds the backup's objects to your workspace in a single storage
-            transaction. Conflicting IDs are rejected. Your current preferences
+            transaction. If your library holds only untouched starter samples,
+            the backup's samples take their place. Conflicting IDs are rejected.
+            Your current preferences
             and AI settings are kept unless you check the box below.
           </p>
           <label className="check">
@@ -2161,7 +2164,7 @@ export default function App() {
                 // Closed meanwhile, or pressed again: this one ends here, before it changes anything.
                 if (restoring.current !== mine) return;
                 restoring.current = undefined;
-                if (mutateLatest((current) => merge(current, incoming, {
+                if (mutateLatest((current) => merge(restoreDestination(current, incoming), incoming, {
                   settings: restoreSettings,
                 })) === undefined) throw new Error(readOnly ? READS_ONLY : "Not restored. Nothing was changed.");
                 sRestore(null);

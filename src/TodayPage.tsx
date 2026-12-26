@@ -220,7 +220,8 @@ export default function Today({
                 {fileResume ? "Resume file study" : "Start file study"}
               </button>
             </div>}
-            <button disabled={!enabled} onClick={openLibrary}>Browse library</button>\n            {!w.studyFiles?.length && <p className="muted small">In Sources &amp; notes, try a short offline lesson or import an Obsidian folder.</p>}
+            <button disabled={!enabled} onClick={openLibrary}>Browse library</button>
+            {!w.studyFiles?.length && <p className="muted small">In Sources &amp; notes, try a short offline lesson or import an Obsidian folder.</p>}
             <button className="quiet" disabled={!enabled} onClick={add}>Quick capture</button>
           </div>
         </section>
