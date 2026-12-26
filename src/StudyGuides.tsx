@@ -8,6 +8,7 @@ import type { Course, Workspace } from "./model";
 import {
   askedCells,
   checkHint,
+  currentAttempts,
   currentRevision,
   diffSheets,
   revisionMarks,
@@ -299,8 +300,10 @@ function GuideView({
   const policy = policyFor(w, guide);
   const progress = progressFor(w, guide);
   const lock = guideLock(w, guide, Date.now());
-  const attempts = (w.guideAttempts || []).filter((a) => a.guideId === guide.id);
-  const earlier = attempts.filter((a) => a.revisionId !== rev.id).length;
+  const attempts = currentAttempts(w, guide);
+  const older = (w.guideAttempts || []).filter((a) => a.guideId === guide.id && a.revisionId !== rev.id);
+  const earlier = older.length;
+  const carried = new Set(older.map((a) => a.id));
   const previous = guide.revisions.length > 1 ? guide.revisions[guide.revisions.length - 2] : undefined;
   const diff = useMemo(() => (previous ? diffSheets(previous.sheet, sheet) : undefined), [previous, sheet]);
   const revMarks = useMemo(() => revisionMarks(previous?.sheet, sheet), [previous, sheet]);
@@ -317,7 +320,7 @@ function GuideView({
   const weakCount = [...standing.values()].filter((s) => s === "missed").length;
   // A section collapses only when the guide was opened with it already settled; answering in it
   // this session keeps it open, so the item you just finished does not vanish under you.
-  const touched = (ids: string[]) => attempts.some((a) => !seen.current.has(a.id) && a.revisionId === rev.id && ids.includes(a.itemId));
+  const touched = (ids: string[]) => attempts.some((a) => !seen.current.has(a.id) && ids.includes(a.itemId));
   // A link to one item (Today, a quiz miss) lands on that item, or says why not.
   useEffect(() => {
     if (!block) return setMissing("");
@@ -409,7 +412,7 @@ function GuideView({
               aria-pressed={weakOnly}
               disabled={!weakOnly && weakCount === 0}
               onClick={() => setWeakOnly(!weakOnly)}
-              data-tip="Items whose latest scored attempt on this revision was a miss"
+              data-tip="Items whose latest scored attempt was a miss"
             >
               {weakOnly ? `Showing weak spots (${weakCount}) · show all items` : `Weak spots (${weakCount})`}
             </button>
@@ -474,7 +477,8 @@ function GuideView({
                     drillNote={drillNotes?.[q.id]}
                     progress={progress}
                     policy={policy}
-                    attempts={attempts.filter((a) => a.revisionId === rev.id && a.itemId === q.id)}
+                    attempts={attempts.filter((a) => a.itemId === q.id)}
+                    carried={attempts.some((a) => a.itemId === q.id && carried.has(a.id))}
                     change={change}
                     record={record}
                   />
@@ -601,6 +605,7 @@ function GuideItem({
   progress,
   policy,
   attempts,
+  carried,
   mark,
   drillNote,
   change,
@@ -616,6 +621,8 @@ function GuideItem({
   progress: GuideProgress;
   policy: CoursePolicy;
   attempts: GuideAttempt[];
+  /** Some of these attempts were made before an edit elsewhere in the guide. */
+  carried?: boolean;
   change: (next: Workspace) => Refusable;
   record: (next: Workspace) => Refusable;
 }) {
@@ -879,7 +886,7 @@ function GuideItem({
           <div className="row wrap guide-item-foot">
             <span className="muted small">
               {attempts.length
-                ? `${attempts.length} attempt${attempts.length === 1 ? "" : "s"} on this revision · last ${last!.correct === null ? "unmarked" : last!.correct ? "correct" : "missed"} (${markLabel(last!)}${last!.scored ? "" : ", not scored"})`
+                ? `${attempts.length} attempt${attempts.length === 1 ? "" : "s"} on this ${carried ? "item" : "revision"} · last ${last!.correct === null ? "unmarked" : last!.correct ? "correct" : "missed"} (${markLabel(last!)}${last!.scored ? "" : ", not scored"})`
                 : drillNote ? "Not checked on this page" : "No attempts yet"}
               {drillNote && ` · Drill: ${drillNote}`}
             </span>

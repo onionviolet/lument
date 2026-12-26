@@ -29,7 +29,7 @@ if (!base) {
 
 const checks = [];
 const ok = (name) => { checks.push(name); console.log("✓", name); };
-const browser = await chromium.launch({ headless: true, channel: "chrome" });
+const browser = await chromium.launch({ headless: true, channel: process.env.LUMEN_CHROME_CHANNEL || "chrome" });
 async function saved(page) {
   await page.waitForTimeout(400);
   await expect(page.locator(".save-bar")).toContainText("Saved on this device");
@@ -233,6 +233,17 @@ try {
   await expect(item(page, "Q7")).toContainText("Reading chosen: Exclusive");
   ok("a complete backup restores the guide, attempts, widget state and reading into an empty profile");
 
+  // The changed revision used by the next two steps.
+  const changed = JSON.parse(await readFile(SHEET, "utf8"));
+  const q1 = changed.questions.find((q) => q.id === "Q1");
+  q1.prompt = "Find the remainder when 19² is divided by 5.";
+  q1.steps = ["19 = 3·5 + 4, so 19 leaves 4.", "4² = 16 leaves **1**.", "Check: 361 = 72·5 + 1."];
+  q1.check = { kind: "numeric", answer: 1, key: "computed" };
+  changed.questions = changed.questions.filter((q) => q.id !== "Q9");
+  changed.questions.push({ ...changed.questions.find((q) => q.id === "Q4"), id: "Q10", ref: { label: "10", page: 2 }, prompt: "What is the smallest prime factor of 143?", steps: ["143 = 11·13, and 2, 3, 5, 7 do not divide it, so **11**."], check: { kind: "numeric", answer: 11, key: "computed" } });
+  const changedPath = `${OUT}/study-guide-rev2.sheet.json`;
+  await writeFile(changedPath, JSON.stringify(changed, null, 2));
+
   // 9b. Two days on, Today offers a return to the guide's miss and opens it there.
   {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
@@ -250,20 +261,24 @@ try {
     await retry.click();
     await expect(later.getByRole("heading", { level: 1, name: "Unit 4 review, worked and checkable" })).toBeVisible();
     await expect(item(later, "Q6")).toBeInViewport();
-    await ctx.close();
     ok("two days later, Today lists the guide's miss and opens the guide at it");
+    await showSection(later, "Trial division");
+    await answer(later, "Q4", "7");
+    await saved(later);
+    await openSidebarPage(later, "Study");
+    await expect(retry).toBeVisible();
+    ok("practicing another item today leaves the older miss on Today");
+    await importFiles(later, changedPath);
+    await expect(item(later, "Q6").locator(".guide-item-foot")).toContainText("on this item · last missed");
+    await openSidebarPage(later, "Study");
+    await retry.click();
+    await expect(item(later, "Q6")).toBeInViewport();
+    await later.screenshot({ path: `${OUT}/study-guide-return-after-edit.png` });
+    await ctx.close();
+    ok("after an edit elsewhere in the guide, Today still returns to the miss");
   }
 
   // 10. Re-import a changed revision: diff shown, attempts kept.
-  const changed = JSON.parse(await readFile(SHEET, "utf8"));
-  const q1 = changed.questions.find((q) => q.id === "Q1");
-  q1.prompt = "Find the remainder when 19² is divided by 5.";
-  q1.steps = ["19 = 3·5 + 4, so 19 leaves 4.", "4² = 16 leaves **1**.", "Check: 361 = 72·5 + 1."];
-  q1.check = { kind: "numeric", answer: 1, key: "computed" };
-  changed.questions = changed.questions.filter((q) => q.id !== "Q9");
-  changed.questions.push({ ...changed.questions.find((q) => q.id === "Q4"), id: "Q10", ref: { label: "10", page: 2 }, prompt: "What is the smallest prime factor of 143?", steps: ["143 = 11·13, and 2, 3, 5, 7 do not divide it, so **11**."], check: { kind: "numeric", answer: 11, key: "computed" } });
-  const changedPath = `${OUT}/study-guide-rev2.sheet.json`;
-  await writeFile(changedPath, JSON.stringify(changed, null, 2));
   await importFiles(page, changedPath);
   await expect(page.locator(".study-guides > p[role=status]")).toContainText("1 added, 1 changed, 1 removed");
   await expect(page.getByLabel("Changes from the previous revision")).toContainText("1 new, 1 changed, 1 removed");

@@ -742,6 +742,26 @@ export function itemStanding(view: ItemView, attempts: GuideAttempt[], revisionI
   }
   return !latest ? "open" : latest.correct ? "correct" : "missed";
 }
+/** A guide's attempts that count for its current revision: the ones made on it, and earlier ones on
+ *  an item whose content matches again or never changed. Those are returned under the current revision; the saved record
+ *  keeps the revision that was answered. An answer given under one reading of a disputed item counts
+ *  only while that reading is the chosen one. */
+export function currentAttempts(w: Workspace, g: StudyGuide): GuideAttempt[] {
+  const rev = currentRevision(g);
+  if (!rev) return [];
+  const resolved = progressFor(w, g).resolved;
+  const mine = (w.guideAttempts || []).filter((a) => a.guideId === g.id && a.reading === resolved[itemKey(rev.id, a.itemId)]);
+  if (mine.every((a) => a.revisionId === rev.id)) return mine;
+  const text = (r: GuideRevision) => new Map(r.sheet.questions.map((q) => [q.id, JSON.stringify(q)]));
+  const now = text(rev);
+  const then = new Map(g.revisions.filter((r) => mine.some((a) => a.revisionId === r.id)).map((r) => [r.id, text(r)]));
+  return mine.flatMap((a) => {
+    if (a.revisionId === rev.id) return [a];
+    const item = now.get(a.itemId);
+    const same = item !== undefined && then.get(a.revisionId)?.get(a.itemId) === item;
+    return same ? [{ ...a, revisionId: rev.id }] : [];
+  });
+}
 export interface SectionStanding {
   missed: number;
   correct: number;

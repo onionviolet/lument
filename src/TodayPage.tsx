@@ -110,7 +110,7 @@ export default function Today({
   for (const g of returns) rows.push({
     key: "guide:" + g.guide.id, kind: "review" as const,
     label: `Retry ${g.missed} missed ${g.missed === 1 ? "item" : "items"} in ${g.title}`,
-    detail: `Study guide${g.courseTitle ? " · " + g.courseTitle : ""} · last practiced ${new Date(g.last).toLocaleDateString()}`,
+    detail: `Study guide${g.courseTitle ? " · " + g.courseTitle : ""} · last missed ${new Date(g.last).toLocaleDateString()}`,
     run: openGuide && (() => openGuide(g.guide, g.firstMissed)),
   });
   const doneReadings = today.readings.filter((r) => r.item.done);

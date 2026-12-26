@@ -6,7 +6,7 @@ import { NoMoreTyping, ReadingOnly } from "../ReadingOnly";
 import { useWorkspace } from "../useWorkspace";
 import { defaultPalette, type Workspace } from "../model";
 import { CourseGuide } from "../StudyGuides";
-import { currentRevision, guideLock, itemStanding, itemView, policyFor, progressFor, type StudyGuide } from "../guide";
+import { currentAttempts, currentRevision, guideLock, itemStanding, itemView, policyFor, progressFor, type StudyGuide } from "../guide";
 import { activeTest, setRunProgress, submitRun } from "../assessment";
 import QuizRunner, { keyLines } from "../QuizRunner";
 import { FORMATS } from "../formats";
@@ -116,7 +116,7 @@ export function GuideDesk({ w, course, courses, guide, openingSpot, change, save
   const drillResults = (itemId: string) => linked.filter(link => link.itemId === itemId).map(link => latest[link.q.id]);
   const standing = useMemo(() => {
     const policy = policyFor(w, guide), progress = progressFor(w, guide);
-    const checks = (w.guideAttempts ?? []).filter(a => a.guideId === guide.id);
+    const checks = currentAttempts(w, guide);
     return new Map(items.map(item => [item.id, itemStanding(itemView(guide, guide.current, item, policy, progress), checks, guide.current)]));
   }, [w, guide, locked]);
   const itemState = (itemId: string) => spotState(drillResults(itemId), standing.get(itemId));
