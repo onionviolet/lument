@@ -111,3 +111,7 @@ Keep a complete library backup for answers, practice and revision history. Markd
 ## Local Mac trial
 
 On a clean checkout on macOS, install locked dependencies and run `node scripts/package-trial.mjs`. Keep the disk image and adjacent receipt together. The trial uses a separate Tauri identity and no Markdown associations. It does not migrate the regular app's library. The Electron script builds a different app. Before sharing a build, compare the receipt to the tested image, check a fresh offline install and a previous trial profile, interrupt an update and recover from a complete backup. Record actual next-day use and learner acceptance separately. No release runs from this command.
+
+### Repeat the Mac recovery check
+
+Use **Actions → Mac study and recovery → Run workflow** or run `bash scripts/check.sh --mac` on a Mac with the Node and Rust versions from `.github/workflows/mac-study.yml`. A full Git history is needed. Both builds use committed code and synthetic libraries. The first build comes from `d789c16` and the second from the selected commit. The check runs the hidden Tauri webview through a missed question, its source, revisions, cold restarts, upgrade, backup restore and rollback. It keeps its files under `.local/tmp`. No step distributes a build. The proof app uses a separate identifier, so check the actual disk image and first launch separately.

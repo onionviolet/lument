@@ -1,0 +1,30 @@
+name: Mac study and recovery
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: mac-study-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native:
+    runs-on: macos-15
+    # Two Tauri builds, independent WebKit stores, cold restarts and a rollback.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.22.2'
+          package-manager-cache: false
+      - name: Install the Rust toolchain
+        run: rustup toolchain install 1.98.1 --profile minimal
+      - name: Exercise the bundled app and a library from before the update
+        env:
+          RUSTUP_TOOLCHAIN: '1.98.1'
+        run: bash scripts/check.sh --mac
