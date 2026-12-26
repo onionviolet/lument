@@ -3,10 +3,14 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+const completed = { ok: true, kind: "set-created", title: "Synthetic private title", setId: "moved-set" };
 const captured = vi.hoisted(() => ({ tools: new Map(), requests: [], queued: [], retries: [], denied: false }));
 vi.mock("./mcp-jobs.mjs", () => ({ backgroundJobs: () => ({ list: async () => ({ jobs: [{jobId: "known-id"}] }), enqueue: async (id, kind, payload) => {
   captured.queued.push({ id, kind, payload }); return { jobId: id, status: "queued" };
-}, retry: async (jobId) => { captured.retries.push(jobId); return { jobId, status: "queued" }; } }) }));
+}, status: async jobId => ({ jobId, status: "completed", receipt: completed }),
+retry: async (jobId) => {
+  if (jobId === "completed-id") return { jobId, status: "completed", receipt: completed };
+  captured.retries.push(jobId); return { jobId, status: "queued" }; } }) }));
 vi.mock("@modelcontextprotocol/server", () => ({ McpServer: class {
   registerTool(name, config, handler) { captured.tools.set(name, { config, handler }); }
 } }));
@@ -83,6 +87,18 @@ test("registers bounded objective metadata only for a configured course and forw
     expect(captured.tools.has("list_course_question_drafts")).toBe(false);
     expect(captured.tools.has("read_course_question_draft")).toBe(false);
     expect(captured.tools.has("queue_question_draft_correction")).toBe(false);
+    for (const name of ["get_background_job", "retry_background_job"]) {
+      const tool = captured.tools.get(name);
+      captured.denied = true;
+      const blocked = await tool.handler({ jobId: "completed-id" });
+      expect(blocked.isError).toBe(true);
+      expect(JSON.stringify(blocked)).not.toContain(completed.title);
+      const read = captured.requests.pop().request;
+      expect(read).toMatchObject({ kind: "check-agent-access", jobRefs: { setId: "moved-set" } });
+      expect(JSON.stringify(read)).not.toContain(completed.title);
+      captured.denied = false;
+      expect(JSON.stringify(await tool.handler({ jobId: "completed-id" }))).toContain(completed.title);
+    }
   } finally {
     process.argv = previous;
     await rm(root, { recursive: true, force: true });

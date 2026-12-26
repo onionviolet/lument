@@ -1,5 +1,5 @@
 import { aiContextRef, aiPolicyReason, checkAgentRequestPolicy } from "./ai-policy";
-import { courseResources } from "./course-workspace";
+import { requireJobAccess } from "./agent-sources";
 import { handleReadingRequest, readingRequestKinds, type ReadingLocation } from "./agent-reading";
 import { handleStudyFileRequest, studyFileRequestKinds } from "./agent-study-files";
 import type { ReadingImport } from "./reading-intake";
@@ -48,7 +48,15 @@ export function useAgentRequests(
           try {
             if (!workspace) throw new Error("The workspace is unavailable.");
             checkAgentRequestPolicy(workspace, request);
+            const cached = done.get(id);
+            if (cached?.ok) {
+              if ("setId" in cached) requireJobAccess(workspace, { setId: cached.setId, collectionIds: [] });
+              if ("collectionId" in cached) requireJobAccess(workspace, { collectionIds: [cached.collectionId] });
+              if ("collections" in cached && Array.isArray(cached.collections))
+                requireJobAccess(workspace, { collectionIds: cached.collections.map(c => c.id) });
+            }
             if (request.kind === "check-agent-access") {
+              if (request.jobRefs !== undefined) requireJobAccess(workspace, request.jobRefs);
               await deliver(id, { ok: true, kind: "agent-access" });
               continue;
             }
@@ -74,9 +82,10 @@ export function useAgentRequests(
           if (request.kind === "list-collections") {
             await deliver(id, { ok: true, kind: "collections", collections: summarizeCollections({
               ...workspace,
-              questionCollections: workspace.questionCollections?.filter((collection) =>
-                !workspace.courses.some((course) => workspace.coursePolicies?.some((p) => p.id === course.id && p.aiHelp === "not-allowed") &&
-                  courseResources(workspace, course).collections.some((item) => item.id === collection.id))),
+              questionCollections: workspace.questionCollections?.filter(collection => {
+                try { requireJobAccess(workspace, { collectionIds: [collection.id] }); return true; }
+                catch { return false; }
+              }),
             }) });
             continue;
           }

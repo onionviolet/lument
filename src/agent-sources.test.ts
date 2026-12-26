@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { blank, type Course } from "./model";
 import { newItem, saveCollection, type QuestionCollection } from "./assessment";
 import { saveCourseGraph } from "./course-graph";
-import { handleSourceRequest } from "./agent-sources";
+import { handleSourceRequest, requireJobAccess } from "./agent-sources";
 import { handleQuestionDraftRead, prepareQuestionCorrection } from "./agent-question-corrections";
 import { prepareQuestionDraftImport, questionDraftImportSaved } from "./agent-question-drafts";
 import { exportBackup, readBackup } from "./backup";
@@ -184,4 +184,17 @@ it("does not infer a stored unit when legacy objectives have no graph, and prese
   const broken = { ...current, notes: [{ ...w.notes[0], id: "broken", title: "Course structure · course-a", body: "invalid graph", updated: 1 }] };
   expect(() => saveCollection(broken, { ...draft, updated: 1, items: [{ ...q, objectiveId: "legacy", meta: { status: "reviewed", keyOrigin: "learner" } }] })).not.toThrow();
   expect(() => saveCollection(current, { ...draft, updated: 1, items: [{ ...q, objectiveId: "absent" }] })).toThrow(/objective/);
+});
+
+it("rechecks titles of completed jobs against shared sources and current course settings", () => {
+  const { w, q } = fixture();
+  const refs = { collectionIds: ["synthetic"] };
+  w.questionCollections = [{ id: "synthetic", title: "Example", items: [q], updated: 1 } as QuestionCollection];
+  expect(() => requireJobAccess(w, refs)).not.toThrow();
+  const restricted: typeof w = { ...w, coursePolicies: [
+    { id: "course-b", aiHelp: "not-allowed", collected: [], examWindows: [], updated: 0 },
+  ] };
+  expect(() => requireJobAccess(restricted, refs)).toThrow(/policy/);
+  expect(() => requireJobAccess(restricted, { collectionIds: ["removed"] })).toThrow(/unavailable/);
+  expect(() => requireJobAccess(w, refs)).not.toThrow();
 });

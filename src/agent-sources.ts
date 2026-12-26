@@ -135,3 +135,31 @@ export function handleSourceRequest(request: Record<string, unknown>, w: Workspa
     revisionOffset, nextRevisionOffset: revisionOffset + versions.length < source.revisions.length ? revisionOffset + versions.length : null };
 }
 export type SourceReceipt = ReturnType<typeof handleSourceRequest>;
+
+// Check the current library, not the course that happened to be selected when
+// the job started. A collection can also use a source shared by two courses.
+export function requireJobAccess(w: Workspace, refs: unknown) {
+  if (!refs || typeof refs !== "object") throw Error("Missing job references.");
+  const { setId, collectionIds } = refs as { setId?: unknown; collectionIds?: unknown };
+  if (!Array.isArray(collectionIds) || collectionIds.some(id => typeof id !== "string" || !id) ||
+      (setId !== undefined && (typeof setId !== "string" || !setId)))
+    throw Error("Invalid job references.");
+  if (!w.coursePolicies?.some(p => p.aiHelp === "not-allowed")) return;
+  if (typeof setId === "string") {
+    if (!w.sets.some(set => set.id === setId)) throw Error("The job's set is unavailable.");
+    requireAIContext(w, [aiContextRef("card", setId)]);
+  }
+  for (const id of collectionIds) {
+    const live = w.questionCollections?.find(c => c.id === id);
+    const drafts = (w.questionDrafts ?? []).filter(d => d.collectionId === id);
+    if (!live && !drafts.length) throw Error("The job's collection is unavailable.");
+    const owners = w.courses.filter(c => courseResources(w, c).collections.some(x => x.id === id));
+    requireAIContext(w, owners.map(c => aiContextRef("course", c.id)));
+    if (live) requireAIContext(w, live.items.flatMap(questionAIContext));
+    for (const draft of drafts) {
+      if (draft.agentCourseId) requireAIContext(w, [aiContextRef("course", draft.agentCourseId)]);
+      const parsed = JSON.parse(draft.body) as { items: ChoiceItem[] };
+      requireAIContext(w, parsed.items.flatMap(questionAIContext));
+    }
+  }
+}

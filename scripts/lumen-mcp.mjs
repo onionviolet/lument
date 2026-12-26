@@ -89,6 +89,22 @@ async function desktopRequest(kind, fields, signal) {
   }
 }
 
+// Queue files can outlive a course-policy change. Recheck the current owner
+// before returning saved titles, including after reconnect or a completed retry.
+// Only identifiers go to the desktop. Discovery and title-free status stay cheap.
+async function jobResponse(job) {
+  const receipt = job.receipt;
+  if (receipt?.ok && (typeof receipt.title === "string" || receipt.collections?.length)) {
+    const refs = {
+      setId: receipt.setId,
+      collectionIds: receipt.collections?.map(c => c.id) ?? (receipt.collectionId ? [receipt.collectionId] : []),
+    };
+    if (!refs.setId && !refs.collectionIds.length) throw Error("Could not identify the saved job's material.");
+    await authorizeAccess({ jobRefs: refs });
+  }
+  return response(JSON.stringify(job));
+}
+
 async function authorizeAccess(fields, signal) {
   const result = await desktopRequest("check-agent-access", { ...fields, ...(courseId ? { courseId } : {}) }, signal);
   if (!result.ok || result.kind !== "agent-access")
@@ -255,11 +271,11 @@ void serveStdio(() => {
       if (operation === "create") {
         if (!title || !cards || setId !== undefined || expectedUpdated !== undefined)
           return response("To create a set, supply a title and cards. Set IDs and revision guards apply to updates.", true);
-        return response(JSON.stringify(await jobs.enqueue(requestId, "create-set", { ...courseScope, set: { title, description: description ?? "", cards } })));
+        return await jobResponse(await jobs.enqueue(requestId, "create-set", { ...courseScope, set: { title, description: description ?? "", cards } }));
       }
       if (!setId || (title === undefined && description === undefined && !cards))
         return response("To update a set, supply its setId and a title, description, or cards to append.", true);
-      return response(JSON.stringify(await jobs.enqueue(requestId, "update-set", { ...courseScope, setId, title, description, cards, expectedUpdated })));
+      return await jobResponse(await jobs.enqueue(requestId, "update-set", { ...courseScope, setId, title, description, cards, expectedUpdated }));
     } catch (error) { return response(error.message, true); }
   });
   server.registerTool("list_background_jobs", {
@@ -277,7 +293,7 @@ void serveStdio(() => {
     description: "Look up a queued set change, question draft import or correction by its request ID, including after reconnecting to this lesson folder and course.",
     inputSchema: z.object({ jobId }).strict(), annotations: readOnly,
   }, async ({ jobId }) => {
-    try { if (courseId) await authorizeAccess({}); return response(JSON.stringify(await jobs.status(jobId))); }
+    try { if (courseId) await authorizeAccess({}); return await jobResponse(await jobs.status(jobId)); }
     catch (error) { return response(error.message, true); }
   });
   server.registerTool("retry_background_job", {
@@ -285,7 +301,7 @@ void serveStdio(() => {
     inputSchema: z.object({ jobId }).strict(),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, async ({ jobId }) => {
-    try { if (courseId) await authorizeAccess({}); return response(JSON.stringify(await jobs.retry(jobId))); }
+    try { if (courseId) await authorizeAccess({}); return await jobResponse(await jobs.retry(jobId)); }
     catch (error) { return response(error.message, true); }
   });
   server.registerTool("queue_question_draft", {
@@ -296,7 +312,7 @@ void serveStdio(() => {
   }, async ({ requestId, draft }, context) => {
     try {
       if (courseId) await authorizeAccess({}, context?.signal);
-      return response(JSON.stringify(await jobs.enqueue(requestId, "import-question-draft", { ...courseScope, draft })));
+      return await jobResponse(await jobs.enqueue(requestId, "import-question-draft", { ...courseScope, draft }));
     }
     catch (error) { return response(error.message, true); }
   });
@@ -314,7 +330,7 @@ void serveStdio(() => {
       if (!info.isFile() || info.size > 11 * 1024 * 1024)
         return response("The backup must be a file of at most 11 MiB.", true);
       const backup = (await readFile(file)).toString("base64");
-      return response(JSON.stringify(await jobs.enqueue(requestId, "import-backup", { ...courseScope, backup, name: file.split(sep).pop() })));
+      return await jobResponse(await jobs.enqueue(requestId, "import-backup", { ...courseScope, backup, name: file.split(sep).pop() }));
     } catch (error) { return response(error.message, true); }
   });
   server.registerTool("list_question_collections", {
@@ -472,7 +488,7 @@ void serveStdio(() => {
       inputSchema: z.object({ requestId: jobId, draftId: z.string().min(1).max(8192), itemId: z.string().min(1).max(8192),
         expectedQuestion: z.record(z.string(), z.unknown()), question: z.record(z.string(), z.unknown()) }).strict(), annotations: mutate,
     }, async ({ requestId, ...fields }) => {
-      try { await authorizeAccess({}); return response(JSON.stringify(await jobs.enqueue(requestId, "correct-question-draft", { ...fields, courseId }))); }
+      try { await authorizeAccess({}); return await jobResponse(await jobs.enqueue(requestId, "correct-question-draft", { ...fields, courseId })); }
       catch (error) { return response(error.message, true); }
     });
     server.registerTool("list_course_sources", {
