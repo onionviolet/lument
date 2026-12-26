@@ -1,3 +1,4 @@
+import type { Refusable } from "./useWorkspace";
 import { studyableCard } from "./engine";
 import { useEffect, useState } from "react";
 import type { Workspace, Session } from "./model";
@@ -15,7 +16,7 @@ function readBrowse(): Browse {
   return { query: "", expanded: {}, anchor: "" };
 }
 export default function StudyDecks({ w, change, start, resumeSession, openSource, readCitation, openCourse, manage, add }: {
-  w: Workspace; change: (w: Workspace) => void; start: (s: Session) => void; resumeSession: (id: string) => void;
+  w: Workspace; change: (w: Workspace) => Refusable; start: (s: Session) => void; resumeSession: (id: string) => void;
   openSource: (id: string, revision?: string, page?: number) => void;
   readCitation?: import("react").ComponentProps<typeof QuizRunner>["readCitation"];
   openCourse: (id: string) => void; manage: () => void; add: () => void;
@@ -40,7 +41,7 @@ export default function StudyDecks({ w, change, start, resumeSession, openSource
       const resume = [...(w.assessmentRuns || [])].reverse().find(r => r.collectionId === c.id && r.mode === "practice" && r.submitted === undefined);
       return { id: "questions-" + c.id, title: c.title, type: "Questions", count: `${items.length} ready questions`, resume: !!resume,
         group: deckGroup(w, c.title, undefined, items.flatMap(q => q.objectiveId ? [q.objectiveId] : [])), disabled: !!test,
-        launch: () => { if (resume) setRunId(resume.id); else { const next = startRun(w, c, "practice", keepCaseItems(items)); change(next); setRunId(next.assessmentRuns!.at(-1)!.id); } }, action: "Practice" };
+        launch: () => { if (resume) setRunId(resume.id); else { const next = startRun(w, c, "practice", keepCaseItems(items)); if (change(next) !== false) setRunId(next.assessmentRuns!.at(-1)!.id); } }, action: "Practice" };
     }),
     ...w.sets.filter(s => !s.archived && s.cards.some(studyableCard)).map(s => {
       const resume = [...w.sessions].reverse().find(r => !r.done && r.questions.length && r.setIds.length === 1 && r.setIds[0] === s.id);

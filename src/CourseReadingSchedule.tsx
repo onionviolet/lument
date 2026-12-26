@@ -1,4 +1,4 @@
-import { assignmentKey, type OpenSource } from "./reading-intake";
+import { assignmentKey, readingStart, type OpenSource } from "./reading-intake";
 import { readPdfResume } from "./pdf-resume";
 import { ReadingProgress } from "./ReadingProgress";
 import { useState } from "react";
@@ -100,6 +100,7 @@ export function CourseReadingSchedule({
       source && revision && pageCount
         ? readPdfResume(courseId, source.id, revision.id, pageCount, selection.assignmentId)
         : undefined;
+    const start = readingStart(item, pageCount ?? 0);
     return (
       <li key={readingItemKey(item)}>
         <div>
@@ -113,7 +114,7 @@ export function CourseReadingSchedule({
               disabled={!revision && !note}
               onClick={() => {
                 if (source && revision)
-                  read(source.id, revision.id, resume?.page ?? item.page, selection);
+                  read(source.id, revision.id, resume?.page ?? start, selection);
                 if (note) openNote(note);
               }}
             >
@@ -134,11 +135,11 @@ export function CourseReadingSchedule({
               >
                 Resume at PDF p. {resume.page}
               </button>
-              {resume.page !== (item.page ?? 1) && (
+              {resume.page !== (start ?? 1) && (
                 <button
                   className="quiet"
                   onClick={() =>
-                    read(source.id, revision.id, item.page ?? 1, selection)
+                    read(source.id, revision.id, start ?? 1, selection)
                   }
                 >
                   Start of assignment

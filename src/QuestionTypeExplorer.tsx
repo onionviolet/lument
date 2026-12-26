@@ -1,3 +1,4 @@
+import type { Refusable } from "./useWorkspace";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { activeTest, NREMT_DOMAINS, startRun, type ChoiceFormat } from "./assessment";
 import { buildPractice, originsOf, pool } from "./emt";
@@ -79,7 +80,7 @@ export function QuestionTypeExplorer({ w, courseId, returnFormat, change, openRu
   w: Workspace;
   courseId?: string;
   returnFormat?: Format;
-  change: (next: Workspace) => void;
+  change: (next: Workspace) => Refusable;
   openRun: (id: string) => void;
 }) {
   const scope = courseId ? `course:${courseId}` : "emt";
@@ -133,7 +134,7 @@ export function QuestionTypeExplorer({ w, courseId, returnFormat, change, openRu
       const time = Date.now();
       const next = startRun(w, { id: collectionId, title: FORMATS[place.format].label, items, updated: time },
         "practice", items, 0, time, { origins: originsOf(built.items), profile: built.profile });
-      change(next);
+      if (change(next) === false) return;
       openRun(next.assessmentRuns!.at(-1)!.id);
     } catch (error) {
       setError((error as Error).message);

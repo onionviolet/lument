@@ -17,6 +17,7 @@ import { activeTest, type QuestionSource } from "./assessment";
 import type { useWorkspace } from "./useWorkspace";
 import { CourseGuide, hasCourseGuide } from "./StudyGuides";
 import { newSet, newCard, type Workspace, type SetData, type Course, type Note, type Session, type Page, type Mode, type ContextItem, type AIAction } from "./model";
+import { aiPolicyReason } from "./ai-policy";
 import { Sources, CourseHome, Courses, ActivityPage, QuizHub, AIWorkspace } from "./pages";
 import Today from "./TodayPage";
 import { requestProfileEdit } from "./ExamProfiles";
@@ -73,6 +74,7 @@ export type QuizPageProps = {
   setAIFormat: Setter<string>;
   setAITarget: Setter<"course" | "nremt-emt">;
   setAIArtifact: Setter<string>;
+  withAI: (run: () => void) => void;
 };
 
 export type AIPageProps = {
@@ -91,6 +93,7 @@ export type AIPageProps = {
   aiFormat: string;
   aiTarget: "course" | "nremt-emt";
   aiAction: AIAction | undefined;
+  withAI: (run: () => void) => void;
 };
 
 export type SourcesPageProps = {
@@ -99,7 +102,7 @@ export type SourcesPageProps = {
   studyFileRevisionId: string | undefined;
   setStudyFileId: Setter<string | undefined>;
   openSource: OpenSource;
-  mutate: Workspaceish["mutate"];
+  act: Workspaceish["act"];
   mutateLatest: Workspaceish["mutateLatest"];
   external: Workspaceish["external"];
   openSet: (s: SetData) => void;
@@ -144,6 +147,7 @@ export type CoursesPageProps = {
   setGuideBlock: Setter<string | undefined>;
   setQuizRunId: Setter<string | undefined>;
   setQuizItemId: Setter<string | undefined>;
+  act: Workspaceish["act"];
   mutate: Workspaceish["mutate"];
   record: Workspaceish["record"];
   toggleCoursePin: (course: Course) => void;
@@ -167,6 +171,7 @@ export type CoursesPageProps = {
   setAIFormat: Setter<string>;
   setAITarget: Setter<"course" | "nremt-emt">;
   setAIArtifact: Setter<string>;
+  withAI: (run: () => void) => void;
   go: (p: Page) => void;
   setup: (m: Mode, setId?: string) => void;
   ss: Setter<string>;
@@ -205,7 +210,7 @@ export function SourcesPage(p: SourcesPageProps) {
     studyFileRevisionId,
     setStudyFileId,
     openSource,
-    mutate,
+    act,
     mutateLatest,
     external,
     openSet,
@@ -239,7 +244,7 @@ export function SourcesPage(p: SourcesPageProps) {
   return (
     <>
     {studyFileId && w.studyFiles?.find((file) => file.id === studyFileId) ? (
-      <SavedStudyFileView
+      <SavedStudyFileView open={openStudyFile}
         key={[studyFileId, studyFileRevisionId].join("/")}
         file={w.studyFiles.find((file) => file.id === studyFileId)!}
         w={w}
@@ -287,8 +292,7 @@ export function SourcesPage(p: SourcesPageProps) {
         go("questions");
       }}
       selected={sourceId}
-      change={mutate}
-      changeLatest={mutateLatest}
+      act={act}
       open={openSource}
       notify={notify}
       createCards={(n) => {
@@ -305,13 +309,11 @@ export function SourcesPage(p: SourcesPageProps) {
             sourcePage: n.sourcePage,
           },
         ];
-        mutate({
-          ...w,
-          sets: [...w.sets, s],
-          notes: w.notes.some((x) => x.id === n.id)
-            ? w.notes.map((x) => (x.id === n.id ? n : x))
-            : [...w.notes, n],
-        });
+        act((current) => ({
+          ...current,
+          sets: [...current.sets, s],
+          notes: current.notes.some((x) => x.id === n.id) ? current.notes : [...current.notes, n],
+        }), { undo: "separate" });
         ss(s.id);
         go("editor");
       }}
@@ -335,6 +337,7 @@ export function CoursesPage(p: CoursesPageProps) {
     setGuideBlock,
     setQuizRunId,
     setQuizItemId,
+    act,
     mutate,
     record,
     toggleCoursePin,
@@ -358,6 +361,7 @@ export function CoursesPage(p: CoursesPageProps) {
     setAIFormat,
     setAITarget,
     setAIArtifact,
+    withAI,
     go,
     setup,
     ss,
@@ -372,6 +376,7 @@ export function CoursesPage(p: CoursesPageProps) {
     courseId && w.courses.find((c) => c.id === courseId) ? (
       <CourseHome
         key={courseId}
+        act={act}
         w={w}
         course={w.courses.find((c) => c.id === courseId)!}
         tab={quizRunId ? "Quizzes" : guideId ? "Guide" : navigation.tabs[courseId] || "Overview"}
@@ -432,19 +437,19 @@ export function CoursesPage(p: CoursesPageProps) {
         onDelete={deleteCourse}
         change={mutate}
         recordPractice={record}
-        generatePractice={(source, objective) => {
+        generatePractice={(source, objective) => withAI(() => {
           setAISeed([source]);
           setAIChapter("");
           setAIObjective(objective);
           setAIBatch(""); setAIFormat("both"); setAITarget("course");
           setAIArtifact("");
           go("ai");
-        }}
-        generateIntake={(sources, request, format, target) => {
+        })}
+        generateIntake={(sources, request, format, target) => withAI(() => {
           setAISeed(sources); setAIChapter(""); setAIObjective("");
           setAIBatch(request); setAIFormat(format); setAITarget(target);
           setAIArtifact(""); go("ai");
-        }}
+        })}
         study={(s) => setup("Learn", s.id)}
         openSet={(s) => { ss(s.id); go("set"); }}
         resume={resumeStudy}
@@ -463,13 +468,13 @@ export function CoursesPage(p: CoursesPageProps) {
       >
         <Courses
           embedded
+          act={act}
           w={w}
           selected={courseId}
           assist={assist}
           change={(next) => {
             // Recorded course evidence must not be erased by an earlier snapshot.
-            if (next.evidence !== w.evidence) record(next);
-            else mutate(next);
+            return next.evidence !== w.evidence ? record(next) : mutate(next);
           }}
           open={openCourse}
           read={openSource}
@@ -478,13 +483,13 @@ export function CoursesPage(p: CoursesPageProps) {
       </CourseHome>
     ) : (
       <Courses
+        act={act}
         w={w}
         selected={courseId}
         assist={assist}
         change={(next) => {
           // Recorded course evidence must not be erased by an earlier snapshot.
-          if (next.evidence !== w.evidence) record(next);
-          else mutate(next);
+          return next.evidence !== w.evidence ? record(next) : mutate(next);
         }}
         open={openCourse}
         read={openSource}
@@ -567,7 +572,7 @@ export function HomePage(p: HomePageProps) {
       resumeStudy={resumeStudy} resumeQuiz={openQuizRun}
       review={(setId) => startReview("home", setId)}
       reviewQuestions={startQuestionReview}
-      resumeLesson={resumeLesson} openLibrary={() => openPage("sources")}
+      resumeLesson={resumeLesson} openLibrary={() => openPage("sources")} openFileStudy={() => openPage("file-study")}
       openPracticeQuestions={() => openPage("quiz")} startMixedQuestions={startMixedQuestions}
       browse={() => openPage("sets")} add={() => beginCapture()} openGuide={openGuideAt}
       folderNotices={w.courses.filter((c) => folderNotices[c.id]).map((course) => ({ course, count: folderNotices[course.id].length }))}
@@ -610,6 +615,7 @@ export function QuizPage(p: QuizPageProps) {
     setAIFormat,
     setAITarget,
     setAIArtifact,
+    withAI,
   } = p;
   return (
     <QuizHub
@@ -628,14 +634,14 @@ export function QuizPage(p: QuizPageProps) {
       openCourse={(id) => { openCourse(id); setNavigation((n) => ({ ...n, tabs: { ...n.tabs, [id]: "Quizzes" } })); }}
       browseSets={() => { sScope("all"); go("sets"); }}
       notify={notify}
-      generateChapter={(chapter, source, objective) => {
+      generateChapter={(chapter, source, objective) => withAI(() => {
         setAISeed([source]);
         setAIChapter(String(chapter));
         setAIObjective(objective || "");
         setAIBatch(""); setAIFormat("both"); setAITarget("course");
         setAIArtifact("");
         go("ai");
-      }}
+      })}
     />
   );
 }
@@ -657,6 +663,7 @@ export function AIPage(p: AIPageProps) {
     aiFormat,
     aiTarget,
     aiAction,
+    withAI,
   } = p;
   return (
     <AIWorkspace
@@ -664,10 +671,10 @@ export function AIPage(p: AIPageProps) {
       w={w}
       change={mutate}
       saveArtifact={(a) =>
-        update((current) => ({
+        update((current) => aiPolicyReason(current, a.context) ? current : {
           ...current,
           artifacts: [...(current.artifacts || []), a],
-        }))
+        })
       }
       seed={aiSeed}
       initialArtifact={aiArtifact}
@@ -684,6 +691,7 @@ export function AIPage(p: AIPageProps) {
       openCourse={openCourse}
       openQuestions={() => go("questions")}
       openSettings={() => go("settings")}
+      withAI={withAI}
     />
   );
 }

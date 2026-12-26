@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
-const demo = () => ({}) as Record<string, unknown> as never;
+import { blank } from "./model";
+const demo = () => blank();
 import { backupJob, canDownloadBackupInstead, downloadCompleteBackup, type BackupDeps } from "./backup-now";
 import { quizInProgress } from "./quiz-chrome";
 
@@ -10,6 +11,8 @@ const deps = (saved: "saved" | "dismissed", missing: string[] = []) => {
     exportBackup: vi.fn(async (..._args: unknown[]) => ({ name: "lumen-backup.lumen.zip", blob: new Blob(["x"]), missing })),
     save: vi.fn(async (..._args: unknown[]): Promise<"saved" | "dismissed"> => saved),
     recordBackup: vi.fn(),
+    confirmed: vi.fn(() => true),
+    isLatest: vi.fn(async () => true),
   };
   return { d, typed: d as unknown as BackupDeps };
 };
@@ -44,10 +47,24 @@ describe("downloadCompleteBackup", () => {
     expect(d.recordBackup).not.toHaveBeenCalled();
     expect(backupJob.getState()).toMatchObject({ phase: "cancelled", message: expect.stringContaining("No new backup was recorded") });
   });
+  it("doesn't count a browser download, which may have been cancelled", async () => {
+    const { d, typed } = deps("saved"); d.confirmed.mockReturnValue(false);
+    await downloadCompleteBackup(demo(), typed);
+    expect(d.recordBackup).toHaveBeenCalledWith([], "unconfirmed");
+    expect(backupJob.getState()).toMatchObject({ phase: "done", message: expect.stringMatching(/^Download started\. Lumen can't tell whether the file was kept, so check your Downloads folder\./) });
+    expect(JSON.stringify(backupJob.getState())).not.toMatch(/with all media/);
+  });
+  it("doesn't count a backup from a window that may not have the newest work", async () => {
+    const { d, typed } = deps("saved"); d.isLatest.mockResolvedValue(false);
+    await downloadCompleteBackup(demo(), typed);
+    expect(d.recordBackup).not.toHaveBeenCalled();
+    expect(backupJob.getState()).toMatchObject({ message: expect.stringMatching(/another window has saved since.*Reload this window/) });
+    expect(JSON.stringify(backupJob.getState())).not.toMatch(/with all media/);
+  });
   it("reports missing media", async () => {
     const { typed } = deps("saved", ["a", "b"]);
     await downloadCompleteBackup(demo(), typed);
-    expect(backupJob.getState()).toMatchObject({ phase: "done", message: expect.stringContaining("2 media files") });
+    expect(backupJob.getState()).toMatchObject({ phase: "done", message: expect.stringContaining("2 files could not be included") });
   });
   it("a write failure says what failed, records nothing and keeps the packed file for Download instead", async () => {
     const { d, typed } = deps("saved");

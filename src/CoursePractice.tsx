@@ -1,3 +1,4 @@
+import type { Refusable } from "./useWorkspace";
 import { QuestionTypeExplorer, typePracticeScope } from "./QuestionTypeExplorer";
 import { useMemo, useState } from "react";
 import type { Course, ContextItem, Workspace } from "./model";
@@ -11,7 +12,7 @@ import { matchesPracticeHistory, practiceProgress, type PracticeSelection } from
 import { objectivePracticePlan, startObjectivePracticePlan } from "./objective-practice-plan";
 
 export function CoursePractice({ w, course, change, read, readCitation, generate, runId: routedRunId, reviewItemId, onRunChange }: {
-  w: Workspace; course: Course; change: (w: Workspace) => void;
+  w: Workspace; course: Course; change: (w: Workspace) => Refusable;
   read: (id: string, revision?: string, page?: number) => void;
   readCitation?: import("react").ComponentProps<typeof QuizRunner>["readCitation"];
   generate: (source: ContextItem, objective: string) => void;
@@ -78,7 +79,7 @@ export function CoursePractice({ w, course, change, read, readCitation, generate
         <p>{recommendation.count} reviewed linked {recommendation.count === 1 ? "question" : "questions"}. Explanations follow each checked answer.</p>
         <button className="primary" disabled={!!test} onClick={() => act(() => {
           const next = startObjectivePracticePlan(w, course);
-          change(next); setRunId(next.assessmentRuns!.at(-1)!.id);
+          if (change(next) === false) return; setRunId(next.assessmentRuns!.at(-1)!.id);
         })}>Start recommended practice ({recommendation.count})</button>
       </> : <p className="muted small">Choose an objective below to inspect or review its question links.</p>}
     </section>}
@@ -139,7 +140,7 @@ export function CoursePractice({ w, course, change, read, readCitation, generate
         const items = courseSessionItems(w, practiceItems, setup.length, setup.shuffle);
         if (!items.length) throw new Error("Choose a valid session size and matching reviewed questions.");
         const next = startRun(w, { id: `course-practice:${course.id}`, title: `${course.title} · ${objective.title}`, items: items.map((p) => p.q), updated: Date.now() }, "practice", items.map((p) => p.q), 0, Date.now(), { origins: originsOf(items) });
-        change(next); setRunId(next.assessmentRuns!.at(-1)!.id);
+        if (change(next) === false) return; setRunId(next.assessmentRuns!.at(-1)!.id);
       })}>Practice reviewed questions ({preview.length})</button>{" "}
       <button disabled={!objective.current || !!test} onClick={() => {
         if (!objective.source || !objective.revision) return;

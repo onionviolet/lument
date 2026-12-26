@@ -4,7 +4,7 @@ import { exportBackup, readBackup } from "./backup";
 import { demo } from "./demo";
 import { externalize } from "./media";
 import type { Source } from "./model";
-import { decideReadingImport, importReadingItem, scheduledReading, setReadingDone, type ReadingImport } from "./reading-intake";
+import { decideReadingImport, importReadingItem, scheduledReading, readingStart, setReadingDone, type ReadingImport } from "./reading-intake";
 
 const original = "data:application/pdf;base64," + btoa("%PDF synthetic");
 const pages = ["first", "second", "third", "fourth"].map((text, index) => ({ number: index + 1, text }));
@@ -70,4 +70,13 @@ it("backs up a pending import and its original, and preserves the decline receip
   expect(declined.readingImports?.[0]).toEqual({
     id: draft.id, fingerprint: draft.fingerprint, courseId: draft.courseId, status: "declined",
   });
+});
+
+it("starts a reading on its own start page, else on the first assigned page, else says nothing", () => {
+  const item = (scope: string, page?: number) => ({ kind: "source" as const, target: "s", title: "t", scope, ...(page ? { page } : {}) });
+  expect(readingStart(item("PDF pp. 7-9, 3"), 18)).toBe(7);
+  expect(readingStart(item("PDF pp. 7-9", 8), 18)).toBe(8);
+  expect(readingStart(item("pp. 2-6"), 18)).toBeUndefined();
+  expect(readingStart(item("All"), 18)).toBeUndefined();
+  expect(readingStart(item("PDF pp. 7-90"), 18)).toBeUndefined();
 });

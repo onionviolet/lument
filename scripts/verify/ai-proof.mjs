@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { mkdir, writeFile, rm, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { openSidebarPage } from "./sidebar-nav.mjs";
+import { useAI } from "./use-ai.mjs";
 const LUMEN_ORIGIN = (process.env.LUMEN_URL || "http://127.0.0.1:5181").replace(
   /\/$/,
   "",
@@ -163,7 +164,7 @@ try {
   await page.goto(`${LUMEN_ORIGIN}/`);
   await saved();
   await nav("Settings & backup");
-  await page.getByLabel("Enable AI assistance").check();
+  await useAI(page);
   await page
     .getByRole("button", { name: "Configure Local model", exact: true })
     .click();

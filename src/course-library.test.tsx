@@ -32,7 +32,7 @@ describe("note-first library", () => {
     const html = renderToStaticMarkup(
       <Sources
         w={w}
-        change={() => {}}
+        act={() => undefined}
         open={() => {}}
         notify={() => {}}
         createCards={() => {}}

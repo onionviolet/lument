@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { MODEL_ANSWER_MAX, readModelState, suggestedMark, toggleModelPart, revealModelAnswer } from "./guide";
 import { inline, type ModelAnswer } from "./study-sheet";
+import { useFollowSaved } from "./typing";
 
 /**
  * SG5 short answer: write an answer, reveal the model answer, tick the required parts the
@@ -28,6 +29,7 @@ export function ModelAnswerWidget({
 }) {
   const st = readModelState(model, saved);
   const [text, setText] = useState(draft);
+  useFollowSaved(draft, text, () => setText(draft));
   const dirty = useRef(false);
   const latest = useRef({ text, onDraft });
   latest.current = { text, onDraft };

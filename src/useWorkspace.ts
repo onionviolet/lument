@@ -1,9 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { STALE } from "./db";
 import { blank, type Session, type Workspace } from "./model";
 import { demo } from "./demo";
-import { loadOrSeed, save } from "./storage";
+import { createLibrary, type LibraryView } from "./library-store";
+import { readsOnly, whenFree } from "./owner";
+import { slowJobsRunning } from "./slow-jobs";
+import { load, loadOrSeed, save } from "./storage";
 import { withSession } from "./engine";
 import { expireTrash } from "./trash";
+import { onLeaving } from "./quit";
+import { handInTyping } from "./typing";
 
 // Evaluate fallible transforms before React schedules a render. Callers can
 // catch validation errors, and failed changes never alter undo or current state.
@@ -20,149 +26,82 @@ export function applyLatestWorkspace(
   commit(next, previous);
 }
 
-// One owner for workspace state: loading, debounced persistence, and the undo rule.
-// Undo holds one snapshot per burst of edits. Anything that records learning
-// evidence (attempts, assessment events, course evidence) clears it, so an older
-// snapshot can never erase evidence.
-export function useWorkspace(onLoaded?: (w: Workspace) => void) {
-  const [w, setW] = useState<Workspace | null>(null),
-    [undo, setUndo] = useState<Workspace | null>(null),
-    [status, setStatus] = useState("Opening local workspace…"),
-    [storageError, setStorageError] = useState("");
-  const skipInitialSave = useRef(true),
-    ready = useRef(false),
-    pending = useRef(false),
-    seq = useRef(0),
-    chain = useRef(Promise.resolve()),
-    latest = useRef<Workspace | null>(null),
-    lastMutate = useRef(0),
-    loaded = useRef(onLoaded);
-  const replace = (next: Workspace) => {
-    latest.current = next;
-    setW(next);
-  };
+/** What a screen gets back from handing over a whole library. False: it was refused, and a message says why, so the screen must not move on. */
+export type Refusable = number | boolean | undefined | void;
+export type Act = ReturnType<typeof createLibrary>["act"];
+const opening: LibraryView = { w: null, undo: null, undoId: undefined, status: "Opening local workspace…", storageError: "", stopped: false };
+
+/**
+ * The app's and the course desk's hold on the library. `library-store.ts` owns changing, saving and Undo.
+ * `mutate` and `record` are for screens that still hand over a whole library. `act` is for the ones that hand over
+ * one action, applied to the newest library.
+ */
+export function useWorkspace(onLoaded?: (w: Workspace) => void, { say, seed = true }: { say?: (message: string) => void; seed?: boolean } = {}) {
+  const [view, setView] = useState(opening), [missing, setMissing] = useState(false), [free, setFree] = useState(false);
+  const loaded = useRef(onLoaded), tell = useRef(say);
   loaded.current = onLoaded;
+  tell.current = say;
+  const [library] = useState(() => createLibrary({ save, show: setView, say: (m) => tell.current?.(m), behind: (e) => (e as Error)?.message === STALE }));
   useEffect(() => {
     let live = true;
-    loadOrSeed(demo)
-      .then((loadedState) => {
+    (seed ? loadOrSeed(readsOnly() ? blank : demo) : load())
+      .then((state) => {
         if (!live) return;
+        if (!state) return setMissing(true);
         // Recently deleted entries past their time leave now; the next save removes them.
-        const state = expireTrash(loadedState);
-        ready.current = true;
-        replace(state);
-        loaded.current?.(state);
-        setStatus("Saved on this device");
+        const w = expireTrash(state);
+        library.start(w);
+        loaded.current?.(w);
       })
       .catch((e) => {
-        if (!live) return;
-        replace(blank());
-        ready.current = true;
-        setStorageError((e as Error).message);
-        setStatus("Storage unavailable");
+        if (live) library.start(blank(), (e as Error).message);
       });
     return () => {
       live = false;
     };
   }, []);
-  const persist = useCallback((state: Workspace) => {
-    const n = ++seq.current;
-    pending.current = true;
-    setStatus("Saving…");
-    chain.current = chain.current
-      .catch(() => {})
-      .then(() => save(state))
-      .then(() => {
-        if (n === seq.current && latest.current === state) {
-          pending.current = false;
-          setStorageError("");
-          setStatus("Saved on this device");
-        }
-      })
-      .catch((e) => {
-        if (n === seq.current && latest.current === state) {
-          setStorageError((e as Error).message);
-          setStatus("Not saved · draft kept in this tab");
-        }
-      });
-  }, []);
+  useEffect(() => readsOnly() ? whenFree(() => setFree(true)) : undefined, []);
   useEffect(() => {
-    if (!w || !ready.current) return;
-    if (skipInitialSave.current) {
-      skipInitialSave.current = false;
-      return;
-    }
-    const t = setTimeout(() => persist(w), 250);
-    pending.current = true;
-    setStatus("Saving…");
-    return () => clearTimeout(t);
-  }, [w, persist]);
-  useEffect(() => {
-    const before = (e: BeforeUnloadEvent) => {
-      if (pending.current) {
-        e.preventDefault();
-        e.returnValue = "Changes have not finished saving.";
-      }
+    const look = (first: boolean) => {
+      if (first) handInTyping();
+      if (first && library.unsaved()) void library.write();
+      const slow = slowJobsRunning();
+      return { clear: !library.unsaved() && !slow, failed: library.view().storageError, lost: [library.lost(), slow ? "a file that is still being read or stored" : ""].filter(Boolean).join(", and ") };
     };
+    const before = (e: BeforeUnloadEvent) => {
+      if (look(true).clear) return;
+      e.preventDefault();
+      e.returnValue = "Changes have not finished saving.";
+    };
+    const stop = onLeaving(look);
     window.addEventListener("beforeunload", before);
-    return () => window.removeEventListener("beforeunload", before);
+    return () => { stop(); window.removeEventListener("beforeunload", before); };
   }, []);
-  // An undoable edit. Edits within 1.5 s share one snapshot.
+  const { w } = view;
+  /** An undoable edit from a screen that hands over a whole library. Edits of the same thing within 1.5 s share one Undo. */
   const mutate = (next: Workspace, separateUndo = false) => {
-    const now = Date.now();
-    if (w && (separateUndo || !undo || now - lastMutate.current > 1500)) setUndo(w);
-    lastMutate.current = now;
-    replace(next);
+    if (!w) return false;
+    const { went, undoId } = library.fromScreen(w, next, { undo: separateUndo ? "separate" : "join" });
+    return went ? undoId : false;
   };
-  // A change that records evidence. It cannot be undone, and older snapshots are dropped.
-  const record = (next: Workspace) => {
-    setUndo(null);
-    replace(next);
+  /** A change that records evidence. It cannot be undone, and an earlier Undo goes too. False when it was refused. */
+  const record = (next: Workspace, immediate = false) => !!w && library.fromScreen(w, next, { undo: "end", now: immediate }).went;
+  /** An undoable edit of the newest library. Gives back its Undo step. */
+  const mutateLatest = (fn: (current: Workspace) => Workspace, separateUndo = true) => library.change(fn, { undo: separateUndo ? "separate" : "join" });
+  /** A change from outside the editor, such as a set another app created. Undo is cleared. */
+  const external = (fn: (current: Workspace) => Workspace, immediate = false) => { library.change(fn, { undo: "end", now: immediate }); };
+  /** A change that isn't undoable itself and leaves the last Undo alone. */
+  const update = (fn: (current: Workspace) => Workspace) => { if (!readsOnly()) library.change(fn, { undo: "leave" }); };
+  /** A switch the learner flips. It isn't an edit, so the Undo of the edit before it stays. False when it was refused. */
+  const choose = (fn: (current: Workspace) => Workspace) => {
+    const before = library.view().w;
+    library.change(fn, { undo: "leave" });
+    return library.view().w !== before;
   };
-  // An undoable edit computed from the latest state, for changes that wait on the
-  // learner (a confirmation) and must not overwrite anything saved meanwhile.
-  const mutateLatest = (fn: (current: Workspace) => Workspace, separateUndo = true) => {
-    applyLatestWorkspace(latest, fn, (next, previous) => {
-      const now = Date.now();
-      if (separateUndo || !undo || now - lastMutate.current > 1500) setUndo(previous);
-      lastMutate.current = now;
-      setW(next);
-    });
-  };
-  // Apply a change from outside the editor, such as an agent-created set, to the
-  // latest state. Undo is cleared so an older snapshot cannot erase it.
-  const external = (fn: (current: Workspace) => Workspace) => {
-    applyLatestWorkspace(latest, fn, (next) => {
-      setUndo(null);
-      setW(next);
-    });
-  };
-  // Apply a change to the latest state without touching undo (async results).
-  const update = (fn: (current: Workspace) => Workspace) =>
-    applyLatestWorkspace(latest, fn, (next) => setW(next));
   const changeSession = (s: Session) => {
     // A recorded or corrected attempt is evidence; draft responses and navigation are not.
-    if (w?.sessions.find((x) => x.id === s.id)?.attempts !== s.attempts)
-      setUndo(null);
-    update((current) => withSession(current, s));
+    const evidence = library.view().w?.sessions.find((x) => x.id === s.id)?.attempts !== s.attempts;
+    library.change((current) => withSession(current, s), { undo: evidence ? "end" : "leave" });
   };
-  const revert = () => {
-    if (!undo) return;
-    replace(undo);
-    setUndo(null);
-  };
-  return {
-    w,
-    undo,
-    status,
-    storageError,
-    mutate,
-    record,
-    update,
-    mutateLatest,
-    external,
-    changeSession,
-    revert,
-    persist,
-  };
+  return { ...view, missing, readOnly: readsOnly(), free, mutate, record, update, mutateLatest, choose, external, act: library.act, changeSession, revert: library.revert, persist: () => void library.write() };
 }

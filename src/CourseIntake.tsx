@@ -1,3 +1,4 @@
+import type { Refusable } from "./useWorkspace";
 import { draftFormats } from "./formats";
 import { useState } from "react";
 import type { ContextItem, Course, Workspace } from "./model";
@@ -21,7 +22,7 @@ export function CourseIntake({
 }: {
   w: Workspace;
   course: Course;
-  change: (w: Workspace) => void;
+  change: (w: Workspace) => Refusable;
   generate: (
     sources: ContextItem[],
     request: string,
@@ -230,7 +231,7 @@ export function CourseIntake({
                   plan,
                   chosenObjectives,
                 );
-                change(result.workspace);
+                if (change(result.workspace) === false) return;
                 const next = planCourseIntake(
                   result.workspace,
                   course,

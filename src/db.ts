@@ -1,12 +1,17 @@
 import type { ReadingImport } from "./reading-intake";
 import type { StudyFileProposal } from "./study-files";
 import type { SetData, Workspace } from "./model";
+import { READS_ONLY, readsOnly } from "./owner";
+import { readZip } from "./zip";
 import type { QuestionCollection, QuestionDraft } from "./assessment";
 import {
   externalize,
   blobToRef,
   dataUrlBytes,
   isDataUrl,
+  mediaRefs,
+  refHash,
+  sha256,
   type StoredBlob,
 } from "./media";
 
@@ -30,6 +35,7 @@ const KINDS: {
   { field: "folders", store: "objects", prefix: "folder", key: (x) => x.id },
   { field: "sources", store: "objects", prefix: "source", key: (x) => x.id },
   { field: "notes", store: "objects", prefix: "note", key: (x) => x.id },
+  { field: "fileCourses", store: "objects", prefix: "file-course", key: (x) => x.id, optional: true },
   { field: "studyFiles", store: "objects", prefix: "study-file", key: (x) => x.id, optional: true },
   { field: "studyFileProposals", store: "objects", prefix: "study-file-proposal", key: (x) => x.id, optional: true },
   { field: "courses", store: "objects", prefix: "course", key: (x) => x.id },
@@ -92,6 +98,9 @@ const KINDS: {
   },
 ];
 
+/** How each list tells its records apart. */
+export const RECORD_KEYS: ReadonlyMap<string, (x: any) => string> = new Map(KINDS.map((k) => [k.field, k.key]));
+
 let db: IDBDatabase | undefined;
 let generation = 0;
 let lastSaved: Workspace | null = null;
@@ -136,11 +145,12 @@ let v1db: IDBDatabase | undefined;
 let v1generation = 0;
 async function openV1(create: boolean) {
   if (v1db) return v1db;
+  let absent = false;
   return new Promise<IDBDatabase | undefined>((resolve, reject) => {
     const r = indexedDB.open(V1_DB, 1);
     r.onupgradeneeded = (e) => {
       // Opening must not create an empty v1 database just to look for one.
-      if (e.oldVersion === 0 && !create) r.transaction!.abort();
+      if (e.oldVersion === 0 && !create) { absent = true; r.transaction!.abort(); }
       else r.result.createObjectStore("workspace");
     };
     r.onsuccess = () => {
@@ -149,7 +159,8 @@ async function openV1(create: boolean) {
       resolve(v1db);
     };
     r.onerror = (e) => {
-      if (!create) {
+      // Any other failure means there may be a library here that can't be read right now.
+      if (absent) {
         e.preventDefault();
         resolve(undefined);
       } else reject(r.error);
@@ -176,31 +187,48 @@ async function saveV1(w: Workspace) {
   const tx = d!.transaction("workspace", "readwrite"),
     store = tx.objectStore("workspace");
   const g = store.get("generation");
+  let stale = false;
   g.onsuccess = () => {
-    if ((g.result || 0) !== v1generation) return tx.abort();
+    if ((g.result || 0) !== v1generation) { stale = true; return tx.abort(); }
     store.put(w, "data");
     store.put(v1generation + 1, "generation");
   };
-  await done(
-    tx,
-    () =>
-      new Error(
-        "Another tab changed this workspace. Export your draft before reloading.",
-      ),
-  );
+  await done(tx, () => (stale ? new Error(STALE) : undefined));
   v1generation++;
 }
-// Old builds compare this key before every save; a value they never wrote makes
-// their next save abort instead of diverging from v2.
-const MOVED_GENERATION = -2;
-async function guardV1() {
+/** Whether the old storage still takes saves. A finished move closed it, and `movedTo` says so. */
+async function v1Open() {
   const d = await openV1(false);
-  if (!d) return;
-  const tx = d.transaction("workspace", "readwrite"),
-    store = tx.objectStore("workspace");
-  store.put(MOVED_GENERATION, "generation");
-  store.put(V2_DB, "movedTo");
+  if (!d) return false;
+  const tx = d.transaction("workspace", "readonly"), s = tx.objectStore("workspace"), moved = s.get("movedTo"), data = s.count("data");
   await done(tx);
+  return !moved.result && data.result > 0;
+}
+/** A move that was cut off at its very end left two copies that are the same, pictures included. Closing the old one is all that was missing. */
+async function finishMove(older: Workspace, was: number, newer: Workspace) {
+  if (readsOnly()) return false;
+  const { workspace, blobs } = await externalize(older);
+  if (stable(workspace) !== stable(newer)) return false;
+  for (const [hash, want] of blobs) if ((await getBlob(hash))?.size !== want.size) return false;
+  const tx = (await openV1(false))!.transaction("workspace", "readwrite"), s = tx.objectStore("workspace"), g = s.get("generation");
+  // Only if nobody has saved there since it was read. The library in it stays.
+  g.onsuccess = () => { if ((g.result || 0) !== was) return tx.abort(); s.put(-2, "generation"); s.put(V2_DB, "movedTo"); };
+  return done(tx).then(() => true, () => false);
+}
+/** Two copies of the library, neither of which is known to be the whole one. Nothing here writes to either. */
+export interface TwoCopies { older: Workspace; newer: Workspace }
+export const TWO_COPIES = "This device has two copies of your library. Lumen opened neither and changed nothing.";
+/**
+ * Both copies, when an earlier version of Lumen was cut off while it moved the library to the new storage. Which one
+ * is whole can't be told, so nobody guesses: Lumen opens neither and offers a file of each.
+ */
+export async function twoCopies(): Promise<TwoCopies | undefined> {
+  // The quick look comes first, since a moved library stops here on every start. Old storage that can't be read right
+  // now is looked at again next time. Nothing clears it meanwhile.
+  if (!(await v1Open().catch(() => false))) return undefined;
+  const newer = await readAll(await open()), older = newer && await readV1();
+  if (!newer || !older?.data || older.moved || await finishMove(older.data, older.generation, newer.w)) return undefined;
+  return { older: older.data, newer: newer.w };
 }
 
 // ---- v2 read ----
@@ -260,8 +288,9 @@ function diff(prev: Workspace | null, next: Workspace): Plan {
     const a = (prev?.[k.field] as any[] | undefined) || undefined,
       b = next[k.field] as any[] | undefined;
     if (prev && a === b) continue;
-    const before = new Map((a || []).map((x) => [k.key(x), x]));
-    const keys = (b || []).map(k.key);
+    // The name each record is stored under, so a missing ID and the word "undefined" count as the same.
+    const name = (x: any) => String(k.key(x)), before = new Map((a || []).map((x) => [name(x), x]));
+    const keys = (b || []).map(name);
     if (new Set(keys).size !== keys.length)
       throw new Error(`Duplicate ${k.field} keys cannot be stored separately.`);
     (b || []).forEach((x, i) => {
@@ -271,13 +300,13 @@ function diff(prev: Workspace | null, next: Workspace): Plan {
     const now = new Set(keys);
     for (const key of before.keys())
       if (!now.has(key)) plan.deletes.push([k.store, k.prefix + ":" + key]);
-    const oldKeys = (a || []).map(k.key);
+    const oldKeys = (a || []).map(name);
     if (b === undefined) {
       if (a !== undefined || !prev) plan.metaDeletes.push("order:" + k.field);
     } else if (
       !prev ||
       a === undefined ||
-      keys.join("\u0000") !== oldKeys.join("\u0000")
+      JSON.stringify(keys) !== JSON.stringify(oldKeys)
     )
       plan.meta.push(["order:" + k.field, keys]);
   }
@@ -306,7 +335,7 @@ async function externalizePuts(plan: Plan) {
   sources.forEach((p, i) => (p[2] = workspace.sources[i]));
   return blobs;
 }
-const STALE =
+export const STALE =
   "Another tab changed this workspace. Export your draft before reloading.";
 async function commit(plan: Plan, blobs: Map<string, StoredBlob>) {
   const d = await open();
@@ -323,7 +352,7 @@ async function commit(plan: Plan, blobs: Map<string, StoredBlob>) {
     for (const [hash, b] of blobs) {
       const has = blobStore.count(hash);
       has.onsuccess = () => {
-        if (!has.result) blobStore.put(b, hash);
+        if (!has.result) blobStore.add(b, hash);
       };
     }
     for (const [s, key, v] of plan.puts) tx.objectStore(s).put(v, key);
@@ -375,68 +404,33 @@ export async function readStudyFileProposal(id: string): Promise<StudyFilePropos
   return req(tx.objectStore("objects").get("study-file-proposal:" + id));
 }
 
+/**
+ * Opens the library where it is. A library that never left the old storage stays there and is saved there: this version
+ * moves nothing, because a move that is cut off leaves two copies.
+ */
 export async function load(): Promise<Workspace | null> {
-  const d = await open();
-  const stored = await readAll(d);
-  if (stored) {
+  const use = (stored: { w: Workspace; generation: number }) => {
+    mode = "v2";
     generation = stored.generation;
     lastSaved = stored.w;
-    mode = "v2";
     return stored.w;
+  };
+  const stored = await readAll(await open());
+  if (stored) {
+    if (await twoCopies()) throw new Error(TWO_COPIES);
+    return use(stored);
   }
-  const v1 = await readV1();
-  if (!v1?.data) return null;
-  if (v1.moved) {
-    // v2 was emptied after a migration; never silently resurrect the frozen v1 copy.
-    return null;
+  const old = await readV1();
+  if (!old?.data) return null;
+  if (old.moved) {
+    // An earlier version may have finished a move since the first look. Otherwise the new storage was emptied after one;
+    // never silently resurrect the closed copy.
+    const now = await readAll(await open());
+    return now ? use(now) : null;
   }
-  return migrate(v1.data, v1.generation);
-}
-async function migrate(data: Workspace, v1gen: number) {
-  try {
-    const { workspace, blobs } = await externalize(data);
-    const plan = diff(null, workspace);
-    plan.meta.push([
-      "migration",
-      { from: 1, v1Generation: v1gen, at: Date.now(), blobs: blobs.size },
-    ]);
-    generation = 0;
-    await commit(plan, blobs);
-    const check = await readAll(await open());
-    if (!check || stable(check.w) !== stable(workspace))
-      throw new Error("The upgraded copy did not match the original.");
-    for (const hash of blobs.keys())
-      if (!(await getBlob(hash)))
-        throw new Error("An upgraded media file is missing.");
-    await guardV1();
-    lastSaved = check.w;
-    notice = `Storage upgraded. ${blobs.size} media files now load only when shown. The previous copy is kept unchanged.`;
-    return check.w;
-  } catch (e) {
-    if ((e as Error).message === STALE) {
-      // Another tab migrated first; use its result.
-      const stored = await readAll(await open());
-      if (stored) {
-        generation = stored.generation;
-        lastSaved = stored.w;
-        return stored.w;
-      }
-    }
-    await resetV2();
-    mode = "v1";
-    v1generation = v1gen;
-    notice = `Storage upgrade failed (${(e as Error).message}). Lumen kept using the previous storage; nothing was lost.`;
-    return data;
-  }
-}
-async function resetV2() {
-  db?.close();
-  db = undefined;
-  generation = 0;
-  await new Promise<void>((ok) => {
-    const r = indexedDB.deleteDatabase(V2_DB);
-    r.onsuccess = r.onerror = r.onblocked = () => ok();
-  });
+  mode = "v1";
+  v1generation = old.generation;
+  return old.data;
 }
 let saveChain = Promise.resolve();
 export function save(w: Workspace): Promise<void> {
@@ -448,11 +442,13 @@ export function save(w: Workspace): Promise<void> {
   return pending;
 }
 async function saveWorkspace(w: Workspace) {
+  if (readsOnly()) throw new Error(READS_ONLY);
   if (mode === "v1") return saveV1(w);
   if (!db)
     throw new Error("Storage is unavailable. Your draft stays in this tab.");
   const plan = diff(lastSaved, w);
   const blobs = await externalizePuts(plan);
+  await putBlobs(blobs, 0); // Stored and read back before anything refers to them.
   await commit(plan, blobs);
   lastSaved = w;
 }
@@ -462,6 +458,7 @@ export async function loadOrSeed(seed: () => Workspace) {
   const stored = await load();
   if (stored) return stored;
   const state = seed();
+  if (readsOnly()) return state;
   try {
     await save(state);
     return state;
@@ -473,25 +470,163 @@ export async function loadOrSeed(seed: () => Workspace) {
 }
 
 // ---- media ----
-export async function getBlob(hash: string) {
+async function storedBlob(hash: string) {
   const d = await open();
   const tx = d.transaction("blobs", "readonly");
   const r = await req(tx.objectStore("blobs").get(hash));
   return r as StoredBlob | undefined;
 }
-// Content-addressed, so storing ahead of the record that refers to it is safe.
-export async function putBlobs(blobs: Map<string, StoredBlob>) {
-  if (!blobs.size) return;
-  const d = await open();
-  const tx = d.transaction("blobs", "readwrite"),
-    s = tx.objectStore("blobs");
-  for (const [hash, b] of blobs) {
-    const has = s.count(hash);
-    has.onsuccess = () => {
-      if (!has.result) s.put(b, hash);
-    };
+// The picture store only grows. Nothing here replaces or deletes a stored picture or PDF, right or wrong. When a
+// record turns out damaged, a good copy is added beside it under one of these names and is used from there.
+const COPIES = 6;
+const beside = (hash: string) => Array.from({ length: COPIES }, (_, i) => `good:${hash}${i ? ":" + i : ""}`);
+/** Where each file was found whole this session, so it isn't read and checked twice. */
+const found = new Map<string, { key: string; size: number }>();
+/** After a copy can't be stored, repairs only show for a minute. A full disk would fail every one of them. */
+let resting = 0;
+let unsaved: ((why: string) => void) | undefined;
+/** Called when a repair shows but could not be stored. The old records stay as they were. */
+export const onRepairUnsaved = (say: ((why: string) => void) | undefined) => { unsaved = say; };
+let checking: Promise<unknown> = Promise.resolve();
+/** A stored file, or nothing when no whole copy of it can be read. */
+export async function getBlob(hash: string) {
+  // One at a time: a screen of pictures saved the old way would otherwise read the same backup once for each.
+  if (!found.has(hash)) {
+    const next = checking.then(() => checkedBlob(hash));
+    checking = next.catch(() => {});
+    return next;
   }
-  await done(tx);
+  const { key, size } = found.get(hash)!, record = await storedBlob(key);
+  return record && { ...record, size };
+}
+const read = (b: Blob | undefined) => b?.arrayBuffer().catch(() => undefined) ?? Promise.resolve(undefined);
+async function checkedBlob(hash: string): Promise<StoredBlob | undefined> {
+  if (await copyOf(hash)) return getBlob(hash);
+  const main = await storedBlob(hash), bytes = await read(main?.blob);
+  if (main && bytes && (await sha256(bytes)) === hash) {
+    found.set(hash, { key: hash, size: bytes.byteLength });
+    return { ...main, size: bytes.byteLength };
+  }
+  // Saved on a Mac by an earlier version: a whole backup sits where one file should be. It is this file's own record, or another's.
+  let inside = bytes && await readZip(new Blob([bytes])).catch(() => undefined), own = inside && await fromZip(inside, hash).catch(() => undefined);
+  if (!own && !nowhere.has(hash)) {
+    inside = await backupWith(hash);
+    own = inside && await fromZip(inside, hash).catch(() => undefined);
+    if (!own) nowhere.add(hash);
+  }
+  if (!inside || !own) return main && bytes && bytes.byteLength === main.size ? main : undefined;
+  const type = main?.type || (await mediaTypes(inside)).get(hash) || "";
+  // A window that only reads shows the repaired file and stores nothing.
+  if (Date.now() >= resting && !readsOnly())
+    try {
+      await copyOut(inside, hash, type);
+    } catch (e) {
+      resting = Date.now() + 60_000;
+      unsaved?.((e as Error).message);
+    }
+  return { type, blob: new Blob([own], { type }), size: own.byteLength };
+}
+/** Looked for in every old backup this session, and not there. */
+const nowhere = new Set<string>();
+/** An old backup, sitting in some other file's record, that lists this file. Only the end of each is read, where a zip names its files. */
+async function backupWith(hash: string): Promise<Zip | undefined> {
+  const keys = await req((await open()).transaction("blobs", "readonly").objectStore("blobs").getAllKeys());
+  for (const key of keys) {
+    const { blob } = (await storedBlob(String(key))) ?? {};
+    if (!blob || !startsLikeZip(await read(blob.slice(0, 4)))) continue;
+    const end = new TextDecoder("latin1").decode(await read(blob.slice(-1_048_576)));
+    // Without a zip's closing mark this wasn't the end, so the whole is read.
+    if (end.includes("PK\x05\x06") && !end.includes("media/" + hash)) continue;
+    const bytes = await read(blob), zip = bytes && await readZip(new Blob([bytes])).catch(() => undefined);
+    if (zip && await fromZip(zip, hash).catch(() => undefined)) return zip;
+  }
+  return undefined;
+}
+const startsLikeZip = (head: ArrayBuffer | undefined) => head?.byteLength === 4 && new DataView(head).getUint32(0) === 0x504b0304;
+/** Gives every file in an old backup a checked copy of its own, used or not. */
+async function copyOut(inside: Zip, hash: string, type: string) {
+  const types = await mediaTypes(inside), names: string[] = [];
+  for (const name of inside.keys()) {
+    const other = /^media\/([0-9a-f]{64})$/.exec(name)?.[1];
+    if (other && other !== hash && !(await copyOf(other)) && !(await wholeMain(other))) names.push(other);
+  }
+  names.unshift(hash);
+  await roomFor(names.reduce((n, h) => n + inside.get("media/" + h)!.blob.size, 0));
+  for (const h of names) {
+    const content = await fromZip(inside, h);
+    if (content) await addCopy(h, content, types.get(h) ?? (h === hash ? type : ""));
+  }
+}
+type Zip = Awaited<ReturnType<typeof readZip>>;
+async function fromZip(zip: Zip, hash: string) {
+  const content = await zip.get("media/" + hash)?.blob.arrayBuffer();
+  return content && (await sha256(content)) === hash ? content : undefined;
+}
+async function mediaTypes(zip: Zip) {
+  const list = await zip.get("manifest.json")?.blob.text().then((t) => JSON.parse(t).media).catch(() => undefined);
+  return new Map<string, string>(Array.isArray(list) ? list.flatMap((m) => m && typeof m.hash === "string" && typeof m.type === "string" ? [[m.hash, m.type] as const] : []) : []);
+}
+/** Whether the record under this name really holds the file. */
+async function wholeAt(key: string, hash: string) {
+  const bytes = await read((await storedBlob(key))?.blob);
+  if (!bytes || (await sha256(bytes)) !== hash) return false;
+  found.set(hash, { key, size: bytes.byteLength });
+  return true;
+}
+/** Whether a good copy was added beside the record. The names are filled in order. */
+async function copyOf(hash: string) {
+  if (found.has(hash)) return true;
+  for (const key of beside(hash)) {
+    if (!(await storedBlob(key))) return false;
+    if (await wholeAt(key, hash)) return true;
+  }
+  return false;
+}
+/** Whether the file's own record holds it. One that starts like a zip counts as not: reading each would read the same backup again for every picture. */
+async function wholeMain(hash: string) {
+  const head = await read((await storedBlob(hash))?.blob.slice(0, 4));
+  return !!head && !startsLikeZip(head) && wholeAt(hash, hash);
+}
+const holds = async (hash: string) => await copyOf(hash) || await wholeAt(hash, hash);
+/** Adds a file under the first free name, reads it back and compares. Throws unless it is all there. */
+async function addCopy(hash: string, content: ArrayBuffer, type: string) {
+  for (const key of [hash, ...beside(hash)]) {
+    const tx = (await open()).transaction("blobs", "readwrite"), blobs = tx.objectStore("blobs"), finished = done(tx);
+    finished.catch(() => {});
+    const taken = !!(await req(blobs.count(key)));
+    if (!taken) blobs.add({ type, size: content.byteLength, blob: new Blob([content], { type }) }, key);
+    await finished;
+    // Taken: what is there may be damaged, or another window may have just stored this file.
+    if (taken && key === hash ? await wholeMain(hash) : await wholeAt(key, hash)) return;
+    if (!taken) break; // Stored, and not what was stored. Trying again now would likely do the same.
+  }
+  throw new Error("A file did not store completely. Try again.");
+}
+/** Space a repair or a restore leaves alone, so that the Mac and Lumen's own saves keep working. */
+const SPARE = 500 * 1024 * 1024;
+/** Throws, before anything is written, when files of this size might not fit. */
+async function roomFor(bytes: number, spare = SPARE) {
+  if (!bytes) return;
+  const ask = typeof window === "undefined" ? undefined : window.lumenDesktop?.freeSpace, mb = (n: number) => Math.max(1, Math.round(n / 1048576));
+  const free = await ask?.().catch(() => undefined);
+  if (typeof free === "number") {
+    if (free < bytes + spare)
+      throw new Error(`There is not enough disk space. This needs ${mb(bytes)} MB${spare ? " and leaves 500 MB spare" : ""}, and the disk has ${mb(free)} MB free. Nothing was stored.`);
+    return;
+  }
+  const e = await globalThis.navigator?.storage?.estimate?.().catch(() => undefined);
+  if (e?.quota !== undefined && e.usage !== undefined && e.quota - e.usage < bytes)
+    throw new Error(`This browser has too little space for Lumen. This needs ${mb(bytes)} MB, and ${mb(e.quota - e.usage)} MB is left. Nothing was stored.`);
+}
+// Content-addressed, so storing ahead of the record that refers to it is safe.
+// WebKit saves the file a slice was cut from, not the slice, and hands all of it back after a restart. So each
+// one is stored from its own bytes, one at a time to keep a large restore out of memory.
+export async function putBlobs(blobs: Map<string, StoredBlob>, spare = SPARE) {
+  if (readsOnly() && blobs.size) throw new Error(READS_ONLY);
+  const missing: [string, StoredBlob][] = [];
+  for (const [hash, b] of blobs) if (!(await holds(hash))) missing.push([hash, b]);
+  await roomFor(missing.reduce((n, [, b]) => n + b.blob.size, 0), spare);
+  for (const [hash, b] of missing) await addCopy(hash, await b.blob.arrayBuffer(), b.type);
 }
 export async function listBlobs() {
   const d = await open();
@@ -501,19 +636,24 @@ export async function listBlobs() {
     req(s.getAllKeys()),
     req(s.getAll()),
   ]);
-  return keys.map((k, i) => ({
-    hash: k as string,
-    size: (values[i] as StoredBlob).size,
-    type: (values[i] as StoredBlob).type,
-  }));
-}
-export async function deleteBlobs(hashes: string[]) {
-  const d = await open();
-  const tx = d.transaction("blobs", "readwrite");
-  for (const h of hashes) tx.objectStore("blobs").delete(h);
-  await done(tx);
+  const files = new Map<string, { hash: string; size: number; type: string }>();
+  // A file and the copies beside it are listed once, with the space they take together.
+  keys.forEach((k, i) => {
+    const hash = String(k).replace(/^good:([^:]*).*$/, "$1"), { size = 0, type } = values[i] as StoredBlob, seen = files.get(hash);
+    files.set(hash, { hash, size: (seen?.size ?? 0) + size, type: seen?.type || type });
+  });
+  return [...files.values()];
 }
 export const storageMode = () => mode;
+/** Whether no other window has saved since this one last loaded or saved. When that can't be read, the answer is no. */
+export async function isLatest() {
+  if (mode === "v1") return true;
+  try {
+    return ((await req((await open()).transaction("meta", "readonly").objectStore("meta").get("generation"))) ?? 0) === generation;
+  } catch {
+    return false;
+  }
+}
 // Store media as it enters the workspace, so the in-memory copy holds only a ref.
 // In the v1 fallback the data URL stays inline, as before.
 export async function storeMedia(value: Blob | string) {
@@ -532,6 +672,6 @@ export async function storeMedia(value: Blob | string) {
       ? (({ type, bytes }) => new Blob([bytes], { type }))(dataUrlBytes(value))
       : value;
   const { ref, stored } = await blobToRef(blob);
-  await putBlobs(new Map([[ref.slice(11), stored]]));
+  await putBlobs(new Map([[ref.slice(11), stored]]), 0);
   return ref;
 }

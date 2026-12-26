@@ -3,8 +3,8 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const captured = vi.hoisted(() => ({ tools: new Map(), requests: [], queued: [], retries: [] }));
-vi.mock("./mcp-jobs.mjs", () => ({ backgroundJobs: () => ({ enqueue: async (id, kind, payload) => {
+const captured = vi.hoisted(() => ({ tools: new Map(), requests: [], queued: [], retries: [], denied: false }));
+vi.mock("./mcp-jobs.mjs", () => ({ backgroundJobs: () => ({ list: async () => ({ jobs: [{jobId: "known-id"}] }), enqueue: async (id, kind, payload) => {
   captured.queued.push({ id, kind, payload }); return { jobId: id, status: "queued" };
 }, retry: async (jobId) => { captured.retries.push(jobId); return { jobId, status: "queued" }; } }) }));
 vi.mock("@modelcontextprotocol/server", () => ({ McpServer: class {
@@ -14,7 +14,10 @@ vi.mock("@modelcontextprotocol/server/stdio", () => ({ serveStdio: (factory) => 
 vi.mock("./lumen-launch.mjs", () => ({ launchLumen: async (action, file) => {
   const request = JSON.parse(await readFile(file, "utf8"));
   captured.requests.push({ action, request });
-  await writeFile(file.replace(".lumen-request.json", ".lumen-receipt.json"), JSON.stringify({ ok: true, kind: "course-objectives", courseId: request.courseId, objectives: [] }));
+  const receipt = request.kind === "check-agent-access"
+    ? captured.denied ? { ok: false, error: "AI help is turned off by the course policy." } : { ok: true, kind: "agent-access" }
+    : { ok: true, kind: "course-objectives", courseId: request.courseId, objectives: [] };
+  await writeFile(file.replace(".lumen-request.json", ".lumen-receipt.json"), JSON.stringify(receipt));
 } }));
 
 test("registers bounded objective metadata only for a configured course and forwards it as a hidden read", async () => {
@@ -30,6 +33,7 @@ test("registers bounded objective metadata only for a configured course and forw
     expect(retry.config.inputSchema.safeParse({ jobId: "known-id", courseId: "other" }).success).toBe(false);
     await retry.handler(retry.config.inputSchema.parse({ jobId: "known-id" }));
     expect(captured.retries).toEqual(["known-id"]);
+    expect(captured.requests.pop().request).toMatchObject({ kind: "check-agent-access", courseId: "synthetic-course" });
     expect(tool.config.annotations.readOnlyHint).toBe(true);
     for (const invalid of [{ limit: 51 }, { offset: -1 }, { courseId: "other" }]) expect(tool.config.inputSchema.safeParse(invalid).success).toBe(false);
     const fields = tool.config.inputSchema.parse({ offset: 1, limit: 2 });
@@ -47,6 +51,30 @@ test("registers bounded objective metadata only for a configured course and forw
     expect(correction.config.inputSchema.safeParse({ ...input, courseId: "other" }).success).toBe(false);
     await correction.handler(correction.config.inputSchema.parse(input));
     expect(captured.queued).toEqual([{ id: input.requestId, kind: "correct-question-draft", payload: { draftId: input.draftId, itemId: input.itemId, expectedQuestion: input.expectedQuestion, question: input.question, courseId: "synthetic-course" } }]);
+    const lesson = captured.tools.get("read_lesson");
+    await writeFile(join(root, "example.md"), "Synthetic allowed source");
+    expect((await lesson.handler({ path: "example.md" })).content[0].text).toBe("Synthetic allowed source");
+    captured.denied = true;
+    for (const [name, data] of [
+      ["retry_background_job", { jobId: "known-id" }], ["get_background_job", { jobId: "known-id" }],
+      ["list_background_jobs", {}], ["queue_question_draft_correction", input],
+      ["queue_set_change", { requestId: "one", operation: "create", title: "a", cards: [{}] }],
+    ]) {
+      const denied = await captured.tools.get(name).handler(data);
+      expect(denied.isError).toBe(true);
+      expect(denied.content[0].text).toContain("course policy");
+    }
+    expect(captured.queued).toHaveLength(1);
+    expect(captured.retries).toEqual(["known-id"]);
+    const refused = await lesson.handler({ path: "example.md" });
+    expect(refused.isError).toBe(true);
+    expect(refused.content[0].text).toContain("course policy");
+    captured.denied = false;
+    const controller = new AbortController();
+    controller.abort();
+    const requestsBefore = captured.requests.length;
+    expect((await lesson.handler({ path: "example.md" }, { signal: controller.signal })).isError).toBe(true);
+    expect(captured.requests).toHaveLength(requestsBefore);
     captured.tools.clear();
     vi.resetModules();
     process.argv = [previous[0], "lumen-mcp.mjs", "--root", root];

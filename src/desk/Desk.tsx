@@ -1,5 +1,9 @@
+import { asTyped } from "../assessment";
+import { ConfirmHost } from "../confirm";
+import type { Refusable } from "../useWorkspace";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { load, save } from "../db";
+import { NoMoreTyping, ReadingOnly } from "../ReadingOnly";
+import { useWorkspace } from "../useWorkspace";
 import { defaultPalette, type Workspace } from "../model";
 import { CourseGuide } from "../StudyGuides";
 import { currentRevision, guideLock, itemStanding, itemView, policyFor, progressFor, type StudyGuide } from "../guide";
@@ -22,7 +26,10 @@ const bookmark = "lumen.desk.place";
 function openingPlace() {
   const explicit = new URLSearchParams(location.hash.slice(1).replace(/^desk&?/, ""));
   try {
-    return explicit.size ? explicit : new URLSearchParams(localStorage.getItem(bookmark) ?? "");
+    const saved = new URLSearchParams(localStorage.getItem(bookmark) ?? "");
+    // A link that names only the course returns to the last item read in it.
+    const onlyCourse = [...explicit.keys()].join() === "course" && explicit.get("course") === saved.get("course");
+    return !explicit.size || onlyCourse ? saved : explicit;
   } catch {
     return explicit;
   }
@@ -35,36 +42,13 @@ const stateLabels: Record<SpotState, string> = {
 
 export default function Desk() {
   const [initial] = useState(openingPlace);
-  const [w, setW] = useState<Workspace | null | undefined>(undefined);
+  const [said, setSaid] = useState("");
+  const { w, missing, status, storageError, stopped, readOnly, free, record, persist } = useWorkspace((loaded) => {
+    document.documentElement.dataset.theme = loaded.preferences.theme;
+    document.documentElement.dataset.palette = loaded.preferences.palette ?? defaultPalette;
+  }, { say: setSaid, seed: false });
   const [courseId, setCourseId] = useState(initial.get("course"));
   const [guideId, setGuideId] = useState(initial.get("guide"));
-  const [saveState, setSaveState] = useState("");
-  const [error, setError] = useState("");
-  const saving = useRef(0);
-
-  useEffect(() => {
-    let live = true;
-    load().then(loaded => {
-      if (!live) return;
-      if (loaded) {
-        document.documentElement.dataset.theme = loaded.preferences.theme;
-        document.documentElement.dataset.palette = loaded.preferences.palette ?? defaultPalette;
-      }
-      setW(loaded);
-    }).catch(reason => { if (live) setError(String(reason)); });
-    return () => { live = false; };
-  }, []);
-
-  const persist = (next: Workspace) => {
-    const version = ++saving.current;
-    setW(next);
-    setSaveState("Saving…");
-    save(next).then(() => {
-      if (version === saving.current) { setSaveState("Saved on this device"); setError(""); }
-    }).catch(reason => {
-      if (version === saving.current) { setSaveState(""); setError(String(reason)); }
-    });
-  };
   if (w && (activeTest(w) || w.sessions.some(lockedSetTest))) return <div className="desk-loading">
     <p>Finish your open test to return to the course desk.</p><a href={location.pathname}>Resume test in Lumen</a>
   </div>;
@@ -73,15 +57,19 @@ export default function Desk() {
   const guides = w?.guides?.filter(g => g.courseId === course?.id).sort((a, b) => b.updated - a.updated) ?? [];
   const guide = guides.find(g => g.id === guideId) ?? guides[0];
   if (!w || !course) return <div className="desk-loading">
-    <p role="status">{error || (w === undefined ? "Opening your last place…" : "Create a course in Lumen to open it here.")}</p>
+    <p role="status">{storageError || (!w && !missing ? "Opening your last place…" : "Create a course in Lumen to open it here.")}</p>
     <a href={location.pathname}>Open Lumen</a>
   </div>;
 
-  const shared = { w, course, courses, change: persist, saveState,
+  const shared = { w, course, courses, change: (next: Workspace) => record(next, true), saveState: status,
     chooseCourse: (id: string) => { setCourseId(id); setGuideId(null); } };
   const openingSpot = (!initial.has("course") || initial.get("course") === course.id) ? initial.get("spot") : null;
   return <>
-    {error && <p role="alert">Changes could not be saved. {error} <button onClick={() => persist(w)}>Retry save</button></p>}
+    {readOnly && <ReadingOnly free={free} />}
+    {stopped && !readOnly && <NoMoreTyping />}
+    <ConfirmHost />
+    {said && <p role="status">{said} <button onClick={() => setSaid("")}>Dismiss</button></p>}
+    {storageError && <p role="alert">Changes could not be saved. {storageError} {stopped ? <button onClick={() => location.reload()}>Reload</button> : <button onClick={persist}>Retry save</button>}</p>}
     {guide
       ? <GuideDesk key={guide.id} {...shared} guide={guide} chooseGuide={setGuideId}
           openingSpot={!initial.has("guide") || initial.get("guide") === guide.id ? openingSpot : null} />
@@ -90,14 +78,17 @@ export default function Desk() {
 }
 
 type Props = DeskCourseProps & { w: Workspace; guide: StudyGuide; openingSpot: string | null;
-  change: (next: Workspace) => void; chooseGuide: (id: string) => void };
+  change: (next: Workspace) => Refusable; chooseGuide: (id: string) => void;
+  // Inside the study shelf: the app owns the URL and the outer navigation.
+  embedded?: { record: (next: Workspace) => Refusable; onSpot: (itemId: string) => void } };
 
-function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, chooseCourse, chooseGuide }: Props) {
+export function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, chooseCourse, chooseGuide, embedded }: Props) {
   const sheet = currentRevision(guide).sheet;
   const locked = !!guideLock(w, guide, Date.now());
   const items = locked ? [] : sheet.questions;
   const [spot, setSpot] = useState(openingSpot);
-  const [jump, setJump] = useState(openingSpot ?? undefined);
+  const [jump, setJump] = useState(openingSpot ?? (embedded ? items[0]?.id : undefined));
+  const record = embedded?.record ?? change;
   const spotItem = items.find(q => q.id === spot) ?? items[0];
   const [drill, setDrill] = useState<Drill | null>(null);
   const run = drill ? w.assessmentRuns?.find(r => r.id === drill.runId) : undefined;
@@ -110,7 +101,7 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
   const attempt = question && attempts?.get(question.id);
   const lastQuestion = !!run && position === run.items.length - 1;
   const firstUnchecked = lastQuestion && attempt ? run.items.findIndex(q => !attempts?.has(q.id)) : -1;
-  const picked = attempt?.response[0] ?? drill?.picked;
+  const picked = (attempt && asTyped(run, attempt)[0]) ?? drill?.picked;
   const [lastDrill, setLastDrill] = useState<Record<string, string>>({});
   const [shelfOpen, setShelfOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -140,6 +131,7 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
 
   useEffect(() => {
     if (!spotItem) return;
+    if (embedded) { embedded.onSpot(spotItem.id); return; }
     const params = new URLSearchParams({ course: course.id, guide: guide.id, spot: spotItem.id });
     history.replaceState(history.state, "", "#desk&" + params);
     try { localStorage.setItem(bookmark, params.toString()); } catch { /* The URL also keeps the spot. */ }
@@ -162,7 +154,10 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
       frame = requestAnimationFrame(() => {
         const top = reader.getBoundingClientRect().top;
         const first = [...reader.querySelectorAll(".guide-item")].find(el => el.getBoundingClientRect().bottom > top + 120);
-        if (first) setSpot(first.id.slice("guide-item-".length));
+        // Reading the introduction must not replace a saved item with Q1.
+        if (first && (!embedded || first.getBoundingClientRect().top <= top + 120)) {
+          setSpot(first.id.slice("guide-item-".length));
+        }
       });
     };
     reader.addEventListener("scroll", follow);
@@ -187,7 +182,7 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
     try {
       const origin = captureSpot(readRef.current, item);
       const { next, runId } = beginDrill(w, guide, spotItem.id, pool, revealed.current);
-      change(next);
+      if (record(next) === false) return;
       setDrill({ runId, origin, nearby: pool !== own });
       setShelfOpen(false);
       setSheetOpen(true);
@@ -196,7 +191,7 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
   };
   const endDrill = (workspace = w) => {
     if (!drill) return;
-    change(submitRun(workspace, drill.runId));
+    record(submitRun(workspace, drill.runId));
     const attempts = [...(quizRunLookup(workspace, drill.runId).attempts?.values() ?? [])];
     if (attempts.length && spotItem) setLastDrill(s => ({ ...s, [spotItem.id]: `${drill.nearby ? "Nearby drill" : "Drilled"} · ${attempts.filter(a => a.correct).length} of ${attempts.length}` }));
     returning.current = drill.origin;
@@ -205,12 +200,12 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
   };
   const check = () => {
     if (!drill?.picked || !question || attempt || guideLock(w, guide, Date.now())) return;
-    change(checkDrill(w, drill.runId, question.id, drill.picked));
+    record(checkDrill(w, drill.runId, question.id, drill.picked));
   };
   const next = () => {
     if (!drill || !run) return;
     if (lastQuestion && firstUnchecked < 0) return endDrill();
-    change(setRunProgress(w, drill.runId, { position: lastQuestion ? firstUnchecked : position + 1 }));
+    record(setRunProgress(w, drill.runId, { position: lastQuestion ? firstUnchecked : position + 1 }));
     setDrill({ ...drill, picked: undefined });
   };
 
@@ -237,7 +232,21 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
     : [{ label: "Items", qs: items }];
   const loose = items.filter((q) => !styles.some((st) => st.id === q.style));
   if (loose.length && styles.length) groups.push({ label: "Other", qs: loose });
+  const overview = embedded && !locked ? (
+    <button className="quiet desk-overview" disabled={!!drill} onClick={() => {
+      setShelfOpen(false);
+      if (!jump && spotItem) {
+        setJump(spotItem.id);
+        return;
+      }
+      setJump(undefined);
+      readRef.current?.scrollTo({ top: 0 });
+      readRef.current?.focus({ preventScroll: true });
+    }}>{!jump && spotItem ? `Back to ${spotItem.id}` : "Guide notes"}</button>
+  ) : null;
   const spotMiss = spotItem && itemState(spotItem.id) === "miss";
+  // The app shell already has a main landmark; the embedded reading column is a region.
+  const Read = embedded ? "section" : "main";
   const ways = (choices: Linked[], named: boolean) => <ol className="desk-ways">
     {choices.map(({ q, itemId }) => {
       const key = q.format === "single-choice" && q.options.find((o) => o.id === q.key[0]);
@@ -255,10 +264,11 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
   </ol>;
 
   return (
-    <DeskFrame course={course} courses={courses} chooseCourse={chooseCourse} saveState={saveState}
+    <DeskFrame embedded={!!embedded} course={course} courses={courses} chooseCourse={chooseCourse} saveState={saveState}
       section={sheet.title} spot={spotItem?.id} drilling={!!drill} wide={wide} shelfOpen={shelfOpen}
       setShelfOpen={setShelfOpen} sheetOpen={sheetOpen} shelf={<>
         <p className="desk-shelf-head">Guide · {sheet.title}</p>
+        {overview}
         {groups.map((g) => (
           <div key={g.label} className="desk-group">
             <p className="desk-group-label">{g.label}</p>
@@ -277,10 +287,10 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
         ))}
       </>}>
 
-      <main className="desk-read" ref={readRef} inert={!!drill}
+      <Read tabIndex={embedded ? -1 : undefined} className="desk-read" ref={readRef} inert={!!drill} aria-label={embedded ? "Guide" : undefined}
         onClick={(e) => { const a = (e.target as HTMLElement).closest(".guide-item"); if (a && !drill) setSpot(a.id.replace("guide-item-", "")); }}>
-        <CourseGuide w={w} change={change} record={change} course={course} guideId={guide.id} block={jump} choose={chooseGuide} drillNotes={drillNotes} />
-      </main>
+        <CourseGuide w={w} change={change} record={record} course={course} guideId={guide.id} block={jump} choose={chooseGuide} drillNotes={drillNotes} />
+      </Read>
 
       <aside className="desk-panel" ref={panelRef} aria-label={drill ? "Drill" : "This spot"}>
         {problem && <p role="alert">{problem}</p>}
@@ -297,7 +307,7 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
               {" · "}<span className={spotMiss ? "bad" : ""}>{spotLabel(spotItem.id)}</span>
             </p>
             {lastDrill[spotItem.id] && <p className="desk-chip" role="status">{lastDrill[spotItem.id]} · just now</p>}
-            <h3>Ways this is asked</h3>
+            <h3>{embedded ? "Practice questions" : "Ways this is asked"}</h3>
             {own.length === 0 ? <p className="desk-empty">No reviewed questions are linked to {spotItem.id} yet.</p> : <>
               {ways(own, false)}
               <button className="primary desk-drill" onClick={() => startDrill(own)}>
@@ -319,7 +329,7 @@ function GuideDesk({ w, course, courses, guide, openingSpot, change, saveState, 
             if (guideLock(w, guide, Date.now())) return endDrill();
             const updatedRun = updated.assessmentRuns?.find(r => r.id === drill.runId);
             if (updatedRun?.submitted !== undefined) endDrill(updated);
-            else change(updated);
+            else record(updated);
           }}
             leaveLabel={`Back to ${spotItem?.id}`} exit={() => endDrill()}
             openSource={(sourceId, sourceRevision, sourcePage) => window.open(toHash({ page: "sources", sourceId, sourceRevision, sourcePage }), "_blank", "noopener")}

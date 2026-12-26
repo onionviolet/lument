@@ -8,6 +8,7 @@ import { execFileSync } from "node:child_process";
 import { performance } from "node:perf_hooks";
 import { snapshotScript } from "./workspace-snapshot.mjs";
 import { openSidebarPage } from "./sidebar-nav.mjs";
+import { useAI } from "./use-ai.mjs";
 const LUMEN_ORIGIN = (process.env.LUMEN_URL || "http://127.0.0.1:5181").replace(
   /\/$/,
   "",
@@ -79,7 +80,7 @@ try {
   await page.goto(origin);
   await saved();
   await nav("Settings & backup");
-  await page.getByLabel("Enable AI assistance").check();
+  await useAI(page);
   await page
     .getByRole("button", { name: "Configure Local model", exact: true })
     .click();

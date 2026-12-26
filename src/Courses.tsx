@@ -1,3 +1,4 @@
+import type { Refusable } from "./useWorkspace";
 import { useRef, useState } from "react";
 import { Plus, ArrowLeft, BookOpen, FileText, Save } from "lucide-react";
 import {
@@ -12,12 +13,15 @@ import {
 import { Rich, Modal, Empty, date } from "./ui";
 import { gradeActivity, scheduleObjective, objectiveReview } from "./engine";
 import { download } from "./storage";
+import { saveNote } from "./library-actions";
+import type { Act } from "./useWorkspace";
 import { alphabeticalCourses } from "./course-workspace";
 export function Courses({
   w,
   embedded = false,
   assist,
   selected,
+  act,
   change,
   open,
   read,
@@ -27,7 +31,9 @@ export function Courses({
   embedded?: boolean;
   assist: (c: import("./model").ContextItem[]) => void;
   selected?: string;
-  change: (w: Workspace) => void;
+  /** For notes: hands over one action. */
+  act: Act;
+  change: (w: Workspace) => Refusable;
   open: (id?: string) => void;
   read: (id: string, revision?: string) => void;
   study: (id: string) => void;
@@ -78,7 +84,7 @@ export function Courses({
         },
       ],
     };
-    change({ ...w, courses: [...w.courses, course] });
+    if (change({ ...w, courses: [...w.courses, course] }) === false) return;
     sa(false);
     open(course.id);
   }
@@ -388,14 +394,7 @@ export function Courses({
                                 authorship: "learner",
                                 reviewed: true,
                               };
-                          change({
-                            ...w,
-                            notes: scratch
-                              ? w.notes.map((x) =>
-                                  x.id === scratch.id ? note : x,
-                                )
-                              : [...w.notes, note],
-                          });
+                          act(saveNote(note, scratch));
                         }}
                       />
                     )}
@@ -540,7 +539,7 @@ export function Courses({
                 description: homeDescription.trim(),
                 objectives: [],
               };
-              change({ ...w, courses: [...w.courses, course] });
+              if (change({ ...w, courses: [...w.courses, course] }) === false) return;
               sa(false);
               open(course.id);
             }}

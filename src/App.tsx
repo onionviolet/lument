@@ -1,16 +1,18 @@
+import { aiContextRef, aiPolicyReason } from "./ai-policy";
 // App is the hub: it owns all state and every handler.
 // Which page shows: search this file for "const renderPage". It is one switch
 // on `page` (the Page ids are in model.ts; routes.ts holds labels and URL hashes).
 // The big page bodies (home, sources, courses, quiz, ai, stats) are in
 // AppPages.tsx and receive what they use as props. Read the state, then
 // `go()`, then `renderPage()`.
+import { holdsQuit } from "./slow-jobs";
 import { setReadingDone, type OpenSource } from "./reading-intake";
 import { readQuizHubSetup, writeQuizHubSetup } from "./quiz-hub-setup";
 import type { SavedStudyFile } from "./study-files";
 import { dismissFolderFile, knownFileNames, newFolderFiles, type FolderEntry } from "./folder-notice";
 import type { FolderImport } from "./StudyFiles";
 import { PanelResize, usePanelWidth } from "./PanelResize";
-import { addStarredSet } from "./starred-set";
+import { addStarredSet, refreshStarredSet } from "./starred-set";
 import type { StarredEntry } from "./starred-cards";
 import { readPdfResume, writePdfResume } from "./pdf-resume";
 import Tooltips from "./Tooltip";
@@ -23,7 +25,13 @@ import {
   type Navigation,
 } from "./course-workspace";
 import { activeTest, startRun, type QuestionSource } from "./assessment";
+import { READS_ONLY } from "./owner";
+import { keepablePage } from "./library-actions";
 import { buildDueQuestions } from "./weak-spots";
+import { todayOf } from "./today";
+import { StudyShelf } from "./shell/StudyShelf";
+import { GuideDesk } from "./desk/Desk";
+import { isStudyPlace, readDeskSpot, writeDeskSpot, livePlaces, placeLabel, readPlaces, readShell, rememberPlace, workshopPages, writePlaces, writeShell, type Shell } from "./shell/study-shell";
 import { originsOf } from "./emt";
 import { buildLearnerPractice, HOME_MIXED_COUNT, HOME_MIXED_ID } from "./quiz-practice";
 import { typePracticeScope } from "./QuestionTypeExplorer";
@@ -57,16 +65,17 @@ import {
   defaults,
 } from "./model";
 import { download, merge } from "./storage";
-import { getBlob, putBlobs, storageMode, storageNotice } from "./db";
-import { exportBackup, inlineMedia, type ReadBackup } from "./backup";
+import { getBlob, onRepairUnsaved, putBlobs, storageMode, storageNotice } from "./db";
+import { exportBackup, inlineMedia, nameMissing, type ReadBackup } from "./backup";
 import { backupStatus } from "./backup-reminder";
-import { backupJob, canDownloadBackupInstead, downloadBackupInstead, downloadCompleteBackup } from "./backup-now";
+import { backupJob, canDownloadBackupInstead, downloadBackupInstead, downloadCompleteBackup, leftOut } from "./backup-now";
 import { ExportStatus, useExportBusy } from "./ExportStatus";
 import { quizInProgress } from "./quiz-chrome";
 import { useClock } from "./useCountdown";
 import { useAutoBackup } from "./AutoBackup";
 import { createSession, lockedSetTest, studyableCard } from "./engine";
 import { useWorkspace } from "./useWorkspace";
+import { NoMoreTyping, ReadingOnly } from "./ReadingOnly";
 import { useAgentRequests } from "./useAgentRequests";
 import { askConfirm, ConfirmHost } from "./confirm";
 import { placeSets } from "./SetLibrary";
@@ -79,14 +88,15 @@ import { findReaderDrill, readerDrillPlace, saveReaderDrillPlace, type ReaderDri
 import { StudySetup } from "./StudySetup";
 import {
   StudyDecks, SetPage, Editor, Study, FolderReader,
-  Assessments, SettingsPage, preloadPage,
+  Assessments, FileStudyPage, SettingsPage, preloadPage,
 } from "./pages";
 import { Modal, Empty, TextEntry } from "./ui-core";
 import { Sidebar } from "./Sidebar";
 import { SetsPage } from "./SetsPage";
 import { SearchResults } from "./SearchResults";
 import { LocationBar } from "./LocationBar";
-import { StudyGuides, hasCourseGuide } from "./StudyGuides";
+import { StudyGuides, courseGuides, hasCourseGuide } from "./StudyGuides";
+import { AINoticeDialog, aiNoticeSeen, markAINoticeSeen } from "./ai-notice";
 import { HomePage, SourcesPage, CoursesPage, QuizPage, AIPage, StatsPage } from "./AppPages";
 import { courseIndex } from "./course-index";
 import { copySet, filterSets, searchWorkspace } from "./set-library-data";
@@ -111,10 +121,13 @@ export default function App() {
     [notice, sNotice] = useState(""),
     [menu, sMenu] = useState(false),
     [restore, sRestore] = useState<ReadBackup | null>(null),
+    restoring = useRef<object>(undefined),
     [restoreSettings, sRestoreSettings] = useState(false),
     [estimate, sEstimate] = useState(""),
     [persistent, sPersistent] = useState("Unknown");
   const sidebarWidth = usePanelWidth("lumen.sidebar.width", 238, 176, 360);
+  const [shell, setShell] = useState<Shell>(() => readShell());
+  const [places, setPlaces] = useState(readPlaces);
   const [readerState, setReaderState] = useState<ReaderState>({ folder: null, last: null });
   const [readerRequest, setReaderRequest] = useState(0);
   const [readerReturnPlace, setReaderReturnPlace] = useState<ReaderDrillPlace>();
@@ -234,7 +247,17 @@ export default function App() {
   const [aiFormat, setAIFormat] = useState("both");
   const [aiTarget, setAITarget] = useState<"course" | "nremt-emt">("course");
   const [aiAction, setAIAction] = useState<AIAction>();
-  function assist(context: ContextItem[] = [], action?: AIAction) {
+  // What the learner pressed while "Use AI" was off; Accept turns it on and carries on with it.
+  const [aiAsked, setAIAsked] = useState<{ run: () => void }>();
+  function withAI(run: () => void) {
+    if (!w || w.preferences.aiEnabled || !allowed()) run();
+    else setAIAsked({ run });
+  }
+  const useAI = (on: boolean) => choose((current) => ({ ...current, preferences: { ...current.preferences, aiEnabled: on } }));
+  function assist(context: ContextItem[], action?: AIAction, then?: () => void) {
+    withAI(() => { openStudio(context, action); then?.(); });
+  }
+  function openStudio(context: ContextItem[] = [], action?: AIAction) {
     setAISeed(context);
     setAIAction(action);
     setAIChapter("");
@@ -247,13 +270,19 @@ export default function App() {
   const {
     w,
     undo,
+    undoId,
     status,
     storageError,
+    stopped,
+    readOnly,
+    free,
     mutate,
     record,
     update,
     mutateLatest,
+    choose,
     external,
+    act,
     changeSession,
     revert,
     persist,
@@ -270,7 +299,8 @@ export default function App() {
       }
     }
     if (!resumeLockedTest(state)) {
-      const n = current;
+      const n = readShell() === "study" && !isStudyPlace(current) && !location.hash.slice(1)
+        ? livePlaces(state, readPlaces())[0] ?? current : current;
       if (
         n &&
         (!n.courseId || state.courses.some((c) => c.id === n.courseId)) &&
@@ -281,7 +311,7 @@ export default function App() {
         restorePosition(n);
     }
     if (storageNotice()) sNotice(storageNotice());
-  });
+  }, { say: (message) => notify(message) });
   useEffect(() => {
     if (w) {
       document.documentElement.dataset.theme = w.preferences.theme;
@@ -440,16 +470,23 @@ export default function App() {
     }
     lastHash.current = hash;
     lastPlace.current = current;
+    if (shell === "study" && isStudyPlace(current))
+      setPlaces(old => {
+        const next = rememberPlace(old, current);
+        if (JSON.stringify(next) !== JSON.stringify(old)) writePlaces(next);
+        return next;
+      });
   }, [w, hashReady, page, selected, sourceId, studyFileId, studyFileRevisionId, sourceRevision, sourcePage, assignmentId, courseId, sessionId, quizRunId, quizItemId, quizOrigin, noteId, mode, guideId, guideBlock]);
   useEffect(() => window.lumenDesktop?.reader?.onOpen(() => setReaderRequest((request) => request + 1)), []);
   useEffect(() => window.lumenDesktop?.reader?.onError(sNotice), []);
   const folderMenu = useContextMenu();
   useAgentRequests(
-    w,
+    readOnly ? null : w,
     external,
     sNotice,
     (draft) => {
-      external((current) => current.readingImports?.some((item) => item.id === draft.id) ? current :
+      external((current) => aiPolicyReason(current, [aiContextRef("course", draft.courseId)]) ||
+        current.readingImports?.some((item) => item.id === draft.id) ? current :
         ({ ...current, readingImports: [...(current.readingImports ?? []), draft] }));
       sNotice("A PDF is ready to review in Sources & notes.");
     },
@@ -524,19 +561,21 @@ export default function App() {
     setCapture(true);
   }
   function keepCapture(note: Note, source?: Source) {
-    update((current) => {
-      if (activeTest(current) || current.sessions.some(lockedSetTest)) {
-        sNotice("Capture was not saved because a test is now active.");
-        return current;
-      }
-      if (current.notes.some((n) => n.id === note.id)) return current;
+    let kept = false;
+    act((current) => {
+      if (activeTest(current) || current.sessions.some(lockedSetTest))
+        throw new Error("Capture was not saved because a test is now active.");
+      if (current.notes.some((n) => n.id === note.id)) { kept = true; return current; }
+      if (!source) keepablePage(current, note);
+      kept = true;
       return {
         ...current,
         notes: [...current.notes, note],
         sources: source ? [...current.sources, source] : current.sources,
       };
-    });
-    sNotice("Capture added. Check the save bar before closing.");
+    }, { undo: "leave", now: true });
+    if (kept) sNotice("Capture added. Check the save bar before closing.");
+    return kept;
   }
   function openNote(note: Note) {
     if (!allowed()) return;
@@ -550,9 +589,26 @@ export default function App() {
   function allowed() {
     return !!w && !activeTest(w) && !w.sessions.some(lockedSetTest);
   }
-  const notify = (message: string) => sNotice(message);
+  // A notice about one action can carry that action's undo step, as an Undo beside it or as a sentence
+  // about the save bar. Either goes when a newer change replaces the step.
+  const [noticeStep, setNoticeStep] = useState<{ text: string; id: number; promise?: string }>();
+  const notify = (message: string, undoes?: number, promise?: string) => {
+    sNotice(message);
+    setNoticeStep(undoes === undefined ? undefined : { text: message, id: undoes, promise });
+  };
+  const noticeUndo = noticeStep && noticeStep.text === notice && noticeStep.id === undoId && allowed() ? noticeStep : undefined;
+  const goBack = (id: number) => {
+    const result = revert(id);
+    if (result === "gone") notify("Nothing was undone, because something newer was saved since.");
+    else if (result === "touched") notify("Nothing was undone, because something saved since uses or changes the same thing.");
+    else if (noticeStep?.id === id) notify("");
+  };
+  useEffect(() => {
+    onRepairUnsaved((why) => sNotice("A picture from an old backup shows, but its repaired copy could not be saved. Lumen will try again. " + why));
+    return () => onRepairUnsaved(undefined);
+  }, []);
   const backupBusy = useExportBusy(backupJob);
-  useAutoBackup(w, notify);
+  useAutoBackup(readOnly ? null : w, notify);
   const openSetTest = w?.sessions.find(lockedSetTest);
   const go = (p: Page) => {
     const quizTest = w && activeTest(w);
@@ -600,13 +656,16 @@ export default function App() {
   function addStarred(title: string, entries: StarredEntry[]) {
     if (!w) return undefined;
     const result = addStarredSet(w.sets, title, entries);
-    mutate({ ...w, sets: result.sets });
-    return result;
+    return mutate({ ...w, sets: result.sets }) === false ? undefined : result;
+  }
+  // Never rewrites cards under a test in progress.
+  function refreshStarred(title: string, define: (term: string) => string | undefined) {
+    if (allowed()) external((current) => refreshStarredSet(current, title, define));
   }
   function create() {
     if (!w || !allowed()) return;
     const s = newSet();
-    mutate({ ...w, sets: [...w.sets, s] });
+    if (mutate({ ...w, sets: [...w.sets, s] }) === false) return;
     ss(s.id);
     go("editor");
   }
@@ -862,7 +921,7 @@ export default function App() {
   function start(s: Session) {
     if (!w || !allowed() || !s.questions.length) return;
     if (s.setIds.length === 1 && !s.reviewFrom) writeSetMode(s.setIds[0], s.mode);
-    mutate({ ...w, sessions: [...w.sessions, s] });
+    if (mutate({ ...w, sessions: [...w.sessions, s] }) === false) return;
     resumeStudy(s);
   }
   function startReaderDrill(title: string, entries: StarredEntry[], place: ReaderDrillPlace) {
@@ -880,7 +939,7 @@ export default function App() {
     const session = createSession({ ...w, sets: [candidates] }, [set.id], "Learn", { ...defaults, count: 7 });
     if (!session.questions.length) return;
     saveReaderDrillPlace(session.id, { ...place, courseId });
-    mutate({ ...w, sets, sessions: [...w.sessions, session] });
+    if (mutate({ ...w, sets, sessions: [...w.sessions, session] }) === false) return;
     resumeStudy(session);
   }
 
@@ -924,7 +983,7 @@ export default function App() {
     if (!built.items.length) { sNotice("There are no questions due to review."); return; }
     const items = built.items.map((p) => p.q);
     const next = startRun(w, { id: "quiz:due", title: "Due review", items, updated: Date.now() }, "practice", items, 0, Date.now(), { origins: originsOf(built.items), profile: built.profile });
-    mutate(next);
+    if (mutate(next) === false) return;
     openQuizRun(next.assessmentRuns!.at(-1)!.id);
   }
   function startMixedQuestions() {
@@ -944,7 +1003,7 @@ export default function App() {
     const time = Date.now();
     const next = startRun(w, { id: HOME_MIXED_ID, title: "Mixed practice", items, updated: time },
       "practice", items, 0, time, { origins: originsOf(built.items), profile: built.profile });
-    record(next);
+    if (!record(next)) return;
     openQuizRun(next.assessmentRuns!.at(-1)!.id);
   }
   function abandonSetTest(s: Session) {
@@ -965,7 +1024,7 @@ export default function App() {
   function duplicate(s: SetData) {
     if (!w) return;
     const copy = copySet(s);
-    mutate({ ...w, sets: [...w.sets, copy] });
+    if (mutate({ ...w, sets: [...w.sets, copy] }) === false) return;
     openSet(copy);
   }
   async function deleteSets(ids: string[]) {
@@ -981,14 +1040,14 @@ export default function App() {
       ))
     )
       return;
-    mutateLatest((current) => trashSets(current, ids));
+    if (act((current) => trashSets(current, ids), { undo: "separate" }) === undefined) return;
     if (page === "set" || page === "editor") go("sets");
     notify(`${one ? "Set" : chosen.length + " sets"} moved to Recently deleted.`);
   }
   const deleteSet = (s: SetData) => deleteSets([s.id]);
   // Organizing writes apply to the latest workspace and stay undoable.
   function changeSets(ids: string[], patch: (s: SetData) => Partial<SetData>) {
-    mutateLatest((current) => ({
+    return mutateLatest((current) => ({
       ...current,
       sets: current.sets.map((x) => (ids.includes(x.id) ? { ...x, ...patch(x) } : x)),
     }));
@@ -1012,8 +1071,8 @@ export default function App() {
       changeSets(ids, () => ({ favorite: true }));
       notify(`Added ${named(ids)} to favorites.`);
     } else if (target === "archived") {
-      changeSets(ids, () => ({ archived: true }));
-      notify(`Archived ${named(ids)}. Undo is available in the save bar.`);
+      const step = changeSets(ids, () => ({ archived: true }));
+      notify(`Archived ${named(ids)}.`, step, "Undo is available in the save bar.");
     }
   }
   // Your own order is one ranking across all sets. Placing sets next to another also
@@ -1064,18 +1123,19 @@ export default function App() {
     )
       return;
     const link = `](#course=${encodeURIComponent(course.id)})`;
-    mutateLatest((current) => ({
+    const step = mutateLatest((current) => ({
       ...current,
       courses: current.courses.filter((item) => item.id !== course.id),
       notes: current.notes.map((note) =>
         note.body.includes(link) ? unlinkNoteFromCourse(note, course) : note,
       ),
     }));
+    if (step === undefined) return;
     if (courseId === course.id) {
       sCourse(undefined);
       go("courses");
     }
-    notify("Course deleted. Undo is available in the save bar.");
+    notify("Course deleted.", step, "Undo is available in the save bar.");
   }
   async function storageStatus() {
     try {
@@ -1187,7 +1247,7 @@ export default function App() {
     if (p === "sets") sScope("all");
     if (p === "sources") { sSource(undefined); setStudyFileId(undefined); setStudyFileRevisionId(undefined); }
     if (p === "ai") {
-      assist();
+      openStudio();
       return;
     }
     go(p);
@@ -1223,11 +1283,16 @@ export default function App() {
     void preloadPage(target, control.dataset.warmCourse).catch(() => {});
   }
   const backup = backupStatus(w);
+  const dueCards = shell === "study" ? todayOf(w).due.reduce((n, d) => n + d.count, 0) : 0;
+  const dueQuestions = shell === "study" ? buildDueQuestions(w).items.length : 0;
   const rail = !!navigation.collapsed;
   // Where each page is chosen: one case per page id (see the `Page` union in model.ts).
   // A case whose data is missing (no set, no session) falls through to the "no longer available" screen.
   const renderPage = () => {
     switch (page) {
+    case "file-study":
+      return <FileStudyPage w={w} change={(transform, immediate) => external(current =>
+        activeTest(current) || current.sessions.some(lockedSetTest) ? current : transform(current), immediate)} />;
     case "home":
       return (
         <HomePage
@@ -1309,11 +1374,11 @@ export default function App() {
         <Editor
           set={set}
           w={w}
-          updateLatest={(setId, fn, separateUndo = false) =>
-            mutateLatest((current) => ({
+          updateLatest={(setId, fn, separateUndo = false, now = false) =>
+            act((current) => ({
               ...current,
               sets: current.sets.map((x) => (x.id === setId ? fn(x) : x)),
-            }), separateUndo)
+            }), { undo: separateUndo ? "separate" : "join", now })
           }
           back={() => go("set")}
           study={() => setup(readSetMode(set.id))}
@@ -1419,7 +1484,7 @@ export default function App() {
           }}
           focused={readerFocus}
           toggleFocus={() => setReaderFocus((focused) => !focused)}
-          starredSet={{ add: addStarred, open: openSet, drill: startReaderDrill }}
+          starredSet={{ add: addStarred, open: openSet, drill: startReaderDrill, refresh: refreshStarred }}
           returnPlace={readerReturnPlace}
           practiceOpen={!!(readerState.folder && readerState.last &&
             findReaderDrill(w.sessions, readerState.folder, readerState.last))}
@@ -1430,7 +1495,7 @@ export default function App() {
       return (
       <SourcesPage
               w={w} studyFileId={studyFileId} studyFileRevisionId={studyFileRevisionId} setStudyFileId={setStudyFileId}
-              openSource={openSource} mutate={mutate} mutateLatest={mutateLatest} external={external}
+              openSource={openSource} act={act} mutateLatest={mutateLatest} external={external}
               openSet={openSet} courseId={courseId} openStudyFile={openStudyFile}
               folderImport={folderImport} setFolderImport={setFolderImport}
               sourceId={sourceId} noteId={noteId} setNoteId={setNoteId}
@@ -1443,7 +1508,19 @@ export default function App() {
               go={go} notify={notify} ss={ss}
             />
       );
-    case "courses":
+    case "courses": {
+      // Study shelf trial: a course with a guide opens as Desk (outline, page, drill panel) in place.
+      const deskCourse = shell === "study" && courseId && (navigation.tabs[courseId] ?? "Guide") === "Guide"
+        ? w.courses.find((c) => c.id === courseId) : undefined;
+      const deskGuides = deskCourse ? courseGuides(w, deskCourse.id) : [];
+      const deskGuide = deskGuides.find((g) => g.id === guideId) ?? deskGuides[0];
+      if (deskCourse && deskGuide) return (
+        <GuideDesk key={deskGuide.id} w={w} course={deskCourse} courses={w.courses} guide={deskGuide}
+          openingSpot={guideBlock ?? readDeskSpot(w, deskGuide)}
+          change={(next) => mutate(next)} saveState={status}
+          chooseCourse={(id) => openCourse(id)} chooseGuide={(id) => { setGuideId(id); setGuideBlock(undefined); }}
+          embedded={{ record, onSpot: (spot) => update(current => writeDeskSpot(current, deskGuide, spot)) }} />
+      );
       return (
       <CoursesPage
               w={w} courseId={courseId} quizRunId={quizRunId} quizItemId={quizItemId}
@@ -1451,7 +1528,7 @@ export default function App() {
               navigation={navigation} setNavigation={setNavigation}
               setGuideId={setGuideId} setGuideBlock={setGuideBlock}
               setQuizRunId={setQuizRunId} setQuizItemId={setQuizItemId}
-              mutate={mutate} record={record} toggleCoursePin={toggleCoursePin}
+              mutate={mutate} act={act} record={record} toggleCoursePin={toggleCoursePin}
               openSource={openSource} readQuizCitation={readQuizCitation} openNote={openNote}
               beginCapture={beginCapture} setCourseSet={setCourseSet} readerState={readerState}
               setCourseLessonFolder={setCourseLessonFolder} openCourseLessons={openCourseLessons}
@@ -1463,9 +1540,10 @@ export default function App() {
               setAIArtifact={setAIArtifact}
               go={go} setup={setup} ss={ss} resumeStudy={resumeStudy}
               setCollectionId={setCollectionId} setQuestionSeed={setQuestionSeed}
-              openStudyFile={openStudyFile} openCourse={openCourse} assist={assist}
+              openStudyFile={openStudyFile} openCourse={openCourse} assist={assist} withAI={withAI}
             />
       );
+    }
     case "quiz":
       return (
         <QuizPage
@@ -1476,12 +1554,12 @@ export default function App() {
         sScope={sScope} notify={notify}
         setAISeed={setAISeed} setAIChapter={setAIChapter} setAIObjective={setAIObjective}
         setAIBatch={setAIBatch} setAIFormat={setAIFormat} setAITarget={setAITarget}
-        setAIArtifact={setAIArtifact}
+        setAIArtifact={setAIArtifact} withAI={withAI}
       />
       );
     case "guides":
       return (
-        <StudyGuides w={w} change={mutate} record={record} guideId={guideId} block={guideBlock}
+        <StudyGuides w={w} change={mutate} record={record} changeLatest={mutateLatest} notify={notify} guideId={guideId} block={guideBlock}
           onOpen={(id) => { setGuideId(id || undefined); setGuideBlock(undefined); }}
           openInCourse={openCourseGuide} />
       );
@@ -1495,7 +1573,10 @@ export default function App() {
           onRunChange={(id) => { setQuizRunId(id || undefined); setQuizItemId(undefined); }}
           w={w}
           change={record}
-          organize={mutate}
+          act={act}
+          organizeLatest={mutateLatest}
+          undoId={undoId}
+          goBack={goBack}
           seed={questionSeed}
           openSource={openSource}
           readCitation={readQuizCitation}
@@ -1507,7 +1588,7 @@ export default function App() {
         <AIPage
         w={w} mutate={mutate} update={update} openSource={openSource} openCourse={openCourse} go={go} ss={ss}
         aiSeed={aiSeed} aiArtifact={aiArtifact} aiChapter={aiChapter} aiObjective={aiObjective}
-        aiBatch={aiBatch} aiFormat={aiFormat} aiTarget={aiTarget} aiAction={aiAction}
+        aiBatch={aiBatch} aiFormat={aiFormat} aiTarget={aiTarget} aiAction={aiAction} withAI={withAI}
       />
       );
     case "trash":
@@ -1527,6 +1608,7 @@ export default function App() {
     case "settings":
       return (
         <SettingsPage
+          useAI={(on) => { if (!on || aiNoticeSeen()) useAI(on); else setAIAsked({ run: () => {} }); }}
           w={w}
           due={due}
           estimate={estimate}
@@ -1549,7 +1631,7 @@ export default function App() {
   };
 
   return (
-    <div className="app-shell" onPointerOverCapture={warmIntent} onFocusCapture={warmIntent} style={{ "--sidebar-width": `${sidebarWidth.width}px` } as React.CSSProperties} data-reading-focus={page === "reader" && readerFocus && !matches && !!readerState.last || undefined} data-rail={rail || undefined}>
+    <div className="app-shell" onPointerOverCapture={warmIntent} onFocusCapture={warmIntent} style={{ "--sidebar-width": `${sidebarWidth.width}px` } as React.CSSProperties} data-reading-focus={page === "reader" && readerFocus && !matches && !!readerState.last || undefined} data-rail={rail || undefined} data-shell={shell}>
       <Tooltips />
       <ConfirmHost />
       {folderMenu.element}
@@ -1559,7 +1641,36 @@ export default function App() {
       }}>
         Skip to learning content
       </a>
-      <Sidebar
+      {shell === "study" ? <StudyShelf
+        w={w}
+        here={isStudyPlace(position()) ? position() : undefined}
+        places={livePlaces(w, places)}
+        enabled={allowed()}
+        dueCards={dueCards}
+        dueQuestions={dueQuestions}
+        backup={backup}
+        readerAvailable={!!window.lumenDesktop?.reader}
+        theme={w.preferences.theme}
+        openPlace={(n) => { if (!allowed()) return; restorePosition(n); sq(""); window.scrollTo(0, 0); }}
+        openCourse={(id) => openCourse(id)}
+        openSet={openSet}
+        flipSet={(s) => {
+          if (!allowed()) return;
+          if (!s.cards.some(studyableCard)) { openSet(s); return; }
+          // Flip again resumes the unfinished pass instead of starting a second one.
+          const open = [...w.sessions].reverse().find((x) => !x.done && x.mode === "Flashcards" && !x.reviewFrom &&
+            x.setIds.length === 1 && x.setIds[0] === s.id);
+          if (open) resumeStudy(open);
+          else start(createSession(w, [s.id], "Flashcards", defaults));
+        }}
+        openPage={openPage}
+        reviewCards={() => startReview("home")}
+        reviewQuestions={startQuestionReview}
+        search={() => setPalette(true)}
+        capture={() => beginCapture()}
+        toggleTheme={() => mutate({ ...w, preferences: { ...w.preferences, theme: w.preferences.theme === "light" ? "dark" : "light" } })}
+        classic={() => { writeShell("classic"); setShell("classic"); }}
+      /> : <><Sidebar
         w={w}
         page={page}
         open={menu}
@@ -1590,9 +1701,9 @@ export default function App() {
         search={() => setPalette(true)}
         capture={() => beginCapture()}
       />
-      <PanelResize panel={sidebarWidth} label="Resize navigation panel" controls="workspace-sidebar" side="left" className="sidebar-resize" />
+      <PanelResize panel={sidebarWidth} label="Resize navigation panel" controls="workspace-sidebar" side="left" className="sidebar-resize" /></>}
       <div className="main-shell">
-        <header className="app-header">
+        {shell !== "study" && <header className="app-header">
           <button
             className="mobile-menu quiet"
             aria-label="Toggle navigation"
@@ -1652,13 +1763,13 @@ export default function App() {
               W
             </span>
           </div>
-        </header>
+        </header>}
         <div className={"save-bar " + (storageError ? "failed" : "")}>
           <span role="status">
             {storageError ? "⚠" : status.startsWith("Saving") ? "◌" : "✓"}{" "}
             {status}
           </span>
-          {allowed() && backupStatus(w).stale && (
+          {shell !== "study" && allowed() && backupStatus(w).stale && (
             <button
               className="quiet small"
               aria-disabled={backupBusy}
@@ -1680,21 +1791,27 @@ export default function App() {
                 await downloadCompleteBackup(w);
                 setBackupTick((n) => n + 1);
               }}
-              onDownloadInstead={() => downloadBackupInstead(() => setBackupTick((n) => n + 1))}
+              onDownloadInstead={() => downloadBackupInstead()}
               canDownloadInstead={canDownloadBackupInstead}
             />
           )}
-          {undo && allowed() && (
-            <button className="quiet small" onClick={revert}>
+          {undoId !== undefined && allowed() && (
+            <button className="quiet small" onClick={() => goBack(undoId)}>
               Undo last change
             </button>
           )}
           {storageError && (
             <>
               <span>{storageError}</span>
-              <button className="small" onClick={() => persist(w)}>
-                Retry save
-              </button>
+              {stopped ? (
+                <button className="small" onClick={() => location.reload()}>
+                  Reload
+                </button>
+              ) : (
+                <button className="small" onClick={persist}>
+                  Retry save
+                </button>
+              )}
               <button
                 className="small"
                 onClick={async () => {
@@ -1703,6 +1820,7 @@ export default function App() {
                     getBlob(h).catch(() => undefined),
                   );
                   download("lumen-unsaved-draft.lumen.zip", b.blob);
+                  if (b.missing.length) notify(`Draft exported${leftOut(w, b.missing)}`);
                 }}
               >
                 Export draft
@@ -1710,19 +1828,18 @@ export default function App() {
             </>
           )}
         </div>
+        {readOnly && <ReadingOnly free={free} />}
+        {stopped && !readOnly && <NoMoreTyping />}
         {notice && (
           <div className="notice" role="status">
-            {notice}
+            {notice}{noticeUndo?.promise && " " + noticeUndo.promise}
             {page !== "sources" && allowed() && w.readingImports?.some((draft) => draft.status === "pending") && (
               <button className="quiet small" onClick={() => openSource()}>Review reading imports</button>
             )}
-            {undo && allowed() && /^Deleted /.test(notice) && (
+            {noticeUndo && !noticeUndo.promise && (
               <button
                 className="quiet small"
-                onClick={() => {
-                  revert();
-                  sNotice("");
-                }}
+                onClick={() => goBack(noticeUndo.id)}
               >
                 Undo
               </button>
@@ -1739,6 +1856,7 @@ export default function App() {
             tab={courseId ? navigation.tabs[courseId] : undefined}
             item={locationItem}
             hasGuide={hasCourseGuide(w, locationCourse.id)}
+            ownTabs={!(shell === "study" && page === "courses" && (navigation.tabs[locationCourse.id] ?? "Guide") === "Guide" && hasCourseGuide(w, locationCourse.id))}
             enabled={allowed()}
             openTab={openCourseTab}
           />
@@ -1750,7 +1868,21 @@ export default function App() {
           </div>
         )}
         <main id="main-content" tabIndex={-1}>
-          {hubOf && !matches && !quizInProgress(w, page, activeTest(w)?.id ?? quizRunId) && (
+          {shell === "study" && workshopPages.has(page) && livePlaces(w, places)[0] && !matches && allowed() && (
+            <div className="shelf-back">
+              <button onClick={() => { const back = livePlaces(w, places)[0]; restorePosition(back); window.scrollTo(0, 0); }}>
+                Back to {placeLabel(w, livePlaces(w, places)[0]).title}
+              </button>
+            </div>
+          )}
+          {page === "settings" && !matches && (
+            <div className="shell-choice" role="group" aria-label="Layout">
+              <span>Layout</span>
+              <button aria-pressed={shell === "classic"} onClick={() => { writeShell("classic"); setShell("classic"); }}>Classic sidebar</button>
+              <button aria-pressed={shell === "study"} onClick={() => { writeShell("study"); setShell("study"); }}>Study shelf (trial)</button>
+            </div>
+          )}
+          {shell !== "study" && hubOf && !matches && !quizInProgress(w, page, activeTest(w)?.id ?? quizRunId) && (
             <div className="hub-tabs workspace-tabs" role="group" aria-label={`${hubOf.label} sections`}>
               {hubOf.tabs!.filter(reachable).map((p) => (
                 <button
@@ -1817,7 +1949,7 @@ export default function App() {
         </main>
         <footer>
           Lumen {appVersion}
-          <span>Your work is saved on this device.</span>
+          <span>{storageError ? "Not everything is saved yet. See the save bar." : "Your work stays on this device."}</span>
         </footer>
       </div>
       {capture && allowed() && (
@@ -1865,6 +1997,18 @@ export default function App() {
           guide={(id) => {
             const g = w.guides?.find((x) => x.id === id);
             if (g) openGuideAt(g);
+          }}
+        />
+      )}
+      {aiAsked && (
+        <AINoticeDialog
+          w={w}
+          close={() => setAIAsked(undefined)}
+          accept={() => {
+            setAIAsked(undefined);
+            if (!useAI(true)) return;
+            markAINoticeSeen();
+            aiAsked.run();
           }}
         />
       )}
@@ -1969,6 +2113,7 @@ export default function App() {
         <Modal
           title="Review validated backup"
           close={() => {
+            restoring.current = undefined;
             sRestore(null);
             sRestoreSettings(false);
           }}
@@ -1983,9 +2128,9 @@ export default function App() {
           </p>
           {restore.missing.length > 0 && (
             <p className="warning">
-              {restore.missing.length} media files were already missing when
-              this backup was made. Their cards and sources restore without
-              them.
+              This backup was made without{" "}
+              {nameMissing(restore.workspace, restore.missing)}. Everything
+              else restores.
             </p>
           )}
           <p>
@@ -2004,7 +2149,8 @@ export default function App() {
           </label>
           <button
             className="primary"
-            onClick={async () => {
+            onClick={() => void holdsQuit((async () => {
+              const mine = (restoring.current = {});
               try {
                 const incoming =
                   storageMode() === "v1"
@@ -2012,9 +2158,12 @@ export default function App() {
                     : restore.workspace;
                 // Media first: it is content-addressed, so an interrupted restore leaves only unused files.
                 if (storageMode() === "v2") await putBlobs(restore.blobs);
-                mutateLatest((current) => merge(current, incoming, {
+                // Closed meanwhile, or pressed again: this one ends here, before it changes anything.
+                if (restoring.current !== mine) return;
+                restoring.current = undefined;
+                if (mutateLatest((current) => merge(current, incoming, {
                   settings: restoreSettings,
-                }));
+                })) === undefined) throw new Error(readOnly ? READS_ONLY : "Not restored. Nothing was changed.");
                 sRestore(null);
                 sRestoreSettings(false);
                 resumeLockedTest(incoming);
@@ -2024,7 +2173,7 @@ export default function App() {
               } catch (e) {
                 notify((e as Error).message);
               }
-            }}
+            })())}
           >
             Restore validated backup
           </button>

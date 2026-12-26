@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { openSidebarPage } from "./sidebar-nav.mjs";
+import { useAI } from "./use-ai.mjs";
 
 const desktopApp = process.env.LUMEN_DESKTOP_APP;
 const debugPort = Number(process.env.LUMEN_CDP_PORT || 5199);
@@ -234,7 +235,7 @@ try {
   // Configure only the local HTTP fixture as an on-device provider.
   await page.locator(".sidebar").getByRole("button", { name: "Settings & backup", exact: true }).click();
   const aiSettings = page.locator(".ai-settings");
-  await aiSettings.getByLabel("Enable AI assistance").check();
+  await useAI(page);
   await aiSettings.getByRole("button", { name: "Add a model", exact: true }).click();
   await aiSettings.getByLabel("Name", { exact: true }).fill("Synthetic fixture provider");
   await aiSettings.getByLabel("Model identifier").fill("fixture-organizer");

@@ -37,6 +37,7 @@ describe("organization context disclosure", () => {
         openCourse={() => {}}
         openQuestions={() => {}}
         openSettings={() => {}}
+        withAI={(run) => run()}
       />,
     );
     expect(html).toContain("Complete saved context (read only)");

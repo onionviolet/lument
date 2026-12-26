@@ -13,7 +13,8 @@ use tauri::{AppHandle, Emitter, Manager};
 const MAX_REQUEST_BYTES: u64 = 16 * 1024 * 1024;
 const REQUEST_SUFFIX: &str = ".lumen-request.json";
 const RECEIPT_SUFFIX: &str = ".lumen-receipt.json";
-const KINDS: [&str; 19] = [
+const KINDS: [&str; 20] = [
+    "check-agent-access",
     "import-backup",
     "list-collections",
     "create-set",
@@ -85,6 +86,11 @@ fn accept(app: &AppHandle, path: &Path) -> Result<(serde_json::Value, PathBuf), 
             .as_str()
             .ok_or("A lesson set needs the lesson path.")?;
         let (relative, markdown) = super::reader::read_linked(app, Path::new(lesson))?;
+        value["lessonPath"] = fs::canonicalize(lesson)
+            .map_err(|error| error.to_string())?
+            .to_string_lossy()
+            .into_owned()
+            .into();
         value["path"] = relative.to_string_lossy().into_owned().into();
         value["markdown"] = markdown.into();
     }

@@ -41,6 +41,18 @@ it("lists only course member sources with pagination and permits shared ownershi
   expect(w).toEqual(before);
 });
 
+it("applies the learner's saved restriction to course reads and draft imports", () => {
+  const { w, draft } = fixture();
+  w.coursePolicies = [{ id: "course-a", aiHelp: "not-allowed", collected: [], examWindows: [], updated: 1 }];
+  const read = { kind: "read-source-revision", courseId: "course-b", sourceId: "only-b" };
+  expect(handleSourceRequest(read, w)).toMatchObject({ ok: true, sourceId: "only-b" });
+  expect(handleSourceRequest({ kind: "list-course-sources", courseId: "course-b" }, w))
+    .toMatchObject({ sources: [{ id: "only-b" }] });
+  expect(() => handleSourceRequest({ kind: "list-course-sources", courseId: "course-a" }, w)).toThrow(/course policy/);
+  expect(() => prepareQuestionDraftImport(w, draft, 100, "course-a")).toThrow(/course policy/);
+  expect(w.questionDrafts ?? []).toEqual([]);
+});
+
 it("reads historical exact UTF16 excerpts, page-relative ranges and bounded revision metadata", () => {
   const { w } = fixture();
   const old = handleSourceRequest({ kind: "read-source-revision", courseId: "course-a", sourceId: "shared", revisionId: "r1", offset: 1, limit: 2, revisionLimit: 1 }, w);

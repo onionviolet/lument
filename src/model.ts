@@ -1,3 +1,4 @@
+import type { FileCourse } from "./rehearsal/course-file";
 import type { ReadingImport } from "./reading-intake";
 import type { ExamProfile } from "./exam-profile";
 import type { SavedStudyFile, StudyFileProposal } from "./study-files";
@@ -25,6 +26,9 @@ export interface Card {
   revision: number;
   term: string;
   definition: string;
+  // What the lesson reader last wrote as the definition. While they match, a corrected
+  // lesson may replace it; a hand edit makes them differ.
+  readerDefinition?: string;
   termImage?: string;
   definitionImage?: string;
   // A diagram label: the marker's place on definitionImage, as fractions of its
@@ -66,6 +70,8 @@ export interface Review {
   due: number;
   last: number;
   interval: number;
+  /** What the card had earned just before its latest miss, and which answer that was, in case the miss was a mistake. */
+  beforeMiss?: { id: string } & Pick<Review, "known" | "correct" | "wrong" | "streak" | "interval" | "due" | "last">;
 }
 export interface Attempt {
   id: string;
@@ -230,6 +236,7 @@ export type TrashEntry = { id: string; deletedAt: number } & (
   | { kind: "note"; item: Note }
 );
 export interface Workspace {
+  fileCourses?: FileCourse[];
   studyFiles?: SavedStudyFile[];
   studyFileProposals?: StudyFileProposal[];
   trash?: TrashEntry[];
@@ -321,6 +328,7 @@ export const defaults: Options = {
 
 export type Page =
   | "home"
+  | "file-study"
   | "decks"
   | "sets"
   | "set"

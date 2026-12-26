@@ -4,7 +4,7 @@ import { Sources } from "./Library";
 import { demo } from "./demo";
 import type { QuestionSource } from "./assessment";
 
-const noop = () => {};
+const noop = () => undefined;
 function fixture() {
   const w = demo();
   const source = w.sources[0];
@@ -13,7 +13,7 @@ function fixture() {
   const citation: QuestionSource = { id: source.id, revision: revision.id, title: source.title, excerpt: "The synthetic cited passage." };
   const render = (quote = citation) => renderToStaticMarkup(<Sources
     w={w} selected={source.id} initialRevision={quote.revision} initialPage={quote.page}
-    quizCitation={quote} onReturnToQuiz={noop} change={noop} open={noop}
+    quizCitation={quote} onReturnToQuiz={noop} act={noop} open={noop}
     notify={noop} createCards={noop} createQuestions={noop} assist={noop} />);
   return { w, source, revision, citation, render };
 }

@@ -8,7 +8,7 @@ import { prepareQuestionDraftImport } from "./agent-question-drafts";
 import { importDraftBody, pool } from "./emt";
 import { indexQuestionDrafts, findQuestionDrafts, questionDraftTarget } from "./question-draft-lookup";
 
-const noop = () => {};
+const noop = () => undefined;
 function markup(drafts: QuestionDraft[]) {
   return renderToStaticMarkup(<QuestionDraftManager drafts={drafts} openDraft={noop} />);
 }
@@ -82,7 +82,7 @@ it("resolves exact receipt identifiers ahead of matching titles and targets the 
 it("places one draft manager ahead of author/import controls in the existing question hub", () => {
   const w = blank();
   w.questionDrafts = [draft("one", "Synthetic incoming draft", 3, 10)];
-  const html = renderToStaticMarkup(<Assessments w={w} change={noop} openSource={noop} assist={noop} />);
+  const html = renderToStaticMarkup(<Assessments w={w} change={noop} act={noop} organizeLatest={noop} openSource={noop} assist={noop} />);
   expect(html.match(/Manage unfinished drafts/g)).toHaveLength(1);
   expect(html.indexOf("Review Synthetic incoming draft")).toBeLessThan(html.indexOf("Create from a source passage"));
   expect(html).toContain("3 questions");

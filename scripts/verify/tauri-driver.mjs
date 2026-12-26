@@ -1,5 +1,9 @@
 import { readFile, writeFile, rename } from "node:fs/promises";
+import { basename } from "node:path";
 // Only connects to builds compiled with the proof feature and a synthetic profile.
+// macOS keeps a bare program's data under its file name, so two programs with different names never see the same library.
+const names = [process.env.LUMEN_NEW_APP, process.env.LUMEN_OLD_APP].filter(Boolean).map((app) => basename(app));
+if (new Set(names).size > 1) throw new Error(`Give both test programs the same file name (${names.join(", ")}), or each opens its own library.`);
 const dir = process.env.LUMEN_PROOF_DIR || "work/drag-tauri/native-proof";
 export async function run(script, timeoutMs = 20000) {
   const id = String(Date.now()) + "-" + String(Math.random());

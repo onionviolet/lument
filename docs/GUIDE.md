@@ -99,3 +99,15 @@ EMT material still needs independent clinical review. Accessibility checks inclu
 ## License
 
 Lumen uses the [MIT license](../LICENSE). CC-CEDICT uses [CC BY-SA 4.0](../src/data/CC-CEDICT.md). Other dependency licenses are in the [third-party notices](../THIRD-PARTY-NOTICES.md).
+
+## Offline lesson and Markdown copies
+
+Open Library, Sources & notes, then **Try a short offline lesson**. Save the study file, try both predictions and revisit Today after the next local midnight. The original answer travels with its lesson revision. In a Mandarin passage, hover or focus a word for help. Select it and choose **Review this sentence tomorrow** to practice with the word hidden.
+
+For Obsidian, use **Browse a study folder**, choose the vault root, and preview individual Markdown notes. Save each note you want in the same course. Links and backlinks use saved copies. A missing or ambiguous title stays unresolved. Edit a copy, save a new revision or cancel. **Export Markdown copy** proposes a new filename. Compare it with the original before replacing anything in your editor. Reimport from the same folder to review the change. Renamed paths are separate notes. Attachments, live vault writes and automatic folder sync are outside this route.
+
+Keep a complete library backup for answers, practice and revision history. Markdown export contains the authored text alone. A delayed answer is hidden during study, but the original file includes it.
+
+## Local Mac trial
+
+On a clean checkout on macOS, install locked dependencies and run `node scripts/package-trial.mjs`. Keep the disk image and adjacent receipt together. The trial uses a separate Tauri identity and no Markdown associations. It does not migrate the regular app's library. The Electron script builds a different app. Before sharing a build, compare the receipt to the tested image, check a fresh offline install and a previous trial profile, interrupt an update and recover from a complete backup. Record actual next-day use and learner acceptance separately. No release runs from this command.

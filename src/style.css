@@ -102,6 +102,40 @@ label {
   font-weight: 600;
   letter-spacing: 0.01em;
 }
+input[role="switch"] {
+  appearance: none;
+  width: 38px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--muted);
+  border-radius: 20px;
+  background: var(--surface);
+  cursor: pointer;
+  transition: background-color var(--fast) var(--ease), border-color var(--fast) var(--ease);
+}
+input[role="switch"]::before {
+  content: "";
+  display: block;
+  width: 14px;
+  height: 14px;
+  margin: 3px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: translate var(--fast) var(--ease), background-color var(--fast) var(--ease);
+}
+input[role="switch"]:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+input[role="switch"]:checked::before {
+  translate: 16px;
+  background: var(--surface);
+}
+@media (hover: hover) {
+  input[role="switch"]:hover {
+    border-color: var(--accent);
+  }
+}
 label.check {
   flex-direction: row;
   align-items: center;
@@ -1933,6 +1967,28 @@ summary {
   max-height: 560px;
   overflow-y: auto;
 }
+.ai-notice {
+  display: grid;
+  gap: 10px;
+  max-width: 68ch;
+  margin: 0 0 20px;
+  padding-left: 20px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+/* Beside the button; above it when there is no room, so the reminder is read first. */
+.ai-send {
+  flex-wrap: wrap-reverse;
+}
+.ai-send > p {
+  flex: 1 1 220px;
+  margin: 0;
+  font-size: 14px;
+  color: var(--text);
+}
+.ai-send > p:empty {
+  display: none;
+}
 .ai-settings .check {
   font-size: 14px;
 }
@@ -3195,6 +3251,9 @@ kbd {
   color: var(--accent);
 }
 .teach-callout > :not(.teach-label) { margin: 2px 0; }
+.last-miss { margin: 12px 0; }
+.last-miss p { margin: 2px 0; }
+.last-miss-words { white-space: pre-wrap; overflow-wrap: anywhere; }
 .quiz-rationale .quiz-options-why { list-style: none; padding-left: 0; display: grid; gap: 4px; }
 .quiz-rationale .quiz-options-why li {
   border: 1px solid var(--line);
@@ -3208,7 +3267,7 @@ kbd {
 
 /* Sorting: large destinations, dedicated grips so touch scrolling stays available. */
 .category-heading { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; }
-.category-heading h4 { margin-bottom: .5rem; }
+.category-heading p { margin-bottom: .5rem; font-weight: 650; }
 .category-heading > span { color: var(--muted); font-variant-numeric: tabular-nums; }
 .category-grid > .category-bucket { margin: 0; }
 .category-bucket { background: var(--surface); transition: border-color 120ms, background 120ms; }
@@ -3365,6 +3424,10 @@ kbd {
   text-decoration: underline dotted var(--accent);
   text-underline-offset: .16em;
 }
+/* A quoted passage that crosses bold words, links or paragraphs, marked without changing the page. */
+::highlight(cited-passage) { background-color: var(--soft); }
+/* The original page draws its words underneath, so the mark lets them through. */
+.pdf-original .textLayer span::highlight(cited-passage) { background-color: color-mix(in srgb, var(--accent) 28%, transparent); }
 .reading-mark-tooltip {
   position: absolute;
   inset-block-end: 100%;
@@ -3846,6 +3909,8 @@ kbd {
   overflow-anchor: none;
   border-radius: inherit;
 }
+/* PDF.js sizes a page without its border. Counted in, the drawing shrinks and the selectable words slide off it. */
+.pdf-original .pdfViewer .page { box-sizing: content-box; }
 .pdf-original .pdfViewer canvas {
   max-width: none;
   height: 100%;
@@ -4024,9 +4089,6 @@ kbd {
 }
 
 .reader-assignment-bar {
-  position: sticky;
-  top: .5rem;
-  z-index: 4;
   margin-block: .65rem;
   padding: .55rem .75rem;
   background: var(--surface);
@@ -4034,6 +4096,9 @@ kbd {
   border-radius: var(--r-m);
   box-shadow: var(--shadow);
 }
+/* The menu of assignments is as wide as its longest topic. */
+.reader-assignment-bar > .row > div,
+.reader-assignment-bar select { min-width: 0; max-width: 100%; }
 .reader-assignment-bar strong,
 .reader-assignment-bar small {
   display: block;
@@ -4058,7 +4123,7 @@ kbd {
   margin-block: .8rem;
 }
 @media print {
-  .reader-assignment-bar { position: static; box-shadow: none; }
+  .reader-assignment-bar { box-shadow: none; }
 }
 
 .reading-day .schedule-resume {
@@ -4801,6 +4866,33 @@ summary {
 .reader-bar label { margin: 0; }
 .reader-bar button[aria-pressed="true"] { background: var(--soft); border-color: var(--accent); color: var(--accent); }
 .reader-bar + .reading-layout { margin-top: .5rem; }
+/* A course reading, scrolled past its card: pages left, the page picker and Mark assignment read in one row. Whatever has the focus stays. */
+.reader-bar[data-slim] {
+  --slim: 3.25rem; box-sizing: border-box; height: var(--slim); flex-wrap: nowrap; justify-content: space-between;
+  margin-bottom: max(.5rem, calc(var(--bar-height) - var(--slim) + .5rem)); border-bottom: 1px solid var(--line);
+}
+.reader-bar[data-slim] > :not(.pages-left, .pdf-page-controls, .check, :focus-within) { display: none; }
+.reader-bar[data-slim] > * { min-width: 0; }
+.reader-bar[data-slim] > .pdf-page-controls { flex: none; flex-wrap: nowrap; }
+.reader-bar[data-slim] > .check { line-height: 1.2; }
+/* Tab never leaves a control underneath the row. On the page as a whole this would also move the page when the row itself gets the focus. */
+.reader-bar[data-slim] ~ * :is(a, button, input, select, summary, textarea) { scroll-margin-top: 4rem; }
+.pages-left { font-variant-numeric: tabular-nums; line-height: 1.2; }
+@media (max-width: 480px) {
+  .reader-bar[data-slim] { justify-content: flex-start; }
+  .reader-bar[data-slim] > .pages-left { flex: 0 0 3.6rem; font-size: .8rem; }
+  .reader-bar[data-slim] > .check { flex: 1; gap: .4rem; font-size: .8rem; line-height: 1.1; }
+}
+/* Below this the three no longer fit side by side: "13 left", and on the smallest screens the picker and the tick box alone. */
+@media (max-width: 385px) {
+  .reader-bar[data-slim] { column-gap: .4rem; }
+  .reader-bar[data-slim] > .pages-left { flex-basis: 1.8rem; }
+  .reader-bar[data-slim] > .pages-left > span { display: none; }
+}
+@media (max-width: 340px) {
+  .reader-bar[data-slim] > .pages-left { display: none; }
+  .reader-bar[data-slim] > :is(.pdf-page-controls, .check) { gap: .2rem; }
+}
 .reader-more { position: relative; }
 .reader-more > summary {
   cursor: pointer; padding: .45rem .7rem; border: 1px solid var(--line); border-radius: var(--r-s);
@@ -5966,3 +6058,23 @@ nav.lesson-tabs.workspace-tabs {
     min-height: 44px;
   }
 }
+
+.today-file-resume { flex-basis: 100%; }
+.today-file-resume .today-lesson-name { margin-block: 0 8px; }
+.today-file-resume small { display: block; color: var(--muted); }
+
+.category-sort-compact .category-status:empty { margin: 0; min-height: 0; }
+.category-sort-compact .category-progress { margin-bottom: 8px; }
+.category-sort-compact .category-place:disabled { display: none; }
+.category-sort-compact .category-inline-select {
+  min-height: 42px;
+  width: 100%;
+  margin-top: 5px;
+}
+.category-sort-help { margin-block: 8px; }
+
+.lesson-page { max-width: 76ch; margin: 1rem auto; overflow-wrap: anywhere; }
+.lesson-page .lesson-source { scroll-margin-top: 6rem; }
+.lesson-question { padding: 1rem; border-left: 3px solid var(--accent); margin: 1rem 0; background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+.lesson-page textarea { display: block; box-sizing: border-box; width: 100%; margin: .5rem 0; }
+.lesson-page nav, .lesson-page .row { display: flex; flex-wrap: wrap; gap: .5rem; margin: .75rem 0; }

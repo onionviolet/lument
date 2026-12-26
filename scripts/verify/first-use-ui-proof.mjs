@@ -66,12 +66,14 @@ try {
   passed.push('Sources visible without notes, reading visible before optional metadata, language help contextual');
 
   await nav('Learning studio');
-  await expect(page.getByRole('heading',{name:'AI assistance is off',exact:true})).toBeVisible();
-  await expect(button('Preview request')).toBeDisabled();
-  await button('Set up AI assistance').click();
+  await expect(page.getByRole('heading',{name:'AI is off',exact:true})).toBeVisible();
+  await button('Preview request').click();
+  await expect(page.getByRole('dialog',{name:'Before you use AI'})).toBeVisible();
+  await button('Not now').click();
+  await button('Set up a model').click();
   await expect(page.getByRole('heading',{name:'Settings & backup',exact:true})).toBeVisible();
-  await expect(page.getByLabel('Enable AI assistance')).not.toBeChecked();
-  passed.push('AI prerequisite visible with working setup navigation and no silent enablement');
+  await expect(page.getByRole('switch',{name:'Use AI'})).not.toBeChecked();
+  passed.push('AI notice shown on the spot, with working setup navigation and no silent enablement');
 
   await nav('Question collections');
   await expect(page.getByRole('heading',{name:'Questions from your material',exact:true})).toBeVisible();

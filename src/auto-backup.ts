@@ -3,6 +3,8 @@
 // folder itself lives in the desktop shell, which refuses to overwrite or delete files.
 const KEY = "lumen.autoBackup.v1";
 export const AUTO_INTERVAL_HOURS = 24;
+/** How soon to try again after a backup that left something out. Once the same files are missing twice, daily is enough. */
+const RETRY_HOURS = 6;
 
 type Store = Pick<Storage, "getItem" | "setItem">;
 const defaultStore = (): Store | undefined => {
@@ -35,11 +37,14 @@ export function autoBackupDue(input: {
   enabled: boolean;
   folder: string | null | undefined;
   last: number | undefined;
+  /** The last backup that left files out. It doesn't count as the last backup. */
+  tried?: { at: number; repeat: boolean };
   now: number;
   hours?: number;
   busy?: boolean;
 }): boolean {
   if (!input.enabled || !input.folder || input.busy) return false;
+  if (input.tried && input.now - input.tried.at < (input.tried.repeat ? AUTO_INTERVAL_HOURS : RETRY_HOURS) * 3_600_000) return false;
   if (input.last === undefined) return true;
   return input.now - input.last >= (input.hours ?? AUTO_INTERVAL_HOURS) * 3_600_000;
 }

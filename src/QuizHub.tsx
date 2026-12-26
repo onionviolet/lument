@@ -1,3 +1,4 @@
+import type { Refusable } from "./useWorkspace";
 import { isAgentChecked } from "./agent-checked";
 import { QuestionTypeExplorer, typePracticeScope } from "./QuestionTypeExplorer";
 import { completedQuizHistory } from "./quiz-unmarked-history";
@@ -81,7 +82,7 @@ export default function QuizHub({
   notify,
 }: {
   w: Workspace;
-  change: (w: Workspace) => void;
+  change: (w: Workspace) => Refusable;
   openSource: (id: string, revision?: string, page?: number) => void;
   readCitation?: import("react").ComponentProps<typeof QuizRunner>["readCitation"];
   runId?: string;
@@ -233,7 +234,7 @@ export default function QuizHub({
       Date.now(),
       { origins: originsOf(built.items), profile: built.profile, ...extras },
     );
-    change(next);
+    if (change(next) === false) return;
     setRunId(next.assessmentRuns!.at(-1)!.id);
   }
   const completed = useMemo(() => {

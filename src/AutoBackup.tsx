@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { exportBackup } from "./backup";
+import { exportBackup, whyNotRestorable } from "./backup";
+import { isLatest } from "./db";
+import { autoBackupMessage, RESCUE, rescueName } from "./backup-now";
 import {
   autoBackupDue,
   autoBackupEnabled,
   autoBackupName,
   setAutoBackup,
 } from "./auto-backup";
-import { lastBackupAt, recordBackup } from "./backup-reminder";
+import { lastBackupAt, partialBackup, recordBackup } from "./backup-reminder";
 import type { Workspace } from "./model";
 
 // Desktop only: once a folder is chosen and the switch is on, save a complete backup there
@@ -33,16 +35,26 @@ export function useAutoBackup(
             enabled: true,
             folder,
             last: lastBackupAt(),
+            tried: partialBackup(),
             now: Date.now(),
             busy: busy.current,
           })
         )
           return;
+        // A window behind another one leaves the backup to that one.
+        if (!(await isLatest())) return;
         busy.current = true;
         const b = await exportBackup(current);
-        await d.saveToBackupFolder!(autoBackupName(Date.now()), b.blob);
-        recordBackup();
-        notifyRef.current(`Automatic backup saved to ${folder}.`);
+        const rescue = await whyNotRestorable(b.blob), name = autoBackupName(Date.now());
+        await d.saveToBackupFolder!(rescue ? rescueName(name) : name, b.blob);
+        if (rescue) {
+          recordBackup(Date.now(), undefined, b.missing, "rescue");
+          notifyRef.current(`A copy was saved to ${folder}. ${RESCUE}`);
+          return;
+        }
+        const newest = await isLatest();
+        if (newest) recordBackup(Date.now(), undefined, b.missing);
+        notifyRef.current(autoBackupMessage(current, b.missing, folder!) + (newest ? "" : " Another window saved while it was made, so it may not have your newest work."));
       } catch (e) {
         notifyRef.current(
           `Automatic backup failed: ${e instanceof Error ? e.message : String(e)}`,

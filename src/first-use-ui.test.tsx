@@ -4,7 +4,7 @@ import QuizHub from "./QuizHub";
 import { Sources } from "./Library";
 import { demo } from "./demo";
 
-const noop = () => {};
+const noop = () => undefined;
 describe("fresh learner entry paths", () => {
   it("defaults to general practice while retaining an explicit EMT target", () => {
     const html = renderToStaticMarkup(<QuizHub w={demo()} change={noop} openSource={noop}
@@ -16,14 +16,14 @@ describe("fresh learner entry paths", () => {
     expect(html).not.toContain("Start mock exam");
   });
   it("opens existing sources when there are no notes, without hiding their contents behind an empty note screen", () => {
-    const html = renderToStaticMarkup(<Sources w={demo()} change={noop} open={noop} notify={noop}
+    const html = renderToStaticMarkup(<Sources w={demo()} act={noop} open={noop} notify={noop}
       createCards={noop} createQuestions={noop} assist={noop} />);
     expect(html).toContain("Derivatives, from first principles");
     expect(html).not.toContain("Start with a note");
   });
   it("keeps reading visible and source revision maintenance collapsed", () => {
     const w = demo();
-    const html = renderToStaticMarkup(<Sources w={w} selected={w.sources[0].id} change={noop} open={noop} notify={noop}
+    const html = renderToStaticMarkup(<Sources w={w} selected={w.sources[0].id} act={noop} open={noop} notify={noop}
       createCards={noop} createQuestions={noop} assist={noop} />);
     expect(html).toContain("Rate of change");
     expect(html).toMatch(/<details class="panel source-meta"><summary>Source details and revisions/);
@@ -34,7 +34,7 @@ describe("fresh learner entry paths", () => {
     const source = w.sources[0];
     const old = { ...source.revisions[0], id: "old-revision" };
     source.revisions.unshift(old);
-    const html = renderToStaticMarkup(<Sources w={w} selected={source.id} initialRevision={old.id} change={noop} open={noop} notify={noop}
+    const html = renderToStaticMarkup(<Sources w={w} selected={source.id} initialRevision={old.id} act={noop} open={noop} notify={noop}
       createCards={noop} createQuestions={noop} assist={noop} />);
     expect(html.indexOf("Reading a preserved older revision")).toBeLessThan(html.indexOf('class="panel source-meta"'));
     expect(html).toContain("Read current revision");

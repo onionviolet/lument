@@ -23,13 +23,19 @@ export type EditableQuestion = Pick<
 export default function QuestionFields({
   q,
   edit,
+  storePicture,
   cases = [],
   calculatorPermissionEditable = true,
+  pictures = true,
 }: {
   q: EditableQuestion;
   edit: (q: EditableQuestion) => void;
+  /** Stores a picture for this question and puts it there once stored, even if this editor has closed by then. */
+  storePicture?: (store: () => Promise<string>) => Promise<unknown>;
   cases?: ItemCase[];
   calculatorPermissionEditable?: boolean;
+  /** An AI draft takes pictures only once it is accepted. One it already has can still be described or removed. */
+  pictures?: boolean;
 }) {
   const [imageError, setImageError] = useState("");
   const spec = q && FORMATS[q.format];
@@ -134,7 +140,7 @@ export default function QuestionFields({
       </fieldset>
       <fieldset className="panel question-image">
         <legend>{q.format === "hotspot" ? "Image (required)" : "Image (optional)"}</legend>
-        <label>
+        {!pictures ? <p className="muted small">Add an image in the saved collection editor after accepting this draft.</p> : <label>
           {q.image ? "Replace image" : "Add image"}
           <input
             type="file"
@@ -157,7 +163,8 @@ export default function QuestionFields({
                 if (f.size > 10 * 1024 * 1024)
                   throw new Error("Use an image under 10 MB.");
                 setImageError("");
-                edit({
+                if (storePicture) await storePicture(() => storeMedia(f));
+                else edit({
                   ...q,
                   image: { src: await storeMedia(f), alt: q.image?.alt ?? "" },
                 });
@@ -166,7 +173,7 @@ export default function QuestionFields({
               }
             }}
           />
-        </label>
+        </label>}
         {imageError && (
           <p role="alert" className="error">
             {imageError}

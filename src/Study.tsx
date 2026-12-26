@@ -25,7 +25,9 @@ import {
   filtered,
   createSession,
   attempt,
-  matchAllowed,
+  acceptedNow,
+  matchedNow,
+  matchAttempt,
   makeQuestion,
   shuffled,
   lockedSetTest,
@@ -44,7 +46,7 @@ export const modes: Mode[] = [
   "Match",
 ];
 export default function Study({
-  s,
+  s: saved,
   w,
   change,
   back,
@@ -70,6 +72,7 @@ export default function Study({
   source: (id: string, revision?: string, page?: number) => void;
   star: (id: string) => void;
 }) {
+  const s = useMemo(() => saved.mode === "Match" ? matchedNow(saved) : saved, [saved]);
   const [auto, sa] = useState(false),
     [speechError, se] = useState("");
   const [voices, sv] = useState<SpeechSynthesisVoice[]>([]);
@@ -114,7 +117,7 @@ export default function Study({
   const record = (response: string) => {
     if (!q || a) return;
     const at = attempt(
-      q,
+      acceptedNow(q, [...cardsById.values()], s.options),
       response,
       s.options,
       q.kind,
@@ -222,7 +225,7 @@ export default function Study({
   }
   const submitTest = () => {
     const ats = s.questions.map((q) =>
-      attempt(q, s.responses[q.id] || "", s.options, q.kind, 0),
+      attempt(acceptedNow(q, [...cardsById.values()], s.options), s.responses[q.id] || "", s.options, q.kind, 0),
     );
     change({
       ...s,
@@ -571,23 +574,11 @@ export default function Study({
                       });
                       return;
                     }
-                    const ok = matchAllowed(s, s.matchSelected, tile);
+                    const at = matchAttempt(s, s.matchSelected, tile, Date.now() - begun.current),
+                      ok = at.correct;
                     const matched = ok
                       ? [...s.matched, s.matchSelected, tile]
                       : s.matched;
-                    const question = s.questions.find(
-                      (q) =>
-                        q.id ===
-                        (isPrompt ? tile : s.matchSelected!).slice(0, -2),
-                    )!;
-                    const at = attempt(
-                      question,
-                      ok ? question.expected : q.expected,
-                      s.options,
-                      "matching",
-                      Date.now() - begun.current,
-                    );
-                    at.correct = ok;
                     begun.current = Date.now();
                     change({
                       ...s,

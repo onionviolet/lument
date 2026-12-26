@@ -57,7 +57,10 @@ export function validProvider(p: unknown): p is AIProvider {
   )
     return false;
   try {
-    validateEndpoint(p as unknown as AIProvider);
+    // Old backups may contain a mislabeled gateway. Keep the library readable.
+    // Runtime routing rejects that provider until the learner fixes it.
+    const provider = p as unknown as AIProvider;
+    validateEndpoint(provider.adapter === "gateway" ? { ...provider, locality: "external" } : provider);
     return true;
   } catch {
     return false;

@@ -1,3 +1,4 @@
+import { aiContextRef, aiPolicyReason, requireAIContext } from "./ai-policy";
 import { readReadingImport, storeMedia } from "./db";
 import { readSourceFile } from "./documents";
 import { dataUrlBytes, sha256 } from "./media";
@@ -40,12 +41,15 @@ export async function handleReadingRequest(request: Record<string, unknown>, con
 
   if (kind === "list-readings") {
     if (date !== undefined && typeof date !== "string") throw new Error("Use a YYYY-MM-DD class date.");
-    return { ok: true, kind: "readings", ...scheduledReading(w, courseId, date) };
+    const schedule = scheduledReading(w, courseId, date);
+    return { ok: true, kind: "readings", ...schedule, readings: schedule.readings.filter((reading) =>
+      !reading.sourceId || !aiPolicyReason(w, [aiContextRef("source", reading.sourceId)])) };
   }
   if (kind === "open-reading") {
     const reading = scheduledReading(w, courseId).readings.find((row) => row.assignmentId === assignmentId);
     if (!reading?.sourceId || !reading.revisionId || !reading.page)
       throw new Error("The assignment has no available saved PDF.");
+    requireAIContext(w, [aiContextRef("source", reading.sourceId)]);
     const target = page ?? reading.page;
     if (typeof target !== "number" || !Number.isSafeInteger(target) || target < 1 ||
         target > reading.pageCount! ||
@@ -87,6 +91,9 @@ export async function handleReadingRequest(request: Record<string, unknown>, con
       revisions: [{ ...result, id: revisionId, created: Date.now() }],
     };
     assignments.forEach((assignment) => importReadingItem(assignment, source, revisionId));
+    const current = context.workspace();
+    if (!current) throw new Error("The workspace is unavailable.");
+    requireAIContext(current, [aiContextRef("course", courseId)]);
     source.revisions[0].original = await storeMedia(result.original);
     context.queue({ id: requestId, courseId, fingerprint, status: "pending", source, assignments });
   }

@@ -138,51 +138,18 @@ describe("quiz persistence across interrupted and repeated saves", () => {
   });
 });
 
-describe("v1 to v2 migration", () => {
-  it("moves media to blobs byte-exactly and leaves v1 data unchanged", async () => {
+describe("a library on the older storage", () => {
+  it("opens and saves there, with its media inside it, and nothing is moved", async () => {
     const original = v1Workspace();
-    await seedV1(original);
-    const a = await tab();
-    const w = (await a.load())!;
-    const img = w.sets[0].cards.at(-1)!.definitionImage!;
-    const orig = w.sources[0].revisions[0].original;
-    expect(isRef(img) && isRef(orig)).toBe(true);
-    const blob = (await a.getBlob(refHash(img)))!;
-    const bytes = new Uint8Array(await blob.blob.arrayBuffer());
-    expect(btoa(String.fromCharCode(...bytes))).toBe(png(300).split(",")[1]);
-    expect(blob.type).toBe("image/png");
-    expect((await a.getBlob(refHash(orig)))!.type).toBe("application/pdf");
-    // Everything except media fields is identical.
-    const { mapMedia } = await import("./media");
-    const strip = (x: Workspace) =>
-      a.stable(mapMedia(x, (v) => (v ? "media" : v)));
-    expect(strip(w)).toBe(strip(original));
-    const before = await readV1();
-    expect(a.stable(before.data)).toBe(a.stable(original));
-    expect(before.movedTo).toBe("lumen-learning-v2");
-    expect(a.storageNotice()).toMatch(/upgraded/);
-    // A second tab reads v2 without migrating again.
-    const b = await tab();
-    expect(b.stable(await b.load())).toBe(a.stable(w));
-    expect(b.storageNotice()).toBe("");
+    await seedV1(original, 5);
+    const a = await tab(), w = (await a.load())!;
+    expect(a.storageMode()).toBe("v1"); expect(w).toEqual(original); expect(await readV1()).toMatchObject({ generation: 5 }); expect((await readV1()).movedTo).toBeUndefined();
+    await a.save({ ...w, sets: w.sets.map((x) => ({ ...x, title: "Renamed" })) });
+    const b = await tab(); expect((await b.load())!.sets[0].title).toBe("Renamed"); expect(b.storageMode()).toBe("v1");
+    // Another window that read the library before that save can't save over it.
+    expect((await readV1()).generation).toBe(6);
   });
-  it("makes an old-build tab's next v1 save abort", async () => {
-    await seedV1(v1Workspace(), 5);
-    await (await tab()).load();
-    const { generation } = await readV1();
-    // The old build compares its own generation (5) with the stored one before writing.
-    expect(generation).not.toBe(5);
-  });
-  it("lets two tabs migrate at once and agree", async () => {
-    await seedV1(v1Workspace());
-    const a = await tab(),
-      b = await tab();
-    const [wa, wb] = await Promise.all([a.load(), b.load()]);
-    expect(a.stable(wa)).toBe(b.stable(wb));
-    expect(a.storageMode()).toBe("v2");
-    expect(b.storageMode()).toBe("v2");
-  });
-  it("falls back to v1 storage when the upgrade cannot be stored", async () => {
+  it("keeps saving a library there that repeats an ID", async () => {
     const w = v1Workspace();
     w.reviews = [w.reviews[0], w.reviews[0]].filter(Boolean);
     if (w.reviews.length < 2)
@@ -214,7 +181,6 @@ describe("v1 to v2 migration", () => {
     const a = await tab();
     const loaded = await a.load();
     expect(a.storageMode()).toBe("v1");
-    expect(a.storageNotice()).toMatch(/kept using the previous storage/);
     expect(loaded).toEqual(w);
     await a.save({ ...loaded!, sets: [] });
     expect(((await readV1()).data as Workspace).sets).toEqual([]);

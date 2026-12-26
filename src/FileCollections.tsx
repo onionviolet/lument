@@ -5,18 +5,21 @@ import { useState } from "react";
 import type { Workspace } from "./model";
 import type { CollectionGroup } from "./collection-groups";
 import { alphabeticalCourses } from "./course-workspace";
-import { fileCollections, filingSnapshot, restoreFilings, suggestCourse, type FilingSnapshot } from "./collection-filing";
+import { fileCollections, suggestCourse } from "./collection-filing";
 
-export default function FileCollections({ w, groups, change }: {
+export default function FileCollections({ w, groups, change, undoId, goBack }: {
   w: Workspace;
   groups: CollectionGroup[];
-  change: (w: Workspace) => void;
+  /** Joins a change with the newest workspace. */
+  change: (fn: (current: Workspace) => Workspace) => number | undefined;
+  undoId?: number;
+  goBack?: (id: number) => void;
 }) {
   const open = groups.filter((g) => g.kind !== "course");
   const courses = alphabeticalCourses(w.courses.filter((c) => !c.demo || w.courses.every((x) => x.demo)));
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   const [courseId, setCourseId] = useState("");
-  const [done, setDone] = useState<{ text: string; before: FilingSnapshot }>();
+  const [done, setDone] = useState<{ text: string; step?: number }>();
   if (!open.length && !done) return null;
   const course = courses.find((c) => c.id === courseId);
   const toggle = (ids: string[], on: boolean) => setTicked((t) => {
@@ -27,8 +30,8 @@ export default function FileCollections({ w, groups, change }: {
   const apply = () => {
     if (!course || !ticked.size) return;
     const ids = [...ticked];
-    setDone({ text: `Filed ${ids.length} ${ids.length === 1 ? "collection" : "collections"} into ${course.title}.`, before: filingSnapshot(w) });
-    change(fileCollections(w, ids, course.id));
+    const text = `Filed ${ids.length} ${ids.length === 1 ? "collection" : "collections"} into ${course.title}.`;
+    setDone({ text, step: change((now) => fileCollections(now, ids, course.id)) });
     setTicked(new Set());
   };
   return (
@@ -75,7 +78,8 @@ export default function FileCollections({ w, groups, change }: {
       {done && (
         <p role="status" className="notice">
           {done.text}{" "}
-          <button className="quiet small" onClick={() => { change(restoreFilings(w, done.before)); setDone(undefined); }}>Undo</button>
+          {/* Takes back this filing only. It goes away once another change has taken its place. */}
+          {goBack && done.step !== undefined && done.step === undoId && <button className="quiet small" onClick={() => { goBack(done.step!); setDone(undefined); }}>Undo</button>}
           <button aria-label="Dismiss message" onClick={() => setDone(undefined)}>✕</button>
         </p>
       )}

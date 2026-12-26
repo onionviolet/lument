@@ -1,3 +1,4 @@
+import { prepareRevision } from "./rehearsal/course-file";
 import type { Workspace } from "./model";
 import type { StudyFileContent } from "./study-files";
 import { validate } from "./storage";
@@ -12,6 +13,7 @@ import {
   externalize,
   mapMedia,
   mediaRefs,
+  isRef,
   refHash,
   sha256,
   type StoredBlob,
@@ -68,6 +70,20 @@ export const needsCalculatorModel = (w: Workspace) =>
         !!q && typeof q === "object" && "calculator" in q && q.calculator !== undefined);
     } catch { return false; }
   });
+/** What the files left out of a backup belong to, in words. */
+export function nameMissing(w: Workspace, missing: string[]) {
+  const names = new Map<string, string>(), add = (ref: string | undefined, name: string) => { if (isRef(ref) && !names.has(refHash(ref))) names.set(refHash(ref), name); };
+  const short = (text: string, or: string) => { const t = text.trim().replace(/\s+/g, " "); return t ? `“${t.length > 60 ? t.slice(0, 57) + "…" : t}”` : or; };
+  for (const [set, where] of [...w.sets.map((s) => [s, ""] as const), ...(w.trash ?? []).flatMap((t) => t.kind === "set" ? [[t.item, ", in Recently deleted"] as const] : [])])
+    for (const [i, c] of set.cards.entries()) for (const ref of [c.termImage, c.definitionImage])
+      add(ref, `the picture on card ${i + 1}, ${short(c.term || c.definition, "untitled")}, in ${short(set.title, "a set")}${where}`);
+  for (const s of [...w.sources, ...(w.readingImports ?? []).flatMap((d) => d.status === "pending" ? [d.source] : [])]) for (const r of s.revisions) add(r.original, `the original of ${short(s.title, "a reading")}`);
+  for (const c of w.questionCollections ?? []) for (const [i, q] of c.items.entries()) add(q.image?.src, `the picture on question ${i + 1}, ${short(q.prompt, "untitled")}, in ${short(c.title, "a question set")}`);
+  for (const d of w.questionDrafts ?? []) for (const ref of d.body.match(/lumen-blob:[0-9a-f]{64}/g) ?? []) add(ref, "a picture in a question draft");
+  for (const a of w.artifacts ?? []) for (const ref of [a.body, a.original, ...a.versions.map((v) => v.body)].join(" ").match(/lumen-blob:[0-9a-f]{64}/g) ?? []) add(ref, `a picture in the AI draft ${short(a.title, "without a title")}`);
+  const all = [...new Set(missing.map((h) => names.get(h) ?? "a picture from an earlier practice"))], said = all.length > 5 ? [...all.slice(0, 4), `${all.length - 4} more`] : all;
+  return said.length > 1 ? said.slice(0, -1).join(", ") + " and " + said.at(-1) : said[0] ?? "";
+}
 export interface ExportBackupOptions {
   /** Checked between media files and between zip entries; throws its reason when aborted. */
   signal?: AbortSignal;
@@ -80,21 +96,29 @@ export async function exportBackup(w: Workspace, getMedia = getBlob, opts: Expor
     files: { name: string; blob: Blob }[] = [];
   const refs = [...mediaRefs(w)];
   let read = 0;
+  async function pack(hash: string) {
+    const b = await getMedia(hash);
+    // A restore checks every file, so one that no longer matches is left out and named, not packed.
+    const bytes = await b?.blob.arrayBuffer().catch(() => undefined);
+    if (!b || !bytes || (await sha256(bytes)) !== hash) return false;
+    media.push({ hash, type: b.type, size: b.size });
+    files.push({ name: "media/" + hash, blob: b.blob });
+    return true;
+  }
+  const again: string[] = [];
   for (const ref of refs) {
     opts.signal?.throwIfAborted();
     opts.onProgress?.("reading", read++, refs.length);
-    const hash = refHash(ref);
-    const b = await getMedia(hash);
-    if (!b) {
-      missing.push(hash);
-      continue;
-    }
-    media.push({ hash, type: b.type, size: b.size });
-    files.push({ name: "media/" + hash, blob: b.blob });
+    if (!(await pack(refHash(ref)))) again.push(refHash(ref));
+  }
+  // Reading a later file can repair an earlier one, so what was missing is asked for once more.
+  for (const hash of again) {
+    opts.signal?.throwIfAborted();
+    if (!(await pack(hash))) missing.push(hash);
   }
   const json = JSON.stringify({
     format: "lumen-backup",
-    version: usesLateSheetFields(w) ? 11 : hasExamProfiles(w) || usesGuideRef(w) || hasFiledCollections(w) || usesRunParts(w) ? 10 : w.studyFiles !== undefined || w.studyFileProposals !== undefined ? 9 : hasGuideRecords(w) || needsDraftScopeModel(w) ? 8 : needsUnderlineModel(w) || needsMarkOffsetModel(w) ? 7 : needsCalculatorModel(w) ? 6 : needsEliminationModel(w) ? 5 : needsObjectiveModel(w) ? 4 : needsModel2(w) ? 3 : 2,
+    version: w.fileCourses !== undefined ? 12 : usesLateSheetFields(w) ? 11 : hasExamProfiles(w) || usesGuideRef(w) || hasFiledCollections(w) || usesRunParts(w) ? 10 : w.studyFiles !== undefined || w.studyFileProposals !== undefined ? 9 : hasGuideRecords(w) || needsDraftScopeModel(w) ? 8 : needsUnderlineModel(w) || needsMarkOffsetModel(w) ? 7 : needsCalculatorModel(w) ? 6 : needsEliminationModel(w) ? 5 : needsObjectiveModel(w) ? 4 : needsModel2(w) ? 3 : 2,
     exported: new Date().toISOString(),
     media,
     missing,
@@ -116,7 +140,7 @@ export async function exportBackup(w: Workspace, getMedia = getBlob, opts: Expor
   return {
     blob,
     missing,
-    name: `lumen-backup-${new Date().toISOString().slice(0, 10)}.lumen.zip`,
+    name: `lumen-backup-${new Date().toISOString().slice(0, 10)}${missing.length ? "-incomplete" : ""}.lumen.zip`,
   };
 }
 
@@ -124,7 +148,7 @@ export interface ReadBackup {
   workspace: Workspace;
   blobs: Map<string, StoredBlob>;
   missing: string[];
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
 }
 // Validates everything before returning; the caller writes nothing on failure.
 export async function readBackup(file: Blob): Promise<ReadBackup> {
@@ -164,11 +188,19 @@ export async function readBackup(file: Blob): Promise<ReadBackup> {
     throw new Error(
       "The backup's media list is not valid. Nothing was changed.",
     );
-  const envelope = manifest?.version === 11 ? 11 : manifest?.version === 10 ? 10 : manifest?.version === 9 ? 9 : manifest?.version === 8 ? 8 : manifest?.version === 7 ? 7 : manifest?.version === 6 ? 6 : manifest?.version === 5 ? 5 : manifest?.version === 4 ? 4 : manifest?.version === 3 ? 3 : 2;
+  const envelope = manifest?.version === 12 ? 12 : manifest?.version === 11 ? 11 : manifest?.version === 10 ? 10 : manifest?.version === 9 ? 9 : manifest?.version === 8 ? 8 : manifest?.version === 7 ? 7 : manifest?.version === 6 ? 6 : manifest?.version === 5 ? 5 : manifest?.version === 4 ? 4 : manifest?.version === 3 ? 3 : 2;
   const workspace = validate(manifest, {
     version: envelope,
     media: [...media.map((e) => e.hash), ...missing],
   });
+  for (const course of workspace.fileCourses ?? []) {
+    for (const revision of course.revisions) {
+      const checked = await prepareRevision(revision.file, revision.sources);
+      if (checked.id !== revision.id || Object.keys(checked.sections).length !== Object.keys(revision.sections).length ||
+          Object.entries(checked.sections).some(([ref, digest]) => revision.sections[ref] !== digest))
+        throw new Error("A file course revision failed its integrity check. Nothing was changed.");
+    }
+  }
   const studyFileContents: StudyFileContent[] = (workspace.studyFiles || []).flatMap((file) => file.revisions);
   for (const proposal of workspace.studyFileProposals || []) {
     if (proposal.status === "pending") studyFileContents.push(proposal.content);
@@ -197,6 +229,15 @@ export async function readBackup(file: Blob): Promise<ReadBackup> {
   }
   return { workspace, blobs, missing, version: envelope };
 }
+/** Opens a finished backup the way a restore would. Gives back why it wouldn't restore, or nothing when it would. */
+export async function whyNotRestorable(file: Blob): Promise<string | undefined> {
+  try {
+    await readBackup(file);
+    return undefined;
+  } catch (e) {
+    return (e as Error).message.replace(/ Nothing was changed\.$/, "");
+  }
+}
 // For v1-format outputs (single-set export, v1 fallback storage): put media back inline.
 export async function inlineMedia(
   w: Workspace,
@@ -210,4 +251,9 @@ export async function inlineMedia(
     if (b) urls.set(ref, await bytesToDataUrl(b.blob, b.type));
   }
   return mapMedia(w, (v) => (v && urls.get(v)) || v);
+}
+/** For a file that carries its media inside it: a picture that could not be read is left off, since a bare reference makes the file unreadable. */
+export function withoutLost(w: Workspace) {
+  const lost = mediaRefs(w).size;
+  return { w: lost ? mapMedia(w, (v) => (isRef(v) ? undefined : v)) : w, lost };
 }

@@ -1,3 +1,4 @@
+import { aiContextRef, aiPolicyReason, requireAIContext } from "./ai-policy";
 import type { Workspace } from "./model";
 import { courseResources } from "./course-workspace";
 import { readCourseGraph } from "./course-graph";
@@ -8,6 +9,15 @@ interface ObjectiveMetadata {
   id: string; title: string; kind: "legacy" | "graph"; sourceId?: string; sourceRevision?: string;
   state: "current" | "stale" | "missing" | "unbound";
   units: { id: string; title: string }[]; unitCount: number; unitsTruncated: boolean;
+}
+export function questionAIContext(question: ChoiceItem) {
+  return [
+    aiContextRef("source", question.source.id),
+    ...(question.objectiveId ? [aiContextRef("objective", question.objectiveId)] : []),
+    ...(question.meta?.objectiveLinks ?? []).flatMap((link) => [
+      aiContextRef("source", link.sourceId), aiContextRef("objective", link.objectiveId),
+    ]),
+  ];
 }
 const TEXT_LIMIT = 16000;
 const scopes = new WeakMap<Workspace, Map<string, {
@@ -77,7 +87,12 @@ function identifier(value: unknown) {
 // Reads saved text only. Never serves local paths, original files or blob data.
 export function handleSourceRequest(request: Record<string, unknown>, w: Workspace | null) {
   if (!w) throw new Error("The workspace is unavailable.");
-  const { course, sources, sourceById, objectives } = courseSourceScope(w, request.courseId);
+  const { course, sources: scopedSources, sourceById, objectives: scopedObjectives } = courseSourceScope(w, request.courseId);
+  requireAIContext(w, [aiContextRef("course", course.id)]);
+  const sources = scopedSources.filter((source) => !aiPolicyReason(w, [aiContextRef("source", source.id)]));
+  const objectives = scopedObjectives.filter((objective) => !aiPolicyReason(w, [
+    { ...aiContextRef("objective", objective.id), sourceId: objective.sourceId },
+  ]));
   if (request.kind === "list-course-objectives") {
     const offset = integer(request.offset, 0, 0, objectives.length, "an objective offset");
     const limit = integer(request.limit, 20, 1, 50, "an objective limit");
@@ -97,6 +112,7 @@ export function handleSourceRequest(request: Record<string, unknown>, w: Workspa
   const sourceId = identifier(request.sourceId);
   const source = sourceById.get(sourceId);
   if (!source) throw new Error("This source does not belong to the configured course.");
+  requireAIContext(w, [aiContextRef("source", sourceId)]);
   const revisionId = identifier(request.revisionId ?? source.current);
   const revision = source.revisions.find((r) => r.id === revisionId);
   if (!revision) throw new Error("The requested source revision is unavailable.");

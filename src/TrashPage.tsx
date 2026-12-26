@@ -12,8 +12,9 @@ export function TrashPage({
   notify,
 }: {
   w: Workspace;
-  mutateLatest: (fn: (current: Workspace) => Workspace) => void;
-  notify: (message: string) => void;
+  /** Returns the undo step it made, for the Undo beside the notice. */
+  mutateLatest: (fn: (current: Workspace) => Workspace) => number | undefined;
+  notify: (message: string, undoes?: number) => void;
 }) {
   const entries = [...(w.trash || [])].sort((a, b) => b.deletedAt - a.deletedAt);
   const name = (t: TrashEntry) => t.item.title || (t.kind === "set" ? "Untitled set" : "Untitled note");
@@ -21,7 +22,7 @@ export function TrashPage({
   function restore(ids: string[]) {
     // Decide from the current workspace so the message matches what is written.
     const { restored, kept } = restoreTrash(w, ids);
-    mutateLatest((current) => restoreTrash(current, ids).w);
+    if (restored.length && mutateLatest((current) => restoreTrash(current, ids).w) === undefined) return;
     if (restored.length)
       notify(
         restored.length === 1 ? `Restored “${name(restored[0])}”.` : `Restored ${restored.length} items.`,
@@ -40,8 +41,10 @@ export function TrashPage({
       ))
     )
       return;
-    mutateLatest((current) => purgeTrash(current, ids));
-    notify(one ? `Deleted “${name(one)}”.` : "Recently deleted is empty.");
+    const step = mutateLatest((current) => purgeTrash(current, ids));
+    if (step === undefined) return;
+    if (one) notify(`Deleted “${name(one)}”.`, step);
+    else notify("Recently deleted is empty.");
   }
 
   return (

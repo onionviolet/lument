@@ -1,3 +1,4 @@
+import { useFollowSaved } from "./typing";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { HIGHLIGHT_MAX, MARK_OFFSETS_MAX, MARK_STEM_MAX, NOTE_MAX, type ItemMarkOffsets, type MarkOffset } from "./assessment";
 
@@ -15,6 +16,7 @@ export function NoteBox({
   label?: string;
 }) {
   const [text, setText] = useState(value);
+  useFollowSaved(value, text, () => setText(value));
   const timer = useRef(0);
   const latest = useRef({ text, value, save });
   latest.current = { text, value, save };

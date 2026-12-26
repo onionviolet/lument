@@ -1,3 +1,4 @@
+import { aiContextRef, requireAIContext } from "./ai-policy";
 import { readStudyFileProposal } from "./db";
 import type { Workspace } from "./model";
 import { decodeBase64 } from "./agent-backup-import";
@@ -44,11 +45,19 @@ export async function handleStudyFileRequest(request: Record<string, unknown>, c
   const body = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(data);
   const content = await parseStudyFile(name, body, locator);
   let added = false;
+  let refused: unknown;
   context.change((current) => {
+    try {
+      requireAIContext(current, [aiContextRef("course", courseId)]);
+    } catch (error) {
+      refused = error;
+      return current;
+    }
     const next = stageStudyFile(current, courseId, requestId, content);
     added = next !== current;
     return next;
   });
+  if (refused) throw refused;
   if (added) context.notify("A study file is ready to review in Sources & notes.");
   const deadline = Date.now() + 12000;
   do {

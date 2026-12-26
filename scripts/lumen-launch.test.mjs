@@ -83,3 +83,13 @@ test("native dispatch returns while a synthetic child remains alive and keeps ar
     await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   }
 }, 20000);
+
+test("macOS finds the Tauri CLI bundle in a fresh worktree but respects an explicit target", () => {
+  const options = { ...unix(), stat(file) {
+    if (file.includes("desktop-packages") || file === "/bad.app")
+      throw Object.assign(new Error("missing"), { code: "ENOENT" });
+    return stat(file);
+  }};
+  assert.ok(lumenLaunchPlan("open", "/tmp/file.md", options).args.includes("/repo/src-tauri/target/release/bundle/macos/Lumen.app"));
+  assert.throws(() => lumenLaunchPlan("open", "/tmp/file.md", { ...options, env: { LUMEN_APP: "/bad.app" } }), /unavailable/);
+});

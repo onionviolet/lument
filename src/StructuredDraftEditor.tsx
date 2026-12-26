@@ -35,6 +35,7 @@ export default function StructuredDraftEditor({
               <QuestionFields
                 q={q}
                 calculatorPermissionEditable={false}
+                pictures={false}
                 edit={(changes) => {
                   value.items[i] = { ...q, ...changes };
                   edit(JSON.stringify(value, null, 2));

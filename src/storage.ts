@@ -8,6 +8,7 @@ import { validArtifact, validConfiguration } from "./ai-validation";
 import { blank, palettes, type Workspace, type SetData } from "./model";
 import { validExtraction, validSourcePage } from "./document-contract";
 import { validateActivity } from "./primitives";
+import { validFileCourse } from "./rehearsal/course-file";
 import { validSavedStudyFile, validStudyFileProposal } from "./study-files";
 export { open, load, save, loadOrSeed } from "./db";
 import { REF, isRef, refHash } from "./media";
@@ -26,6 +27,7 @@ const card = (c: any) =>
   c.revision >= 1 &&
   string(c.term) &&
   string(c.definition) &&
+  optString(c.readerDefinition) &&
   list(c.alternatives, string) &&
   string(c.explanation) &&
   string(c.notes) &&
@@ -79,7 +81,7 @@ let refs: Set<string> = new Set();
 const mediaAllowed = (x: string) => isRef(x) && refs.has(refHash(x));
 export function validate(
   value: unknown,
-  { version = 1, media = [] }: { version?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11; media?: string[] } = {},
+  { version = 1, media = [] }: { version?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12; media?: string[] } = {},
 ): Workspace {
   refs = new Set(media);
   const fail = () => {
@@ -95,6 +97,10 @@ export function validate(
   )
     return fail();
   const w = value.workspace;
+  if (w.fileCourses !== undefined &&
+      (version < 12 || !list(w.fileCourses, validFileCourse) ||
+        new Set(w.fileCourses.map((course: { id: string }) => course.id)).size !== w.fileCourses.length))
+    return fail();
   if (w.studyFiles !== undefined &&
       (version < 9 || !list(w.studyFiles, validSavedStudyFile) ||
         new Set(w.studyFiles.map((file: { id: string }) => file.id)).size !== w.studyFiles.length))
@@ -415,26 +421,7 @@ export function validate(
     for (const key of ["prompt", "expected", "sourceRevision"])
       if (evidence[key] !== undefined && !string(evidence[key])) return fail();
   }
-  for (const item of [
-    ...w.notes,
-    ...w.sets.flatMap((s: any) => s.cards),
-    ...w.sessions.flatMap((s: any) => s.questions.map((q: any) => q.card)),
-  ]) {
-    if (item.sourcePage === undefined) continue;
-    if (!item.sourceId || !item.sourceRevision) return fail();
-    const source = w.sources.find((s: any) => s.id === item.sourceId);
-    const revision = source?.revisions.find(
-      (r: any) => r.id === item.sourceRevision,
-    );
-    // Missing sources remain exportable; existing revisions must support their citations.
-    if (
-      revision &&
-      !revision.extraction?.pages?.some(
-        (p: any) => p.number === item.sourcePage,
-      )
-    )
-      return fail();
-  }
+  if (!citationsHold(w as Workspace)) return fail();
   try {
     validateAssessmentWorkspace(w as Workspace);
     // Guide records exist only from envelope 8; an older envelope carrying them is not ours.
@@ -492,6 +479,17 @@ export function setExport(w: Workspace, set: SetData): Workspace {
     artifacts: [],
     preferences: blank().preferences,
   };
+}
+/** Missing sources remain exportable; existing revisions must have the pages that are cited. */
+function citationsHold(w: Workspace) {
+  const revisions = new Map(w.sources.map((s) => [s.id, new Map(s.revisions.map((r) => [r.id, r]))]));
+  const holds = (item: { sourceId?: string; sourceRevision?: string; sourcePage?: number }) => {
+    if (item.sourcePage === undefined) return true;
+    if (!item.sourceId || !item.sourceRevision) return false;
+    const revision = revisions.get(item.sourceId)?.get(item.sourceRevision);
+    return !revision || !!revision.extraction?.pages?.some((p) => p.number === item.sourcePage);
+  };
+  return w.notes.every(holds) && w.sets.every((s) => s.cards.every(holds)) && w.sessions.every((s) => s.questions.every((q) => holds(q.card)));
 }
 // Settings (preferences and AI configuration) stay the current workspace's
 // unless the learner explicitly chooses to take them from their own backup.
@@ -583,6 +581,10 @@ export function merge(
   if (source.ai || current.ai) w.ai = source.ai || current.ai;
   if (incoming.artifacts || current.artifacts)
     w.artifacts = [...(current.artifacts || []), ...(incoming.artifacts || [])];
+  if (incoming.fileCourses?.some(course => current.fileCourses?.some(entry => entry.id === course.id)))
+    throw new Error("File course IDs overlap existing work. Nothing was replaced.");
+  if (incoming.fileCourses || current.fileCourses)
+    w.fileCourses = [...(current.fileCourses || []), ...(incoming.fileCourses || [])];
   if ((incoming.studyFiles || []).some((file) => (current.studyFiles || []).some((entry) => entry.id === file.id)))
     throw new Error("Study file IDs overlap existing work. Nothing was replaced.");
   if (incoming.studyFiles || current.studyFiles)
@@ -614,6 +616,8 @@ export function merge(
   validateCollectionFilings(w);
   validateAssessmentWorkspace(w);
   validateGuideWorkspace(w);
+  // Two backups can each be fine alone, yet cite a page the other one's source doesn't have.
+  if (!citationsHold(w) && citationsHold(current)) throw new Error("A page cited in one library isn't in the source the other one holds, so a backup of both could not be restored. Nothing was changed.");
   return w;
 }
 // The browser download path on its own: an anchor click that always "succeeds" from the

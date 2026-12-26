@@ -1,4 +1,7 @@
-import { assignmentKey, type OpenSource } from "./reading-intake";
+import { openReviews } from "./lesson-recall";
+import { toHash } from "./routes";
+import { fileStudyResume } from "./rehearsal/course-file";
+import { assignmentKey, readingStart, type OpenSource } from "./reading-intake";
 import type { Course, Note, Session, Workspace } from "./model";
 import { readPdfResume } from "./pdf-resume";
 import { ReadingProgress } from "./ReadingProgress";
@@ -14,7 +17,7 @@ import { HOME_MIXED_COUNT, HOME_MIXED_ID, matchingPractice } from "./quiz-practi
 export default function Today({
   w, now: time, enabled, read, openNote, openSchedule, markRead,
   resumeStudy, resumeQuiz, review, reviewQuestions, browse, add, openGuide, rehearse, editProfile, folderNotices, openFolderCourse,
-  resumeLesson, openLibrary, openPracticeQuestions, startMixedQuestions,
+  resumeLesson, openLibrary, openPracticeQuestions, startMixedQuestions, openFileStudy,
 }: {
   w: Workspace;
   now: number;
@@ -37,12 +40,14 @@ export default function Today({
   openGuide?: (guide: StudyGuide, block?: string) => void;
   /** Opens Practice › Questions with this exam profile chosen. */
   rehearse?: (profileId: string) => void;
+  openFileStudy?: () => void;
   /** Opens Practice › Questions with this exam profile chosen and its editor open. */
   editProfile?: (profileId: string) => void;
   /** Courses with new files in a linked folder. Shown as one count line. */
   folderNotices?: { course: Course; count: number }[];
   openFolderCourse?: (course: Course) => void;
 }) {
+  const fileResume = useMemo(() => fileStudyResume(w.fileCourses), [w.fileCourses]);
   const now = new Date(time);
   const today = todayOf(w, now);
   const schedule = useMemo(() => scheduledQuestions(w), [w]);
@@ -161,7 +166,7 @@ export default function Today({
               className={first ? "primary" : "quiet"}
               disabled={!enabled || (!revision && !note)}
               onClick={() => {
-                if (source && revision) read(source.id, revision.id, resume?.page ?? item.page, selection);
+                if (source && revision) read(source.id, revision.id, resume?.page ?? readingStart(item, pages ?? 0), selection);
                 if (note) openNote(note);
               }}
             >
@@ -190,15 +195,32 @@ export default function Today({
             ? questionHeadline : today.headline + (dueQuestions.length ? " " + questionHeadline : "")}</p>
         )}
       </div>
+      {openReviews(w, time).map(({ file, entry, revision }) => (
+        <section className="panel" key={file.id + entry.id}>
+          <h2>{entry.kind === "word" ? "Recall the missing word" : entry.due ? "Check yesterday's prediction" : "Finish your prediction"}</h2>
+          <button disabled={!enabled} onClick={() => {
+            location.hash = toHash({ page: "sources", courseId: file.courseId, studyFileId: file.id, studyFileRevisionId: revision.id });
+          }}>Return to {revision.name}</button>
+        </section>
+      ))}
       <div className="study-entry-grid">
         <section className="panel study-entry" aria-labelledby="today-study">
-          <h2 id="today-study">{resumeLesson ? "Continue studying" : "Study material"}</h2>
+          <h2 id="today-study">{resumeLesson || fileResume ? "Continue studying" : "Study material"}</h2>
           {resumeLesson && <p className="today-lesson-name">{resumeLesson.title}</p>}
           <div className="study-entry-actions">
             {resumeLesson && <button className="primary" disabled={!enabled} onClick={resumeLesson.open}>
               Resume lesson
             </button>}
-            <button disabled={!enabled} onClick={openLibrary}>Browse library</button>
+            {openFileStudy && <div className={fileResume ? "today-file-resume" : undefined}>
+              {fileResume && <p id="today-file-position" className="today-lesson-name">
+                {fileResume.title}{fileResume.place && <small>{fileResume.place}</small>}
+              </p>}
+              <button className={resumeLesson ? "quiet" : "primary"} disabled={!enabled} onClick={openFileStudy}
+                aria-describedby={fileResume ? "today-file-position" : undefined}>
+                {fileResume ? "Resume file study" : "Start file study"}
+              </button>
+            </div>}
+            <button disabled={!enabled} onClick={openLibrary}>Browse library</button>\n            {!w.studyFiles?.length && <p className="muted small">In Sources &amp; notes, try a short offline lesson or import an Obsidian folder.</p>}
             <button className="quiet" disabled={!enabled} onClick={add}>Quick capture</button>
           </div>
         </section>

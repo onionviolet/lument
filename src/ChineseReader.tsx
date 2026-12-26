@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { pinyin } from "pinyin-pro";
 import { chineseSense, rankSenses, useChineseDictionary, type ChineseDictionary } from "./chinese-dictionary";
@@ -97,9 +97,27 @@ function leastCovering(anchor: DOMRect, card: DOMRect, fitX: Fit, fitY: Fit, wor
 // Only one card stays pinned across the whole page.
 let closePinned: (() => void) | undefined;
 
+export const SentenceReview = createContext<((word: string, hint: string, sentence: string) => void) | undefined>(undefined);
+
 export function ChineseWord({ part, dictionary }: { part: ChineseSegment; dictionary?: ChineseDictionary }) {
   const [mode, setMode] = useState<"closed" | "glance" | "pinned">("closed");
   const word = useRef<HTMLSpanElement>(null);
+  const saveSentence = useContext(SentenceReview);
+  function keepSentence() {
+    const target = word.current;
+    if (!target || !saveSentence) return;
+    const block = target.closest("p, li, blockquote, td, h1, h2, h3, h4") || target;
+    const range = document.createRange();
+    range.selectNodeContents(block);
+    range.setEndBefore(target);
+    const before = range.toString().split(/[。！？!?\n]/u).at(-1) ?? "";
+    range.selectNodeContents(block);
+    range.setStartAfter(target);
+    const after = range.toString().match(/^[^。！？!?\n]*[。！？!?]?/u)?.[0] ?? "";
+    saveSentence(part.text, [reading, primary].filter(Boolean).join(" · ") || hint,
+      (before.slice(-300) + part.text + after.slice(0, 300)).trim());
+    close();
+  }
   const card = useRef<HTMLDivElement>(null);
   const keepOnBlur = useRef(false);
   const id = useId();
@@ -338,6 +356,7 @@ export function ChineseWord({ part, dictionary }: { part: ChineseSegment; dictio
               )}
               <div className="word-card-actions">
                 <button type="button" onClick={() => (term ? speakTerm : speakChinese)(part.text)}>Listen</button>
+                {saveSentence && !term && <button type="button" onClick={keepSentence}>Review this sentence tomorrow</button>}
                 <button type="button" aria-pressed={unsure} onClick={() => toggleUnsure(part.text)}>
                   {unsure ? "★ Starred" : "☆ Star to review"}
                 </button>

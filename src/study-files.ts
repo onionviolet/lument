@@ -1,3 +1,4 @@
+import { validRecall, type Recall } from "./lesson-recall";
 import type { Source, Workspace } from "./model";
 import { sha256 } from "./media";
 import { validateStudySheet, type StudySheet } from "./study-sheet";
@@ -29,6 +30,7 @@ export interface SavedStudyFile {
   name: string;
   locator?: string;
   revisions: StudyFileRevision[];
+  recall?: Recall[];
 }
 type StudyFileProposalIdentity = {
   id: string;
@@ -109,7 +111,8 @@ function validContent(value: Record<string, unknown>) {
       value.body.length > MAX_STUDY_FILE_BYTES || !identifier(value.authorId) ||
       typeof value.digest !== "string" || !/^[0-9a-f]{64}$/.test(value.digest)) return false;
   if (value.kind === "lesson")
-    return /\.(md|markdown)$/i.test(value.name) && !!value.body.trim() && value.authorId === (lessonId(value.body) ?? value.digest);
+    return /\.(md|markdown)$/i.test(value.name) && !!value.body.trim() && (value.authorId === (lessonId(value.body) ?? value.digest) ||
+      (!!value.locator && value.authorId === "vault:" + value.locator));
   try { return /\.json$/i.test(value.name) && parseStudySheetDocument(value.body).id === value.authorId; }
   catch { return false; }
 }
@@ -121,7 +124,7 @@ export function validSavedStudyFile(value: unknown): value is SavedStudyFile {
       !Array.isArray(value.revisions) || !value.revisions.length) return false;
   const ids = new Set<string>();
   const first = value.revisions[0];
-  return value.revisions.every((revision) => {
+  const valid = value.revisions.every((revision) => {
     if (!record(revision) || !validContent(revision) || !identifier(revision.id) ||
         ids.has(revision.id) || revision.authorId !== first.authorId || revision.kind !== first.kind ||
         typeof revision.saved !== "number" || !Number.isFinite(revision.saved) ||
@@ -129,6 +132,7 @@ export function validSavedStudyFile(value: unknown): value is SavedStudyFile {
     ids.add(revision.id);
     return true;
   });
+  return valid && (value.recall === undefined || validRecall(value.recall, ids));
 }
 
 export function validStudyFileProposal(value: unknown): value is StudyFileProposal {
@@ -228,6 +232,7 @@ export function saveStudyFile(
   const locator = content.locator ?? (existing?.name === content.name ? existing.locator : undefined);
   const file: SavedStudyFile = {
     id: existing?.id ?? crypto.randomUUID(),
+    ...(existing?.recall ? { recall: existing.recall } : {}),
     name: content.name,
     ...(locator ? { locator } : {}),
     ...(courseId ? { courseId } : {}),
@@ -315,4 +320,21 @@ export function fileStandaloneStudyFile(w: Workspace, fileId: string, courseId: 
     throw new Error("This course already has a study file with the same authoring ID.");
   const workspace = { ...w, studyFiles: w.studyFiles!.map((item) => item.id === fileId ? { ...item, courseId } : item) };
   return carryLessonPractice(workspace, file, courseId);
+}
+
+export async function readVaultNote(file: File) {
+  const note = await readStudyFile(file);
+  if (note.kind !== "lesson" || !note.locator || note.locator.split("/").some(s => s.startsWith(".")))
+    throw Error("Choose a visible Markdown note inside a folder.");
+  return { ...note, authorId: "vault:" + note.locator };
+}
+
+export async function editNote(file: SavedStudyFile, body: string) {
+  const prior = file.revisions.at(-1)!;
+  const next = await parseStudyFile(file.name, body, file.locator);
+  if (prior.locator && prior.authorId === "vault:" + prior.locator)
+    return { ...next, authorId: prior.authorId };
+  if (prior.authorId !== next.authorId)
+    throw Error("Keep the lesson ID on the first line. For plain notes, choose the Obsidian folder import.");
+  return next;
 }

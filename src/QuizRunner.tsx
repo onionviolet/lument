@@ -1,3 +1,4 @@
+import type { Refusable } from "./useWorkspace";
 import { answerReviewCsv } from "./answer-review-csv";
 import { saveFile } from "./storage";
 import { ExportStatus, useExportBusy, useExportJob } from "./ExportStatus";
@@ -13,6 +14,7 @@ import PlotPoints from "./PlotPoints";
 import SubmittedAnswer from "./SubmittedAnswer";
 import StructuredFeedback from "./StructuredFeedback";
 import EarlierChoices from "./EarlierChoices";
+import LastMiss from "./LastMiss";
 import QuizShortcuts from "./QuizShortcuts";
 import { readQuizShortcuts, writeQuizShortcuts } from "./quiz-shortcuts";
 import PracticeNext from "./PracticeNext";
@@ -28,6 +30,7 @@ import QuizNavigator from "./QuizNavigator";
 import type { Workspace } from "./model";
 import {
   answerRun,
+  asTyped,
   checkPractice,
   disclose,
   discloseDefinition,
@@ -108,7 +111,7 @@ function matchesReviewFilter(w: Workspace, run: AssessmentRun, line: ReturnType<
 export function quizReviewSelection(w: Workspace, run: AssessmentRun, itemId?: string, remembered?: ReviewView): ReviewView {
   if (!itemId) return { topic: "all", filter: "all", grouping: "topic", page: 0 };
   const lines = runLines(w, run), lookup = quizRunLookup(w, run.id);
-  const response = (q: ChoiceItem) => lookup.attempts?.get(q.id)?.response ?? run.responses[q.id] ?? [];
+  const response = (q: ChoiceItem) => { const a = lookup.attempts?.get(q.id); return a ? asTyped(run, a) : run.responses[q.id] ?? []; };
   const target = lines.find(line => line.q.id === itemId);
   const valid = target && remembered && matchesQuizDiagnostic(target.q, remembered.topic) && matchesReviewFilter(w, run, target, response(target.q), remembered.filter);
   const topic = valid ? remembered.topic : "all", filter = valid ? remembered.filter : "all";
@@ -326,7 +329,7 @@ export default function QuizRunner({
 }: {
   w: Workspace;
   runId: string;
-  change: (w: Workspace) => void;
+  change: (w: Workspace) => Refusable;
   openSource: (id: string, revision?: string, page?: number) => void;
   readCitation?: (runId: string, itemId: string, source: ChoiceItem["source"]) => void;
   reviewItemId?: string;
@@ -423,7 +426,15 @@ export default function QuizRunner({
     return () => document.body.classList.remove("quiz-focus");
   }, []);
   useEffect(() => {
-    if (!done) (q?.id === reviewItemId ? result.current ?? heading.current : heading.current)?.focus();
+    if (done) return;
+    const feedback = q?.id === reviewItemId ? result.current : null;
+    (feedback ?? heading.current)?.focus();
+    if (!feedback) return;
+    // Back from the source: the browser puts its own scroll position back after this, so bring the feedback into view once it has.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => feedback.scrollIntoView?.({ block: feedback.offsetHeight > innerHeight / 2 ? "start" : "nearest" }));
+    });
+    return () => cancelAnimationFrame(frame);
   }, [position, screen, done, q?.id, reviewItemId]);
   useEffect(() => {
     if (done) (reviewHeading.current ?? summary.current)?.focus();
@@ -502,7 +513,7 @@ export default function QuizRunner({
   const exam = run.mode === "test";
   const response = run.responses[q.id] || [];
   const attempt = lookup.attempts?.get(q.id);
-  const submittedResponse = attempt?.response ?? response;
+  const submittedResponse = attempt ? asTyped(run, attempt) : response;
   const isChecked = checked(q);
   const locked = !exam && isChecked;
   const answered = (item: ChoiceItem) => exam && item.format === "short-answer"
@@ -558,7 +569,12 @@ export default function QuizRunner({
       let next = checkPractice(w, run!.id, q!.id);
       next = disclose(next, run!.id, q!.id, "reveal");
       change(next);
-      setTimeout(() => result.current?.focus(), 0);
+      setTimeout(() => {
+        const box = result.current;
+        box?.focus();
+        // Focus centres a result taller than the window, which leaves the verdict above the screen.
+        if (box && box.getBoundingClientRect().top < (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0)) box.scrollIntoView?.({ block: "start" });
+      }, 0);
     });
   }
   function primary() {
@@ -598,7 +614,7 @@ export default function QuizRunner({
       setOpen = setReviewOpen;
     const profile = run!.profile;
     const entries = lines.map((line, index) => {
-      const response = lookup.attempts?.get(line.q.id)?.response ?? run!.responses[line.q.id] ?? [];
+      const given = lookup.attempts?.get(line.q.id), response = given ? asTyped(run!, given) : run!.responses[line.q.id] ?? [];
       return { line, index, response, unfinished: unfinishedResponse(line.q, response, run!.mode, !!line.attemptId) };
     });
     const unfinished = entries.filter((entry) => entry.unfinished);
@@ -706,7 +722,7 @@ export default function QuizRunner({
                       },
                     },
                   );
-                  change(next);
+                  if (change(next) === false) return;
                   openRun(next.assessmentRuns!.at(-1)!.id);
                 })
               }
@@ -754,7 +770,7 @@ export default function QuizRunner({
           {focusedPractice && <div className="row wrap quiz-actions">
             <button className="primary" disabled={!practiceCount} onClick={() => act(() => {
               const next = startReviewPractice(w, run!, practiceLines, reviewTopic);
-              change(next);
+              if (change(next) === false) return;
               openRun(next.assessmentRuns!.at(-1)!.id);
             })}>Practice these questions ({practiceCount})</button>
             <span className="muted">Uses current reviewed versions from these filters. Awaiting marks and unavailable questions are skipped.</span>
@@ -820,7 +836,7 @@ export default function QuizRunner({
         {!l.correct && !l.pending && transferPractice(w, item).map(group => (
           <button key={JSON.stringify([group.courseId, group.objectiveId])} onClick={() => act(() => {
             const next = startTransferPractice(latest.current.w, item, group.courseId, group.objectiveId);
-            change(next);
+            if (change(next) === false) return;
             openRun(next.assessmentRuns!.at(-1)!.id);
           })}>
             Practice a new question on {group.objectiveTitle}
@@ -908,6 +924,7 @@ export default function QuizRunner({
             <Rich text={item.explanation} />
           </div>
         )}
+        <LastMiss w={w} item={item} attemptId={done || run?.mode !== "test" ? lookup.attempts?.get(item.id)?.id : undefined} />
         {isTyped(item.format) || isClassification(item.format) ? null : (
           <ul className="quiz-options-why">
             {item.options.map((o) => {

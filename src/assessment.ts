@@ -13,6 +13,8 @@ import {
   str,
   strings,
   unique,
+  gaveBefore,
+  keptAnswer,
 } from "./formats";
 
 export type ChoiceFormat =
@@ -695,9 +697,13 @@ export function recordSourceReview(q: ChoiceItem, reviewer: string, date: string
   validateItem(next);
   return next;
 }
-export function saveCollection(w: Workspace, c: QuestionCollection): Workspace {
+/** Saves a reviewed collection. Only the draft it came from goes. Other drafts of the same collection stay. */
+export const OLDER_DRAFT = "The saved questions may be newer than this draft, such as after saving another draft of them. Saving this one replaces them. Press Save again to go ahead, or leave this draft and open the collection.";
+export function saveCollection(w: Workspace, c: QuestionCollection, draftId?: string, overNewer = false): Workspace {
   if (activeTest(w))
     throw new Error("Submit the active test before editing questions.");
+  // A draft keeps the time of the collection it was opened from. One from a file has none, so it always asks.
+  if (!overNewer && draftId && (w.questionCollections ?? []).some((x) => x.id === c.id && (!c.updated || x.updated !== c.updated))) throw new Error(OLDER_DRAFT);
   if (Array.isArray(c?.items)) {
     if (c.items.some((q) => statusOf(q) === "draft"))
       throw new Error(
@@ -735,10 +741,11 @@ export function saveCollection(w: Workspace, c: QuestionCollection): Workspace {
     ...w,
     questionCollections: [
       ...(w.questionCollections || []).filter((x) => x.id !== c.id),
-      { ...structuredClone(c), items, updated: Date.now() },
+      // Always a new time, so a draft opened from the questions before this can be told apart.
+      { ...structuredClone(c), items, updated: Math.max(Date.now(), ((w.questionCollections || []).find((x) => x.id === c.id)?.updated || 0) + 1) },
     ],
     questionDrafts: (w.questionDrafts || []).filter(
-      (d) => d.collectionId !== c.id,
+      (d) => d.id !== draftId,
     ),
   };
 }
@@ -1105,13 +1112,14 @@ function attempt(
   response = [...(r.responses[q.id] || [])],
 ): ChoiceAttempt {
   const events = r.events.filter((e) => e.itemId === q.id && e.time <= time);
+  const correct = gradeChoice(q, response);
   return {
     id: id(),
     runId: r.id,
     collectionId: r.collectionId,
     snapshot: structuredClone(q),
-    response,
-    correct: gradeChoice(q, response),
+    response: keptAnswer(q, response, correct),
+    correct,
     time,
     assistance: events.some((e) => e.kind === "reveal")
       ? "revealed"
@@ -1122,6 +1130,11 @@ function attempt(
           : "none",
     eventIds: events.map((e) => e.id),
   };
+}
+/** The answer exactly as it was typed. An attempt may hold another spelling of it (`keptAnswer`), the run never does. */
+export function asTyped(r: AssessmentRun | undefined, a: ChoiceAttempt): string[] {
+  const typed = r?.responses[a.snapshot.id], alike = (x: string[], y: string[]) => x.length === y.length && x.every((t, i) => t === y[i]);
+  return typed && !alike(typed, a.response) && alike(keptAnswer(a.snapshot, typed, a.correct), a.response) ? typed : a.response;
 }
 export function checkPractice(
   w: Workspace,
@@ -1570,7 +1583,7 @@ export function validateAssessmentWorkspace(w: Workspace) {
       !r.attemptIds.includes(a.id) ||
       !finite(a.time) ||
       typeof a.correct !== "boolean" ||
-      a.correct !== gradeChoice(a.snapshot, a.response) ||
+      (a.correct !== gradeChoice(a.snapshot, a.response) && !gaveBefore(a.snapshot, a.response, a.correct)) ||
       (needsRubricMark(r, q) && a.response[1] === MARKED &&
         (a.response[0] !== r.responses[q.id][0] || r.submitted === undefined || a.time < r.submitted ||
           a.assistance === "none")) ||

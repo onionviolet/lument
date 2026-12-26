@@ -1,4 +1,6 @@
 // Keep the browser/Electron contract while moving native privileges into bounded Rust commands.
+import { askQuit } from "./confirm";
+import { leave } from "./quit";
 import { isTauri, invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
@@ -53,26 +55,29 @@ if (isTauri()) {
     info: () => invoke("desktop_info"),
     setGlobalCapture: (enabled) => invoke("global_capture", { enabled }),
     revealData: () => invoke("reveal_data"),
+    freeSpace: () => invoke("free_space"),
     onCapture: (callback) => subscribe("lumen:capture", callback),
     onFile: (callback) =>
       subscribe<{ name: string; bytes: number[] }>("lumen:file", (f) =>
         callback({ name: f.name, bytes: new Uint8Array(f.bytes) }),
       ),
   };
-  const requestQuit = () => {
-    // Use the existing storage owner's pending-save gate for both window close and Cmd+Q.
-    const before = new Event("beforeunload", { cancelable: true });
-    if (!window.dispatchEvent(before))
-      window.alert(
-        "Your latest changes are still saving or could not be saved. Check the save status before closing.",
-      );
-    else void invoke("desktop_quit");
+  let quitting = false;
+  // Both the window's close button and Cmd+Q come here.
+  const requestQuit = async () => {
+    if (quitting) return;
+    quitting = true;
+    try {
+      await leave(() => invoke("desktop_quit"), askQuit);
+    } finally {
+      quitting = false;
+    }
   };
   void getCurrentWindow().onCloseRequested((event) => {
     event.preventDefault();
-    requestQuit();
+    void requestQuit();
   });
-  void listen("lumen:quit-request", requestQuit);
+  void listen("lumen:quit-request", () => void requestQuit());
   document.addEventListener("click", (e) => {
     const a = (e.target as Element).closest<HTMLAnchorElement>("a[href]");
     if (!a) return;

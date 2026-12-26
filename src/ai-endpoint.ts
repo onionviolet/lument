@@ -27,6 +27,8 @@ export function validateEndpoint(p: AIProvider) {
   const privateNetwork = isPrivateIPv4(u.hostname);
   if (p.adapter === "gateway" && !loopback)
     throw new Error("Credential gateways must run on this device.");
+  if (p.adapter === "gateway" && p.locality !== "external")
+    throw new Error("A credential gateway forwards requests to an external model.");
   if (p.locality === "device" && !loopback)
     throw new Error("Device-only models need a loopback endpoint.");
   if (p.locality === "network" && !(privateNetwork || loopback))

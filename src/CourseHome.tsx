@@ -1,3 +1,6 @@
+import type { Refusable } from "./useWorkspace";
+import { saveNote } from "./library-actions";
+import type { Act } from "./useWorkspace";
 import { FolderNoticeRow } from "./FolderNoticeRow";
 import type { OpenSource } from "./reading-intake";
 import { useState, type ReactNode } from "react";
@@ -50,6 +53,7 @@ export function CourseHome({
   folderNotice,
   setStudySetLink,
   onDelete,
+  act,
   change,
   recordPractice,
   generatePractice,
@@ -92,8 +96,10 @@ export function CourseHome({
     dismiss: (name: string) => void;
   };
   onDelete?: (course: Course) => void;
-  change: (w: Workspace) => void;
-  recordPractice: (w: Workspace) => void;
+  /** For notes: hands over one action. */
+  act: Act;
+  change: (w: Workspace) => Refusable;
+  recordPractice: (w: Workspace) => Refusable;
   generatePractice: (source: import("./model").ContextItem, objective: string) => void;
   generateIntake: (sources: import("./model").ContextItem[], request: string, format: string, target: "course" | "nremt-emt") => void;
   children: ReactNode;
@@ -197,6 +203,11 @@ export function CourseHome({
           {lessonFolder?.linked && <button onClick={() => lessonFolder.open(lessonFolder.linked)}>Open course lessons</button>}
           <button onClick={() => onTab("Cards")}>Browse study sets</button>
           <button onClick={() => onTab("Quizzes")}>Explore question types</button>
+          {hasGuide && <button onClick={() => {
+            // The desk is its own root, so it needs a real load. Unsaved edits still prompt.
+            location.hash = "desk&" + new URLSearchParams({ course: course.id });
+            location.reload();
+          }}>Open course desk</button>}
         </div>
         {guide}
       </>}
@@ -498,7 +509,7 @@ export function CourseHome({
               <button
                 onClick={() => {
                   const n = newExample(course);
-                  change({ ...w, notes: [...w.notes, n] });
+                  act(saveNote(n, undefined), { undo: "separate" });
                 }}
               >
                 Add secant example
@@ -510,10 +521,7 @@ export function CourseHome({
               key={n.id}
               note={n}
               change={(next) =>
-                change({
-                  ...w,
-                  notes: w.notes.map((x) => (x.id === next.id ? next : x)),
-                })
+                act(saveNote(next, n))
               }
             />
           ))}

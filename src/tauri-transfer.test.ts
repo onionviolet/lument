@@ -74,7 +74,7 @@ it("retries an interrupted acknowledgement without duplicating saved content", a
   await prepareDesktopWorkspace();
   expect(await db.load()).toEqual(first);
 });
-it("refuses damaged media already stored under the expected hash", async () => {
+it.each(["another length", "the same length"])("replaces damaged stored media of %s with the backup's own copy", async (kind) => {
   const { prepareDesktopWorkspace, db, expected } = await setup();
   await db.load();
   const hash = [...expected.blobs.keys()][0];
@@ -83,7 +83,7 @@ it("refuses damaged media already stored under the expected hash", async () => {
     const tx = store.transaction("blobs", "readwrite");
     tx.objectStore("blobs").put(
       {
-        blob: new Blob(["broken"]),
+        blob: new Blob([kind === "another length" ? "broken" : new Uint8Array(expected.blobs.get(hash)!.size)]),
         type: "image/png",
         size: expected.blobs.get(hash)!.size,
       },
@@ -92,10 +92,9 @@ it("refuses damaged media already stored under the expected hash", async () => {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
-  await expect(prepareDesktopWorkspace()).rejects.toThrow(
-    "media did not match",
-  );
-  expect(native.invoke).not.toHaveBeenCalledWith("migration_complete");
+  await prepareDesktopWorkspace();
+  expect(new Uint8Array(await (await db.getBlob(hash))!.blob.arrayBuffer())).toEqual(new Uint8Array(await expected.blobs.get(hash)!.blob.arrayBuffer()));
+  expect(native.invoke).toHaveBeenCalledWith("migration_complete");
 });
 it("does not seed or change storage when no transfer is staged", async () => {
   const { prepareDesktopWorkspace, db } = await setup();

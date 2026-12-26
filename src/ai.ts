@@ -263,6 +263,7 @@ export async function requestGeneration(
   payload: ReturnType<typeof buildPayload>,
   signal?: AbortSignal,
 ) {
+  signal?.throwIfAborted();
   const u = validateEndpoint(provider);
   const response = await fetch(u, {
     method: "POST",
@@ -276,6 +277,7 @@ export async function requestGeneration(
   if (!response.ok)
     throw new Error("Model endpoint returned HTTP " + response.status);
   const raw = await readCapped(response, MAX_RESPONSE_BYTES);
+  signal?.throwIfAborted();
   const data = JSON.parse(raw);
   const content =
     provider.adapter === "ollama"

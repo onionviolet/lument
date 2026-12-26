@@ -36,6 +36,8 @@ interface Window {
       enabled: boolean,
     ) => Promise<{ globalCapture: boolean; shortcutAvailable: boolean }>;
     revealData: () => Promise<void>;
+    /** Bytes free on the disk that holds the library, or null when the system won't say. */
+    freeSpace?: () => Promise<number | null>;
     onCapture: (callback: () => void) => () => void;
     onFile: (
       callback: (file: { name: string; bytes: Uint8Array }) => void,

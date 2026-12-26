@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import AIWorkspace from "./AIWorkspace";
 import { blank, type ContextItem, type Workspace } from "./model";
 import { courseResources } from "./course-workspace";
-import { aiBlockedCourses, aiPolicyReason, courseIdsOf } from "./ai-policy";
+import { checkAgentRequestPolicy, aiBlockedCourses, aiPolicyReason, courseIdsOf } from "./ai-policy";
 
 const obj = (id: string, sourceId: string) => ({ id, title: id, sourceId, setId: "set-" + id, introduced: false, studied: false, activity: {} as never });
 function world(aiHelp?: "allowed" | "not-allowed" | "unset"): Workspace {
@@ -74,4 +74,18 @@ describe("course AI policy gate", () => {
     expect(html2).not.toContain("turned off by the course policy");
     expect(html2).not.toMatch(/<button[^>]*disabled=""[^>]*>Preview request/);
   });
+});
+
+it("requires a reliable link for tool reads in a protected library", () => {
+  const w = world("not-allowed");
+  const access = (lessonPath: string, folders: Record<string, string>, courseId?: string) =>
+    checkAgentRequestPolicy(w, { kind: "check-agent-access", lessonPath, courseId }, folders);
+  expect(() => access("/notes/memo.md", {})).toThrow(/confirm/);
+  expect(() => access("/notes/memo.md", { c2: "/elsewhere" }, "c2")).toThrow(/confirm/);
+  expect(() => access("/notes/memo.md", { c1: "/notes", c2: "/notes" })).toThrow(/policy/);
+  expect(() => access("/notes", { c1: "/notes/private", c2: "/notes" })).toThrow(/policy/);
+  expect(() => access("/notes/memo.md", { c2: "/notes" }, "gone")).toThrow(/unavailable/);
+  expect(() => access("/notes/memo.md", { c2: "/notes" }, "c2")).not.toThrow();
+  expect(() => access("/notes/../private/memo.md", { c2: "/notes" })).toThrow(/path/);
+  expect(() => access("C:/NOTES/Memo.md", { c1: "c:/notes" })).toThrow(/policy/);
 });

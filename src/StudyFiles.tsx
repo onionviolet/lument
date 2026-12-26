@@ -1,3 +1,6 @@
+import { LessonPage } from "./LessonPage";
+import { visiblePreview } from "./lesson-recall";
+import { readVaultNote } from "./study-files";
 import { useEffect, useState } from "react";
 import type { SetData, Workspace } from "./model";
 import type { OpenSource } from "./reading-intake";
@@ -38,8 +41,8 @@ export function StudyFileList({ files, open }: { files: SavedStudyFile[]; open: 
   );
 }
 
-export function SavedStudyFileView({ file, w, initialRevision, read, close, change, openSet }: {
-  file: SavedStudyFile; w: Workspace; initialRevision?: string; read: OpenSource; close: () => void; change: Change; openSet: (set: SetData) => void;
+export function SavedStudyFileView({ file, w, initialRevision, read, close, change, openSet, open }: {
+  open: Open; file: SavedStudyFile; w: Workspace; initialRevision?: string; read: OpenSource; close: () => void; change: Change; openSet: (set: SetData) => void;
 }) {
   const [revisionId, setRevisionId] = useState(initialRevision ?? "");
   const [courseId, setCourseId] = useState("");
@@ -80,7 +83,9 @@ export function SavedStudyFileView({ file, w, initialRevision, read, close, chan
         </div>
       )}
       <StudyFilePassage citation={revision.citation} read={read} />
-      <StudyFilePreview content={revision} />
+      {revision.kind === "lesson"
+        ? <LessonPage key={revision.id} file={file} revision={revision} change={change} w={w} open={open} saved={() => setRevisionId("")} />
+        : <StudyFilePreview content={revision} />}
       {revision.kind === "lesson" && glossaryRows(revision.body).length > 0 && (
         <button onClick={() => {
           let set: SetData | undefined;
@@ -103,7 +108,7 @@ export function SavedStudyFileView({ file, w, initialRevision, read, close, chan
 function StudyFilePreview({ content }: { content: StudyFileContent }) {
   return content.kind === "sheet"
     ? <StudySheetView sheet={studyFileSheet(content)} />
-    : <div className="panel"><Rich text={content.body} /></div>;
+    : <div className="panel"><Rich text={visiblePreview(content.body)} /></div>;
 }
 
 function StudyFilePassage({ citation, read }: {
@@ -199,6 +204,10 @@ export function StudyFiles({ w, initialCourseId, change, open, read, folderImpor
   return (
     <section aria-labelledby="study-files-heading">
       <h2 id="study-files-heading">Study files</h2>
+      <button className="quiet" onClick={async () => {
+        try { selectContent(await parseStudyFile("the-crossing.md", crossing)); }
+        catch (e) { setError((e as Error).message); }
+      }}>Try a short offline lesson</button>
       {proposals.length > 0 && (
         <ul aria-label="Study files to review">
           {proposals.map((item) => (
@@ -218,13 +227,14 @@ export function StudyFiles({ w, initialCourseId, change, open, read, folderImpor
             const file = event.currentTarget.files?.[0];
             event.currentTarget.value = "";
             if (!file) return;
-            try { selectContent(await readStudyFile(file)); }
+            try { selectContent(file.webkitRelativePath && /\.(md|markdown)$/i.test(file.name) ? await readVaultNote(file) : await readStudyFile(file)); }
             catch (reason) { setContent(null); setError((reason as Error).message); }
           }}
         />
       </label>
       <details>
         <summary>Browse a study folder</summary>
+        <p>For Obsidian, choose your vault folder. Preview and save only the notes you want. Links open saved notes in the same vault and course. Hidden folders stay out.</p>
         <label>
           Choose a study folder
           <input type="file" ref={(node) => node?.setAttribute("webkitdirectory", "")} multiple onChange={(event) => {
@@ -240,7 +250,7 @@ export function StudyFiles({ w, initialCourseId, change, open, read, folderImpor
             <select value="" onChange={async (event) => {
               const file = folderFiles.find((item) => item.webkitRelativePath === event.target.value);
               if (!file) return;
-              try { selectContent(await readStudyFile(file)); }
+              try { selectContent(file.webkitRelativePath && /\.(md|markdown)$/i.test(file.name) ? await readVaultNote(file) : await readStudyFile(file)); }
               catch (reason) { setContent(null); setError((reason as Error).message); }
             }}>
               <option value="">Choose a file</option>
@@ -340,3 +350,20 @@ export function StudyFiles({ w, initialCourseId, change, open, read, folderImpor
     </section>
   );
 }
+
+const crossing = `<!-- lumen-id: crossing-offline -->
+# The last train
+At a crossing, pressing a button lights up a request sign. A dispatcher checks that sign once a minute, then opens the gate when the track is clear.
+<!-- lumen:guess -->
+You press at 8:04:10. What changes immediately, and what has to wait?
+<!-- lumen:source -->
+## Station log
+At 8:04:10 the request light came on. At 8:05:00 the dispatcher checked the signal. The track was clear, so the gate opened. A request and a decision can happen at different times.
+
+A passenger asks, “{{请问|qǐng wèn|excuse me}}, 现在可以过马路吗？”
+<!-- lumen:tomorrow -->
+Now the dispatcher checks at :00 and :30. The track is clear. How many seconds would the same passenger wait?
+<!-- lumen:answer -->
+## Check the timestamps
+The next check is at 8:04:30. Subtract 10 seconds from 30 and you get **20 seconds**. The request light still comes on immediately. Only the checking schedule changed.
+`;

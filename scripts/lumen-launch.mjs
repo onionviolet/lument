@@ -42,7 +42,17 @@ export function lumenLaunchPlan(command, input, options = {}) {
     throw new Error(`Lumen launch target is unavailable: ${file}. Build the desktop app or set an absolute LUMEN_LAUNCH_BINARY.`);
   };
   if (platform === "darwin" && !binary) {
-    const bundle = assertPath(app ?? paths.join(root, "work/desktop-packages/Lumen-Tauri/Lumen.app"), true);
+    const installed = paths.join(root, "work/desktop-packages/Lumen-Tauri/Lumen.app");
+    const packaged = paths.join(root, "src-tauri/target/release/bundle/macos/Lumen.app");
+    let bundlePath = app ?? installed;
+    if (!app) {
+      try { stat(installed); }
+      catch (error) {
+        if (error.code !== "ENOENT") throw error;
+        bundlePath = packaged;
+      }
+    }
+    const bundle = assertPath(bundlePath, true);
     return { file: "/usr/bin/open", args: ["-n", ...(background ? ["-g"] : []), "-a", bundle, "--args", command, target], waitForExit: true };
   }
   const executable = binary ?? app ?? paths.join(root, "src-tauri/target/release", platform === "win32" ? "lumen-desktop.exe" : "lumen-desktop");

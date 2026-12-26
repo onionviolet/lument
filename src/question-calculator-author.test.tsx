@@ -48,6 +48,13 @@ it("keeps generated structured drafts on their supported path and points to the 
   expect(html).toContain("Enable calculator permission in the saved collection editor after accepting this draft.");
 });
 
+it("takes no picture for a question an AI drafted, and lets one it already has be described or removed", () => {
+  const { q } = fixture(), html = (item: ChoiceItem) => renderToStaticMarkup(<StructuredDraftEditor artifact={{ action: "assessment", body: JSON.stringify({ title: "Synthetic draft", items: [item] }) } as AIArtifact} edit={() => {}} />);
+  expect(html(q)).not.toContain("Question image file"); expect(html(q)).toContain("Add an image in the saved collection editor after accepting this draft.");
+  const had = html({ ...q, image: { src: "lumen-blob:" + "a".repeat(64), alt: "dot" } }); expect(had).not.toContain("Question image file"); expect(had).toContain("Remove image"); expect(had).toContain("Image alt text");
+  expect(renderToStaticMarkup(<QuestionFields q={q} edit={() => {}} />)).toContain("Question image file");
+});
+
 it("removes permission through the editor's merge-and-autosave path and reopens it off", () => {
   const { w, q } = fixture();
   const previous: ChoiceItem = { ...q, calculator: "basic" };

@@ -1,3 +1,6 @@
+import { holdsQuit } from "./slow-jobs";
+import { useFollowSaved, useKeptText } from "./typing";
+import type { Refusable } from "./useWorkspace";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollRegion } from "./ScrollRegion";
 import { cellResultMessage, cellStates, ResultCell } from "./cell-results";
@@ -13,8 +16,7 @@ import {
   guideLock,
   gradeCheck,
   gradeTable,
-  importGuide,
-  guideImportMessage,
+  finishGuideImport,
   moveGuideToCourse,
   itemView,
   keyMark,
@@ -37,6 +39,8 @@ import {
   traceResponse,
   tableResponse,
   writeAnswer,
+  checkKey,
+  MODEL_ANSWER_MAX,
   policyFor,
   progressFor,
   recordAttempt,
@@ -64,9 +68,9 @@ import { StudySheetView, readSheetFile } from "./StudySheetView";
 type Props = {
   w: Workspace;
   /** Undoable changes: imports, reader state and course policy. */
-  change: (next: Workspace) => void;
+  change: (next: Workspace) => Refusable;
   /** Attempts are learning evidence and are not undone. */
-  record: (next: Workspace) => void;
+  record: (next: Workspace) => Refusable;
 };
 
 const Html = ({ text, as: Tag = "span", className }: { text: string; as?: "span" | "p" | "div" | "li"; className?: string }) => (
@@ -79,8 +83,11 @@ async function readText(file: File, max: number) {
 }
 
 export function StudyGuides({
-  w, change, record, guideId, block, onOpen, openInCourse,
+  w, change, record, changeLatest, notify, guideId, block, onOpen, openInCourse,
 }: Props & {
+  changeLatest: Parameters<typeof finishGuideImport>[0];
+  /** Says something outside this page, for an import that fails after the page was left. */
+  notify?: (message: string) => void;
   /** The open guide when navigation owns it (hash guide=). */
   guideId?: string;
   /** An item to show and focus (hash block=). */
@@ -93,18 +100,32 @@ export function StudyGuides({
   const [localId, setLocalId] = useState("");
   const openId = onOpen ? guideId ?? "" : localId;
   const setOpenId = (id: string) => (onOpen ? onOpen(id) : setLocalId(id));
-  const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
+  const [result, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
+  const [pending, setPending] = useState(0);
+  const pendingText = pending === 1 ? "Reading guide file…" : `Reading ${pending} guide files…`;
+  const message = pending ? { text: result ? `${result.text} ${pendingText}` : pendingText, error: result?.error } : result;
   const [sheetFile, setSheetFile] = useState<File | null>(null);
   const [reviewFile, setReviewFile] = useState<File | null>(null);
-  // Bumped after every import attempt so both file pickers remount empty and the same file can be picked again.
+  // Clear the submitted files at the start so a late import cannot clear the next selection.
   const [pickerKey, setPickerKey] = useState(0);
   const [courseId, setCourseId] = useState("");
   const [preview, setPreview] = useState<StudySheet | null>(null);
   const [previewError, setPreviewError] = useState("");
   const open = guides.find((g) => g.id === openId);
 
-  async function runImport() {
+  const here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+  // An import that failed stays named when another one finishes after it.
+  const report = (text: string, error = false) => setMessage((last) => (last?.error ? { text: `${last.text} ${text}`, error: true } : { text, error }));
+
+  const runImport = () => holdsQuit(bringIn());
+  async function bringIn() {
     if (!sheetFile) return;
+    setPending((count) => count + 1);
+    setMessage(null);
+    setSheetFile(null);
+    setReviewFile(null);
+    setPickerKey((k) => k + 1);
     try {
       let sheet: StudySheet;
       try {
@@ -113,16 +134,14 @@ export function StudyGuides({
         throw new Error((e as Error).message.includes("larger") ? (e as Error).message : "That guide file is not valid JSON.");
       }
       const review = reviewFile ? { name: reviewFile.name, text: await readText(reviewFile, 2_000_000) } : undefined;
-      const result = importGuide(w, sheet, { courseId: courseId || undefined, review });
-      if (result.workspace !== w) change(result.workspace);
-      setMessage({ text: guideImportMessage(w, result, sheet.title, courseId || undefined) });
-      setOpenId(result.guideId);
+      const imported = finishGuideImport(changeLatest, w, sheet, { courseId: courseId || undefined, review });
+      report(imported.text);
+      setOpenId(imported.guideId);
     } catch (e) {
-      setMessage({ text: (e as Error).message, error: true });
+      const text = `${sheetFile.name}: ${(e as Error).message}`;
+      if (here.current) report(text, true); else notify?.(text);
     } finally {
-      setSheetFile(null);
-      setReviewFile(null);
-      setPickerKey((k) => k + 1);
+      setPending((count) => count - 1);
     }
   }
 
@@ -258,7 +277,11 @@ export function CourseGuide({
   );
 }
 
-export const hasCourseGuide = (w: Workspace, courseId: string) => !!w.guides?.some((g) => g.courseId === courseId);
+/** One predicate for "this course has a guide": the page, the Desk and the location bar all read it. */
+export const courseGuides = (w: Pick<Workspace, "guides">, courseId: string) =>
+  (w.guides ?? []).filter((g) => g.courseId === courseId).sort((a, b) => b.updated - a.updated);
+
+export const hasCourseGuide = (w: Pick<Workspace, "guides">, courseId: string) => courseGuides(w, courseId).length > 0;
 
 function GuideView({
   w,
@@ -485,6 +508,9 @@ function PolicyPanel({ guide, policy, fromProfiles, change }: { guide: StudyGuid
           <option value="not-allowed">Not allowed</option>
         </select>
       </label>
+      {policy.aiHelp === "not-allowed" && (
+        <p className="muted small" role="status">Lumen blocks AI requests for this material, including requests from connected tools. You can still read and practice offline.</p>
+      )}
       <p className="muted small">
         Collected work is never solved, keyed or checked. {policy.collected.length} item{policy.collected.length === 1 ? "" : "s"} marked collected by you; items the guide tags as collected are always blocked.
       </p>
@@ -590,11 +616,15 @@ function GuideItem({
   progress: GuideProgress;
   policy: CoursePolicy;
   attempts: GuideAttempt[];
-  change: (next: Workspace) => void;
-  record: (next: Workspace) => void;
+  change: (next: Workspace) => Refusable;
+  record: (next: Workspace) => Refusable;
 }) {
   const q = view.item;
-  const [answer, setAnswer] = useState("");
+  const saveCheck = (base: Workspace, text: string) => saveProgress(base, guide, (p) => {
+    const { [checkKey(view.key)]: _old, ...rest } = p.widgets, next = writeAnswer(text);
+    return { widgets: next.length ? { ...rest, [checkKey(view.key)]: next } : rest };
+  });
+  const box = useKeptText(readAnswer(progress.widgets[checkKey(view.key)]), (text) => { change(saveCheck(w, text)); }), answer = box.text;
   const [result, setResult] = useState<{ correct: boolean; text: string } | null>(null);
   const [drafted, setDrafted] = useState(false);
   const revealed = Math.min(progress.revealed[view.key] ?? 0, view.steps.length);
@@ -774,13 +804,14 @@ function GuideItem({
                 e.preventDefault();
                 if (!answer.trim()) return;
                 const g = gradeCheck(view.check!, answer);
-                record(recordAttempt(w, guide, revisionId, view, { part: "check", response: [answer], correct: g.correct, rule: g.rule, mark: keyMark(view.check!.key) }));
+                box.use();
+                record(recordAttempt(saveCheck(w, ""), guide, revisionId, view, { part: "check", response: [answer], correct: g.correct, rule: g.rule, mark: keyMark(view.check!.key) }));
                 setResult({ correct: g.correct, text: answer });
               }}
             >
               <label>
                 Your answer to {q.id}
-                <input value={answer} onChange={(e) => { setAnswer(e.target.value); setResult(null); }} autoComplete="off" spellCheck={false} />
+                <input value={answer} maxLength={MODEL_ANSWER_MAX} onChange={(e) => { box.type(e.target.value); setResult(null); }} onBlur={box.flush} autoComplete="off" spellCheck={false} />
               </label>
               <button type="submit" disabled={!answer.trim()}>
                 Check answer
@@ -858,8 +889,7 @@ function GuideItem({
                 data-tip="Starts an unreviewed question draft linked to this item, so a miss on it can open this block."
                 onClick={() => {
                   try {
-                    change(draftQuestionFromGuideItem(w, guide, q.id));
-                    setDrafted(true);
+                    setDrafted(change(draftQuestionFromGuideItem(w, guide, q.id)) !== false);
                   } catch (e) {
                     setDrafted(false);
                   }
@@ -897,13 +927,15 @@ function FillTableWidget({
   view: ItemView;
   table: FillTable;
   progress: GuideProgress;
-  change: (next: Workspace) => void;
-  record: (next: Workspace) => void;
+  change: (next: Workspace) => Refusable;
+  record: (next: Workspace) => Refusable;
 }) {
   const saved = progress.widgets[view.key] ?? [];
   const asks = askedCells(table).length;
   const [entries, setEntries] = useState<string[]>(() => Array.from({ length: asks }, (_, i) => saved[i] ?? ""));
   const [cells, setCells] = useState<boolean[] | null>(null);
+  const kept = Array.from({ length: asks }, (_, i) => saved[i] ?? "");
+  useFollowSaved(kept.join("\u0000"), entries.join("\u0000"), () => { setEntries(kept); setCells(null); });
   const persist = (next: string[]) => {
     if (next.join("\u0000") !== saved.join("\u0000")) change(saveProgress(w, guide, (p) => ({ widgets: { ...p.widgets, [view.key]: next } })));
   };

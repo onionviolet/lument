@@ -1,3 +1,4 @@
+import type { Refusable } from "./useWorkspace";
 import { useState } from "react";
 import { id, type Course, type Note, type Workspace } from "./model";
 import {
@@ -17,7 +18,7 @@ export function CourseGraphEditor({
 }: {
   w: Workspace;
   course: Course;
-  change: (w: Workspace) => void;
+  change: (w: Workspace) => Refusable;
   artifact: (id: string) => void;
   read: (id: string, revision?: string) => void;
   note: (note: Note) => void;

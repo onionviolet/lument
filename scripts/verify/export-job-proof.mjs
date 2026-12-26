@@ -128,13 +128,14 @@ async function run(label, viewport) {
   // Try again with fast reads: one file is saved, recorded, and the status says so.
   await page.evaluate(() => { window.__slow = false; });
   await tryAgain.click();
-  await expect(status()).toHaveText("Backup downloaded with all media.", { timeout: 60000 });
+  await expect(status()).toHaveText("Download started. Lumen can't tell whether the file was kept, so check your Downloads folder.", { timeout: 60000 });
   await expect.poll(() => downloads.length).toBe(1);
   assert.match(downloads[0].suggestedFilename(), /^lumen-backup-\d{4}-\d{2}-\d{2}\.lumen\.zip$/);
   const saved = await downloads[0].path();
   const size = (await stat(saved)).size;
   assert.ok(size > 20_000_000 && size < fixtureBytes * 1.2, `Backup file should hold the manifest and all 300 images (got ${size}, fixture ${fixtureBytes}).`);
-  assert.notEqual(await record(), null);
+  assert.equal(await record(), null, "A browser download may not have been kept, so it is not recorded as a backup.");
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("lumen.lastPartialBackup.v1")).unsure), "unconfirmed");
   await expect(mainButton()).not.toHaveAttribute("aria-disabled", "true");
   await shot("done");
   pass(`${label}: Try again after Cancel saves exactly one complete backup and records it`);
@@ -184,7 +185,7 @@ async function run(label, viewport) {
   await expect(status()).toContainText("could not be saved");
   await unstub();
   await section().getByRole("button", { name: "Try again", exact: true }).click();
-  await expect(status()).toHaveText("Backup downloaded with all media.");
+  await expect(status()).toHaveText("Download started. Lumen can't tell whether the file was kept, so check your Downloads folder.");
   await expect.poll(() => downloads.length).toBe(3);
   pass(`${label}: Try again after a failed save succeeds once the save path works`);
 

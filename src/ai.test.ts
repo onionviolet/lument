@@ -298,6 +298,22 @@ describe("AI authority and privacy boundaries", () => {
     expect(retrieve(w, s.title).length).toBeGreaterThan(0);
     expect(w).toEqual(before);
   });
+  it("honors cancellation before dispatch and after an in-flight mock response", async () => {
+    const controller = new AbortController();
+    const payload = buildPayload(p, "explain", context, "", "guided");
+    const fetcher = vi.fn(async () => {
+      controller.abort();
+      return new Response(JSON.stringify({ choices: [{ message: { content: "Synthetic draft" } }] }));
+    });
+    vi.stubGlobal("fetch", fetcher);
+    try {
+      await expect(requestGeneration(p, payload, controller.signal)).rejects.toMatchObject({ name: "AbortError" });
+      await expect(requestGeneration(p, payload, controller.signal)).rejects.toMatchObject({ name: "AbortError" });
+      expect(fetcher).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   it("omits browser credentials, refuses redirects and preserves provider errors", async () => {
     const fetcher = vi
       .fn()
@@ -469,4 +485,13 @@ describe("request and response size limits", () => {
     expect(pulls).toBeLessThan(10);
     await expect(readCapped(new Response("abc"), 1000)).resolves.toBe("abc");
   });
+});
+
+it("never routes a gateway as a device or LAN model, including restored providers", () => {
+  for (const locality of ["device", "network"] as const) {
+    const config = { ...configuration(blank()), providers: [{ ...external, locality }] };
+    expect(() => route(config, "explain", 20)).toThrow(/No permitted/);
+    expect(() => route({ ...config, policy: "best-available" }, "explain", 20)).toThrow(/No permitted/);
+    expect(route({ ...config, providers: [...config.providers, p] }, "explain", 20).provider.id).toBe(p.id);
+  }
 });

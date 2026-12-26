@@ -1,6 +1,8 @@
+import type { Refusable } from "./useWorkspace";
 import { useState } from "react";
 import { aiActionTitles, configuration } from "./ai-config";
 import { validateEndpoint } from "./ai-endpoint";
+import { AINotice } from "./ai-notice";
 import {
   capabilities,
   id,
@@ -14,10 +16,13 @@ export default function AISettings({
   w,
   change,
   notify,
+  useAI,
 }: {
   w: Workspace;
-  change: (w: Workspace) => void;
+  change: (w: Workspace) => Refusable;
   notify: (s: string) => void;
+  /** Flips "Use AI". The first time on, the notice comes first. */
+  useAI: (on: boolean) => void;
 }) {
   const config = configuration(w);
   const [editing, setEditing] = useState<AIProvider | null>(null);
@@ -67,7 +72,7 @@ export default function AISettings({
         <div className="panel" key={p.id}>
           <b>{p.name}</b>
           <p>
-            {p.model} · {p.locality} · {p.adapter}
+            {p.model} · {p.adapter === "gateway" && p.locality !== "external" ? "External, correct the location to enable" : p.locality} · {p.adapter}
             <br />
             {p.capabilities.join(", ")}
           </p>
@@ -127,6 +132,7 @@ export default function AISettings({
                 setEditing({
                   ...editing,
                   adapter: e.target.value as AIProvider["adapter"],
+                  locality: e.target.value === "gateway" ? "external" : editing.locality === "external" ? "device" : editing.locality,
                 })
               }
             >
@@ -166,6 +172,7 @@ export default function AISettings({
           <label>
             Processing location
             <select
+              disabled={editing.adapter === "gateway" && editing.locality === "external"}
               value={editing.locality}
               onChange={(e) =>
                 setEditing({
@@ -400,24 +407,24 @@ export default function AISettings({
   );
   return (
     <section className="panel ai-settings">
-      <h2>Optional AI capabilities</h2>
-      <p>
-        Reading, practice, search, evidence, review and backups work without a
-        model. Providers are used only after you preview and send a request.
-      </p>
+      <h2>AI help</h2>
       <label className="check">
         <input
           type="checkbox"
+          role="switch"
           checked={w.preferences.aiEnabled}
-          onChange={(e) =>
-            change({
-              ...w,
-              preferences: { ...w.preferences, aiEnabled: e.target.checked },
-            })
-          }
+          onChange={(e) => useAI(e.target.checked)}
         />
-        Enable AI assistance
+        Use AI
       </label>
+      <p>
+        Lumen sends a request only when you preview it and press Send. Reading,
+        practice, search and backups work without AI.
+      </p>
+      <details>
+        <summary>What using AI involves</summary>
+        <AINotice w={w} />
+      </details>
       {w.preferences.aiEnabled ? setup : (
         <details className="ai-setup">
           <summary>Routing, models and learning memory</summary>

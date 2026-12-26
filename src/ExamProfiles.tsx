@@ -1,3 +1,4 @@
+import type { Refusable } from "./useWorkspace";
 import { useEffect, useRef, useState } from "react";
 import type { Workspace } from "./model";
 import {
@@ -16,7 +17,7 @@ const editRequested = (id: string) => { try { return sessionStorage.getItem(EDIT
 
 export default function ExamProfiles({ w, change, choice, choose, blocked }: {
   w: Workspace;
-  change: (w: Workspace) => void;
+  change: (w: Workspace) => Refusable;
   choice: string;
   choose: (choice: string) => void;
   blocked: boolean;
@@ -29,7 +30,7 @@ export default function ExamProfiles({ w, change, choice, choose, blocked }: {
   const [courseId, setCourseId] = useState("");
   const create = () => {
     const p = newExamProfile(title, courseId || undefined, Date.now(), `exam-profile-${crypto.randomUUID()}`);
-    change(saveExamProfile(w, p, p.created));
+    if (change(saveExamProfile(w, p, p.created)) === false) return;
     choose(p.id);
     setCreating(false);
     setTitle("");
@@ -84,7 +85,7 @@ function Fact<T>({ k, show }: { k: Known<T>; show: (v: T) => string }) {
 const showWindow = (v: { start: string; end?: string }) => (v.end && v.end !== v.start ? `${v.start} to ${v.end}` : v.start).replace("T", " ");
 
 function ProfileDetails({ w, change, profile, blocked, remove }: {
-  w: Workspace; change: (w: Workspace) => void; profile: ExamProfile; blocked: boolean; remove: () => void;
+  w: Workspace; change: (w: Workspace) => Refusable; profile: ExamProfile; blocked: boolean; remove: () => void;
 }) {
   const [editing, setEditing] = useState(() => editRequested(profile.id));
   useEffect(() => { try { sessionStorage.removeItem(EDIT_KEY); } catch { /* nothing to clear */ } }, []);
@@ -96,7 +97,7 @@ function ProfileDetails({ w, change, profile, blocked, remove }: {
       <summary>Exam details{unknown ? `: ${unknown} unknown` : ""}</summary>
       {editing ? (
         <ProfileEditor w={w} profile={profile} cancel={() => setEditing(false)}
-          save={(p) => { change(saveExamProfile(w, p)); setEditing(false); }} />
+          save={(p) => { if (change(saveExamProfile(w, p)) !== false) setEditing(false); }} />
       ) : (
         <>
           <dl className="exam-facts">

@@ -16,6 +16,14 @@ const memory = () => {
 };
 
 describe("automatic backup schedule", () => {
+  it("tries again after a backup that left something out, but not at every check, and once a day while the same file is gone", () => {
+    const due = (tried: { at: number; repeat: boolean }, now: number) => autoBackupDue({ enabled: true, folder: "/b", last: undefined, tried, now });
+    expect(due({ at: 0, repeat: false }, 1 * H)).toBe(false);
+    expect(due({ at: 0, repeat: false }, 6 * H)).toBe(true);
+    expect(due({ at: 0, repeat: true }, 6 * H)).toBe(false);
+    expect(due({ at: 0, repeat: true }, 24 * H)).toBe(true);
+    expect(autoBackupDue({ enabled: true, folder: "/b", last: 5 * H, tried: { at: 0, repeat: false }, now: 7 * H })).toBe(false);
+  });
   it("is off until switched on, and survives blocked storage", () => {
     const s = memory();
     expect(autoBackupEnabled(s)).toBe(false);

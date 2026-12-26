@@ -4,6 +4,7 @@ import {
   backupStatus,
   hasOwnContent,
   lastBackupAt,
+  partialBackup,
   recordBackup,
   STALE_DAYS,
 } from "./backup-reminder";
@@ -29,6 +30,24 @@ describe("backup reminder", () => {
     expect(lastBackupAt(s)).toBe(1234);
     s.setItem("lumen.lastBackup.v1", "not a number");
     expect(lastBackupAt(s)).toBeUndefined();
+  });
+
+  it("doesn't count a backup that left something out as the last backup", () => {
+    const s = memory(), w = withSource(), now = 100 * DAY;
+    recordBackup(now - 3 * DAY, s); recordBackup(now, s, ["a"]);
+    expect(lastBackupAt(s)).toBe(now - 3 * DAY);
+    expect(backupStatus(w, now, lastBackupAt(s), partialBackup(s))).toEqual({ stale: false, label: "Last backup today left out 1 file. The last complete one was 3 days ago" });
+    expect(backupStatus(w, now, undefined, partialBackup(s))).toEqual({ stale: true, label: "Last backup today left out 1 file. No complete backup recorded from this device yet" });
+    recordBackup(now + 1, s);
+    expect(backupStatus(w, now + 1, lastBackupAt(s), partialBackup(s)).label).toBe("Last backup today");
+  });
+
+  it("doesn't count an unconfirmed download, and rests the reminder for a day", () => {
+    const s = memory(), w = withSource(), now = 100 * DAY;
+    recordBackup(now, s, [], "unconfirmed");
+    expect(lastBackupAt(s)).toBeUndefined();
+    expect(backupStatus(w, now, undefined, partialBackup(s))).toEqual({ stale: false, label: "Backup download started today, but Lumen can't tell whether the file was kept. No complete backup recorded from this device yet" });
+    expect(backupStatus(w, now + DAY, undefined, partialBackup(s)).stale).toBe(true);
   });
 
   it("survives blocked storage", () => {

@@ -30,7 +30,7 @@ function sit(w: ReturnType<typeof bank>, answers: Record<string, string>, at: nu
   for (const q of items) next = answerRun(next, id, q.id, [answers[q.id]], at + 10);
   return submitRun(next, id, at + 20);
 }
-const noop = () => {};
+const noop = () => undefined;
 
 describe("quiz starts", () => {
   it("counts each start with the rule its run uses", () => {
@@ -70,12 +70,12 @@ describe("quiz starts", () => {
 describe("passage maker (F5)", () => {
   it("opens with the passage loaded even when collections exist", () => {
     const w = bank();
-    const html = renderToStaticMarkup(<Assessments w={w} change={noop} openSource={noop} assist={noop}
+    const html = renderToStaticMarkup(<Assessments w={w} change={noop} act={noop} organizeLatest={noop} openSource={noop} assist={noop}
       seed={{ ...src, excerpt: "SYNTHETIC selected words." }} />);
     expect(html).toMatch(/<details open="" aria-label="Create from a source passage">/);
     expect(html).toContain("Passage loaded from Synthetic");
     expect(html).toContain("SYNTHETIC selected words.");
-    const closed = renderToStaticMarkup(<Assessments w={w} change={noop} openSource={noop} assist={noop} />);
+    const closed = renderToStaticMarkup(<Assessments w={w} change={noop} act={noop} organizeLatest={noop} openSource={noop} assist={noop} />);
     expect(closed).toMatch(/<details aria-label="Create from a source passage">/);
   });
 });

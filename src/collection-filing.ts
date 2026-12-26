@@ -51,24 +51,6 @@ export function unfileCollection(w: Workspace, collectionId: string): Workspace 
   };
 }
 
-export type FilingSnapshot = { courseId: string; ids: string[] | undefined }[];
-export const filingSnapshot = (w: Workspace): FilingSnapshot =>
-  w.courses.filter((c) => c.questionCollectionIds !== undefined).map((c) => ({ courseId: c.id, ids: c.questionCollectionIds }));
-
-// Puts every course's explicit list back to what the snapshot recorded.
-export function restoreFilings(w: Workspace, snapshot: FilingSnapshot): Workspace {
-  const before = new Map(snapshot.map((s) => [s.courseId, s.ids]));
-  return {
-    ...w,
-    courses: w.courses.map((c) => {
-      const ids = before.get(c.id);
-      if (JSON.stringify(ids) === JSON.stringify(c.questionCollectionIds)) return c;
-      const { questionCollectionIds: _drop, ...rest } = c;
-      return ids === undefined ? rest : { ...rest, questionCollectionIds: ids };
-    }),
-  };
-}
-
 // Suggest a course when the group label and the course title or code contain one another.
 export function suggestCourse(label: string, courses: Course[]): Course | undefined {
   const l = label.trim().toLocaleLowerCase();

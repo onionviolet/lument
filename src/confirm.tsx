@@ -5,8 +5,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Modal } from "./ui-core";
 
+import type { Leaving, QuitAnswer } from "./quit";
+
 export type ConfirmOptions = { title?: string; confirmLabel?: string; danger?: boolean };
-type Request = ConfirmOptions & { message: string; resolve: (answer: boolean) => void };
+type Request = ConfirmOptions & { message: string; cancelLabel?: string; middle?: { label: string; press: () => void }; resolve: (answer: boolean) => void };
 
 let show: ((request: Request) => void) | null = null;
 
@@ -14,6 +16,17 @@ export function askConfirm(message: string, options: ConfirmOptions = {}): Promi
   if (!show) return Promise.resolve(false);
   const open = show;
   return new Promise((resolve) => open({ ...options, message, resolve }));
+}
+
+/** What to do when Lumen is asked to quit and something isn't saved. Escape stays. */
+export function askQuit({ failed, lost }: Leaving): Promise<QuitAnswer> {
+  const message = `${failed ? `Lumen couldn't save: ${failed.replace(/[.\s]+$/, "")}.` : "Lumen is still saving."} If you quit now, you lose ${lost || "your latest changes"}.`;
+  if (!show) { window.alert(message); return Promise.resolve("stay"); }
+  const open = show;
+  return new Promise((resolve) => open({
+    title: "Not everything is saved", message, danger: true, cancelLabel: "Stay", confirmLabel: "Quit without saving",
+    middle: { label: "Try again", press: () => resolve("again") }, resolve: (leave) => resolve(leave ? "leave" : "stay"),
+  }));
 }
 
 export function ConfirmHost() {
@@ -39,8 +52,9 @@ export function ConfirmHost() {
       <p className="confirm-message">{current.message}</p>
       <div className="row confirm-actions">
         <button ref={cancel} onClick={() => answer(false)}>
-          Cancel
+          {current.cancelLabel ?? "Cancel"}
         </button>
+        {current.middle && <button onClick={() => { current.middle!.press(); setQueue((all) => all.slice(1)); }}>{current.middle.label}</button>}
         <button className={current.danger ? "danger" : "primary"} onClick={() => answer(true)}>
           {current.confirmLabel ?? "Continue"}
         </button>

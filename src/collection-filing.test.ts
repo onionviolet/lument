@@ -3,11 +3,12 @@ import { exportBackup, readBackup } from "./backup";
 import { courseIndex } from "./course-index";
 import { courseResources } from "./course-workspace";
 import {
-  fileCollections, filingSnapshot, restoreFilings, suggestCourse, unfileCollection, validateCollectionFilings,
+  fileCollections, suggestCourse, unfileCollection, validateCollectionFilings,
 } from "./collection-filing";
 import { collectionGroups } from "./collection-groups";
 import { blank, type Workspace } from "./model";
 import { matchingPractice } from "./quiz-practice";
+import { takeBack } from "./saving";
 import { merge } from "./storage";
 import { buildZip } from "./zip";
 
@@ -26,18 +27,18 @@ describe("collection filing", () => {
   it("changes nothing until applied, then sets ids and undoes to a deep-equal workspace", () => {
     const w = ws(), copy = structuredClone(w);
     expect(courseResources(w, w.courses[0]).collections).toEqual([]);
-    const before = filingSnapshot(w);
     const filed = fileCollections(w, ["a", "b"], "c1");
     expect(w).toEqual(copy);
     expect(filed.courses[0].questionCollectionIds).toEqual(["a", "b"]);
-    expect(restoreFilings(filed, before)).toEqual(copy);
-    expect("questionCollectionIds" in restoreFilings(filed, before).courses[0]).toBe(false);
+    const later = { ...filed, folders: [{ id: "f", title: "Later" }] }, back = takeBack(w, filed, later)!;
+    expect(back).toEqual({ ...copy, folders: later.folders });
+    expect("questionCollectionIds" in back.courses[0]).toBe(false);
   });
 
   it("undo restores a prior non-empty list exactly", () => {
     const one = fileCollections(ws(), ["a"], "c1");
-    const before = filingSnapshot(one);
-    expect(restoreFilings(fileCollections(one, ["b"], "c1"), before)).toEqual(one);
+    const two = fileCollections(one, ["b"], "c1");
+    expect(takeBack(one, two, { ...two, folders: [...two.folders] })).toEqual(one);
   });
 
   it("un-files only the explicit link", () => {

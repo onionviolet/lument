@@ -1,3 +1,4 @@
+import { holdsQuit } from "./slow-jobs";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Workspace, Note, Source } from "./model";
 import { id } from "./model";
@@ -30,7 +31,7 @@ export function Capture({
   revision?: string;
   page?: number;
   quote: string;
-  change: (note: Note, source?: Source) => void;
+  change: (note: Note, source?: Source) => boolean | void;
   close: () => void;
 }) {
   const [course, setCourse] = useState(courseId || ""),
@@ -113,7 +114,8 @@ export function Capture({
   function settle(key: string) {
     setDismissed((d) => (d.includes(key) ? d : [...d, key]));
   }
-  async function save() {
+  const save = () => holdsQuit(keep());
+  async function keep() {
     if (pending.current || (reading && !file)) return;
     if (link && !safeWebsite(link)) {
       setError("Use a complete http or https link.");
@@ -194,8 +196,8 @@ export function Capture({
           ? { excerpt: quote }
           : {}),
       };
-      change(note, attached);
-      close();
+      // Refused: the words stay here, and a message says why.
+      if (change(note, attached) !== false) close();
     } catch (e) {
       if (live.current) setError((e as Error).message);
     } finally {

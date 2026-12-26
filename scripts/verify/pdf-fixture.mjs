@@ -1,4 +1,5 @@
-export function pdf(pageTexts) {
+// `extra` adds an unused stream, for a file as heavy as a real book.
+export function pdf(pageTexts, extra) {
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     `<< /Type /Pages /Kids [${pageTexts.map((_, i) => `${4 + i * 2} 0 R`).join(" ")}] /Count ${pageTexts.length} >>`,
@@ -11,6 +12,7 @@ export function pdf(pageTexts) {
     const stream = `BT /F1 16 Tf 50 700 Td (${pageTexts[i]}) Tj ET`;
     objects.push(`<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream`);
   }
+  if (extra) objects.push(`<< /Length ${extra.length} >>\nstream\n${extra}\nendstream`);
   let text = "%PDF-1.4\n";
   const offsets = [];
   objects.forEach((obj, i) => {

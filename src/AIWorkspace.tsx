@@ -1,3 +1,4 @@
+import type { Refusable } from "./useWorkspace";
 import { draftFormats } from "./formats";
 import { activeTest, MENTAL_ACTIONS, NREMT_DOMAINS } from "./assessment";
 import { lintItems } from "./emt";
@@ -27,7 +28,8 @@ import {
 import { Modal, Rich } from "./ui";
 import { download } from "./storage";
 import { primitives } from "./primitives";
-import { aiPolicyReason } from "./ai-policy";
+import { aiPolicyReason, requireAIContext } from "./ai-policy";
+import { AINotice, aiNoticeSeen, markAINoticeSeen } from "./ai-notice";
 import { StudySheetView } from "./StudySheetView";
 import type { StudySheet } from "./study-sheet";
 import {
@@ -50,10 +52,11 @@ export default function AIWorkspace({
   openCourse,
   openQuestions,
   openSettings,
+  withAI = (run) => run(),
   saveArtifact,
 }: {
   w: Workspace;
-  change: (w: Workspace) => void;
+  change: (w: Workspace) => Refusable;
   saveArtifact: (a: AIArtifact) => void;
   seed?: ContextItem[];
   initialArtifact?: string;
@@ -67,6 +70,8 @@ export default function AIWorkspace({
   openCourse: (id: string) => void;
   openQuestions: (id: string) => void;
   openSettings: () => void;
+  /** Runs the action, after the "Use AI" notice when AI is off. */
+  withAI?: (run: () => void) => void;
 }) {
   const [query, setQuery] = useState(seed[0]?.title || ""),
     [selected, setSelected] = useState<ContextItem[]>(seed),
@@ -100,6 +105,9 @@ export default function AIWorkspace({
   latest.current = w;
   useEffect(() => {
     alive.current = true;
+    // The button that opened this page is gone with its page, so the keyboard starts here.
+    if (document.activeElement === document.body)
+      document.getElementById("main-content")?.focus({ preventScroll: true });
     return () => {
       // A request the learner already approved keeps running after the view unmounts, so
       // a completed (possibly billed) generation is still saved below.
@@ -144,6 +152,7 @@ export default function AIWorkspace({
     )
       setSelected([...selected, item]);
   }
+  const [gotNotice, setGotNotice] = useState(false);
   const policyReason = useMemo(() => aiPolicyReason(w, selected), [w, selected]);
   function prepare() {
     if (activeTest(w))
@@ -166,11 +175,8 @@ export default function AIWorkspace({
               : ""
           }`
         : request;
-    if (!w.preferences.aiEnabled)
-      throw new Error("Enable optional AI in Settings first.");
     if (!selected.length)
       throw new Error("Select a passage or saved object first.");
-    if (policyReason) throw new Error(policyReason);
     if (action === "annotate") {
       const [source] = selected;
       const saved = w.sources.find((item) => item.id === source.id)?.revisions.find((r) => r.id === source.revision);
@@ -180,6 +186,7 @@ export default function AIWorkspace({
     }
     const scopedContext =
       action === "organize-notes" ? organizationContext(w, selected) : selected;
+    requireAIContext(w, scopedContext);
     const size = utf8Bytes(
       JSON.stringify({
         request: scopedRequest,
@@ -219,17 +226,30 @@ export default function AIWorkspace({
       action,
     };
   }
+  function openPreview() {
+    try {
+      setError("");
+      setPreview(prepare());
+      setApprovedOffDevice(false);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
   async function generate() {
     if (!preview || busy) return;
-    if (policyReason) return setError(policyReason);
+    const restriction = aiPolicyReason(latest.current, preview.context);
+    if (restriction) return setError(restriction);
+    if (!latest.current.preferences.aiEnabled || activeTest(latest.current))
+      return setError("AI assistance is unavailable. Close the preview and check Settings or the active test.");
     if (preview.needsApproval && !approvedOffDevice) return;
     const approved = preview;
     setBusy(true);
     setError("");
-    controller.current = new AbortController();
+    const pending = new AbortController();
+    controller.current = pending;
     const timer = setTimeout(
       () =>
-        controller.current?.abort(
+        pending.abort(
           new Error(
             "Model request timed out. Adjust its timeout in Settings or reduce context.",
           ),
@@ -240,8 +260,10 @@ export default function AIWorkspace({
       const body = await requestGeneration(
         approved.provider,
         approved.payload,
-        controller.current.signal,
+        pending.signal,
       );
+      pending.signal.throwIfAborted();
+      requireAIContext(latest.current, approved.context);
       const a = makeArtifact(
         approved.provider,
         approved.action,
@@ -331,9 +353,18 @@ export default function AIWorkspace({
         </p>
       </div>
       {!w.preferences.aiEnabled && <section className="panel" aria-label="AI setup">
-        <h2>AI assistance is off</h2>
-        <p>You can select material and keep reviewing saved drafts. To prepare a model request, enable assistance and configure a permitted model in Settings. Reading and practice work without AI.</p>
-        <button onClick={openSettings}>Set up AI assistance</button>
+        <h2>AI is off</h2>
+        <p>Pick some material and press Preview request. Lumen tells you what using AI involves, then turns it on if you accept. Your saved drafts stay open to you either way.</p>
+        <button onClick={openSettings}>Set up a model</button>
+      </section>}
+      {w.preferences.aiEnabled && !gotNotice && !aiNoticeSeen() && <section className="panel" aria-label="About using AI">
+        <h2>AI is on</h2>
+        <p>You already set this up, so nothing changes. Here is what using it involves.</p>
+        <AINotice w={w} />
+        <div className="row wrap">
+          <button onClick={() => { markAINoticeSeen(); setGotNotice(true); }}>Got it</button>
+          <button className="quiet" onClick={openSettings}>Open AI settings</button>
+        </div>
       </section>}
       <div className="ai-layout">
         <section className="panel">
@@ -662,30 +693,23 @@ export default function AIWorkspace({
               ? "AI assistance is restricted during assessment."
               : "Generated feedback remains advisory."}
           </p>
-          <button
-            className="primary"
-            disabled={!w.preferences.aiEnabled || !!policyReason}
-            onClick={() => {
-              try {
-                setError("");
-                setPreview(prepare());
-                setApprovedOffDevice(false);
-              } catch (e) {
-                setError((e as Error).message);
-              }
-            }}
-          >
-            Preview request
-          </button>
-          {policyReason && (
-            <p role="status" className="muted small">
-              {policyReason}
-            </p>
-          )}
+          <div className="row ai-send">
+            <button
+              className="primary"
+              disabled={!!policyReason}
+              onClick={() => withAI(openPreview)}
+            >
+              Preview request
+            </button>
+            {policyReason && <p role="status">{policyReason}</p>}
+          </div>
           {error && (
             <p role="alert" className="error">
               {error}
             </p>
+          )}
+          {error.startsWith("No permitted model") && (
+            <button onClick={openSettings}>Open AI settings</button>
           )}
         </section>
       </div>
@@ -807,7 +831,7 @@ export default function AIWorkspace({
               {error}
             </p>
           )}
-          <div className="row">
+          <div className="row ai-send">
             <button
               className="primary"
               disabled={busy || (preview.needsApproval && !approvedOffDevice)}
@@ -820,6 +844,7 @@ export default function AIWorkspace({
                 Cancel request
               </button>
             )}
+            {policyReason && <p role="status">{policyReason}</p>}
           </div>
         </Modal>
       )}
@@ -1081,7 +1106,7 @@ export default function AIWorkspace({
               }
               onClick={() => {
                 try {
-                  change(acceptArtifact(w, artifact));
+                  if (change(acceptArtifact(w, artifact)) === false) return;
                   setError(
                     artifact.action === "organize-notes"
                       ? "Organization applied to the existing notes. Original text is kept in note history."

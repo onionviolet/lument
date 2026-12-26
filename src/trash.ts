@@ -9,14 +9,21 @@ const DAY = 86400000;
 export const daysLeft = (entry: TrashEntry, now = Date.now()) =>
   Math.max(0, Math.ceil((entry.deletedAt + TRASH_DAYS * DAY - now) / DAY));
 
+// Recently deleted holds one item per ID. A delete that would push out a different one is refused.
+function free(w: Workspace, gone: readonly (SetData | Note)[]) {
+  const taken = gone.find((item) => w.trash?.some((t) => t.id === item.id));
+  if (taken) throw new Error(`“${taken.title || "Untitled"}” can't be deleted yet. Recently deleted already holds an older item with the same ID. Restore that one or delete it for good first.`);
+}
+
 export function trashSets(w: Workspace, ids: string[], now = Date.now()): Workspace {
   const gone = w.sets.filter((s) => ids.includes(s.id));
   if (!gone.length) return w;
+  free(w, gone);
   return {
     ...w,
     sets: w.sets.filter((s) => !ids.includes(s.id)),
     trash: [
-      ...(w.trash || []).filter((t) => !ids.includes(t.id)),
+      ...(w.trash || []),
       ...gone.map((item): TrashEntry => ({ id: item.id, kind: "set", item, deletedAt: now })),
     ],
   };
@@ -25,11 +32,12 @@ export function trashSets(w: Workspace, ids: string[], now = Date.now()): Worksp
 export function trashNotes(w: Workspace, ids: string[], now = Date.now()): Workspace {
   const gone = w.notes.filter((n) => ids.includes(n.id));
   if (!gone.length) return w;
+  free(w, gone);
   return {
     ...w,
     notes: w.notes.filter((n) => !ids.includes(n.id)),
     trash: [
-      ...(w.trash || []).filter((t) => !ids.includes(t.id)),
+      ...(w.trash || []),
       ...gone.map((item): TrashEntry => ({ id: item.id, kind: "note", item, deletedAt: now })),
     ],
   };
@@ -84,6 +92,6 @@ export function purgeTrash(w: Workspace, ids: string[]): Workspace {
 
 // Entries past their time leave on load. Returns the same workspace when none have.
 export function expireTrash(w: Workspace, now = Date.now()): Workspace {
-  const expired = (w.trash || []).filter((t) => now - t.deletedAt >= TRASH_DAYS * DAY);
-  return expired.length ? purgeTrash(w, expired.map((t) => t.id)) : w;
+  const left = (w.trash || []).filter((t) => !(now - t.deletedAt >= TRASH_DAYS * DAY));
+  return left.length < (w.trash?.length ?? 0) ? { ...w, trash: left } : w;
 }

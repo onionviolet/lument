@@ -78,7 +78,7 @@ export function mapMedia(w: Workspace, f: Visit): Workspace {
     const revisions = s.revisions.map((r) => {
       // Only uploaded originals are media; pasted sources keep their exact text.
       if (!isDataUrl(r.original) && !isRef(r.original)) return r;
-      const original = f(r.original)!;
+      const original = f(r.original) ?? "";
       return original === r.original ? r : { ...r, original };
     });
     return same(revisions, s.revisions) ? s : { ...s, revisions };
@@ -113,6 +113,12 @@ export function mapMedia(w: Workspace, f: Visit): Workspace {
   });
   const same2 = <T>(a: T[] | undefined, b: T[] | undefined) =>
     !a || !b || same(a, b);
+  // AI drafts are text that may refer to pictures, also in their original and earlier versions.
+  const inText = (text: string) => text.replace(DRAFT_REF, (m) => f(m) ?? m);
+  const artifacts = w.artifacts?.map((a) => {
+    const body = inText(a.body), original = a.original && inText(a.original), versions = a.versions?.map((v) => { const text = inText(v.body); return text === v.body ? v : { ...v, body: text }; });
+    return body === a.body && original === a.original && same2(versions, a.versions) ? a : { ...a, body, original, versions };
+  });
   return same(sets, w.sets) &&
     same(sessions, w.sessions) &&
     same(sources, w.sources) &&
@@ -120,6 +126,7 @@ export function mapMedia(w: Workspace, f: Visit): Workspace {
     same2(runs, w.assessmentRuns) &&
     same2(attempts, w.questionAttempts) &&
     same2(drafts, w.questionDrafts) &&
+    same2(artifacts, w.artifacts) &&
     same2(trash, w.trash) &&
     same2(readings, w.readingImports)
     ? w
@@ -132,6 +139,7 @@ export function mapMedia(w: Workspace, f: Visit): Workspace {
         ...(runs ? { assessmentRuns: runs } : {}),
         ...(attempts ? { questionAttempts: attempts } : {}),
         ...(drafts ? { questionDrafts: drafts } : {}),
+        ...(artifacts ? { artifacts } : {}),
         ...(trash ? { trash } : {}),
         ...(readings ? { readingImports: readings } : {}),
       };

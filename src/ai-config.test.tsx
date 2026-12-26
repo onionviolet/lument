@@ -34,8 +34,8 @@ describe("lightweight AI configuration", () => {
   });
 
   it("keeps Settings server rendering and all action labels available without generation code", () => {
-    const html = renderToStaticMarkup(<AISettings w={blank()} change={() => {}} notify={() => {}} />);
-    expect(html).toContain("Optional AI capabilities");
+    const html = renderToStaticMarkup(<AISettings w={blank()} change={() => {}} notify={() => {}} useAI={() => {}} />);
+    expect(html).toContain("Use AI");
     expect(html).toContain("Local model");
     for (const title of Object.values(aiActionTitles)) expect(html).toContain(title);
   });

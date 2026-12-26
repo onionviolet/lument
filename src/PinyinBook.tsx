@@ -51,8 +51,11 @@ function pageWords(page: Page, dictionary?: ChineseDictionary) {
   });
 }
 
-export function PinyinBook({ path, read, browse, focus }: {
+export function PinyinBook({ path, read, browse, focus, resumeAt, remember }: {
   path: string;
+  /** The printed page last open in this file. */
+  resumeAt?: string;
+  remember?: (page: string) => void;
   read: (path: string) => Promise<string>;
   browse: ReactNode;
   focus: ReactNode;
@@ -60,6 +63,7 @@ export function PinyinBook({ path, read, browse, focus }: {
   const [chapter, setChapter] = useState<Chapter>();
   const [error, setError] = useState("");
   const [index, setIndex] = useState(0);
+  const resumed = useRef(resumeAt);
   const [aid, setAid] = useState(true);
   const toolbar = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -77,7 +81,10 @@ export function PinyinBook({ path, read, browse, focus }: {
   useEffect(() => {
     let active = true;
     void read(path).then((text) => {
-      if (active) setChapter(parseChapter(text));
+      if (!active) return;
+      const opened = parseChapter(text);
+      setChapter(opened);
+      setIndex(Math.max(0, opened.pages.findIndex(({ number }) => String(number) === resumed.current)));
     }).catch((message) => {
       if (active) setError(String(message));
     });
@@ -90,6 +97,8 @@ export function PinyinBook({ path, read, browse, focus }: {
 
   function turn(next: number, fromBottom = false) {
     setIndex(next);
+    resumed.current = String(chapter!.pages[next].number);
+    remember?.(resumed.current);
     if (fromBottom) {
       toolbar.current?.scrollIntoView({ block: "start" });
       toolbar.current?.focus({ preventScroll: true });

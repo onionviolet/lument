@@ -92,7 +92,7 @@ describe("course guide tab", () => {
   it("lists guides in no course apart from guides that open in their course", () => {
     let w = withGuide("c1");
     w = importGuide(w, { ...sheet(), title: "SYNTHETIC loose guide" }, { now: 2 }).workspace;
-    const html = renderToStaticMarkup(<StudyGuides w={w} change={noop} record={noop} openInCourse={noop} />);
+    const html = renderToStaticMarkup(<StudyGuides w={w} change={noop} record={noop} changeLatest={() => undefined} openInCourse={noop} />);
     expect(html.indexOf("Guides in no course")).toBeLessThan(html.indexOf("SYNTHETIC loose guide"));
     expect(html).toContain("Guides in your courses");
     expect(html).toContain("Preview a study sheet without importing");

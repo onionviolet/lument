@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { TRANSLATION_MAX, checkTranslationState, currentCheck, readTranslationState, revealTranslation, suggestedTranslationMark, translationResponse } from "./guide";
 import type { TranslationBox } from "./study-sheet";
+import { useFollowSaved } from "./typing";
 
 /**
  * SG5 translation box: type a translation, check that each required pattern appears (found or not
@@ -32,6 +33,7 @@ export function TranslationBoxWidget({
   onMark: (correct: boolean, response: string[]) => void;
 }) {
   const [text, setText] = useState(draft);
+  useFollowSaved(draft, text, () => setText(draft));
   const dirty = useRef(false);
   const latest = useRef({ text, onDraft });
   latest.current = { text, onDraft };

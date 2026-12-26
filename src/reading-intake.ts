@@ -42,6 +42,11 @@ export function readingRanges(item: ReadingItem, pageCount: number) {
   return assigned?.ranges.length ? assigned.ranges : assigned && [{ start: 1, end: pageCount }];
 }
 
+/** Where a reading opens when no page was left in it, or nothing when neither its start page nor its scope says. */
+export function readingStart(item: ReadingItem, pageCount: number) {
+  return item.page ?? readingRanges(item, pageCount)?.[0]?.start;
+}
+
 export function assignmentKey(day: ReadingDay, item: ReadingItem) {
   return JSON.stringify([day.id, readingItemKey(item)]);
 }
@@ -76,7 +81,7 @@ export function scheduledReading(w: Workspace, courseId: string, date?: string) 
         assignmentId: assignmentKey(day, item), date: day.date, topic: day.topic,
         title: item.title, scope: item.scope, kind: item.kind, done: !!item.done,
         ...(source && revision && !source.missing ? { sourceId: source.id, revisionId: revision.id } : {}),
-        ...(pageCount ? { pageCount, page: item.page ?? ranges?.[0]?.start ?? 1, ranges } : {}),
+        ...(pageCount ? { pageCount, page: readingStart(item, pageCount) ?? 1, ranges } : {}),
       };
     }));
   return { courseId, title: course.title, readings };

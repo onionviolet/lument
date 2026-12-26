@@ -1,3 +1,4 @@
+import { holdsQuit } from "./slow-jobs";
 import { assignmentKey, readingRanges, type OpenSource } from "./reading-intake";
 import { peeks } from "./today";
 import { dismissOnOutside } from "./dismiss-details";
@@ -27,7 +28,7 @@ import {
   noteSummary,
   type NoteFilter,
 } from "./course-workspace";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Plus, ArrowLeft, BookOpen, FileText, Save } from "lucide-react";
 import {
   type Workspace,
@@ -42,9 +43,12 @@ import {
   newSet,
 } from "./model";
 import { Rich, Modal, Empty, date, MediaImage } from "./ui";
+import { passageRange } from "./passage-range";
 import { numeric } from "./engine";
 import { download } from "./storage";
 import { getBlob, storeMedia } from "./db";
+import { addRevision, addSource, editSource, saveNote } from "./library-actions";
+import type { Act } from "./useWorkspace";
 import { isRef, refHash } from "./media";
 import { readSourceFile, type ImportedDocument } from "./documents";
 import { sourceFileAccept, supportedSourceFile } from "./document-contract";
@@ -64,8 +68,7 @@ export function Sources({
   onAddCourseSource,
   onPageChange,
   onNoteClose,
-  change,
-  changeLatest,
+  act,
   open,
   notify,
   createCards,
@@ -86,14 +89,13 @@ export function Sources({
   onAddCourseSource?: () => void;
   onPageChange?: (page: number) => void;
   onNoteClose?: () => void;
-  change: (w: Workspace) => void;
-  // An undoable change computed from the latest workspace, after a confirmation.
-  changeLatest?: (fn: (w: Workspace) => Workspace) => void;
+  /** Hands over one action, applied to the newest library. Gives back its Undo step, or nothing when it didn't fit. */
+  act: Act;
   open: OpenSource;
   notify: (s: string) => void;
   createCards: (n: Note) => void;
   createQuestions: (source: import("./assessment").QuestionSource) => void;
-  assist: (context: ContextItem[], action?: AIAction) => void;
+  assist: (context: ContextItem[], action?: AIAction, then?: () => void) => void;
 }) {
   const [adding, sa] = useState(false),
     [title, st] = useState(""),
@@ -178,8 +180,12 @@ export function Sources({
     path?: string;
   } | null>(null);
   const importController = useRef<AbortController | null>(null);
-  const latest = useRef(w);
-  latest.current = w;
+  // The open note as it is stored. Saving compares with it, so an older copy never replaces newer words.
+  const noteSeen = useRef<Note | undefined>(undefined);
+  const addingNow = useRef(adding);
+  addingNow.current = adding;
+  const noteOpen = note?.id;
+  useMemo(() => { noteSeen.current = w.notes.find((n) => n.id === noteOpen); }, [noteOpen]);
   useEffect(() => () => importController.current?.abort(), []);
   useEffect(() => setPageNumber(initialPage || 1), [initialPage]);
   const container = useRef<HTMLDivElement>(null);
@@ -228,9 +234,50 @@ export function Sources({
   const citationText = citation?.page && pdfPages ? citationPage?.text || "" : r?.text || "";
   const citationFound = !!citationQuote && citationText.includes(citationQuote);
   const citationRegion = useRef<HTMLElement>(null);
+  const readingBar = useRef<HTMLDivElement>(null);
+  const assignmentCard = useRef<HTMLElement>(null);
+  const [cardPassed, setCardPassed] = useState(false);
+  const [barHeight, setBarHeight] = useState(0);
+  const citationSeen = useRef<typeof citation>(undefined);
   useEffect(() => {
-    if (citation) citationRegion.current?.scrollIntoView?.({ block: "center" });
-  }, [citation]);
+    if (!citation) return;
+    // Turning the Chinese reading aid on or off, or coming back from the original page, draws the text again. The passage is marked again and stays on screen.
+    if (citationSeen.current !== citation) citationRegion.current?.scrollIntoView?.({ block: "center" });
+    citationSeen.current = citation;
+    // In a long reading the passage itself is further down. The text can take a moment to draw; moving the page yourself ends the wait.
+    let frame = 0, tries = 0;
+    const stop = () => cancelAnimationFrame(frame);
+    const find = () => {
+      const root = container.current;
+      const mark = [...(root?.querySelectorAll<HTMLElement>(".reading-mark > button") ?? [])]
+        .find((entry) => entry.textContent === citationQuote);
+      const passage = mark ?? (root && passageRange(root, citationQuote, chineseReading));
+      if (!passage) {
+        if (tries++ < 120) frame = requestAnimationFrame(find);
+        return;
+      }
+      if (passage instanceof Range && typeof Highlight === "function") CSS.highlights?.set("cited-passage", new Highlight(passage));
+      const box = passage.getBoundingClientRect();
+      const bar = readingBar.current?.offsetHeight ?? 0;
+      // In the middle when it fits, else from its first line, below the bar.
+      if (box.top < bar || box.bottom > innerHeight)
+        window.scrollBy({ top: box.top - Math.max(bar + 16, (innerHeight - box.height) / 2) });
+    };
+    // A photo has only stand-in words. The picture is what was cited.
+    // The original page marks its own copy. Another page can hold the same words, so only the cited one is searched.
+    if (citationFound && s?.kind !== "Image" && !showOriginal && (!citationPage || pageNumber === citation.page)) frame = requestAnimationFrame(find);
+    const moves = ["wheel", "touchstart", "pointerdown", "keydown"];
+    for (const move of moves) window.addEventListener(move, stop, { passive: true });
+    return () => {
+      stop();
+      for (const move of moves) window.removeEventListener(move, stop);
+      CSS.highlights?.delete("cited-passage");
+    };
+  }, [citation, chineseReading, showOriginal]);
+  // In the bar that stays on screen, so it is in reach from a passage far down. A photo is all at the top.
+  const returnToQuiz = onReturnToQuiz && (
+    <button className="quiet" onClick={onReturnToQuiz}><ArrowLeft size={18} /> Return to quiz</button>
+  );
   function jumpPdfPage(page: number) {
     setPageNumber(page);
     onPageChange?.(page);
@@ -276,15 +323,6 @@ export function Sources({
     documentTitle?: string,
     documentAuthor?: string,
   ) {
-    const w = latest.current;
-    if (existing) {
-      const current = w.sources.find((x) => x.id === existing!.id);
-      if (!current) {
-        notify("The source was removed while reading. Nothing was imported.");
-        return;
-      }
-      existing = current;
-    }
     const rid = id();
     const kind =
       extraction?.adapter === "pdfjs"
@@ -303,15 +341,7 @@ export function Sources({
       created: Date.now(),
       ...(extraction ? { extraction } : {}),
     };
-    const source: Source = existing
-      ? {
-          ...existing,
-          kind,
-          current: rid,
-          missing: false,
-          revisions: [...existing.revisions, nextRevision],
-        }
-      : {
+    const source: Source = {
           id: id(),
           title:
             documentTitle?.trim() ||
@@ -323,18 +353,16 @@ export function Sources({
           missing: false,
           revisions: [nextRevision],
         };
-    change({
-      ...w,
-      sources: existing
-        ? w.sources.map((x) => (x.id === existing.id ? source : x))
-        : [...w.sources, source],
-    });
+    // The file took time to read, so this joins the newest library, at once.
+    if (act(existing ? addRevision(existing.id, kind, nextRevision) : addSource(source), { undo: "separate", now: true }) === undefined) return;
+    // Someone who started on another source meanwhile keeps their place and their words.
+    if (selectedPath !== undefined && addingNow.current) { notify(`“${existing?.title ?? source.title}” was added.`); return; }
     sa(false);
     st("");
     sx("");
     sr("");
     setPageNumber(1);
-    open(source.id);
+    open(existing?.id ?? source.id);
   }
   function cancelImport() {
     importController.current?.abort();
@@ -342,7 +370,8 @@ export function Sources({
     setReading("");
     setPending(null);
   }
-  async function ingest(f: File, existing?: Source) {
+  const ingest = (f: File, existing?: Source) => holdsQuit(bringIn(f, existing));
+  async function bringIn(f: File, existing?: Source) {
     cancelImport();
     sa(false);
     setImportError("");
@@ -353,6 +382,8 @@ export function Sources({
       if (controller.signal.aborted) return;
       // Exact original bytes go to the media store; the revision keeps a ref.
       file.original = await storeMedia(file.original);
+      // Leaving the page cancels an import, also while its file is being stored.
+      if (controller.signal.aborted) return;
       setReading("");
       if (file.extraction)
         setPending({ file, existing, path: f.webkitRelativePath });
@@ -381,17 +412,13 @@ export function Sources({
   }
   function keepNote(n: Note, snapshot = false) {
     const saved = withHistory(
-      w.notes.find((x) => x.id === n.id),
+      noteSeen.current,
       { ...n, updated: Date.now() },
       snapshot,
     );
+    // The words stay in the editor either way. When they can't be saved, a message says why.
     sn(saved);
-    change({
-      ...w,
-      notes: w.notes.some((x) => x.id === n.id)
-        ? w.notes.map((x) => (x.id === n.id ? saved : x))
-        : [...w.notes, saved],
-    });
+    if (act(saveNote(saved, noteSeen.current)) !== undefined) noteSeen.current = saved;
   }
   function newNote(excerpt = "") {
     const course = activeCourse ?? w.courses.find((c) => c.id === courseFilter);
@@ -401,7 +428,7 @@ export function Sources({
       body: "",
       sourceId: s?.id,
       sourceRevision: r?.id,
-      ...(r?.extraction?.pages ? { sourcePage: pageNumber } : {}),
+      ...(pdfPageIndex >= 0 ? { sourcePage: pageNumber } : {}),
       excerpt,
       created: Date.now(),
       updated: Date.now(),
@@ -490,8 +517,35 @@ export function Sources({
     positionableAssignments.find((entry) => entry.id === initialAssignmentId) ?? positionableAssignments[0];
   const readingPosition =
     focusedAssignment && assignedReadingPosition(focusedAssignment.ranges, pageNumber);
-  const inAssignment = !!readingPosition?.currentAssigned && focusedAssignment?.id === initialAssignmentId;
+  // Instructions such as "pp. 2-6" or "All" name no PDF pages, so no page can be outside them and the last one open is kept.
+  const unranged = assignments.some(({ id, item }) => id === initialAssignmentId &&
+    (item.revision ?? s?.current) === r?.id && !readingRanges(item, totalPdfPages));
+  const inAssignment = unranged || (!!readingPosition?.currentAssigned && focusedAssignment?.id === initialAssignmentId);
   useEffect(rememberPosition, [activeCourseId, s?.id, r?.id, pdfPageIndex, pageNumber, pdfView, initialAssignmentId, inAssignment]);
+  // Once the card has scrolled away, the bar that stays on screen shrinks to a row with what the reading needs. On a visit from a quiz
+  // and in Focus view it stays whole: that is where Return to quiz and Exit focus are.
+  const hasCard = !!focusedAssignment;
+  useEffect(() => {
+    const card = assignmentCard.current;
+    if (!card || focus || typeof IntersectionObserver !== "function") return setCardPassed(false);
+    const watch = new IntersectionObserver(([entry]) => {
+      const bar = readingBar.current;
+      // The row keeps the room the whole bar had, so the page below doesn't move.
+      if (bar && !bar.dataset.slim) setBarHeight(bar.offsetHeight);
+      setCardPassed(!entry.isIntersecting);
+      // Below the window counts as seen, so a jump from above the card straight past it is noticed too.
+    }, { rootMargin: "0px 0px 1000000px 0px" });
+    watch.observe(card);
+    return () => watch.disconnect();
+  }, [hasCard, focus, s?.id, r?.id]);
+  const slimBar = cardPassed && hasCard && !focus && !onReturnToQuiz;
+  const markReading = focusedAssignment && focusedAssignment.id === initialAssignmentId && onMarkReading && (
+    <label className="check">
+      <input type="checkbox" checked={!!focusedAssignment.item.done}
+        onChange={(e) => onMarkReading(focusedAssignment.course.id, focusedAssignment.id, e.target.checked)} />
+      Mark assignment read
+    </label>
+  );
   const allTags = [
     ...new Set(
       (selected ? notes : libraryNotes).flatMap((n) => tagsOf(n.body)),
@@ -504,9 +558,8 @@ export function Sources({
       .includes(sourceTerm),
   );
   // List-level organizing changes membership links only, so it leaves `updated` alone.
-  const latestChange = changeLatest ?? ((fn: (w: Workspace) => Workspace) => change(fn(w)));
   function organize(fn: (notes: Note[]) => Note[]) {
-    latestChange((current) => ({ ...current, notes: fn(current.notes) }));
+    act((current) => ({ ...current, notes: fn(current.notes) }), { undo: "separate" });
   }
   async function removeNotes(chosen: Note[]) {
     if (!chosen.length) return;
@@ -521,7 +574,7 @@ export function Sources({
     )
       return;
     const ids = chosen.map((x) => x.id);
-    latestChange((current) => trashNotes(current, ids));
+    if (act((current) => trashNotes(current, ids), { undo: "separate" }) === undefined) return;
     if (note && ids.includes(note.id)) closeNote();
     notify(`${one ? "Note" : chosen.length + " notes"} moved to Recently deleted.`);
   }
@@ -580,9 +633,7 @@ export function Sources({
       )}
       {s ? (
         <>
-          {onReturnToQuiz && (
-            <button className="quiet" onClick={onReturnToQuiz}><ArrowLeft size={18} /> Return to quiz</button>
-          )}
+          {s.kind === "Image" && returnToQuiz}
           <button
             className="quiet source-back"
             onClick={() => {
@@ -692,6 +743,7 @@ export function Sources({
           )}
           {focusedAssignment && readingPosition && (
             <section
+              ref={assignmentCard}
               className="reader-assignment-bar"
               aria-label="Assigned PDF navigation"
             >
@@ -728,26 +780,27 @@ export function Sources({
                       : "Outside assigned ranges"}
                   </small>
                 </div>
-                <button
-                  className="primary"
-                  disabled={readingPosition.nextSection === undefined}
-                  onClick={() => {
-                    if (readingPosition.nextSection !== undefined)
+                {readingPosition.nextSection !== undefined && (
+                  <button
+                    className="primary"
+                    onClick={(event) => {
+                      if (readingPosition.nextSection === undefined) return;
+                      const button = event.currentTarget;
                       jumpPdfPage(readingPosition.nextSection);
-                  }}
-                >
-                  {readingPosition.nextSection === undefined
-                    ? "No next assigned section"
-                    : "Next assigned section"}
-                </button>
+                      // On the last section the button is gone. The keyboard carries on from that section.
+                      requestAnimationFrame(() => {
+                        if (!button.isConnected)
+                          assignmentCard.current?.querySelector<HTMLElement>('[aria-current="location"]')?.focus({ preventScroll: true });
+                      });
+                    }}
+                  >
+                    Next assigned section
+                  </button>
+                )}
               </div>
-              {focusedAssignment.id === initialAssignmentId && onMarkReading && (
+              {markReading && (
                 <div className="row wrap">
-                  <label className="check">
-                    <input type="checkbox" checked={!!focusedAssignment.item.done}
-                      onChange={(e) => onMarkReading(focusedAssignment.course.id, focusedAssignment.id, e.target.checked)} />
-                    Mark assignment read
-                  </label>
+                  {markReading}
                   {onReadingSchedule && <button className="quiet" onClick={onReadingSchedule}>Back to reading schedule</button>}
                 </div>
               )}
@@ -782,10 +835,19 @@ export function Sources({
             />
           )}
           <div
+            ref={readingBar}
             className="row wrap reader-bar source-reading-controls"
             role="group"
             aria-label="Reading layout"
+            data-slim={slimBar || undefined}
+            style={slimBar ? ({ "--bar-height": `${barHeight}px` } as CSSProperties) : undefined}
           >
+            {slimBar && readingPosition && (
+              <strong className="pages-left">
+                {readingPosition.remaining} <span>{readingPosition.remaining === 1 ? "page" : "pages"} </span>left
+              </strong>
+            )}
+            {s.kind !== "Image" && returnToQuiz}
             {pdfPages && (
               <span className="row" role="group" aria-label="PDF view">
                 <button
@@ -891,6 +953,7 @@ export function Sources({
                 </button>
               </details>
             )}
+            {slimBar && markReading}
           </div>
           <div
             className="reading-layout"
@@ -937,6 +1000,7 @@ export function Sources({
                   original={r.original}
                   page={pageNumber}
                   onPage={jumpPdfPage}
+                  passage={citationFound && citationPage ? { page: citationPage.number, quote: citationQuote } : undefined}
                   hasText={!!pdfPages?.some((p) => p.text.trim())}
                   onReadText={() => setPdfView("text")}
                 />
@@ -1006,9 +1070,7 @@ export function Sources({
                           },
                         ]
                       : []),
-                    ...(w.preferences.aiEnabled
-                      ? [{ label: "Ask", run: () => openSourceAssistance() }]
-                      : []),
+                    { label: "Ask", run: () => openSourceAssistance() },
                   ]}
                 />
               )}
@@ -1059,12 +1121,12 @@ export function Sources({
                   Take a source-linked note
                 </button>
                 <button
-                  disabled={!w.preferences.aiEnabled || !sourceText}
+                  disabled={!sourceText}
                   onClick={() => openSourceAssistance()}
                 >
                   Explore with AI
                 </button>
-                {w.preferences.aiEnabled && !!sourceText && (
+                {!!sourceText && (
                   <button onClick={() => openSourceAssistance("annotate")}>
                     Draft annotations
                   </button>
@@ -1093,12 +1155,7 @@ export function Sources({
                   <input
                     value={s.title}
                     onChange={(e) =>
-                      change({
-                        ...w,
-                        sources: w.sources.map((x) =>
-                          x.id === s.id ? { ...s, title: e.target.value } : x,
-                        ),
-                      })
+                      act(editSource(s.id, () => ({ title: e.target.value })))
                     }
                   />
                 </label>
@@ -1107,14 +1164,7 @@ export function Sources({
                   <input
                     value={s.location}
                     onChange={(e) =>
-                      change({
-                        ...w,
-                        sources: w.sources.map((x) =>
-                          x.id === s.id
-                            ? { ...s, location: e.target.value }
-                            : x,
-                        ),
-                      })
+                      act(editSource(s.id, () => ({ location: e.target.value })))
                     }
                   />
                 </label>
@@ -1123,12 +1173,7 @@ export function Sources({
                   <input
                     value={s.author}
                     onChange={(e) =>
-                      change({
-                        ...w,
-                        sources: w.sources.map((x) =>
-                          x.id === s.id ? { ...s, author: e.target.value } : x,
-                        ),
-                      })
+                      act(editSource(s.id, () => ({ author: e.target.value })))
                     }
                   />
                 </label>
@@ -1203,12 +1248,7 @@ export function Sources({
                   </label>
                   <button
                     onClick={() =>
-                      change({
-                        ...w,
-                        sources: w.sources.map((x) =>
-                          x.id === s.id ? { ...s, missing: !s.missing } : x,
-                        ),
-                      })
+                      act(editSource(s.id, (now) => ({ missing: !now.missing })))
                     }
                   >
                     {s.missing
@@ -1514,7 +1554,7 @@ export function Sources({
                           bytes: await f.arrayBuffer(),
                         })),
                       ),
-                      latest.current.sources,
+                      w.sources,
                     ),
                   );
                 } catch {
@@ -1535,7 +1575,7 @@ export function Sources({
                   (x) => x.path === path,
                 );
                 const existing = entry?.sourceId
-                  ? latest.current.sources.find((x) => x.id === entry.sourceId)
+                  ? w.sources.find((x) => x.id === entry.sourceId)
                   : undefined;
                 return (
                   <button
@@ -1888,14 +1928,7 @@ export function Sources({
             <button
               className="primary"
               onClick={() => {
-                const saved = { ...note, updated: Date.now() };
-                change({
-                  ...w,
-                  notes: w.notes.some((n) => n.id === note.id)
-                    ? w.notes.map((n) => (n.id === note.id ? saved : n))
-                    : [...w.notes, saved],
-                });
-                closeNote();
+                if (act(saveNote({ ...note, updated: Date.now() }, noteSeen.current)) !== undefined) closeNote();
               }}
             >
               Done
@@ -1909,15 +1942,8 @@ export function Sources({
               Create a card from this note
             </button>
             <button
-              disabled={
-                !w.preferences.aiEnabled ||
-                !w.notes.some((n) => n.id === note.id)
-              }
-              data-tip={
-                !w.preferences.aiEnabled
-                  ? "Enable AI assistance in Settings first"
-                  : "Review an organization proposal in Learning studio"
-              }
+              disabled={!w.notes.some((n) => n.id === note.id)}
+              data-tip="Review an organization proposal in Learning studio"
               onClick={() => {
                 assist([
                   {
@@ -1928,8 +1954,7 @@ export function Sources({
                     sourceId: note.sourceId,
                     revision: note.sourceRevision,
                   },
-                ]);
-                closeNote();
+                ], undefined, closeNote);
               }}
             >
               Organize with assistance
@@ -1972,8 +1997,7 @@ export function Sources({
                       danger: true,
                     })
                   ) {
-                    (changeLatest ?? ((fn) => change(fn(w))))((current) => trashNotes(current, [note.id]));
-                    closeNote();
+                    if (act((current) => trashNotes(current, [note.id]), { undo: "separate" }) !== undefined) closeNote();
                   }
                 }}
               >

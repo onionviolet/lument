@@ -29,6 +29,18 @@ fn data_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
     }
     app.path().app_data_dir().map_err(|e| e.to_string())
 }
+/// Writes a new file and waits until the disk has it, so that renaming it over an older backup can't leave a half-written one.
+fn write_whole(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
+    use std::io::Write;
+    let written = fs::File::create(path).and_then(|mut file| {
+        file.write_all(bytes)?;
+        file.sync_all()
+    });
+    written.map_err(|e| {
+        let _ = fs::remove_file(path);
+        e.to_string()
+    })
+}
 #[tauri::command]
 async fn save_download(
     app: tauri::AppHandle,
@@ -56,7 +68,7 @@ async fn save_download(
     let path = file.into_path().map_err(|e| e.to_string())?;
     // Write alongside the destination and rename, leaving a prior backup intact on failure.
     let temp = path.with_extension(format!("{}.lumen-tmp", std::process::id()));
-    fs::write(&temp, bytes).map_err(|e| e.to_string())?;
+    write_whole(&temp, bytes)?;
     fs::rename(&temp, path).map_err(|e| e.to_string())?;
     Ok(true)
 }
@@ -134,7 +146,7 @@ async fn backup_to_folder(
         return Err("A backup with that name already exists; it was not replaced".into());
     }
     let temp = dir.join(format!(".{name}.{}.lumen-tmp", std::process::id()));
-    fs::write(&temp, bytes).map_err(|e| e.to_string())?;
+    write_whole(&temp, bytes)?;
     fs::rename(&temp, &path).map_err(|e| {
         let _ = fs::remove_file(&temp);
         e.to_string()
@@ -204,6 +216,29 @@ async fn desktop_quit(app: tauri::AppHandle) -> Result<(), String> {
     #[cfg(not(windows))]
     app.exit(0);
     Ok(())
+}
+/// Bytes free on the disk that holds the library, or nothing when the system won't say.
+#[tauri::command]
+fn free_space(app: tauri::AppHandle) -> Option<u64> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        let mut dir = data_dir(&app).ok()?;
+        while !dir.exists() {
+            dir = dir.parent()?.to_path_buf();
+        }
+        let path = std::ffi::CString::new(dir.as_os_str().as_bytes()).ok()?;
+        let mut stats: libc::statvfs = unsafe { std::mem::zeroed() };
+        if unsafe { libc::statvfs(path.as_ptr(), &mut stats) } != 0 {
+            return None;
+        }
+        Some(stats.f_bavail as u64 * stats.f_frsize as u64)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = app;
+        None
+    }
 }
 #[tauri::command]
 fn desktop_info(state: tauri::State<Desktop>) -> Info {
@@ -401,6 +436,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             desktop_quit,
             desktop_info,
+            free_space,
             global_capture,
             reveal_data,
             desktop_ready,
@@ -431,9 +467,17 @@ fn main() {
             }
         })
         .setup(|app| {
+            #[cfg(feature = "proof")]
+            let background_proof = std::env::var_os("LUMEN_PROOF_BACKGROUND").is_some();
+            #[cfg(not(feature = "proof"))]
+            let background_proof = false;
+            #[cfg(target_os = "macos")]
+            if background_proof {
+                app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            }
             let handle = app.handle();
             let args: Vec<_> = std::env::args().skip(1).collect();
-            let background = reader::background_arguments(&args);
+            let background = background_proof || reader::background_arguments(&args);
             if let Ok(cwd) = std::env::current_dir() {
                 reader::arguments(handle, &args, &cwd);
             }

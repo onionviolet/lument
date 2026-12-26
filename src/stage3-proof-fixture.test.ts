@@ -46,6 +46,20 @@ it.skipIf(!out)("writes the synthetic stage 3 proof backup", async () => {
     written("SYNTHETIC: explain why 17 squared leaves remainder 4 mod 5."),
     written("SYNTHETIC: describe one step of the Euclidean algorithm."),
   ];
+  // The shelf walk needs solvable variants. Keep the standard proof fixture unchanged.
+  if (process.env.SHELF_LESSON_PROOF) {
+    const variants: [string, string[], string][] = [
+      ["What is the remainder when 12² is divided by 5?", ["2", "4", "0", "1"], "12 leaves 2. Square that remainder to get 4."],
+      ["Powers of 3 repeat every six steps modulo 7. What is 3¹⁴ mod 7?", ["3", "2", "4", "6"], "14 = 2 × 6 + 2, so use 3². Dividing 9 by 7 leaves 2."],
+      ["After one Euclidean step, which pair replaces (252, 198)?", ["(252, 54)", "(198, 54)", "(198, 1)", "(54, 0)"], "252 = 1 × 198 + 54. Keep the divisor and the remainder."],
+    ];
+    variants.forEach(([prompt, options, explanation], i) => {
+      const q = bank[i];
+      q.prompt = prompt;
+      q.explanation = explanation;
+      q.options = q.options.map((o, j) => ({ ...o, text: options[j], rationale: "" }));
+    });
+  }
   w = saveCollection(w, { id: "col-num", title: "Number theory · Remainders", items: bank, updated: T } as any);
   // Unlinked collections in folders, for Library grouping and filing.
   const loose = (id: string, title: string, k: number) => saveCollection(w, { id, title, updated: T,

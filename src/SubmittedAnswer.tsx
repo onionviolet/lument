@@ -3,9 +3,10 @@ import { FORMATS, MARKED } from "./formats";
 import { RichInline } from "./ui";
 
 // Learner text is literal: Markdown and whitespace can be part of the answer.
+export const isLiteral = (item: ChoiceItem) => ["short-answer", "fill-blank", "exact-text", "polynomial", "numeric", "number-line"].includes(item.format);
+export const answerLines = (item: ChoiceItem, response: string[]) => isLiteral(item) ? response.slice(0, 1) : FORMATS[item.format].lines(item, response);
 export default function SubmittedAnswer({ item, response }: { item: ChoiceItem; response: string[] }) {
-  const literal = ["short-answer", "fill-blank", "exact-text", "polynomial", "numeric", "number-line"].includes(item.format);
-  const lines = literal ? response.slice(0, 1) : FORMATS[item.format].lines(item, response);
+  const literal = isLiteral(item), lines = answerLines(item, response);
   return <div className="answer-line">
     <strong>Your submitted answer:</strong>
     {lines.length ? <ol aria-label="Your submitted answer" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>

@@ -1,3 +1,4 @@
+import type { Refusable } from "./useWorkspace";
 import { responseLines } from "./QuizRunner";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { QuestionPager, questionPageStart } from "./QuestionPager";
@@ -17,6 +18,7 @@ import {
   CHOICE_FORMATS,
   runnable,
   questionReview,
+  OLDER_DRAFT,
   saveCollection,
   startRun,
   submitRun,
@@ -25,6 +27,8 @@ import {
   type ChoiceItem,
   type ChoiceFormat,
   type AssessmentRun,
+  type ChoiceAttempt,
+  asTyped,
 } from "./assessment";
 import QuestionFields from "./QuestionFields";
 import { QuestionDraftManager } from "./QuestionDraftManager";
@@ -39,15 +43,23 @@ import { importItembankBank } from "./itembank-import";
 import { Rich, date } from "./ui";
 import { shuffled } from "./engine";
 import { download } from "./storage";
+import { draftPicture, editDraftItem } from "./library-actions";
+import { storeFor, storing, holdsQuit } from "./slow-jobs";
+import type { Act } from "./useWorkspace";
 import { collectionGroups } from "./collection-groups";
 import FileCollections from "./FileCollections";
 import { unfileCollection } from "./collection-filing";
 import { agentCheckedCount } from "./agent-checked";
 
+const REFUSED = "Not saved. Something it overlaps with changed while the file was being read. Check your question drafts, then pick the file again.";
+
 export default function Assessments({
   w,
   change,
-  organize,
+  act: handOver,
+  organizeLatest,
+  undoId,
+  goBack,
   openSource,
   readCitation,
   assist,
@@ -58,9 +70,15 @@ export default function Assessments({
   onRunChange,
 }: {
   w: Workspace;
-  change: (w: Workspace) => void;
+  /** False when the change was refused, because something else changed first. */
+  change: (w: Workspace) => Refusable;
   // Organizing writes (filing collections into a course) stay undoable from the save bar.
-  organize?: (w: Workspace) => void;
+  organizeLatest: (fn: (current: Workspace) => Workspace) => number | undefined;
+  /** For pictures: hands over one action, applied to the newest library. */
+  act: Act;
+  /** The undo step on offer now, and the way to take one back. */
+  undoId?: number;
+  goBack?: (id: number) => void;
   openSource: (id: string, revision?: string, page?: number) => void;
   readCitation?: import("react").ComponentProps<typeof QuizRunner>["readCitation"];
   assist: (context: ContextItem[]) => void;
@@ -109,6 +127,8 @@ export default function Assessments({
     rev = source?.revisions.find((r) => r.id === (revision || source.current));
   const now = useClock(60000, !run);
   const dueState = useMemo(() => questionDueState(w, [], now), [w, now]);
+  const replacing = useRef("");
+  useEffect(() => { replacing.current = ""; }, [draftId]);
   function act(fn: () => void) {
     try {
       setError("");
@@ -136,13 +156,13 @@ export default function Assessments({
       body: JSON.stringify(collection),
       updated: Date.now(),
     };
-    change({
+    if (change({
       ...w,
       questionDrafts: [
         ...(w.questionDrafts || []).filter((x) => x.id !== d.id),
         d,
       ],
-    });
+    }) === false) return false;
     if (d.id !== draftId) { setDraftPage(0); setShowAdvisories(false); }
     setDraftId(d.id);
   }
@@ -157,7 +177,7 @@ export default function Assessments({
   ) {
     const chosen = shuffle ? keepCaseItems(shuffled(items), items) : items;
     const next = startRun(w, collection, mode, chosen, timer);
-    change(next);
+    if (change(next) === false) return;
     setRunId(next.assessmentRuns!.at(-1)!.id);
     setDraftId("");
   }
@@ -380,6 +400,8 @@ export default function Assessments({
               <QuestionFields
                 q={q}
                 cases={cases}
+                storePicture={(store) => storeFor(draftPicture(draftId, q.id), store, (src) =>
+                  handOver(editDraftItem(draftId, q.id, (now) => ({ image: { src, alt: now.image?.alt ?? "" } })), { undo: "end", now: true }))}
                 edit={(changes) =>
                   putDraft({
                     ...editing!,
@@ -479,8 +501,13 @@ export default function Assessments({
               className="primary"
               onClick={() =>
                 act(() => {
-                  const next = saveCollection(w, editing!);
-                  change(next);
+                  if (storing(`draft/${draftId}/`)) throw new Error("A picture is still being stored in this draft. Save again in a moment.");
+                  // A second press counts only for the same draft and the same saved questions.
+                  const pair = `${draftId}/${w.questionCollections?.find((c) => c.id === editing!.id)?.updated}`, again = replacing.current === pair;
+                  replacing.current = "";
+                  let next;
+                  try { next = saveCollection(w, editing!, draftId, again); } catch (e) { if ((e as Error).message === OLDER_DRAFT) replacing.current = pair; throw e; }
+                  if (change(next) === false) return;
                   setSelected(editing!.id);
                   setDraftId("");
                 })
@@ -578,10 +605,10 @@ export default function Assessments({
                   const f = e.target.files?.[0];
                   e.target.value = "";
                   if (!f) return;
-                  act(() => {});
+                  act(() => setNotice(""));
                   try {
-                    const r = importDraftBody(w, await f.text());
-                    if (r.added) change(r.workspace);
+                    const r = importDraftBody(w, await holdsQuit(f.text()));
+                    if (r.added && change(r.workspace) === false) throw new Error(REFUSED);
                     setNotice(
                       `${r.added} question(s) added as drafts, ${r.skipped} already present.`,
                     );
@@ -601,10 +628,10 @@ export default function Assessments({
                   const f = e.target.files?.[0];
                   e.target.value = "";
                   if (!f) return;
-                  act(() => {});
+                  act(() => setNotice(""));
                   try {
-                    const r = importItembankBank(w, await f.text(), f.name);
-                    if (r.added) change(r.workspace);
+                    const r = importItembankBank(w, await holdsQuit(f.text()), f.name);
+                    if (r.added && change(r.workspace) === false) throw new Error(REFUSED);
                     setNotice(
                       `${r.added} question(s) added as drafts from ${f.name}.` +
                         (r.skipped.length
@@ -634,11 +661,13 @@ export default function Assessments({
                 onChange={async e => {
                   const f = e.target.files?.[0]; e.target.value = ""; if (!f) return;
                   try {
-                    const c = validateCollection(JSON.parse(await f.text()));
+                    const c = validateCollection(JSON.parse(await holdsQuit(f.text())));
                     validateBindings(w, c);
                     if (c.items.some(q => q.meta?.keyOrigin !== "agent" || q.meta?.status !== "reviewed" || !q.meta.audit?.sourceReview))
                       throw new Error("Every item needs a current, recorded agent source review.");
-                    putDraft(c, ""); setSelected(c.id); setError("");
+                    // Its time comes from outside Lumen, so it can't say which saved questions it was made from.
+                    if (putDraft({ ...c, updated: 0 }, "") === false) throw new Error(REFUSED);
+                    setSelected(c.id); setError("");
                   } catch (err) { setError((err as Error).message); }
                 }} />
             </label>
@@ -661,7 +690,7 @@ export default function Assessments({
               ))}
             </section>
           )}
-          <FileCollections w={w} groups={groups} change={organize ?? change} />
+          <FileCollections w={w} groups={groups} change={organizeLatest} undoId={undoId} goBack={goBack} />
           {groups.map((g, gi) => {
             const label = g.label;
             const tiles = (
@@ -688,7 +717,7 @@ export default function Assessments({
                   </button>
                   {w.courses.some((x) => x.questionCollectionIds?.includes(c.id)) && (
                     <div className="collection-card-foot">
-                      <button className="quiet small" onClick={() => (organize ?? change)(unfileCollection(w, c.id))}>Remove from course</button>
+                      <button className="quiet small" onClick={() => organizeLatest((now) => unfileCollection(now, c.id))}>Remove from course</button>
                     </div>
                   )}
                   </div>
@@ -867,6 +896,7 @@ export default function Assessments({
                 </button>
               </div>
               {c.items.map((q) => {
+                const typed = (a: ChoiceAttempt) => asTyped(w.assessmentRuns?.find((r) => r.id === a.runId), a);
                 const review = questionReview(w, q, now),
                   history = (w.questionAttempts || []).filter(
                     (a) => a.snapshot.id === q.id,
@@ -901,11 +931,11 @@ export default function Assessments({
                           </p>
                           <p>
                             Raw selection:{" "}
-                            {responseLines(a.snapshot, a.response)
+                            {responseLines(a.snapshot, typed(a))
                               .join(" · ") || "Unanswered"}
                           </p>
                           <pre className="context-preview">
-                            {JSON.stringify(a, null, 2)}
+                            {JSON.stringify({ ...a, response: typed(a) }, null, 2)}
                           </pre>
                           <button
                             onClick={() =>

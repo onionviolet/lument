@@ -12,14 +12,18 @@ export type DeskCourseProps = {
 type FrameProps = DeskCourseProps & {
   section: string; spot?: string; drilling: boolean; wide: boolean;
   shelfOpen: boolean; setShelfOpen: (open: boolean) => void; sheetOpen: boolean;
-  shelf: ReactNode; children: ReactNode;
+  shelf: ReactNode; children: ReactNode; embedded?: boolean;
 };
 
 export function DeskFrame({ course, courses, chooseCourse, saveState, section, spot, drilling, wide,
-  shelfOpen, setShelfOpen, sheetOpen, shelf, children }: FrameProps) {
+  shelfOpen, setShelfOpen, sheetOpen, shelf, children, embedded }: FrameProps) {
   return (
-    <div className={`desk${drilling ? " drilling" : ""}${wide ? " wide-drill" : ""}${shelfOpen ? " shelf-open" : ""}${sheetOpen ? " sheet-open" : ""}`}>
-      <header className="desk-top">
+    <div className={`desk${embedded ? " embedded" : ""}${drilling ? " drilling" : ""}${wide ? " wide-drill" : ""}${shelfOpen ? " shelf-open" : ""}${sheetOpen ? " sheet-open" : ""}`}>
+      {embedded && <header className="desk-top desk-top-embedded">
+        <button className="desk-shelf-toggle quiet" disabled={drilling} aria-expanded={shelfOpen} onClick={() => setShelfOpen(!shelfOpen)}>Contents</button>
+        {spot && <b>{spot}</b>}
+      </header>}
+      {!embedded && <header className="desk-top">
         <button className="desk-shelf-toggle quiet" disabled={drilling} aria-expanded={shelfOpen} onClick={() => setShelfOpen(!shelfOpen)}>Course</button>
         <span className="desk-mark">Lumen<span>.</span></span>
         <nav className="desk-crumb" aria-label="You are here">
@@ -28,15 +32,15 @@ export function DeskFrame({ course, courses, chooseCourse, saveState, section, s
         </nav>
         <span className="desk-save" role="status">{saveState}</span>
         <a href={location.pathname}>Open Lumen</a>
-      </header>
+      </header>}
 
       <aside className="desk-shelf" inert={drilling} aria-label="Course contents">
-        <label className="desk-course-pick">
+        {!embedded && <label className="desk-course-pick">
           <span className="sr-only">Course</span>
           <select value={course.id} onChange={e => chooseCourse(e.target.value)}>
             {courses.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
           </select>
-        </label>
+        </label>}
         {shelf}
       </aside>
       {children}

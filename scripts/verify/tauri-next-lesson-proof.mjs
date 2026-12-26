@@ -1,0 +1,53 @@
+// The interrupted lesson in the real Mac web view: a miss, a half-typed next answer, then a quit or a closed window at once.
+// Needs two proof-feature binaries: LUMEN_NEW_APP (this build) and LUMEN_OLD_APP (Release 1). See tauri-saving-proof.mjs.
+// Synthetic data only, in its own WebKit store and a hidden window. Never run it with the packaged app.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { mkdir, readFile, rm } from "node:fs/promises";
+import { resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { build } from "esbuild";
+
+const root = resolve("work/next-native"), NEW = resolve(process.env.LUMEN_NEW_APP), OLD = resolve(process.env.LUMEN_OLD_APP);
+await rm(root, { recursive: true, force: true }); await mkdir(root, { recursive: true }); process.env.LUMEN_PROOF_DIR = root;
+const { run } = await import("./tauri-driver.mjs");
+await build({ stdin: { contents: `export * from "./src/assessment"; export { backup, setExport } from "./src/storage"; export { blank } from "./src/model";`, resolveDir: ".", loader: "ts" }, bundle: true, format: "esm", platform: "node", outfile: "work/next-lesson-seed.mjs", logLevel: "silent" });
+const A = await import(resolve("work/next-lesson-seed.mjs"));
+const card = (id) => ({ id, revision: 1, term: "SYNTHETIC " + id, definition: "answer " + id, alternatives: [], explanation: "", notes: "", tags: "", starred: false, authorship: "learner" }), set = (id, cards) => ({ id, title: "SYNTHETIC " + id, description: "", cards, favorite: false, archived: false, updated: 1 });
+const source = { id: "syn-s", kind: "Notes", title: "SYNTHETIC notes", location: "", author: "", missing: false, current: "r", revisions: [{ id: "r", text: "The passage.", original: "", name: "n.md", created: 0, modified: 0 }] };
+const items = ["osmosis", "diffusion", "turgor", "plasmolysis"].map((key, i) => ({ ...A.blankFor("fill-blank", { id: "syn-s", revision: "r", title: "SYNTHETIC notes", excerpt: "The passage." }), id: "q" + i, prompt: `SYNTHETIC ${i} is ___`, explanation: "Because.", options: [{ id: "a", text: key, rationale: "" }], key: ["a"], meta: { status: "reviewed" } }));
+let seed = A.saveCollection({ ...A.blank(), sources: [source] }, { id: "syn-c", title: "SYNTHETIC lesson", updated: 1, items }); seed = A.startRun(seed, seed.questionCollections[0], "practice", seed.questionCollections[0].items, 0, 5);
+const day = 86400000, last = Date.now() - 20 * day, theirs = { ...A.blank(), sets: [set("sent", [card("i1")])], reviews: [{ cardId: "i1", revision: 1, correct: 2, wrong: 1, known: 7, streak: 4, interval: 8, last, due: last + 8 * day }] };
+const files = [JSON.stringify(A.backup(seed)), JSON.stringify(A.backup(A.setExport(theirs, theirs.sets[0])))];
+
+const store = randomBytes(16).toString("hex"); let app, passed = 0; const pass = (t) => { passed++; console.log("PASS", t); };
+const close = async () => { if (!app) return; const gone = new Promise((ok) => app.once("exit", ok)); app.kill("SIGTERM"); await gone; app = undefined; await sleep(1200); };
+const start = async (binary) => { for (const f of ["endpoint", "result.json", "command.json"]) await rm(resolve(root, f), { force: true }); app = spawn(binary, [], { env: { ...process.env, LUMEN_PROOF_DIR: root, LUMEN_PROOF_BACKGROUND: "1", LUMEN_PROOF_STORE: store }, stdio: "ignore" }); for (let i = 0; i < 100; i++) { try { await readFile(resolve(root, "endpoint")); break; } catch { await sleep(100); } } for (let i = 0; i < 40; i++) { try { if (await run("return !!document.querySelector('#workspace-sidebar')", 2000)) return sleep(1200); } catch { /* not yet */ } await sleep(300); } throw new Error("The page didn't open."); };
+const page = `const pause = (ms) => new Promise((ok) => setTimeout(ok, ms)), until = async (f, what) => { for (let i = 0; i < 150; i++) { const x = f(); if (x) return x; await pause(100); } throw new Error("Never came: " + what + " | " + document.querySelector("main")?.innerText.slice(0, 300)); };
+  const named = (b) => (b.getAttribute("aria-label") ?? b.textContent).trim(), button = (name, at = document) => until(() => [...at.querySelectorAll("button")].find((b) => !b.disabled && (typeof name === "string" ? named(b) === name : name.test(named(b)))), String(name)), go = async (h) => { location.hash = h; await pause(500); }, says = (t) => until(() => document.querySelector("main").innerText.includes(t), t);
+  const type = (box, value) => { box.focus(); Object.getOwnPropertyDescriptor(Object.getPrototypeOf(box), "value").set.call(box, value); box.dispatchEvent(new Event("input", { bubbles: true })); }, saved = async () => { await pause(500); await until(() => /Saved on this device/.test(document.body.innerText), "Saved"); };
+  const answer = () => until(() => [...document.querySelectorAll("main input, main textarea")].find((x) => x.labels?.[0]?.textContent.trim() === "Your answer" || x.getAttribute("aria-label") === "Your answer"), "the answer box");
+  const openRun = async () => { (await button("Practice", document.querySelector(".sidebar"))).click(); const tabs = await until(() => document.querySelector(".hub-tabs"), "tabs"); (await button("Questions", tabs)).click(); (await button(/^Resume SYNTHETIC lesson/)).click(); await pause(400); };
+  const bringIn = async (text) => { await go("#page=settings"); const input = (await until(() => [...document.querySelectorAll("label")].find((l) => /Open backup for validation/.test(l.textContent)), "the backup box")).querySelector("input"), d = new DataTransfer(); d.items.add(new File([text], "b.json", { type: "application/json" })); input.files = d.files; input.dispatchEvent(new Event("change", { bubbles: true })); (await button("Restore validated backup")).click(); await until(() => /Backup imported/.test(document.body.innerText), "imported"); await saved(); };
+  const dump = async () => { const wait = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }), steady = (v) => JSON.stringify(v, (_, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, x[k]])) : x)), d = await wait(indexedDB.open("lumen-learning-v2")), out = {};
+    for (const name of ["meta", "objects", "history", "reviews", "blobs"]) { const s = d.transaction(name).objectStore(name), [k, v] = await Promise.all([wait(s.getAllKeys()), wait(s.getAll())]); k.forEach((key, i) => { if (!["generation", "migration", "schema"].includes(key)) out[name + "/" + key] = name === "blobs" ? String(v[i].size) : steady(v[i]); }); } d.close(); return out; };`;
+const act = (code, ms = 60000) => run(`${page}\n${code}`, ms), dump = () => act("return await dump()"), changed = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k]).sort();
+const mark = async () => JSON.parse(Object.entries(await dump()).find(([k, v]) => k.startsWith("reviews/") && JSON.parse(v).cardId === "i1")[1]);
+const asks = { "the menu's Quit": `window.__TAURI_INTERNALS__.invoke("plugin:event|emit", { event: "lumen:quit-request", payload: null })`, "the window's close button": `window.__TAURI_INTERNALS__.invoke("plugin:event|emit_to", { target: { kind: "Window", label: "main" }, event: "tauri://close-requested", payload: null })` };
+try {
+  await start(OLD); for (const f of files) await act(`await bringIn(${JSON.stringify(f)}); return 1`);
+  await act(`await openRun(); await says("SYNTHETIC 0 is"); type(await answer(), "osmosis"); await pause(100); (await button("Check answer")).click(); await saved(); return 1`); const made = await dump(); await close();
+  await start(NEW); assert.deepEqual(changed(made, await dump()), []); pass("Release 1's library opens with nothing changed");
+  let i = 1;
+  for (const [name, ask] of Object.entries(asks)) {
+    const half = `half typed ${i}`, gone = new Promise((ok) => app.once("exit", () => ok("closed")));
+    await act(`await openRun(); if (!document.querySelector("main").innerText.includes("SYNTHETIC ${i} is")) (await button(/^Next/)).click(); await says("SYNTHETIC ${i} is"); type(await answer(), "wrong ${i}"); await pause(100); (await button("Check answer")).click(); await says("Not correct"); (await button(/^Next/)).click(); await says("SYNTHETIC ${i + 1} is"); type(await answer(), ${JSON.stringify(half)}); setTimeout(() => ${ask}, 30); return 1`);
+    assert.equal(await Promise.race([gone, sleep(10000).then(() => "still open")]), "closed", name); app = undefined; await sleep(1200); await start(NEW);
+    const [there, value, straight] = await act(`const at = () => document.querySelector("main").innerText.includes("SYNTHETIC ${i + 1} is"); await pause(500); const straight = at(); if (!straight) await openRun(); await says("SYNTHETIC ${i + 1} is"); return [at(), (await answer()).value, straight]`); console.log("  reopens at the question by itself:", straight);
+    assert.equal(there, true); assert.equal(value, half); assert.equal(Object.values(await dump()).filter((v) => v.includes(`"wrong ${i}"`) && /"correct":false/.test(v)).length, 1); pass(`${name} straight after typing: the miss, the place and the half-typed answer are there`); i++;
+  }
+  await act(`await go("#page=set&set=sent"); (await button(/WriteType your answer$/)).click(); (await button("Start write")).click(); await until(() => [...document.querySelectorAll("main button")].some((b) => named(b) === "Check answer"), "the question"); const box = await until(() => document.querySelector("main form input, main textarea, main input[type=text]"), "the box"); type(box, "not it"); await pause(100); (await button("Check answer")).click(); await says("Try this again."); (await button("I was correct")).click(); await says("Manually accepted"); await saved(); return 1`, 200000);
+  const fixed = await mark(); await close(); await start(NEW); const after = await mark(); console.log("  after the correction", JSON.stringify(after)); assert.deepEqual(after, fixed); assert.deepEqual([after.known, after.correct, after.wrong], [7, 3, 1]); assert.ok(after.due > Date.now()); pass("a corrected imported card keeps its count and date after reopening");
+  const left = await dump(); await close(); await start(OLD); assert.deepEqual(changed(left, await dump()), []); await act(`await openRun(); if ((await answer()).value !== "half typed 2") throw new Error("the draft"); return 1`); pass("Release 1 opens it again exactly, half-typed answer included");
+} catch (e) { console.log("FAIL", String(e.message).slice(0, 900)); process.exitCode = 1; } finally { await close(); console.log(`tauri next lesson proof: ${passed} of 5 passed`); }

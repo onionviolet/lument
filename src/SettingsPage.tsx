@@ -6,7 +6,7 @@ import { Download, Upload } from "lucide-react";
 import { blank, defaultPalette, palettes, type Palette, type Workspace, type Review, type Page } from "./model";
 import { useEffect, useRef, useState } from "react";
 import { download } from "./storage";
-import { deleteBlobs, listBlobs, storageMode } from "./db";
+import { listBlobs, storageMode } from "./db";
 import { mediaRefs, refHash } from "./media";
 import { exportBackup, readBackup, type ReadBackup } from "./backup";
 import { backupStatus } from "./backup-reminder";
@@ -25,18 +25,22 @@ export default function SettingsPage({
   notify,
   go,
   undo,
+  useAI,
 }: {
   w: Workspace;
   due: Review[];
   estimate: string;
   persistent: string;
   sPersistent: (v: string) => void;
-  mutate: (w: Workspace) => void;
+  /** Returns its undo step. */
+  mutate: (w: Workspace, separateUndo?: boolean) => number | false | undefined;
   mutateLatest: (fn: (w: Workspace) => Workspace) => void;
   sRestore: (r: ReadBackup | null) => void;
-  notify: (s: string) => void;
+  notify: (s: string, undoes?: number, promise?: string) => void;
   go: (p: Page) => void;
   undo: Workspace | null;
+  /** Flips "Use AI". The first time on, the notice comes first. */
+  useAI: (on: boolean) => void;
 }) {
   const [desktop, setDesktop] = useState<{
     globalCapture: boolean;
@@ -158,7 +162,7 @@ export default function SettingsPage({
             label="backup"
             cancellable
             onRetry={backupAgain}
-            onDownloadInstead={() => downloadBackupInstead(() => setBackupTick((n) => n + 1))}
+            onDownloadInstead={() => downloadBackupInstead()}
             canDownloadInstead={canDownloadBackupInstead}
           />
           <label className="file">
@@ -193,13 +197,10 @@ export default function SettingsPage({
           <p>
             Images and source originals are stored once and shared by every
             card, session and revision that uses them. Media left behind by
-            deleted work stays until you remove it here.
+            deleted work stays.
           </p>
           {storageMode() === "v1" ? (
-            <p className="muted">
-              This device is using the previous storage format, which keeps
-              media inside the workspace.
-            </p>
+            <p className="muted">Media is kept inside the workspace on the older storage.</p>
           ) : unused === null ? (
             <button onClick={findUnused}>Find unused media</button>
           ) : unused.length === 0 ? (
@@ -211,28 +212,7 @@ export default function SettingsPage({
                 {(unused.reduce((n, b) => n + b.size, 0) / 1048576).toFixed(1)}{" "}
                 MB
               </p>
-              <button
-                onClick={async () => {
-                  if (
-                    !(await askConfirm(
-                      "Permanently delete these unused media files? This cannot be undone. Close other Lumen tabs first; a backup made earlier still contains them.",
-                      { title: "Delete unused media", confirmLabel: "Delete permanently", danger: true },
-                    ))
-                  )
-                    return;
-                  const used = usedMedia();
-                  const hashes = unused.filter((blob) => !used.has(blob.hash)).map((blob) => blob.hash);
-                  try {
-                    if (hashes.length) await deleteBlobs(hashes);
-                    notify(hashes.length ? `Removed ${hashes.length} unused media files.` : "These media files are now in use.");
-                    setUnused(null);
-                  } catch (error) {
-                    notify((error as Error).message);
-                  }
-                }}
-              >
-                Delete unused media
-              </button>
+              <p className="muted">Deleting is off until it's safe.</p>
             </>
           )}
         </section>
@@ -244,6 +224,10 @@ export default function SettingsPage({
           <p>
             A different protocol, hostname or port opens a different browser
             store. Always use this same address for your workspace.
+          </p>
+          <p>
+            <b>Library storage:</b>{" "}
+            {storageMode() === "v1" ? "older. It saves there as before, and Lumen won't move it." : "current."}
           </p>
           <p>
             {estimate}
@@ -355,15 +339,16 @@ export default function SettingsPage({
             Show a local review reminder
           </button>
         </section>
-        <AISettings w={w} change={mutate} notify={notify} />
+        <AISettings w={w} change={mutate} notify={notify} useAI={useAI} />
         {(optionalWritten.courses > 0 || optionalWritten.decks > 0) && <section className="panel">
           <h2>Optional JBL written practice</h2>
           <p>{optionalWritten.courses} unstarted course entries with {optionalWritten.tasks} tasks can be removed; {optionalWritten.decks} rubric decks with {optionalWritten.cards} paragraph cards will be removed. Original sources and saved study history stay available. A short practice guide will replace the clutter. Undo is available immediately afterward.</p>
           {optionalWritten.protected > 0 && <p>{optionalWritten.protected} course entries have progress or linked work and will stay.</p>}
           <button onClick={() => {
             const cleanup = optionalJblCleanup(w);
-            mutate(cleanup.workspace);
-            notify(`Removed ${cleanup.courses} optional written course entries; removed ${cleanup.decks} rubric decks. History preserved. Undo is available.`);
+            const step = mutate(cleanup.workspace, true);
+            if (step === false) return;
+            notify(`Removed ${cleanup.courses} optional written course entries; removed ${cleanup.decks} rubric decks. History preserved.`, step, "Undo is available.");
           }}>Remove optional JBL written practice</button>
         </section>}
         {csRubrics.cards > 0 && <section className="panel">
@@ -371,8 +356,9 @@ export default function SettingsPage({
           <p>{csRubrics.cards} cards contain explanation and marking guidance. Move their exact useful text to one reference note. Coding activities, short recall cards and history stay available. Undo is available afterward.</p>
           <button onClick={() => {
             const cleanup = csRubricCleanup(w);
-            mutate(cleanup.workspace);
-            notify(`Moved ${cleanup.cards} CS rubric cards to a reference note. Coding exercises and history preserved. Undo is available.`);
+            const step = mutate(cleanup.workspace, true);
+            if (step === false) return;
+            notify(`Moved ${cleanup.cards} CS rubric cards to a reference note. Coding exercises and history preserved.`, step, "Undo is available.");
           }}>Move CS rubrics to reference note</button>
         </section>}
         <section className="panel">
@@ -424,7 +410,7 @@ export default function SettingsPage({
             onSubmit={(e) => {
               e.preventDefault();
               if (confirmation !== "CLEAR") return;
-              mutate(blank());
+              if (mutate(blank()) === false) return;
               setClearing(false);
               go("home");
             }}

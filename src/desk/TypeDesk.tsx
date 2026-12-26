@@ -1,3 +1,4 @@
+import type { Refusable } from "../useWorkspace";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { submitRun } from "../assessment";
 import { DOMAIN_LABEL, type Placed } from "../emt";
@@ -13,7 +14,7 @@ import { DeskFrame, type DeskCourseProps, useCategoryEdgeScroll } from "./DeskFr
 import { isWideDrill, returnToSpot, type ReadingSpot } from "./drill";
 import { captureTypeSpot, courseQuestionTypes, startTypePractice, typePracticeCollectionId } from "./question-types";
 
-type Props = DeskCourseProps & { w: Workspace; change: (w: Workspace) => void; openingSpot: string | null };
+type Props = DeskCourseProps & { w: Workspace; change: (w: Workspace) => Refusable; openingSpot: string | null };
 
 export function TypeDesk({ w, change, openingSpot, ...frame }: Props) {
   const course = frame.course;
@@ -59,9 +60,9 @@ export function TypeDesk({ w, change, openingSpot, ...frame }: Props) {
       const place = captureTypeSpot(reader.current);
       if (!place) return;
       const next = unfinished ? w : startTypePractice(w, course, format);
+      if (!unfinished && change(next) === false) return;
       origin.current = place;
       setRunId(unfinished?.id ?? next.assessmentRuns!.at(-1)!.id);
-      if (!unfinished) change(next);
       setShelfOpen(false);
       setError("");
     } catch (e) { setError(String(e)); }

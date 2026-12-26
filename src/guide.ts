@@ -5,7 +5,7 @@
 // course's guides during an exam window. Pure functions over the Workspace; the
 // UI is StudyGuides.tsx.
 import type { ChoiceFormat, ChoiceItem, ChoiceRule } from "./assessment";
-import { FORMATS, optionText, parseNumber } from "./formats";
+import { FORMATS, sameText, typedNumber } from "./formats";
 import { id, type Source, type Workspace } from "./model";
 import { polynomialCoefficients } from "./polynomial";
 import { profileWindows } from "./exam-profile";
@@ -232,6 +232,39 @@ export function importGuide(
   return { workspace: withSources({ ...w, guides: [...guides, g] }), status: "added", guideId: g.id };
 }
 
+/** Finish a file import against the library at commit time, after any intervening Undo. */
+export function finishGuideImport(
+  changeLatest: (apply: (current: Workspace) => Workspace) => number | undefined,
+  seen: Workspace,
+  sheet: StudySheet,
+  options: NonNullable<Parameters<typeof importGuide>[2]>,
+): { guideId: string; text: string } {
+  let outcome: { guideId: string; text: string; changed: boolean } | undefined;
+  const step = changeLatest((current) => {
+    if (options.courseId && !current.courses.some((course) => course.id === options.courseId)) {
+      throw new Error("Guide not imported. The selected course is gone. Choose a course, then pick the file again.");
+    }
+    const result = importGuide(current, sheet, options);
+    const guideIn = (w: Workspace) => w.guides?.find((guide) => guide.id === sheet.id);
+    const reviewIn = (w: Workspace) => w.sources.find((source) => source.id === "guide-review:" + sheet.id);
+    // Going back to a version that was already there, as Undo does, is no reason to refuse. A version nobody had seen is.
+    const unseen = (now: string | undefined, then?: { revisions: { id: string }[] }) => !!now && !then?.revisions.some((r) => r.id === now);
+    const review = options.review && reviewIn(current)?.current;
+    if ((result.status === "revised" && unseen(guideIn(current)?.current, guideIn(seen))) ||
+        (review && review !== reviewIn(result.workspace)?.current && unseen(review, reviewIn(seen)))) {
+      throw new Error("Guide not imported. The guide or its original review changed while the file was being read. Check the guide, then pick the file again.");
+    }
+    const changed = result.workspace !== current;
+    const text = guideImportMessage(current, result, sheet.title, options.courseId);
+    outcome = { guideId: result.guideId, text, changed };
+    return result.workspace;
+  });
+  if (!outcome || (outcome.changed && step === undefined)) {
+    throw new Error("Guide not imported. The library couldn't take it. Check that it says Saved, then pick the file again.");
+  }
+  return outcome;
+}
+
 /**
  * Moves a guide to another course, or to none. Only `courseId` changes: attempts and progress
  * are keyed by the guide, so they stay. The guide's collected-work marks live in its course's
@@ -267,6 +300,8 @@ export function guideImportMessage(w: Workspace, result: GuideImport, title: str
   const elsewhere = result.status !== "added" && (requestedCourseId || "") !== (have || "");
   const pointer = elsewhere ? ` It stays in ${where(have)}; importing does not move it. Use the Course control on the guide page to move it to ${where(requestedCourseId)}.` : "";
   if (result.status === "added") return `Imported "${title}".`;
+  if (result.status === "unchanged" && result.workspace !== w)
+    return `Updated the original review for "${title}". The guide content is unchanged.${pointer}`;
   if (result.status === "unchanged")
     return elsewhere ? `"${title}" is already imported with this exact content.${pointer}` : `"${title}" is already here with this exact content. Nothing was added.`;
   const d = result.diff!;
@@ -363,7 +398,7 @@ export function gradeTable(t: FillTable, entries: string[]) {
     const e = entries[i] ?? "";
     // A trace table compares typed text exactly (case matters, 3.0 is not 3); a plain table folds case and reads numbers as numbers.
     if (t.trace) return !!e.trim() && traceCellMatches(c.ask, e);
-    return typeof c.ask === "number" ? parseNumber(e) === c.ask : !!e.trim() && optionText(e) === optionText(c.ask);
+    return typeof c.ask === "number" ? typedNumber(e) === c.ask : !!e.trim() && sameText(c.ask, e);
   });
   return { cells, correct: cells.every(Boolean) };
 }
@@ -582,6 +617,8 @@ export function validateGuideWorkspace(w: Workspace) {
 export const MODEL_ANSWER_MAX = 2000;
 const CHUNK = 200;
 export const answerKey = (viewKey: string) => viewKey + "#answer";
+/** What is typed under "Your answer" and not checked yet. */
+export const checkKey = (viewKey: string) => viewKey + "#check";
 /** Reveal flag and ticked parts: `shown`, then `t:<index>` for each part the learner says they covered. */
 export const modelKey = (viewKey: string) => viewKey + "#model";
 export const readAnswer = (saved: string[] = [], max = MODEL_ANSWER_MAX) => saved.join("").slice(0, max);

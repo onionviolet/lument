@@ -1,4 +1,4 @@
-import { studyableCard } from "./engine";
+import { studyableCard, untouchedCard } from "./engine";
 import { useRef, useState } from "react";
 import {
   Plus,
@@ -13,7 +13,9 @@ import {
 import { newCard, id, type SetData, type Workspace, type Card } from "./model";
 import { Rich, Modal, MediaImage } from "./ui";
 import { storeMedia } from "./db";
-import { inlineMedia } from "./backup";
+import { cardPicture } from "./library-actions";
+import { storeFor, storing } from "./slow-jobs";
+import { inlineMedia, withoutLost } from "./backup";
 import { importCards, csv, importPreviewNote, IMPORT_PREVIEW_LIMIT } from "./imports";
 import { backup, download, setExport } from "./storage";
 import { editCard } from "./card-demand";
@@ -23,7 +25,7 @@ export function Importer({
   add,
   close,
 }: {
-  add: (cards: Card[]) => void;
+  add: (cards: Card[]) => number | undefined | void;
   close: () => void;
 }) {
   const [text, setText] = useState(""),
@@ -163,8 +165,7 @@ export function Importer({
           <button
             className="primary"
             onClick={() => {
-              add(cards);
-              close();
+              if (add(cards) !== undefined) close();
             }}
           >
             Add {cards.length} cards
@@ -185,10 +186,11 @@ export default function Editor({
   set: SetData;
   w: Workspace;
   // Includes queued learner and background edits, even after an async wait.
-  updateLatest: (setId: string, fn: (s: SetData) => SetData, separateUndo?: boolean) => void;
+  /** Gives back its Undo step. */
+  updateLatest: (setId: string, fn: (s: SetData) => SetData, separateUndo?: boolean, now?: boolean) => number | undefined | void;
   back: () => void;
   study: () => void;
-  notify: (s: string) => void;
+  notify: (s: string, undoes?: number, promise?: string) => void;
 }) {
   const [importing, setImporting] = useState(false),
     [preview, setPreview] = useState(false),
@@ -219,7 +221,8 @@ export default function Editor({
         throw new Error("Use PNG, JPEG, GIF or WebP.");
       if (f.size > 10 * 1024 * 1024)
         throw new Error("Use an image under 10 MB.");
-      change(c, { [side]: await storeMedia(f) });
+      await storeFor(cardPicture(set.id, c.id, side), () => storeMedia(f), (ref) =>
+        updateLatest(set.id, (latest) => ({ ...latest, cards: latest.cards.map((x) => (x.id === c.id ? editCard(x, { [side]: ref }) : x)), updated: Math.max(Date.now(), latest.updated + 1) }), true, true));
     } catch (e) {
       notify((e as Error).message);
     }
@@ -243,8 +246,9 @@ export default function Editor({
           <button
             onClick={async () => {
               // A single set stays a small, self-contained v1 JSON file with inline media.
-              const x = await inlineMedia(setExport(w, set));
+              const { w: x, lost } = withoutLost(await inlineMedia(setExport(w, set)));
               download(set.title + ".json", JSON.stringify(backup(x), null, 2));
+              if (lost) notify(`Set exported without ${lost === 1 ? "one file that" : `${lost} files that`} could not be read.`);
             }}
           >
             Export JSON
@@ -384,14 +388,12 @@ export default function Editor({
                           { title: "Delete card", confirmLabel: "Delete card", danger: true },
                         )
                       ) {
-                        updateLatest(set.id, (latest) => ({
+                        const step = updateLatest(set.id, (latest) => ({
                           ...latest,
                           cards: latest.cards.filter((x) => x.id !== c.id),
                           updated: Math.max(Date.now(), latest.updated + 1),
                         }), true);
-                        notify(
-                          "Card deleted. Undo in the save bar restores it until your next edit.",
-                        );
+                        if (step !== undefined) notify("Card deleted.", step || undefined, "Undo in the save bar restores it until your next edit.");
                       }
                     }}
                   >
@@ -556,9 +558,8 @@ export default function Editor({
           add={(cards) =>
             put((latest) => ({
               cards: [
-                ...latest.cards.filter(
-                  (c) => c.term.trim() || c.definition.trim(),
-                ),
+                // A card still waiting for its picture isn't empty.
+                ...latest.cards.filter((c) => !untouchedCard(c) || storing(`card/${set.id}/${c.id}/`)),
                 ...cards,
               ],
             }))

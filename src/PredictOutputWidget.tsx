@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { checkPredictState, currentPredictCheck, gradePredict, predictDifference, readPredictState, revealPredict } from "./guide";
 import { PREDICT_MAX, normalizeOutput, type PredictOutput } from "./study-sheet";
+import { useFollowSaved } from "./typing";
 
 const shownLine = (t: string | null) => (t === null ? "no line" : t === "" ? "an empty line" : t);
 
@@ -33,6 +34,7 @@ export function PredictOutputWidget({
   onCheck: (text: string, state: string[], correct: boolean, assisted: boolean) => void;
 }) {
   const [text, setText] = useState(draft);
+  useFollowSaved(draft, text, () => setText(draft));
   const dirty = useRef(false);
   const latest = useRef({ text, onDraft });
   latest.current = { text, onDraft };

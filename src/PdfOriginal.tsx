@@ -8,6 +8,7 @@ import { readPdfZoom, writePdfZoom } from "./pdf-resume";
 import { nextZoom, useReaderZoom } from "./reader-zoom";
 import { dismissOnOutside } from "./dismiss-details";
 import { PdfRenderStatus } from "./PdfRenderStatus";
+import { passageRange } from "./passage-range";
 import {
   emptyPdfRender,
   pdfRenderPhase,
@@ -45,12 +46,15 @@ export function PdfOriginal({
   original,
   page,
   onPage,
+  passage,
   hasText = false,
   onReadText,
 }: {
   original: string;
   page: number;
   onPage: (page: number) => void;
+  /** A quoted passage to mark on its page and bring on screen once. */
+  passage?: { page: number; quote: string };
   /** Whether the saved source has extracted text to offer as a fallback. */
   hasText?: boolean;
   onReadText?: () => void;
@@ -67,6 +71,9 @@ export function PdfOriginal({
   const onPageRef = useRef(onPage);
   onPageRef.current = onPage;
   const [ready, setReady] = useState(false);
+  // Counts the page texts drawn. Zooming draws a page again, which drops its mark.
+  const [textDrawn, setTextDrawn] = useState(0);
+  const passageShown = useRef(false);
   const [error, setError] = useState("");
   const [horizontal, setHorizontal] = useState(false);
   const [scale, setScale] = useState("page-width");
@@ -181,6 +188,7 @@ export function PdfOriginal({
           },
           { signal },
         );
+        eventBus.on("textlayerrendered", () => setTextDrawn((n) => n + 1), { signal });
         linkService.setViewer(viewer);
         linkService.setDocument(doc);
         directionModes.current = ScrollMode;
@@ -269,6 +277,36 @@ export function PdfOriginal({
       return;
     viewer.currentPageNumber = page;
   }, [page]);
+
+  const passagePage = passage?.page, passageQuote = passage?.quote;
+  useEffect(() => {
+    passageShown.current = false;
+    if (!passageQuote) return;
+    // Moving the page yourself before the passage is drawn keeps you where you went.
+    const moved = () => { passageShown.current = true; };
+    const moves = ["wheel", "touchstart", "pointerdown", "keydown"];
+    for (const move of moves) window.addEventListener(move, moved, { passive: true });
+    return () => {
+      for (const move of moves) window.removeEventListener(move, moved);
+      CSS.highlights?.delete("cited-passage");
+    };
+  }, [passagePage, passageQuote]);
+  useEffect(() => {
+    const frame = container.current;
+    if (!ready || !passageQuote || !frame) return;
+    const layer = viewerElement.current?.querySelector<HTMLElement>(`.page[data-page-number="${passagePage}"] .textLayer`);
+    const range = layer && passageRange(layer, passageQuote);
+    if (!range) return;
+    if (typeof Highlight === "function") CSS.highlights?.set("cited-passage", new Highlight(range));
+    if (passageShown.current) return;
+    passageShown.current = true;
+    // First inside the PDF, then the window: in the middle when it fits, else from its first line, below the bar.
+    const middle = (space: number) => Math.max(16, (space - range.getBoundingClientRect().height) / 2);
+    frame.scrollTop += range.getBoundingClientRect().top - frame.getBoundingClientRect().top - middle(frame.clientHeight);
+    const box = range.getBoundingClientRect();
+    const bar = document.querySelector<HTMLElement>(".source-reading-controls")?.offsetHeight ?? 0;
+    if (box.top < bar || box.bottom > innerHeight) window.scrollBy({ top: box.top - Math.max(bar + 16, middle(innerHeight)) });
+  }, [ready, textDrawn, passagePage, passageQuote]);
 
   useEffect(() => {
     if (ready && isRef(original)) writePdfZoom(original, scale);

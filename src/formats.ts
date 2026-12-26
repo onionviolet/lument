@@ -5,6 +5,7 @@
 // This module imports only types from assessment.ts, so there is no load cycle.
 import type { ChoiceFormat, ChoiceItem, ChoiceRule } from "./assessment";
 import { id } from "./model";
+import { markedBefore, plainMarks, sameUnits } from "./typed-text";
 import { equivalentPolynomials, polynomialCoefficients, POLYNOMIAL_DEGREE } from "./polynomial";
 
 export const str = (v: any) => typeof v === "string";
@@ -19,10 +20,14 @@ export function fields(v: any, allowed: string[]) {
 // Case and whitespace folding only. Meaningful punctuation/operators are preserved.
 export const optionText = (s: string) =>
   s.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
+/** Whether a typed answer says what the accepted one says. */
+export const sameText = (accepted: string, typed: string) =>
+  optionText(plainMarks(accepted)) === optionText(plainMarks(typed)) && sameUnits(accepted, typed);
 // key = [value, tolerance], options = [unit]. Plain decimals only, no thousands marks.
 const NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i;
 export const parseNumber = (x: unknown) =>
   typeof x === "string" && NUMBER.test(x.trim()) ? Number(x.trim()) : undefined;
+export const typedNumber = (x: string | undefined) => parseNumber(x === undefined ? x : plainMarks(x));
 export function imagePercent(value: string | undefined): number | undefined {
   const number = parseNumber(value);
   return number !== undefined && number >= 0 && number <= 100 ? number : undefined;
@@ -43,7 +48,7 @@ export function matrixSize(key: readonly string[]) {
   return rows && columns ? { rows, columns } : undefined;
 }
 function matrixNumber(text: string | undefined) {
-  const value = text?.trim() ?? "";
+  const value = plainMarks(text?.trim() ?? "");
   if (value.length > 128 || !Number.isFinite(parseNumber(value))) return;
   const [mantissa, exponent = "0"] = value.toLowerCase().split("e");
   const [whole, fraction = ""] = mantissa.replace(/^[+-]/, "").split(".");
@@ -56,7 +61,7 @@ function matrixNumber(text: string | undefined) {
 export const MAX_PLOT_POINTS = 8;
 export const PLOT_LIMIT = 5;
 export function plotCoordinate(value: string | undefined) {
-  const n = parseNumber(value);
+  const n = typedNumber(value);
   return n !== undefined && Number.isInteger(n) && Math.abs(n) <= PLOT_LIMIT ? n : undefined;
 }
 function plotPoints(entries: string[]) {
@@ -84,7 +89,7 @@ export const compatibleUnits = (unit: string) => Object.keys(unitsFor(unit.trim(
 
 function convertedAnswer(q: ChoiceItem, text: string) {
   const target = q.options[0].text.trim();
-  const value = text.normalize("NFC").trim();
+  const value = plainMarks(text.normalize("NFC").trim());
   const bare = parseNumber(value);
   if (bare !== undefined) return Number.isFinite(bare) ? bare : undefined;
   const group = unitsFor(target);
@@ -99,14 +104,55 @@ function convertedAnswer(q: ChoiceItem, text: string) {
 export function numericAnswer(q: ChoiceItem, text: string) {
   if (q.format === "numeric" && q.key[2] === UNIT_CONVERSION)
     return convertedAnswer(q, text);
-  const unit = optionText(q.options[0]?.text ?? "");
-  const t = text.normalize("NFC").trim();
-  const bare =
-    unit && optionText(t).endsWith(unit)
-      ? t.slice(0, t.length - unit.length).trim()
-      : t;
-  return parseNumber(bare);
+  return parseNumber(numberTyped(q, text));
 }
+function numberTyped(q: ChoiceItem, text: string) {
+  const named = q.options[0]?.text ?? "", unit = optionText(plainMarks(named));
+  const t = plainMarks(text.normalize("NFC").trim());
+  return unit && optionText(t).endsWith(unit) && sameUnits("1 " + named, "1 " + t.slice(t.length - unit.length))
+    ? t.slice(0, t.length - unit.length).trim()
+    : t;
+}
+/** Within the tolerance, give or take only what a computer loses in storing numbers of this size. */
+const nearEnough = (x: number, v: number, t: number, ...sizes: number[]) =>
+  Number.isFinite(x) && Math.abs(x - v) <= t + 4 * Number.EPSILON * Math.max(Math.abs(x), Math.abs(v), ...sizes.filter(Number.isFinite).map(Math.abs));
+/** Whether a saved mark is one an earlier Lumen gave. Until December 23, 2026 a curly quote or a long minus was wrong, a unit's
+ * capitals didn't count, and before that a number also passed when off by a billionth, or by one in a billion. Such a mark stands as history. */
+export const gaveBefore = (q: ChoiceItem, response: string[], mark: boolean) =>
+  markedBefore(() => FORMATS[q.format].grade(q, response) === mark || (mark && passedBefore(q, response)));
+function passedBefore(q: ChoiceItem, response: string[]) {
+  if (q.format !== "numeric" && q.format !== "number-line") return false;
+  const x = q.format === "numeric" ? numericAnswer(q, response[0] ?? "") : parseNumber(response[0]), [v, t] = q.key.map(Number);
+  return x !== undefined && Math.abs(x - v) <= t + 1e-9 * Math.max(1, Math.abs(v));
+}
+
+const HIDDEN = "\u200B";
+/**
+ * The answer as it is stored: in a spelling that the version before December 23, 2026 marks the same way. That version
+ * checks every saved mark against its own rules, and one it disagrees with would keep it from restoring any backup.
+ * Right answers get plain quotes and minus signs, or the key's own; wrong ones get a mark at the end that isn't shown.
+ * What was typed stays in the run, and `asTyped` gives it back. Read an attempt's answer through that.
+ */
+export function keptAnswer(q: ChoiceItem, response: string[], right: boolean): string[] {
+  const agree = (r: string[]) => { try { return FORMATS[q.format].grade(q, r) === right && gradedBefore(q, r) === right; } catch { return false; } };
+  if (agree(response)) return response;
+  const micro = (s: string) => s.replace(/\u03BC/g, "\u00B5"), plain = response.map(plainMarks);
+  const theirs = (typed: string) => q.options.find((o) => sameText(o.text, typed))?.text ?? typed;
+  const cell = (s: string) => {
+    const i = s.indexOf("="), row = s.slice(0, i + 1), typed = s.slice(i + 1);
+    return i < 0 ? s : row + (q.options.find((o) => q.key.includes(row + o.id) && sameText(o.text, typed))?.text ?? typed);
+  };
+  const tries = right
+    ? [plain, plain.map(micro), response.map(theirs), response.map(cell), ...(q.format === "numeric" ? [[numberTyped(q, response[0] ?? "")]] : [])]
+    : [...response.map((_, i) => response.map((s, j) => (i === j ? s + HIDDEN : s))), response.map((s) => s + HIDDEN)];
+  return tries.find(agree) ?? response;
+}
+/** The mark that version gives. */
+const gradedBefore = (q: ChoiceItem, response: string[]) => markedBefore(() => {
+  if (q.format !== "numeric" && q.format !== "number-line") return FORMATS[q.format].grade(q, response);
+  const x = oneNumber(q, response), [v, t] = q.key.map(Number);
+  return x !== undefined && Math.abs(x - v) <= t + 1e-9 * Math.max(1, Math.abs(v));
+});
 
 export type FormatFamily = "choice" | "classification" | "sequence" | "typed";
 export interface FormatSpec {
@@ -380,8 +426,8 @@ const acceptedFor = (q: ChoiceItem, rowId: string) =>
     .filter(([r]) => r === rowId)
     .map(([, o]) => q.options.find((x) => x.id === o)?.text ?? "");
 const sameAnswer = (accepted: string, typed: string) => {
-  const [a, b] = [parseNumber(accepted), parseNumber(typed)];
-  return a !== undefined && b !== undefined ? a === b : optionText(accepted) === optionText(typed);
+  const [a, b] = [typedNumber(accepted), typedNumber(typed)];
+  return a !== undefined && b !== undefined ? a === b : sameText(accepted, typed);
 };
 const clozeTyped = (q: ChoiceItem, response: string[]) => {
   if (!strings(response)) throw new Error("A response is a list of filled blanks.");
@@ -609,7 +655,7 @@ export const FORMATS: Record<ChoiceFormat, FormatSpec> = {
       return (
         response.length === 1 &&
         !!response[0].trim() &&
-        q.options.some((o) => optionText(o.text) === optionText(response[0]))
+        q.options.some((o) => sameText(o.text, response[0]))
       );
     },
     complete: anyAnswer,
@@ -848,7 +894,7 @@ export const FORMATS: Record<ChoiceFormat, FormatSpec> = {
     grade: (q, response) => {
       const x = oneNumber(q, response);
       const [v, t] = q.key.map(Number);
-      return x !== undefined && Math.abs(x - v) <= t + 1e-9 * Math.max(1, Math.abs(v));
+      return x !== undefined && nearEnough(x, v, t, Number(q.key[3]));
     },
     complete: anyAnswer,
     wanted: (q) => `Place the marker, in ${q.options[0]?.text}`,
@@ -900,7 +946,12 @@ export const FORMATS: Record<ChoiceFormat, FormatSpec> = {
       // Partial typing like "-" or "1." is simply not correct yet.
       const x = response.length ? numericAnswer(q, response[0]) : undefined;
       const [v, t] = q.key.map(Number);
-      return x !== undefined && Math.abs(x - v) <= t + 1e-9 * Math.max(1, Math.abs(v));
+      if (x === undefined) return false;
+      // With no tolerance and nothing converted, only the same number will do, digit for digit. A key that fills a computer's 16 digits was
+      // worked out by one, as 0.30000000000000004 is, and gets the same room for rounding as a converted answer.
+      const worked = q.key[0].includes(".") && q.key[0].replace(/e.*$/i, "").replace(/\D/g, "").replace(/^0+/, "").length > 15;
+      const same = t === 0 && !worked && q.key[2] !== UNIT_CONVERSION ? [matrixNumber(q.key[0]), matrixNumber(numberTyped(q, response[0]))] : [];
+      return same[0] !== undefined && same[1] !== undefined ? same[0] === same[1] : nearEnough(x, v, t);
     },
     complete: anyAnswer,
     wanted: (q) => q.key[2] === UNIT_CONVERSION
@@ -911,7 +962,7 @@ export const FORMATS: Record<ChoiceFormat, FormatSpec> = {
       return response === q.key
         ? [`${q.key[0]} ± ${q.key[1]} ${unit}`]
         : response.map((r) => q.key[2] === UNIT_CONVERSION
-          ? (parseNumber(r) === undefined ? r : `${r} ${unit}`)
+          ? (typedNumber(r) === undefined ? r : `${r} ${unit}`)
           : (r.toLowerCase().endsWith(unit.toLowerCase()) ? r : `${r} ${unit}`));
     },
     pick: noPick,
@@ -978,7 +1029,7 @@ export const FORMATS: Record<ChoiceFormat, FormatSpec> = {
       noRows(q);
       const size = matrixSize(q.key);
       if (!size || q.options.length !== 1 || !strings(q.key) ||
-          q.key.length !== 2 + size.rows * size.columns || !q.key.slice(2).every(matrixNumber))
+          q.key.length !== 2 + size.rows * size.columns || !q.key.slice(2).every((x) => parseNumber(x) !== undefined && matrixNumber(x)))
         bad("Set matrix dimensions from 1 to 5 and a finite numeric answer for every cell.");
     },
     grade: (q, response) => {
@@ -1026,7 +1077,7 @@ export const FORMATS: Record<ChoiceFormat, FormatSpec> = {
     validateKey: (q) => {
       noRows(q);
       if (q.options.length !== 1 || !strings(q.key) || !q.key.length ||
-          q.key.length > MAX_PLOT_POINTS * 2 || !plottedSet(q.key))
+          q.key.length > MAX_PLOT_POINTS * 2 || q.key.some((x) => parseNumber(x) === undefined) || !plottedSet(q.key))
         bad("Enter 1 to 8 distinct points with whole-number coordinates from −5 to 5.");
     },
     grade: (q, response) => {
