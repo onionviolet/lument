@@ -14,7 +14,7 @@ Previously the source AI button sent an entire source to one Ollama endpoint and
 
 | ID | Requirement and classification | Working route and persisted authority | Acceptance / limits |
 |---|---|---|---|
-| AI01 | Required: provider-independent local, remote and hybrid boundary | Settings → Optional AI; Ollama-compatible and OpenAI-compatible local chat adapters; optional loopback credential gateway; per-action model preferences | Remote execution requires explicit server configuration and send. No paid provider was enabled. Hybrid text tasks can use different models. Non-text execution remains below. |
+| AI01 | Required: provider-independent local, remote and hybrid boundary | Settings → AI help; Ollama-compatible and OpenAI-compatible local chat adapters; optional loopback credential gateway; per-action model preferences | Remote execution requires explicit server configuration and send. No paid provider was enabled. Hybrid text tasks can use different models. Non-text execution remains below. |
 | AI02 | Required: request capabilities, not brands | `actions` declares text / structured requirements; provider declares capabilities, context, locality and estimated quality/latency/cost | Incompatible or disallowed providers are refused before fetch. Additional capability declarations are extension metadata, not working features. |
 | AI03 | Required: inspectable privacy/routing | Local only, Prefer local, Balanced, Best available, Ask before external; request-specific device-only control | All policies require exact request preview and explicit send. Local only means this device. Private-IP network models require explicit permission and still leave this device. No fallback after failure. |
 | AI04 | Required: selected context | Source passage, related source, saved note/set/objective, previous attempt, explicit learning memory | Personal notes and attempts are excluded by default; selection is editable and removable. Read-only local keyword search, not semantic embedding search. No whole-folder upload. |
@@ -32,6 +32,12 @@ Previously the source AI button sent an entire source to one Ollama endpoint and
 | AI16 | Optional provider modality extensions | Capability vocabulary includes embeddings, reranking, vision, documents, images, speech, code/math reasoning, tools, low latency and offline execution | No speculative learner buttons. Text and structured chat are the executed provider contracts in this change. |
 | AI17 | Exploratory: micro-tools and specialized learning engines | Registry is the admission boundary; deterministic engine retains authority | Additional diagrams, simulations, speech activities, symbolic engines, sandboxed execution and declarative micro-tools need their own functioning runtime, persistence and review contracts. |
 | AI18 | Optional: returned-work extraction, web supplementation, collaboration | Original vision preserved verbatim | Not implemented. No inferred human grades, web fetch, account or cloud collaboration was added. |
+
+## The "Use AI" switch and the course reminder
+
+One switch in Settings, "Use AI" (`preferences.aiEnabled`), turns AI help on. The first time, a short notice says what gets sent, where it goes, that it can be wrong, that some courses have their own rules, and that it may cost money. While the switch is off, any AI button shows the same notice and carries on once the learner accepts. Someone who already had AI on sees the notice once in Learning studio, and nothing is switched off.
+
+A course marked "AI help: Not allowed" is a reminder, never a refusal. When selected material belongs to that course, Learning studio shows "You noted that this course doesn't allow AI help" beside "Use it anyway". The press covers that selection only and isn't saved. The reminder follows the course's own notes, sources, sets and objectives. A guide with no course has its own setting, which covers the review it was made from. Flipping "Use AI" leaves the Undo of the last edit in place. Cards made from a note, sets made from a lesson file and starred words don't carry it.
 
 ## Providers and exact requests
 

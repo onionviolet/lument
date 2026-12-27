@@ -1,5 +1,3 @@
-import { aiContextRef, requireAIContext } from "./ai-policy";
-import { questionAIContext } from "./agent-sources";
 // Agent-requested import of a question-collection backup (.lumen.zip), the MCP
 // equivalent of Settings > Restore validated backup, narrowed to practice content.
 //
@@ -79,11 +77,6 @@ const sameCollections = (current: Workspace, incoming: QuestionCollection[]) =>
 export function prepareBackupImport(current: Workspace, incoming: Workspace): PreparedQuestionImport<BackupImportReceipt> {
   guardBackupImport(incoming);
   const collections = incoming.questionCollections || [];
-  requireAIContext(current, [
-    ...incoming.sources.map((source) => aiContextRef("source", source.id)),
-    ...incoming.notes.map((note) => ({ ...aiContextRef("note", note.id), sourceId: note.sourceId })),
-    ...collections.flatMap((collection) => collection.items.flatMap(questionAIContext)),
-  ]);
   const receipt: BackupImportReceipt = {
     ok: true,
     kind: "backup-imported",

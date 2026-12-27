@@ -2,6 +2,7 @@ import { chromium } from "playwright";
 import { expect } from "@playwright/test";
 import { mkdir, writeFile, readFile, rm } from "node:fs/promises";
 import { resolve } from "node:path";
+import { useAI } from "./use-ai.mjs";
 const LUMEN_ORIGIN = (process.env.LUMEN_URL || "http://127.0.0.1:5181").replace(
   /\/$/,
   "",
@@ -487,7 +488,7 @@ try {
   );
   // Provider failure is a real failed request to an unused loopback port.
   await nav("Settings & backup");
-  await page.getByLabel("Enable AI assistance").check();
+  await useAI(page);
   await page
     .getByRole("button", { name: "Configure Local model", exact: true })
     .click();

@@ -28,7 +28,7 @@ import {
 import { Modal, Rich } from "./ui";
 import { download } from "./storage";
 import { primitives } from "./primitives";
-import { aiPolicyReason, requireAIContext } from "./ai-policy";
+import { coursesNotedNoAI, noAIReminder } from "./ai-reminder";
 import { AINotice, aiNoticeSeen, markAINoticeSeen } from "./ai-notice";
 import { StudySheetView } from "./StudySheetView";
 import type { StudySheet } from "./study-sheet";
@@ -153,7 +153,12 @@ export default function AIWorkspace({
       setSelected([...selected, item]);
   }
   const [gotNotice, setGotNotice] = useState(false);
-  const policyReason = useMemo(() => aiPolicyReason(w, selected), [w, selected]);
+  const noted = useMemo(() => coursesNotedNoAI(w, selected), [w, selected]);
+  const reminder = noAIReminder(noted);
+  // "Use it anyway" covers this selection and these courses only, and is never saved.
+  const reminded = JSON.stringify([noted.map((c) => c.id), selected.map((c) => [c.kind, c.id, c.text])]);
+  const [usedAnyway, setUsedAnyway] = useState("");
+  const askFirst = !!reminder && usedAnyway !== reminded;
   function prepare() {
     if (activeTest(w))
       throw new Error(
@@ -186,7 +191,6 @@ export default function AIWorkspace({
     }
     const scopedContext =
       action === "organize-notes" ? organizationContext(w, selected) : selected;
-    requireAIContext(w, scopedContext);
     const size = utf8Bytes(
       JSON.stringify({
         request: scopedRequest,
@@ -237,8 +241,6 @@ export default function AIWorkspace({
   }
   async function generate() {
     if (!preview || busy) return;
-    const restriction = aiPolicyReason(latest.current, preview.context);
-    if (restriction) return setError(restriction);
     if (!latest.current.preferences.aiEnabled || activeTest(latest.current))
       return setError("AI assistance is unavailable. Close the preview and check Settings or the active test.");
     if (preview.needsApproval && !approvedOffDevice) return;
@@ -263,7 +265,6 @@ export default function AIWorkspace({
         pending.signal,
       );
       pending.signal.throwIfAborted();
-      requireAIContext(latest.current, approved.context);
       const a = makeArtifact(
         approved.provider,
         approved.action,
@@ -696,12 +697,14 @@ export default function AIWorkspace({
           <div className="row ai-send">
             <button
               className="primary"
-              disabled={!!policyReason}
-              onClick={() => withAI(openPreview)}
+              onClick={() => withAI(() => {
+                setUsedAnyway(reminded);
+                openPreview();
+              })}
             >
-              Preview request
+              {askFirst ? "Use it anyway" : "Preview request"}
             </button>
-            {policyReason && <p role="status">{policyReason}</p>}
+            <p role="status">{reminder}</p>
           </div>
           {error && (
             <p role="alert" className="error">
@@ -835,16 +838,19 @@ export default function AIWorkspace({
             <button
               className="primary"
               disabled={busy || (preview.needsApproval && !approvedOffDevice)}
-              onClick={generate}
+              onClick={() => {
+                setUsedAnyway(reminded);
+                void generate();
+              }}
             >
-              {busy ? "Generating…" : "Send this request"}
+              {busy ? "Generating…" : askFirst ? "Use it anyway and send" : "Send this request"}
             </button>
             {busy && (
               <button onClick={() => controller.current?.abort()}>
                 Cancel request
               </button>
             )}
-            {policyReason && <p role="status">{policyReason}</p>}
+            <p role="status">{reminder}</p>
           </div>
         </Modal>
       )}

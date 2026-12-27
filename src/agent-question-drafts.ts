@@ -1,8 +1,7 @@
-import { aiContextRef, requireAIContext } from "./ai-policy";
 import type { Workspace } from "./model";
 import { validateBindings, validateCollection, type QuestionCollection, type QuestionDraft } from "./assessment";
 import { importDraftBody, importedDraftFingerprint, sanitizeImported } from "./emt";
-import { courseIncludesQuestion, courseSourceScope, questionAIContext } from "./agent-sources";
+import { courseIncludesQuestion, courseSourceScope } from "./agent-sources";
 import type { QuestionCorrectionReceipt } from "./agent-question-corrections";
 
 export type QuestionDraftReceipt = { ok: true; kind: "question-draft-imported"; collectionId: string; draftId?: string; courseId?: string; title: string; added: number; skipped: number; itemCount: number; repeated?: boolean };
@@ -42,10 +41,6 @@ export function prepareQuestionDraftImport(w: Workspace, draft: unknown, now = D
       (parsed.updated !== undefined && (typeof parsed.updated !== "number" || !Number.isFinite(parsed.updated)))) throw new Error("Unsupported authoring draft fields.");
   const clean = validateCollection({ id: parsed.id, title: parsed.title, items: parsed.items.map((q) => sanitizeImported(q, parsed.id)), updated: now });
   const scope = courseId === undefined ? undefined : courseSourceScope(w, courseId);
-  requireAIContext(w, [
-    ...(scope ? [aiContextRef("course", scope.course.id)] : []),
-    ...clean.items.flatMap(questionAIContext),
-  ]);
   if (scope) for (const item of clean.items) {
     if (!scope.sourceIds.has(item.source.id)) throw new Error("A draft source does not belong to the configured course.");
     if (!courseIncludesQuestion(scope, item))
@@ -77,7 +72,6 @@ export function prepareQuestionDraftImport(w: Workspace, draft: unknown, now = D
     let group = expected.get(key);
     if (!group) {
       const owner = "agentCourseId" in saved.record.value ? saved.record.value.agentCourseId : undefined;
-      requireAIContext(w, saved.collection.items.flatMap(questionAIContext));
       requireDraftScope(w, scope, saved.collection, owner);
       group = { kind: saved.record.kind, id: saved.record.id, agentCourseId: owner, items: [] };
       expected.set(key, group);

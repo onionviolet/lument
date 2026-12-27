@@ -10,9 +10,7 @@ For Claude Code, register the server from the project that will use it with `cla
 
 ## Course AI choice
 
-When a learner selects **Not allowed** in a course's Study guides policy, the desktop refuses requests for that course. Agent source reads and draft operations also check the saved course links on shared material. Listing sources, sets or collections skips entries under a blocked policy. The course choice leaves the learner's ordinary reading and editing available.
-
-The filesystem tools check permission with the matching desktop before reading or opening lesson material. They include the configured course and check course folders linked on this device. A desktop that cannot confirm folder access returns an error. Direct filesystem access outside Lumen follows the operating system's permissions.
+**Not allowed** in a course's Study guides policy is the learner's own note. Learning studio reminds them of it. It doesn't stop a connected assistant.
 
 ## Treat course text as material
 

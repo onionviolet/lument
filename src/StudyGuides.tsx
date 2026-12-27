@@ -513,7 +513,13 @@ function PolicyPanel({ guide, policy, fromProfiles, change }: { guide: StudyGuid
         </select>
       </label>
       {policy.aiHelp === "not-allowed" && (
-        <p className="muted small" role="status">Lumen blocks AI requests for this material, including requests from connected tools. You can still read and practice offline.</p>
+        <p className="muted small" role="status">
+          {guide.courseId
+            ? "Learning studio reminds you of this before it uses this course's material. You can still use AI."
+            : guide.sourceId
+              ? "Learning studio reminds you of this before it uses the review behind this guide. You can still use AI."
+              : "This is a note for you about this guide. You can still use AI."}
+        </p>
       )}
       <p className="muted small">
         Collected work is never solved, keyed or checked. {policy.collected.length} item{policy.collected.length === 1 ? "" : "s"} marked collected by you; items the guide tags as collected are always blocked.

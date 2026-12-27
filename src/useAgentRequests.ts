@@ -1,5 +1,3 @@
-import { aiContextRef, aiPolicyReason, checkAgentRequestPolicy } from "./ai-policy";
-import { requireJobAccess } from "./agent-sources";
 import { handleReadingRequest, readingRequestKinds, type ReadingLocation } from "./agent-reading";
 import { handleStudyFileRequest, studyFileRequestKinds } from "./agent-study-files";
 import type { ReadingImport } from "./reading-intake";
@@ -44,26 +42,6 @@ export function useAgentRequests(
           const id = (raw as { id?: unknown })?.id;
           if (typeof id !== "string") continue;
           const request = raw as Record<string, unknown>;
-          const workspace = latest.current;
-          try {
-            if (!workspace) throw new Error("The workspace is unavailable.");
-            checkAgentRequestPolicy(workspace, request);
-            const cached = done.get(id);
-            if (cached?.ok) {
-              if ("setId" in cached) requireJobAccess(workspace, { setId: cached.setId, collectionIds: [] });
-              if ("collectionId" in cached) requireJobAccess(workspace, { collectionIds: [cached.collectionId] });
-              if ("collections" in cached && Array.isArray(cached.collections))
-                requireJobAccess(workspace, { collectionIds: cached.collections.map(c => c.id) });
-            }
-            if (request.kind === "check-agent-access") {
-              if (request.jobRefs !== undefined) requireJobAccess(workspace, request.jobRefs);
-              await deliver(id, { ok: true, kind: "agent-access" });
-              continue;
-            }
-          } catch (error) {
-            await deliver(id, { ok: false, error: (error as Error).message });
-            continue;
-          }
           if (studyFileRequestKinds.some((kind) => kind === request.kind)) {
             try {
               await deliver(id, await handleStudyFileRequest(request, {
@@ -80,34 +58,22 @@ export function useAgentRequests(
             continue;
           }
           if (request.kind === "list-collections") {
-            await deliver(id, { ok: true, kind: "collections", collections: summarizeCollections({
-              ...workspace,
-              questionCollections: workspace.questionCollections?.filter(collection => {
-                try { requireJobAccess(workspace, { collectionIds: [collection.id] }); return true; }
-                catch { return false; }
-              }),
-            }) });
+            await deliver(id, { ok: true, kind: "collections", collections: summarizeCollections(latest.current) });
             continue;
           }
           if (request.kind === "import-backup") {
             const repeat = done.get(id);
             if (repeat) { await deliver(id, repeat.ok ? { ...repeat, repeated: true } as Receipt : repeat); continue; }
             try {
-              if (Object.keys(request).some((key) => !["version", "id", "kind", "backup", "name", "courseId"].includes(key)))
+              if (Object.keys(request).some((key) => !["version", "id", "kind", "backup", "name"].includes(key)))
                 throw new Error("Unknown backup import fields.");
               const read = await readBackup(new Blob([decodeBase64(request.backup)]));
               const incoming = storageMode() === "v1" ? await inlineMedia(read.workspace, read.blobs) : read.workspace;
-              checkAgentRequestPolicy(latest.current ?? workspace, request);
               // Media first: content-addressed, so an interrupted import leaves only unused files.
               if (storageMode() === "v2") await putBlobs(read.blobs);
               const prepared = await new Promise<PreparedQuestionImport<BackupImportReceipt>>((resolve, reject) => {
                 callbacks.current.changeWorkspace((current) => {
-                  try {
-                    checkAgentRequestPolicy(current, request);
-                    const next = prepareBackupImport(current, incoming);
-                    resolve(next);
-                    return next.workspace;
-                  }
+                  try { const next = prepareBackupImport(current, incoming); resolve(next); return next.workspace; }
                   catch (error) { reject(error); return current; }
                 });
               });
@@ -143,14 +109,10 @@ export function useAgentRequests(
             continue;
           }
           const receipt: Receipt = await handleRequest(raw, {
-            sets: () => {
-              const current = latest.current ?? workspace;
-              return current.sets.filter((set) => !aiPolicyReason(current, [aiContextRef("card", set.id)]));
-            },
+            sets: () => latest.current?.sets ?? [],
             mutate: (change) => new Promise<SetData>((resolve, reject) => {
               callbacks.current.changeWorkspace((current) => {
                 try {
-                  checkAgentRequestPolicy(current, request);
                   const next = change(current.sets);
                   resolve(next.set);
                   return next.sets === current.sets ? current : { ...current, sets: next.sets };

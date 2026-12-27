@@ -89,29 +89,6 @@ async function desktopRequest(kind, fields, signal) {
   }
 }
 
-// Queue files can outlive a course-policy change. Recheck the current owner
-// before returning saved titles, including after reconnect or a completed retry.
-// Only identifiers go to the desktop. Discovery and title-free status stay cheap.
-async function jobResponse(job) {
-  const receipt = job.receipt;
-  if (receipt?.ok && (typeof receipt.title === "string" || receipt.collections?.length)) {
-    const refs = {
-      setId: receipt.setId,
-      collectionIds: receipt.collections?.map(c => c.id) ?? (receipt.collectionId ? [receipt.collectionId] : []),
-    };
-    if (!refs.setId && !refs.collectionIds.length) throw Error("Could not identify the saved job's material.");
-    await authorizeAccess({ jobRefs: refs });
-  }
-  return response(JSON.stringify(job));
-}
-
-async function authorizeAccess(fields, signal) {
-  const result = await desktopRequest("check-agent-access", { ...fields, ...(courseId ? { courseId } : {}) }, signal);
-  if (!result.ok || result.kind !== "agent-access")
-    throw new Error(result.error || "The desktop could not confirm AI access for this request.");
-  signal?.throwIfAborted();
-}
-
 function receiptResponse(receipt) {
   if (receipt.unconfirmed)
     return response(
@@ -154,10 +131,9 @@ void serveStdio(() => {
         .strict(),
       annotations: readOnly,
     },
-    async ({ directory }, context) => {
+    async ({ directory }) => {
       try {
         const dir = await insideRoot(directory);
-        await authorizeAccess({ lessonPath: dir }, context?.signal);
         const entries = (await readdir(dir, { withFileTypes: true }))
           .filter(
             (entry) =>
@@ -175,8 +151,11 @@ void serveStdio(() => {
             truncated: entries.length > 500,
           }),
         );
-      } catch (error) {
-        return response(error.message, true);
+      } catch {
+        return response(
+          "Couldn’t list that directory within the configured lesson folder.",
+          true,
+        );
       }
     },
   );
@@ -191,7 +170,6 @@ void serveStdio(() => {
     async ({ path }, context) => {
       try {
         const file = await insideRoot(path);
-        await authorizeAccess({ lessonPath: file }, context?.signal);
         if (!markdown.test(file) || !(await stat(file)).isFile())
           return response("Choose a Markdown lesson.", true);
         const handle = await open(file, "r");
@@ -215,8 +193,11 @@ void serveStdio(() => {
         } finally {
           await handle.close();
         }
-      } catch (error) {
-        return response(error.message, true);
+      } catch {
+        return response(
+          "Couldn’t read that lesson within the configured folder.",
+          true,
+        );
       }
     },
   );
@@ -232,16 +213,18 @@ void serveStdio(() => {
         openWorldHint: false,
       },
     },
-    async ({ path }, context) => {
+    async ({ path }) => {
       try {
         const file = await insideRoot(path);
-        await authorizeAccess({ lessonPath: file }, context?.signal);
         if (!supportedLesson(file) || !(await stat(file)).isFile())
           return response("Choose a Markdown lesson or pinyin book.", true);
         await launchLumen("open", file);
         return response("Sent the open request to Lumen.");
-      } catch (error) {
-        return response(error.message, true);
+      } catch {
+        return response(
+          "Couldn’t send that lesson to Lumen. Check the path and the desktop app installation.",
+          true,
+        );
       }
     },
   );
@@ -252,7 +235,6 @@ void serveStdio(() => {
       alternatives: z.array(z.string().max(20000)).max(50).optional(),
     })
     .strict();
-  const courseScope = courseId ? { courseId } : {};
   const jobId = z.string().regex(/^[A-Za-z0-9_-]{1,80}$/);
   server.registerTool("queue_set_change", {
     description: "Create a study set, edit its title or description, or append cards in the background. Supply a unique requestId and reuse it only for identical retries. Poll get_background_job for the saved result. For updates, pass the updated timestamp from list_sets to detect intervening edits.",
@@ -267,33 +249,28 @@ void serveStdio(() => {
     annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, async ({ requestId, operation, setId, title, description, cards, expectedUpdated }) => {
     try {
-      if (courseId || setId) await authorizeAccess(setId ? { setId } : {});
       if (operation === "create") {
         if (!title || !cards || setId !== undefined || expectedUpdated !== undefined)
           return response("To create a set, supply a title and cards. Set IDs and revision guards apply to updates.", true);
-        return await jobResponse(await jobs.enqueue(requestId, "create-set", { ...courseScope, set: { title, description: description ?? "", cards } }));
+        return response(JSON.stringify(await jobs.enqueue(requestId, "create-set", { set: { title, description: description ?? "", cards } })));
       }
       if (!setId || (title === undefined && description === undefined && !cards))
         return response("To update a set, supply its setId and a title, description, or cards to append.", true);
-      return await jobResponse(await jobs.enqueue(requestId, "update-set", { ...courseScope, setId, title, description, cards, expectedUpdated }));
+      return response(JSON.stringify(await jobs.enqueue(requestId, "update-set", { setId, title, description, cards, expectedUpdated })));
     } catch (error) { return response(error.message, true); }
   });
   server.registerTool("list_background_jobs", {
     description: "Discover up to 100 recently recorded jobs for this exact folder and course after reconnecting. Returns only job IDs, operations, recorded times and current statuses, without payloads or receipts. Follow nextCursor for a stable snapshot; use get_background_job for a receipt. Older or pre-index jobs require their known ID or an identical resubmission to become discoverable.",
     inputSchema: z.object({ limit: z.number().int().min(1).max(50).optional(), cursor: z.string().max(65536).optional() }).strict(), annotations: readOnly,
   }, async (input) => {
-    try {
-      const page = await jobs.list(input);
-      if (courseId && page.jobs.length) await authorizeAccess({});
-      return response(JSON.stringify(page));
-    }
+    try { return response(JSON.stringify(await jobs.list(input))); }
     catch (error) { return response(error.message, true); }
   });
   server.registerTool("get_background_job", {
     description: "Look up a queued set change, question draft import or correction by its request ID, including after reconnecting to this lesson folder and course.",
     inputSchema: z.object({ jobId }).strict(), annotations: readOnly,
   }, async ({ jobId }) => {
-    try { if (courseId) await authorizeAccess({}); return await jobResponse(await jobs.status(jobId)); }
+    try { return response(JSON.stringify(await jobs.status(jobId))); }
     catch (error) { return response(error.message, true); }
   });
   server.registerTool("retry_background_job", {
@@ -301,7 +278,7 @@ void serveStdio(() => {
     inputSchema: z.object({ jobId }).strict(),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, async ({ jobId }) => {
-    try { if (courseId) await authorizeAccess({}); return await jobResponse(await jobs.retry(jobId)); }
+    try { return response(JSON.stringify(await jobs.retry(jobId))); }
     catch (error) { return response(error.message, true); }
   });
   server.registerTool("queue_question_draft", {
@@ -309,28 +286,24 @@ void serveStdio(() => {
     inputSchema: z.object({ requestId: jobId, draft: z.object({ id: z.string().min(1).max(8192), title: z.string().trim().min(1).max(2000),
       items: z.array(z.unknown()).min(1).max(2000), updated: z.number().finite().optional() }).strict() }).strict(),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-  }, async ({ requestId, draft }, context) => {
-    try {
-      if (courseId) await authorizeAccess({}, context?.signal);
-      return await jobResponse(await jobs.enqueue(requestId, "import-question-draft", { ...courseScope, draft }));
-    }
+  }, async ({ requestId, draft }) => {
+    try { return response(JSON.stringify(await jobs.enqueue(requestId, "import-question-draft", { draft, ...(courseId ? { courseId } : {}) }))); }
     catch (error) { return response(error.message, true); }
   });
   server.registerTool("import_question_backup", {
     description: "Import a Lumen question-collection backup (.lumen.zip from exportBackup) into the desktop app as runnable practice, in the background. Same additive merge as Settings > Restore validated backup: overlapping IDs refuse the whole import and nothing changes. Accepts only collections whose items are agent source-reviewed (status reviewed, keyOrigin agent, sourceReview fingerprint), plus their sources and notes; learner-attested keys and learner history are refused. Supply a stable requestId, reuse it only for identical retries, and poll get_background_job. Use queue_question_draft for unreviewed questions.",
     inputSchema: z.object({ requestId: jobId, path: z.string().min(1).max(4096) }).strict(),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-  }, async ({ requestId, path }, context) => {
+  }, async ({ requestId, path }) => {
     try {
       if (!isAbsolute(path) || !path.endsWith(".lumen.zip"))
         return response("Give an absolute path to a .lumen.zip backup.", true);
       const file = await realpath(path);
-      await authorizeAccess({ lessonPath: file }, context?.signal);
       const info = await stat(file);
       if (!info.isFile() || info.size > 11 * 1024 * 1024)
         return response("The backup must be a file of at most 11 MiB.", true);
       const backup = (await readFile(file)).toString("base64");
-      return await jobResponse(await jobs.enqueue(requestId, "import-backup", { ...courseScope, backup, name: file.split(sep).pop() }));
+      return response(JSON.stringify(await jobs.enqueue(requestId, "import-backup", { backup, name: file.split(sep).pop() })));
     } catch (error) { return response(error.message, true); }
   });
   server.registerTool("list_question_collections", {
@@ -338,7 +311,7 @@ void serveStdio(() => {
     inputSchema: z.object({}).strict(),
     annotations: readOnly,
   }, async () => {
-    try { return receiptResponse(await desktopRequest("list-collections", courseScope)); }
+    try { return receiptResponse(await desktopRequest("list-collections", {})); }
     catch (error) { return response(error.message, true); }
   });
   server.registerTool(
@@ -362,7 +335,7 @@ void serveStdio(() => {
     async ({ title, description, cards }, context) => {
       try {
         return receiptResponse(
-          await desktopRequest("create-set", { ...courseScope, set: { title, description, cards } }, context?.signal),
+          await desktopRequest("create-set", { set: { title, description, cards } }, context?.signal),
         );
       } catch {
         return response(
@@ -382,7 +355,7 @@ void serveStdio(() => {
     },
     async () => {
       try {
-        return receiptResponse(await desktopRequest("list-sets", courseScope));
+        return receiptResponse(await desktopRequest("list-sets", {}));
       } catch {
         return response("Couldn’t ask Lumen for its sets.", true);
       }
@@ -409,14 +382,16 @@ void serveStdio(() => {
     async ({ path, title, description }, context) => {
       try {
         const file = await insideRoot(path);
-        await authorizeAccess({ lessonPath: file }, context?.signal);
         if (!markdown.test(file) || !(await stat(file)).isFile())
           return response("Choose a Markdown lesson.", true);
         return receiptResponse(
-          await desktopRequest("lesson-set", { path: file, title, description, ...(courseId ? { courseId } : {}) }, context?.signal),
+          await desktopRequest("lesson-set", { path: file, title, description }, context?.signal),
         );
-      } catch (error) {
-        return response(error.message, true);
+      } catch {
+        return response(
+          "Couldn’t send that lesson to Lumen. Check the path and the desktop app installation.",
+          true,
+        );
       }
     },
   );
@@ -444,7 +419,6 @@ void serveStdio(() => {
     }, async ({ path, requestId }, context) => {
       try {
         const file = await insideRoot(path);
-        await authorizeAccess({ lessonPath: file }, context?.signal);
         if (!/\.(json|md|markdown)$/i.test(file)) throw new Error("Choose a study sheet JSON file or Markdown lesson.");
         const handle = await open(file, "r");
         try {
@@ -488,7 +462,7 @@ void serveStdio(() => {
       inputSchema: z.object({ requestId: jobId, draftId: z.string().min(1).max(8192), itemId: z.string().min(1).max(8192),
         expectedQuestion: z.record(z.string(), z.unknown()), question: z.record(z.string(), z.unknown()) }).strict(), annotations: mutate,
     }, async ({ requestId, ...fields }) => {
-      try { await authorizeAccess({}); return await jobResponse(await jobs.enqueue(requestId, "correct-question-draft", { ...fields, courseId })); }
+      try { return response(JSON.stringify(await jobs.enqueue(requestId, "correct-question-draft", { ...fields, courseId }))); }
       catch (error) { return response(error.message, true); }
     });
     server.registerTool("list_course_sources", {
@@ -520,7 +494,6 @@ void serveStdio(() => {
     }, async ({ path, ...fields }, context) => {
       try {
         const file = await insideRoot(path);
-        await authorizeAccess({ lessonPath: file }, context?.signal);
         const handle = await open(file, "r");
         try {
           const maxPdf = 10 * 1024 * 1024;

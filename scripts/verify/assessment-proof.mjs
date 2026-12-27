@@ -3,6 +3,7 @@ import { expect } from "@playwright/test";
 import { createServer } from "node:http";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { openSidebarPage } from "./sidebar-nav.mjs";
+import { useAI } from "./use-ai.mjs";
 const LUMEN_ORIGIN = (process.env.LUMEN_URL || "http://127.0.0.1:5181").replace(
   /\/$/,
   "",
@@ -479,7 +480,7 @@ try {
   });
   // Optional fixture provider via existing settings, not a paid or actual model.
   await nav("Settings & backup");
-  await page.getByLabel("Enable AI assistance").check();
+  await useAI(page);
   await page
     .getByRole("button", { name: "Configure Local model", exact: true })
     .click();
@@ -595,7 +596,7 @@ try {
   await tiles.nth(0).getByRole("radio", { name: "Blue", exact: true }).check();
   await saved();
   await nav("Settings & backup");
-  await page.getByLabel("Enable AI assistance").uncheck();
+  await page.getByLabel("Use AI", { exact: true }).uncheck();
   await saved();
   const full = await data();
   const dl = page.waitForEvent("download");

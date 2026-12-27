@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { blank, type Course } from "./model";
 import { newItem, saveCollection, type QuestionCollection } from "./assessment";
 import { saveCourseGraph } from "./course-graph";
-import { handleSourceRequest, requireJobAccess } from "./agent-sources";
+import { handleSourceRequest } from "./agent-sources";
 import { handleQuestionDraftRead, prepareQuestionCorrection } from "./agent-question-corrections";
 import { prepareQuestionDraftImport, questionDraftImportSaved } from "./agent-question-drafts";
 import { exportBackup, readBackup } from "./backup";
@@ -41,16 +41,17 @@ it("lists only course member sources with pagination and permits shared ownershi
   expect(w).toEqual(before);
 });
 
-it("applies the learner's saved restriction to course reads and draft imports", () => {
+it("serves connected assistants the same whether or not a course is marked Not allowed", () => {
   const { w, draft } = fixture();
-  w.coursePolicies = [{ id: "course-a", aiHelp: "not-allowed", collected: [], examWindows: [], updated: 1 }];
-  const read = { kind: "read-source-revision", courseId: "course-b", sourceId: "only-b" };
-  expect(handleSourceRequest(read, w)).toMatchObject({ ok: true, sourceId: "only-b" });
-  expect(handleSourceRequest({ kind: "list-course-sources", courseId: "course-b" }, w))
-    .toMatchObject({ sources: [{ id: "only-b" }] });
-  expect(() => handleSourceRequest({ kind: "list-course-sources", courseId: "course-a" }, w)).toThrow(/course policy/);
-  expect(() => prepareQuestionDraftImport(w, draft, 100, "course-a")).toThrow(/course policy/);
-  expect(w.questionDrafts ?? []).toEqual([]);
+  const marked: typeof w = { ...w, coursePolicies: [{ id: "course-a", aiHelp: "not-allowed", collected: [], examWindows: [], updated: 1 }] };
+  for (const request of [
+    { kind: "list-course-sources", courseId: "course-a" },
+    { kind: "list-course-objectives", courseId: "course-a" },
+    { kind: "read-source-revision", courseId: "course-a", sourceId: "shared" },
+  ]) expect(handleSourceRequest(request, marked)).toEqual(handleSourceRequest(request, w));
+  expect(prepareQuestionDraftImport(marked, draft, 100, "course-a").receipt).toEqual(prepareQuestionDraftImport(w, draft, 100, "course-a").receipt);
+  expect(() => handleSourceRequest({ kind: "list-course-sources", courseId: "gone" }, marked)).toThrow(/course/);
+  expect(() => handleSourceRequest({ kind: "read-source-revision", courseId: "course-a", sourceId: "only-b" }, marked)).toThrow("does not belong to the configured course");
 });
 
 it("reads historical exact UTF16 excerpts, page-relative ranges and bounded revision metadata", () => {
@@ -184,17 +185,4 @@ it("does not infer a stored unit when legacy objectives have no graph, and prese
   const broken = { ...current, notes: [{ ...w.notes[0], id: "broken", title: "Course structure · course-a", body: "invalid graph", updated: 1 }] };
   expect(() => saveCollection(broken, { ...draft, updated: 1, items: [{ ...q, objectiveId: "legacy", meta: { status: "reviewed", keyOrigin: "learner" } }] })).not.toThrow();
   expect(() => saveCollection(current, { ...draft, updated: 1, items: [{ ...q, objectiveId: "absent" }] })).toThrow(/objective/);
-});
-
-it("rechecks titles of completed jobs against shared sources and current course settings", () => {
-  const { w, q } = fixture();
-  const refs = { collectionIds: ["synthetic"] };
-  w.questionCollections = [{ id: "synthetic", title: "Example", items: [q], updated: 1 } as QuestionCollection];
-  expect(() => requireJobAccess(w, refs)).not.toThrow();
-  const restricted: typeof w = { ...w, coursePolicies: [
-    { id: "course-b", aiHelp: "not-allowed", collected: [], examWindows: [], updated: 0 },
-  ] };
-  expect(() => requireJobAccess(restricted, refs)).toThrow(/policy/);
-  expect(() => requireJobAccess(restricted, { collectionIds: ["removed"] })).toThrow(/unavailable/);
-  expect(() => requireJobAccess(w, refs)).not.toThrow();
 });

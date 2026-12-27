@@ -11,7 +11,7 @@ export type AgentRequest =
   | { version: 1; id: string; kind: "list-sets" }
   | { version: 1; id: string; kind: "import-question-draft"; draft: unknown; courseId?: string }
   | ({ version: 1; id: string; kind: "correct-question-draft" } & QuestionCorrectionInput)
-  | { version: 1; id: string; kind: "update-set"; courseId?: string; setId: string; title?: string; description?: string; cards?: unknown[]; expectedUpdated?: string }
+  | { version: 1; id: string; kind: "update-set"; setId: string; title?: string; description?: string; cards?: unknown[]; expectedUpdated?: string }
   | {
       version: 1;
       id: string;
@@ -32,7 +32,6 @@ export type SetSummary = {
 };
 
 export type Receipt =
-  | { ok: true; kind: "agent-access" }
   | QuestionDraftReceipt
   | QuestionCorrectionReceipt
   | { ok: true; kind: "set-created"; setId: string; title: string; cardCount: number; repeated?: boolean }
@@ -120,7 +119,7 @@ export async function handleRequest(raw: unknown, context: RequestContext): Prom
       return next.set;
     };
     if (request.kind === "update-set") {
-      const { version: _version, id: _id, kind: _kind, courseId: _courseId, ...input } = request;
+      const { version: _version, id: _id, kind: _kind, ...input } = request;
       const patch = setPatchFromRequest(input);
       const cards = patch.cards?.map((card, i) => ({ ...card, id: `${prefix}:card:${i}` })) || [];
       let repeated = false;

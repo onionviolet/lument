@@ -17,7 +17,6 @@ import { activeTest, type QuestionSource } from "./assessment";
 import type { useWorkspace } from "./useWorkspace";
 import { CourseGuide, hasCourseGuide } from "./StudyGuides";
 import { newSet, newCard, type Workspace, type SetData, type Course, type Note, type Session, type Page, type Mode, type ContextItem, type AIAction } from "./model";
-import { aiPolicyReason } from "./ai-policy";
 import { Sources, CourseHome, Courses, ActivityPage, QuizHub, AIWorkspace } from "./pages";
 import Today from "./TodayPage";
 import { requestProfileEdit } from "./ExamProfiles";
@@ -671,10 +670,10 @@ export function AIPage(p: AIPageProps) {
       w={w}
       change={mutate}
       saveArtifact={(a) =>
-        update((current) => aiPolicyReason(current, a.context) ? current : {
+        update((current) => ({
           ...current,
           artifacts: [...(current.artifacts || []), a],
-        })
+        }))
       }
       seed={aiSeed}
       initialArtifact={aiArtifact}

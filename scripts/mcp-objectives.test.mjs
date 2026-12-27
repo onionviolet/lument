@@ -3,13 +3,12 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const completed = { ok: true, kind: "set-created", title: "Synthetic private title", setId: "moved-set" };
-const captured = vi.hoisted(() => ({ tools: new Map(), requests: [], queued: [], retries: [], denied: false }));
-vi.mock("./mcp-jobs.mjs", () => ({ backgroundJobs: () => ({ list: async () => ({ jobs: [{jobId: "known-id"}] }), enqueue: async (id, kind, payload) => {
+const completed = { ok: true, kind: "set-created", title: "Synthetic finished set", setId: "set-1" };
+const captured = vi.hoisted(() => ({ tools: new Map(), requests: [], queued: [], retries: [] }));
+vi.mock("./mcp-jobs.mjs", () => ({ backgroundJobs: () => ({ enqueue: async (id, kind, payload) => {
   captured.queued.push({ id, kind, payload }); return { jobId: id, status: "queued" };
 }, status: async jobId => ({ jobId, status: "completed", receipt: completed }),
 retry: async (jobId) => {
-  if (jobId === "completed-id") return { jobId, status: "completed", receipt: completed };
   captured.retries.push(jobId); return { jobId, status: "queued" }; } }) }));
 vi.mock("@modelcontextprotocol/server", () => ({ McpServer: class {
   registerTool(name, config, handler) { captured.tools.set(name, { config, handler }); }
@@ -18,9 +17,7 @@ vi.mock("@modelcontextprotocol/server/stdio", () => ({ serveStdio: (factory) => 
 vi.mock("./lumen-launch.mjs", () => ({ launchLumen: async (action, file) => {
   const request = JSON.parse(await readFile(file, "utf8"));
   captured.requests.push({ action, request });
-  const receipt = request.kind === "check-agent-access"
-    ? captured.denied ? { ok: false, error: "AI help is turned off by the course policy." } : { ok: true, kind: "agent-access" }
-    : { ok: true, kind: "course-objectives", courseId: request.courseId, objectives: [] };
+  const receipt = { ok: true, kind: "course-objectives", courseId: request.courseId, objectives: [] };
   await writeFile(file.replace(".lumen-request.json", ".lumen-receipt.json"), JSON.stringify(receipt));
 } }));
 
@@ -37,7 +34,6 @@ test("registers bounded objective metadata only for a configured course and forw
     expect(retry.config.inputSchema.safeParse({ jobId: "known-id", courseId: "other" }).success).toBe(false);
     await retry.handler(retry.config.inputSchema.parse({ jobId: "known-id" }));
     expect(captured.retries).toEqual(["known-id"]);
-    expect(captured.requests.pop().request).toMatchObject({ kind: "check-agent-access", courseId: "synthetic-course" });
     expect(tool.config.annotations.readOnlyHint).toBe(true);
     for (const invalid of [{ limit: 51 }, { offset: -1 }, { courseId: "other" }]) expect(tool.config.inputSchema.safeParse(invalid).success).toBe(false);
     const fields = tool.config.inputSchema.parse({ offset: 1, limit: 2 });
@@ -56,29 +52,24 @@ test("registers bounded objective metadata only for a configured course and forw
     await correction.handler(correction.config.inputSchema.parse(input));
     expect(captured.queued).toEqual([{ id: input.requestId, kind: "correct-question-draft", payload: { draftId: input.draftId, itemId: input.itemId, expectedQuestion: input.expectedQuestion, question: input.question, courseId: "synthetic-course" } }]);
     const lesson = captured.tools.get("read_lesson");
+    captured.requests.length = 0;
     await writeFile(join(root, "example.md"), "Synthetic allowed source");
     expect((await lesson.handler({ path: "example.md" })).content[0].text).toBe("Synthetic allowed source");
-    captured.denied = true;
-    for (const [name, data] of [
-      ["retry_background_job", { jobId: "known-id" }], ["get_background_job", { jobId: "known-id" }],
-      ["list_background_jobs", {}], ["queue_question_draft_correction", input],
-      ["queue_set_change", { requestId: "one", operation: "create", title: "a", cards: [{}] }],
-    ]) {
-      const denied = await captured.tools.get(name).handler(data);
-      expect(denied.isError).toBe(true);
-      expect(denied.content[0].text).toContain("course policy");
-    }
-    expect(captured.queued).toHaveLength(1);
-    expect(captured.retries).toEqual(["known-id"]);
-    const refused = await lesson.handler({ path: "example.md" });
-    expect(refused.isError).toBe(true);
-    expect(refused.content[0].text).toContain("course policy");
-    captured.denied = false;
+    for (const [name, data, message] of [
+      ["read_lesson", { path: "gone.md" }, "Couldn’t read that lesson within the configured folder."],
+      ["read_lesson", { path: "../outside.md" }, "Couldn’t read that lesson within the configured folder."],
+      ["list_lessons", { directory: "gone" }, "Couldn’t list that directory within the configured lesson folder."],
+      ["set_from_lesson", { path: "gone.md" }, "Couldn’t send that lesson to Lumen. Check the path and the desktop app installation."],
+    ]) expect(await captured.tools.get(name).handler(data)).toEqual({ isError: true, content: [{ type: "text", text: message }] });
+    // Reading a lesson and looking up a job never ask the desktop for permission.
+    expect(captured.requests).toHaveLength(0);
+    expect(JSON.stringify(await captured.tools.get("get_background_job").handler({ jobId: "known-id" }))).toContain(completed.title);
+    expect(captured.requests).toHaveLength(0);
     const controller = new AbortController();
     controller.abort();
-    const requestsBefore = captured.requests.length;
     expect((await lesson.handler({ path: "example.md" }, { signal: controller.signal })).isError).toBe(true);
-    expect(captured.requests).toHaveLength(requestsBefore);
+    expect((await tool.handler(fields, { signal: controller.signal })).isError).toBe(true);
+    expect(captured.requests).toHaveLength(0);
     captured.tools.clear();
     vi.resetModules();
     process.argv = [previous[0], "lumen-mcp.mjs", "--root", root];
@@ -87,18 +78,6 @@ test("registers bounded objective metadata only for a configured course and forw
     expect(captured.tools.has("list_course_question_drafts")).toBe(false);
     expect(captured.tools.has("read_course_question_draft")).toBe(false);
     expect(captured.tools.has("queue_question_draft_correction")).toBe(false);
-    for (const name of ["get_background_job", "retry_background_job"]) {
-      const tool = captured.tools.get(name);
-      captured.denied = true;
-      const blocked = await tool.handler({ jobId: "completed-id" });
-      expect(blocked.isError).toBe(true);
-      expect(JSON.stringify(blocked)).not.toContain(completed.title);
-      const read = captured.requests.pop().request;
-      expect(read).toMatchObject({ kind: "check-agent-access", jobRefs: { setId: "moved-set" } });
-      expect(JSON.stringify(read)).not.toContain(completed.title);
-      captured.denied = false;
-      expect(JSON.stringify(await tool.handler({ jobId: "completed-id" }))).toContain(completed.title);
-    }
   } finally {
     process.argv = previous;
     await rm(root, { recursive: true, force: true });

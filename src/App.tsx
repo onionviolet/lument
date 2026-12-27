@@ -1,4 +1,3 @@
-import { aiContextRef, aiPolicyReason } from "./ai-policy";
 // App is the hub: it owns all state and every handler.
 // Which page shows: search this file for "const renderPage". It is one switch
 // on `page` (the Page ids are in model.ts; routes.ts holds labels and URL hashes).
@@ -486,8 +485,7 @@ export default function App() {
     external,
     sNotice,
     (draft) => {
-      external((current) => aiPolicyReason(current, [aiContextRef("course", draft.courseId)]) ||
-        current.readingImports?.some((item) => item.id === draft.id) ? current :
+      external((current) => current.readingImports?.some((item) => item.id === draft.id) ? current :
         ({ ...current, readingImports: [...(current.readingImports ?? []), draft] }));
       sNotice("A PDF is ready to review in Sources & notes.");
     },

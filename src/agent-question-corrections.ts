@@ -1,8 +1,7 @@
-import { aiContextRef, aiPolicyReason, requireAIContext } from "./ai-policy";
 import type { Workspace } from "./model";
 import { validateBindings, validateCollection, validateItem, type ChoiceItem, type QuestionCollection, type QuestionDraft } from "./assessment";
 import { importedDraftFingerprint, sanitizeImported } from "./emt";
-import { courseIncludesQuestion, courseSourceScope, questionAIContext } from "./agent-sources";
+import { courseIncludesQuestion, courseSourceScope } from "./agent-sources";
 import type { PreparedQuestionImport } from "./agent-question-drafts";
 
 export const questionDraftReadKinds = ["list-course-question-drafts", "read-course-question-draft"] as const;
@@ -24,7 +23,6 @@ function eligible(q: ChoiceItem, scope: ReturnType<typeof courseSourceScope>) {
 }
 function target(w: Workspace, courseId: unknown, draftId: unknown, itemId: unknown) {
   const scope = courseSourceScope(w, courseId);
-  requireAIContext(w, [aiContextRef("course", scope.course.id)]);
   const draft = w.questionDrafts?.find((entry) => entry.id === identifier(draftId));
   if (!draft || (draft.agentCourseId !== undefined && draft.agentCourseId !== scope.course.id))
     throw new Error("The unreviewed draft is unavailable in the configured course.");
@@ -33,7 +31,6 @@ function target(w: Workspace, courseId: unknown, draftId: unknown, itemId: unkno
   if (collection.id !== draft.collectionId || !q || !eligible(q, scope) ||
       w.questionCollections?.some((live) => live.items.some((item) => item.id === q.id)))
     throw new Error("This question is unavailable as an unreviewed draft in the configured course.");
-  requireAIContext(w, questionAIContext(q));
   return { scope, draft, collection, q };
 }
 function range(value: unknown, fallback: number, max: number) {
@@ -44,13 +41,12 @@ function range(value: unknown, fallback: number, max: number) {
 export function handleQuestionDraftRead(request: Record<string, unknown>, w: Workspace | null) {
   if (!w) throw new Error("The workspace is unavailable.");
   const scope = courseSourceScope(w, request.courseId);
-  requireAIContext(w, [aiContextRef("course", scope.course.id)]);
   if (request.kind === "list-course-question-drafts") {
     const published = new Set((w.questionCollections || []).flatMap((collection) => collection.items.map((q) => q.id)));
     const questions = [...(w.questionDrafts || [])].sort((a, b) => b.updated - a.updated).flatMap((draft) => {
       if (draft.agentCourseId !== undefined && draft.agentCourseId !== scope.course.id) return [];
       const collection = JSON.parse(draft.body) as QuestionCollection;
-      return collection.items.filter((q) => eligible(q, scope) && !published.has(q.id) && !aiPolicyReason(w, questionAIContext(q))).map((q) => ({ draftId: identifier(draft.id), collectionId: identifier(collection.id), title: collection.title.slice(0, 1000), itemId: identifier(q.id), revision: q.revision }));
+      return collection.items.filter((q) => eligible(q, scope) && !published.has(q.id)).map((q) => ({ draftId: identifier(draft.id), collectionId: identifier(collection.id), title: collection.title.slice(0, 1000), itemId: identifier(q.id), revision: q.revision }));
     });
     const offset = range(request.offset, 0, questions.length), limit = range(request.limit, 20, 50);
     if (!limit) throw new Error("Choose a draft metadata limit between 1 and 50.");
@@ -73,7 +69,6 @@ export function prepareQuestionCorrection(w: Workspace, input: QuestionCorrectio
   if (expected.id !== q.id || proposed.id !== q.id) throw new Error("Correction IDs must match the selected question.");
   const clean = sanitizeImported({ ...proposed, revision: expected.revision + 1, meta: { ...proposed.meta, batchId: q.meta!.batchId } }, q.meta!.batchId!);
   boundedQuestion(clean);
-  requireAIContext(w, questionAIContext(clean));
   if (!eligible(clean, scope)) throw new Error("The corrected question source or objective is outside the configured course.");
   validateBindings(w, { ...collection, items: [clean] });
   const repeated = canonical(q) === canonical(clean);
