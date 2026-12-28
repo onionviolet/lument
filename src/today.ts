@@ -108,8 +108,16 @@ export function classDayLabel(date: string) {
 }
 
 // Hover peeks: a title line, then what you would otherwise have to open the thing to learn.
-export function peeks(w: Workspace, now = new Date()) {
-  const today = todayOf(w, now);
+export function peeks(w: Workspace, now?: Date): ReturnType<typeof peeksAt> {
+  // A list asks once for every row. The answer is the same for all of them, so it is worked out once.
+  if (now) return peeksAt(w, now);
+  if (kept?.w !== w || Date.now() - kept.at > 30_000) kept = { w, at: Date.now(), is: peeksAt(w, new Date()) };
+  return kept.is;
+}
+let kept: { w: Workspace; at: number; is: ReturnType<typeof peeksAt> } | undefined;
+function peeksAt(w: Workspace, now: Date) {
+  const today = todayOf(w, now), notes = new Map<string, number>();
+  for (const n of w.notes) if (n.sourceId) notes.set(n.sourceId, (notes.get(n.sourceId) ?? 0) + 1);
   const due = new Map(today.due.map((d) => [d.set.id, d.count]));
   return {
     set: (s: SetData) =>
@@ -130,8 +138,8 @@ export function peeks(w: Workspace, now = new Date()) {
         .join("\n");
     },
     source(s: Source) {
-      const notes = w.notes.filter((n) => n.sourceId === s.id).length;
-      return [s.title, `${s.kind} · ${notes ? plural(notes, "note") : "no notes yet"}`].join("\n");
+      const count = notes.get(s.id);
+      return [s.title, `${s.kind} · ${count ? plural(count, "note") : "no notes yet"}`].join("\n");
     },
   };
 }

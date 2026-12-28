@@ -42,6 +42,8 @@ html:has(.app-shell) { scroll-padding-top: calc(var(--frame-top) + 14px); }
 .app-shell .tab .tab-name { width: 100%; height: 100%; justify-content: flex-start; gap: 8px; padding: 0 12px; border-radius: 0; color: var(--muted); }
 .tab .tab-name:focus-visible { outline-offset: -3px; }
 .tab-name > svg { flex: none; }
+.tab-kind { flex: none; max-width: 45%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
+.tab-kind + .tab-label { opacity: .8; }
 .tab-label { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-align: left; mask-image: linear-gradient(to right, black calc(100% - 16px), transparent); }
 .tab[data-kind="today"] .tab-label { mask-image: none; }
 .app-shell .tab[data-open] .tab-name { background: var(--wash-2); color: var(--text); }

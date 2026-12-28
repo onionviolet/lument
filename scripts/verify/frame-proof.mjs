@@ -96,8 +96,16 @@ const parts = {
     await saved(page); await page.close(); const again = await visit(); await expect(again.getByRole("heading", { name: "Today", level: 1 })).toBeVisible(); expect(await names(again)).toEqual(all);
     await again.locator('.tab[data-kind="reading"] .tab-name').click(); await again.waitForTimeout(600); expect(Math.abs(await top(again) - readAt)).toBeLessThan(4);
     // Closing one goes to its neighbor. Today can't be closed.
-    await again.getByRole("button", { name: "Close " + reading, exact: true }).first().click(); expect(await names(again)).toHaveLength(all.length - 1); await expect(again.locator(".open-tabs [aria-current=page]")).toHaveCount(1); await expect(again.getByRole("button", { name: "Close Today" })).toHaveCount(0);
+    await again.locator('.tab[data-kind="reading"] .tab-close').first().click(); expect(await names(again)).toHaveLength(all.length - 1); await expect(again.locator(".open-tabs [aria-current=page]")).toHaveCount(1); await expect(again.getByRole("button", { name: "Close Today" })).toHaveCount(0);
     await done();
+  },
+  async same() {
+    // A course, its reading and its cards under one name say which is which. A name nobody shares stays as it is.
+    const { page, done } = await open(), it = await samples(page), says = () => page.locator(".open-tabs .tab").evaluateAll((all) => all.map((t) => t.querySelector(".tab-kind")?.textContent ?? ""));
+    await go(page, "#page=courses&course=" + it.c); await expect(here(page)).toHaveText(it.title); await expect.poll(says).toEqual(["", ""]);
+    await go(page, "#page=sources&source=" + it.s); await expect.poll(says).toEqual(["", "Course", "Reading"]); await go(page, "#page=set&set=" + it.set); await expect.poll(says).toEqual(["", "Course", "Reading", "Cards"]); expect((await names(page)).slice(1)).toEqual([it.title, it.title, it.title]);
+    await go(page, "#page=settings"); await expect.poll(says).toEqual(["", "Course", "Reading", "Cards", ""]); await page.screenshot({ path: `${OUT}/same.png` });
+    await page.getByRole("button", { name: `Close ${it.title}, cards`, exact: true }).click(); await page.getByRole("button", { name: `Close ${it.title}, course`, exact: true }).click(); await expect.poll(says).toEqual(["", "", ""]); await done();
   },
   async session() {
     // One real session. Learn a set, come back when it is due, and work from Today to finished.

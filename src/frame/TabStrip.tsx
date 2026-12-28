@@ -39,6 +39,13 @@ export function TabStrip({ w, index, tabs, enabled, menu, pick, shut, shutOthers
     setHeld({ key: d.key, dx });
   };
   const letGo = () => { setHeld(undefined); setTimeout(() => { drag.current = undefined; }); };
+  // A course, its reading and its cards are often called the same. Then each tab says which one it is, and two of the same kind say where they belong.
+  const names = tabs.list.map((t) => nameOf(w, t.at)), kinds = tabs.list.map((t) => kindName[kindOf(t.at)]);
+  const words = tabs.list.map((t, i) => {
+    const same = names.flatMap((n, j) => (j !== i && n.toLowerCase() === names[i].toLowerCase() ? [j] : []));
+    if (!same.length || !kinds[i]) return "";
+    return (same.some((j) => kinds[j] === kinds[i]) && courseOf(w, index, t.at)?.title) || kinds[i];
+  });
   return <nav className="open-tabs" aria-label="Open tabs">
     <ul ref={row} role="list" onKeyDown={(e) => {
       const to = { ArrowLeft: -1, ArrowRight: 1 }[e.key], all = [...row.current!.querySelectorAll<HTMLButtonElement>(".tab-name")], i = all.indexOf(e.target as HTMLButtonElement);
@@ -46,16 +53,16 @@ export function TabStrip({ w, index, tabs, enabled, menu, pick, shut, shutOthers
       if (to || e.key === "Home" || e.key === "End") { e.preventDefault(); all[e.key === "Home" ? 0 : e.key === "End" ? all.length - 1 : (i + to! + all.length) % all.length].focus(); }
       else if ((e.key === "Delete" || e.key === "Backspace") && tabs.list[i].key !== TODAY && enabled) { e.preventDefault(); shut(tabs.list[i].key); requestAnimationFrame(() => row.current?.querySelector<HTMLElement>("[data-open] .tab-name")?.focus()); }
     }}>
-      {tabs.list.map((t) => {
-        const kind = kindOf(t.at), name = nameOf(w, t.at), open = t.key === tabs.open, Icon = (kind === "page" && pageIcon[t.at.page as Page]) || kindIcon[kind], under = pathTo(w, courseOf(w, index, t.at), t.at).slice(0, -1).map((s) => s.label).join(" › "), waits = waiting(w, t);
+      {tabs.list.map((t, i) => {
+        const kind = kindOf(t.at), name = names[i], says = words[i], open = t.key === tabs.open, Icon = (kind === "page" && pageIcon[t.at.page as Page]) || kindIcon[kind], under = pathTo(w, courseOf(w, index, t.at), t.at).slice(0, -1).map((s) => s.label).join(" › "), waits = waiting(w, t);
         return <li key={t.key} className="tab" data-open={open || undefined} data-kind={kind} data-held={held?.key === t.key || undefined} style={held?.key === t.key ? { translate: `${held.dx}px` } : undefined}
           onPointerDown={(e) => { if (e.button === 0 && t.key !== TODAY && enabled && e.pointerType === "mouse") drag.current = { key: t.key, x: e.clientX, moved: false }; }} onPointerMove={slide} onPointerUp={letGo} onPointerCancel={letGo}
           onAuxClick={(e) => { if (e.button === 1 && enabled) shut(t.key); }}>
           <button className="tab-name" aria-current={open ? "page" : undefined} disabled={!enabled && !open} data-tip={t.key === TODAY || held ? undefined : name + (under ? "\n" + under : "")}
             onClick={() => { if (!drag.current?.moved && !open) pick(t.key); }} {...menu.keys(name, () => items(t))}>
-            <Icon size={14} aria-hidden /><span className="tab-label">{name}</span>{kindName[kind] && <span className="sr-only">, {kindName[kind].toLowerCase()}</span>}{waits && <i className="tab-waits"><span className="sr-only">, not finished</span></i>}
+            <Icon size={14} aria-hidden />{says && <span className="tab-kind" aria-hidden>{says}</span>}<span className="tab-label">{name}</span>{kindName[kind] && <span className="sr-only">, {kindName[kind].toLowerCase()}</span>}{waits && <i className="tab-waits"><span className="sr-only">, not finished</span></i>}
           </button>
-          {t.key !== TODAY && <button className="tab-close" aria-label={"Close " + name} tabIndex={open ? 0 : -1} disabled={!enabled} onClick={() => shut(t.key)}><X size={14} aria-hidden /></button>}
+          {t.key !== TODAY && <button className="tab-close" aria-label={"Close " + name + (says ? ", " + says.toLowerCase() : "")} tabIndex={open ? 0 : -1} disabled={!enabled} onClick={() => shut(t.key)}><X size={14} aria-hidden /></button>}
         </li>;
       })}
     </ul>
