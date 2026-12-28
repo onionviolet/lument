@@ -79,7 +79,7 @@ rail     panel
 
 ## Color
 
-Black and gray around the work, one yellow. Dark is what Lumen starts in, since both pictures are dark. The light look is one press away at the foot of the rail and is kept per device (`src/frame/look.ts`).
+Black and gray around the work, one yellow. Dark is what Lumen starts in, since both pictures are dark. Weibao confirmed dark on December 28 and asked for a toggle: a switch with a moon and a sun, in the strip on a computer and in the drawer on a phone. The choice is kept per device (`src/frame/look.ts`).
 
 - `--chrome` frame, `--bg` work area, `--surface` cards and fields, `--soft` pressed or grouped, `--line` borders, `--hair` hairlines between parts of the frame.
 - **Yellow means picked.** `--hl` with `--hl-ink` marks the open row, the chosen option and the words a note points at, in the panel, on the page and on the board alike. It is never decoration and never a button.

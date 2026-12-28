@@ -27,6 +27,9 @@ async function start(first = false) {
     const strip = await run(`const w = (c) => window.__TAURI_INTERNALS__.invoke("plugin:window|" + c, { label: "main" }), a = await w("inner_size"), b = await w("outer_size"), s = document.querySelector(".strip").getBoundingClientRect(), first = document.querySelector(".fold-button").getBoundingClientRect(); return { same: a.height === b.height, top: s.top, first: first.left, grip: document.elementFromPoint(innerWidth / 2, 18).closest("[data-tauri-drag-region]")?.className }`);
     assert.ok(strip.same && strip.top === 0 && strip.first > 72 && strip.grip === "strip", "The strip is not the title bar: " + JSON.stringify(strip));
     pass("The tabs sit in the title bar, clear of the window's own buttons", `the first control starts at ${Math.round(strip.first)} px`);
+    const looks = await run(`const b = document.querySelector(".strip .look-switch"), t = () => document.documentElement.dataset.theme, seen = [t()]; for (let i = 0; i < 2; i++) { b.click(); await new Promise((r) => setTimeout(r, 300)); seen.push(t()); } return seen`);
+    assert.deepEqual(looks, ["dark", "light", "dark"]);
+    pass("Lumen starts dark, and the switch turns it light and back");
   }
   await press(first ? "[data-warm-page=board], .rail nav button:nth-child(3)" : ".board-tile");
   if (first) { await when("return [...document.querySelectorAll('button')].some((b) => b.textContent.includes('Look at the sample boards'))", "the start page"); await run("[...document.querySelectorAll('button')].find((b) => b.textContent.includes('Look at the sample boards')).click(); return true"); }

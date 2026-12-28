@@ -166,6 +166,20 @@ const parts = {
     for (const b of await page.locator(".strip button:visible, .path-bar button:visible").all()) { const r = await b.boundingBox(); if (r) expect(Math.max(r.height, r.width)).toBeGreaterThanOrEqual(24); }
     await done();
   },
+  async look() {
+    // One switch for dark and light: by mouse, by keyboard, on a phone, and the choice is still there next time.
+    const now = (page) => page.evaluate(() => [document.documentElement.dataset.theme, getComputedStyle(document.body).backgroundColor]), one = (page) => page.getByRole("button", { name: "Toggle theme" });
+    const { page, done } = await open(1280, 800);
+    await expect(one(page)).toHaveCount(1); await expect(page.locator(".strip .look-switch")).toBeVisible();
+    const dark = await now(page); expect(dark[0]).toBe("dark"); await page.locator(".strip").screenshot({ path: `${OUT}/switch-dark.png` });
+    await one(page).click(); const light = await now(page); expect(light[0]).toBe("light"); expect(light[1]).not.toBe(dark[1]); await page.mouse.move(400, 500); await page.waitForTimeout(250); await page.locator(".strip").screenshot({ path: `${OUT}/switch-light.png` });
+    await page.reload(); await page.waitForTimeout(700); expect((await now(page))[0]).toBe("light");
+    await one(page).focus(); await page.keyboard.press("Space"); expect((await now(page))[0]).toBe("dark"); await expect(one(page)).toBeFocused(); await page.keyboard.press("Enter"); expect((await now(page))[0]).toBe("light"); await page.keyboard.press("Enter");
+    await rail(page, "Boards"); await expect(one(page)).toBeVisible(); await done();
+    const phone = await open(390, 844); await expect(one(phone.page)).toHaveCount(0); await phone.page.getByRole("button", { name: "Toggle navigation" }).click(); await phone.page.waitForTimeout(350);
+    await expect(one(phone.page)).toHaveCount(1); await phone.page.screenshot({ path: `${OUT}/switch-phone.png` }); const box = await one(phone.page).boundingBox(); expect(box.height).toBeGreaterThanOrEqual(40); const lefts = await phone.page.evaluate(() => [document.querySelector(".rail .look-switch > i"), [...document.querySelectorAll(".rail nav button svg")].at(-1)].map((x) => Math.round(x.getBoundingClientRect().left))); expect(Math.abs(lefts[0] - lefts[1])).toBeLessThanOrEqual(1);
+    await one(phone.page).click(); expect((await now(phone.page))[0]).toBe("light"); await phone.done();
+  },
   async locked() {
     // During a test nothing else opens, and the tabs come back when it ends.
     const { page, done } = await open(); await page.getByRole("button", { name: /^Practice / }).first().click(); await page.locator(".mode-grid button").filter({ hasText: "Test" }).click(); await page.getByRole("button", { name: /^Start test/ }).click();

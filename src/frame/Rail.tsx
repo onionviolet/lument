@@ -1,8 +1,10 @@
 // The icons down the left edge: every part of Lumen, one press away.
-import { ChartColumn, Keyboard, LayoutDashboard, LibraryBig, GraduationCap, Layers, Moon, Settings, Sun, SunMoon, Trash2, type LucideIcon } from "lucide-react";
+import { ChartColumn, Keyboard, LayoutDashboard, LibraryBig, GraduationCap, Layers, Settings, Sun, Trash2, type LucideIcon } from "lucide-react";
 import type { Page } from "../model";
 import { dropTarget } from "../organize";
 import type { Verb } from "../routes";
+import type { Look } from "./look";
+import { LookSwitch } from "./LookSwitch";
 
 export type Part = Verb["id"] | "courses" | "boards" | "settings" | "trash";
 const parts: { id: Part; label: string; icon: LucideIcon; warm?: Page }[] = [
@@ -13,9 +15,9 @@ const parts: { id: Part; label: string; icon: LucideIcon; warm?: Page }[] = [
   { id: "library", label: "Library", icon: LibraryBig },
   { id: "progress", label: "Progress", icon: ChartColumn },
 ];
-export function Rail({ part, dark, trash, backup, enabled, open, turn, keys }: {
-  part?: Part; dark: boolean; trash: number; backup: { stale: boolean; label: string }; enabled: boolean;
-  open: (part: Part) => void; turn: () => void; keys: () => void;
+export function Rail({ part, look, trash, backup, enabled, open, turn, keys }: {
+  part?: Part; look: Look; trash: number; backup: { stale: boolean; label: string }; enabled: boolean;
+  open: (part: Part) => void; turn: (look: Look) => void; keys: () => void;
 }) {
   const at = (id: Part) => ({ "aria-current": part === id ? ("page" as const) : undefined, onClick: () => open(id) });
   return <div className="rail">
@@ -24,7 +26,7 @@ export function Rail({ part, dark, trash, backup, enabled, open, turn, keys }: {
     </nav>
     <div className="rail-foot">
       <button data-tip="Recently deleted" {...at("trash")} {...dropTarget("trash", "set note")}><Trash2 size={18} aria-hidden /><span>Recently deleted</span>{trash > 0 && <span className="sr-only"> ({trash})</span>}</button>
-      <button aria-label="Toggle theme" data-tip={dark ? "Light look" : "Dark look"} onClick={turn}>{dark ? <SunMoon size={18} aria-hidden /> : <Moon size={18} aria-hidden />}<span>{dark ? "Light look" : "Dark look"}</span></button>
+      <LookSwitch look={look} pick={turn} words />
       <button data-tip="Keyboard shortcuts" data-keys="?" disabled={!enabled} onClick={keys}><Keyboard size={18} aria-hidden /><span>Keyboard shortcuts</span></button>
       <button data-warm-page="settings" data-tip={"Settings & backup\n" + backup.label} data-stale={backup.stale || undefined} {...at("settings")}><Settings size={18} aria-hidden /><span>Settings &amp; backup</span></button>
     </div>

@@ -31,6 +31,7 @@ import { arrive, close as closeTab, move as moveTab, prune, readTabs, scrolled, 
 import { courseOf, nameOf, pathTo, up, type Goal } from "./frame/places";
 import { settleAt } from "./frame/scroll";
 import { keepLook, readLook, wear, type Look } from "./frame/look";
+import { LookSwitch } from "./frame/LookSwitch";
 import { TabStrip, StripEnd } from "./frame/TabStrip";
 import { Rail, type Part } from "./frame/Rail";
 import { SidePanel } from "./frame/SidePanel";
@@ -1716,6 +1717,7 @@ export default function App() {
           </span>
           <button className="strip-button" aria-label="Search" data-keys="⌘K" disabled={!allowed()} onClick={() => setPalette(true)}><Search size={16} aria-hidden /></button>
           <button className="strip-button capture-button" aria-label="Quick capture" data-keys="⇧⌘C" disabled={!allowed()} onClick={() => beginCapture()}><Plus size={17} aria-hidden /></button>
+          <LookSwitch look={look} pick={pickLook} />
           {allowed() && backup.stale && <button className="strip-pill" aria-disabled={backupBusy} data-tip={backup.label} onClick={async () => {
             if (backupBusy) return;
             await downloadCompleteBackup(w);
@@ -1725,7 +1727,7 @@ export default function App() {
       </header>
       {menu && <div className="scrim" onClick={() => sMenu(false)} />}
       <div className="side" id="workspace-side" data-open={menu || undefined}>
-        <Rail part={part} dark={look === "dark"} trash={w.trash?.length ?? 0} backup={backup} enabled={allowed()} open={openPart} turn={() => pickLook(look === "dark" ? "light" : "dark")} keys={() => setShortcuts(true)} />
+        <Rail part={part} look={look} trash={w.trash?.length ?? 0} backup={backup} enabled={allowed()} open={openPart} turn={pickLook} keys={() => setShortcuts(true)} />
         <SidePanel w={w} index={index} here={here} section={section} courseId={course?.id} pins={navigation.pins} enabled={allowed()} menu={folderMenu} folders={page === "sets"}
           open={openPlace} openCourse={openCourse} openSection={openCourseTab} openAll={() => openPage("courses")} openLoose={openPage}
           addBoard={() => openBoard("new")} addReading={() => beginCapture(true)} pin={toggleCoursePin} rename={(c) => setCourseRename({ id: c.id, title: c.title })} remove={(c) => void deleteCourse(c)}

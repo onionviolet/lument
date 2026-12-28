@@ -20,6 +20,15 @@ html:has(.app-shell) { scroll-padding-top: calc(var(--frame-top) + 14px); }
 .app-shell .strip-text { flex: none; gap: 6px; height: 28px; padding: 0 10px; border-radius: var(--r-m); color: var(--muted); }
 .app-shell .strip .strip-pill { height: 26px; padding: 0 10px; gap: 6px; border: 0.5px solid color-mix(in srgb, var(--text) 45%, transparent); border-radius: var(--r-m); color: var(--text); font-size: 12px; }
 
+/* Dark or light: both signs show, and the lit one is on. */
+.app-shell .strip .look-switch { flex: none; width: 50px; height: 26px; margin-inline: 4px 6px; border-radius: var(--r-m); }
+.look-switch > i { position: relative; flex: none; display: grid; grid-template-columns: 1fr 1fr; width: 50px; height: 26px; border: 0.5px solid color-mix(in srgb, var(--text) 45%, transparent); border-radius: var(--r-m); place-items: center; color: var(--muted); }
+.look-switch > i::before { content: ""; position: absolute; inset: 2px auto 2px 2px; width: 22px; border-radius: var(--r-s); background: var(--wash-2); }
+.look-switch[data-look="light"] > i::before { translate: 22px; }
+.look-switch svg { position: relative; }
+.look-switch[data-look="dark"] svg:first-child, .look-switch[data-look="light"] svg:last-child { color: var(--text); }
+.rail .look-switch { display: none; }
+
 /* The strip */
 .strip { position: fixed; z-index: 30; inset: 0 0 auto; height: var(--strip); display: flex; align-items: center; background: var(--chrome); border-bottom: var(--hair); }
 .strip-end { flex: none; display: flex; align-items: center; gap: 2px; padding: 0 8px; }
@@ -122,6 +131,7 @@ html:has(.app-shell) { scroll-padding-top: calc(var(--frame-top) + 14px); }
   .app-shell .tab:not([data-open]) .tab-name:hover:not(:disabled) { background: var(--wash); }
   .app-shell .tab .tab-close:hover:not(:disabled) { background: var(--wash-2); color: var(--text); }
   .app-shell .strip .strip-pill:hover { background: var(--wash-2); }
+  .look-switch:hover > i { border-color: var(--text); color: var(--text); }
 }
 /* Touch has no hover, so the menus and closes are always there. */
 @media (hover: none) { .tree-row > .options-trigger, .tab .tab-close { opacity: 1; } }
@@ -134,7 +144,8 @@ html:has(.app-shell) { scroll-padding-top: calc(var(--frame-top) + 14px); }
   .app-shell, .app-shell[data-folded], body[data-quiz-focus] .app-shell { --left: 0px; }
   .app-shell[data-beside] { --chrome-top: calc(var(--frame-top) + 40px); }
   .strip .drawer-button { display: inline-flex; }
-  .strip :is(.fold-button, .strip-pill) { display: none; }
+  .strip :is(.fold-button, .strip-pill, .look-switch) { display: none; }
+  .app-shell .rail .look-switch { display: inline-flex; margin: 0; padding: 0 10px; justify-content: flex-start; }
   .strip .drawer-button[data-stale]::after { content: ""; position: absolute; top: 8px; right: 7px; width: 6px; height: 6px; border-radius: 50%; background: var(--hl-line); }
   .strip .drawer-button { position: relative; }
   .strip-end, .strip-end[data-side="left"] { gap: 0; padding: 0 3px; }
@@ -153,7 +164,7 @@ html:has(.app-shell) { scroll-padding-top: calc(var(--frame-top) + 14px); }
   .side, .app-shell[data-folded] .side-panel, body[data-quiz-focus] .side-panel { display: flex; }
   .app-shell[data-folded] .side-panel, body[data-quiz-focus] .side-panel, .side-panel { display: block; flex: none; overflow: visible; border-left: 0; border-top: var(--hair); }
   .rail { width: 100%; padding: 8px; overflow: visible; }
-  .rail > * { grid-template-columns: 1fr 1fr; justify-items: stretch; }
+  .rail > * { grid-template-columns: 11fr 9fr; justify-items: stretch; }
   .app-shell .rail button { width: 100%; height: 40px; justify-content: flex-start; gap: 10px; padding: 0 10px; }
   /* A phone has no keyboard to list. */
   .rail button[data-keys="?"] { display: none; }
@@ -174,6 +185,7 @@ html:has(.app-shell) { scroll-padding-top: calc(var(--frame-top) + 14px); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .side { transition: translate var(--base) var(--ease); }
+  .look-switch > i::before { transition: translate var(--fast) var(--ease); }
   .tab-close, .options-trigger { transition: opacity var(--fast) var(--ease); }
 }
 @media print {
