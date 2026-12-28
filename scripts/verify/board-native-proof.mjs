@@ -7,6 +7,7 @@ import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { setTimeout as sleep } from "node:timers/promises";
 import { resolve } from "node:path";
 import assert from "node:assert/strict";
+import { madePdfs } from "./pdf-made.mjs";
 
 const root = resolve("work/board-native"), folder = resolve(root, "shared"), store = randomBytes(16).toString("hex"), asking = process.argv.includes("ask");
 await rm(root, { recursive: true, force: true });
@@ -85,7 +86,7 @@ try {
     const b = await new Promise((d) => c.toBlob(d, "image/png")), d = new DataTransfer(); d.items.add(new File([b], "page.png", { type: "image/png" })); document.activeElement?.blur(); window.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d }));`);
   await until(`return document.querySelector(".bd-picture img")?.naturalWidth === 900`, "the pasted picture");
   await run(helpersJs + `button("Read the words in it").click()`);
-  await until(`return [...document.querySelectorAll(".bd-picture button")].some((b) => b.textContent.includes("Make it a reading"))`, "the words of the picture");
+  await until(`return [...document.querySelectorAll(".bd-picture button")].some((b) => b.textContent.includes("Make it a reading"))`, "the words of the picture", 150);
   await run(helpersJs + `const f = document.querySelector("[data-card-picture]"), r = f.getBoundingClientRect(), x = r.left + r.width * 284 / 900, y = r.top + r.height * 100 / 240; f.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: x, clientY: y, pointerType: "mouse" })); await wait(100);`);
   assert.match(await until(`return document.querySelector(".bd-hover-card")?.textContent`, "the word card over the picture"), /火车站.*train station/);
   pass("A pasted picture lands on the board, and resting on a word in it shows its meaning");
@@ -140,6 +141,18 @@ try {
   const fewer = await run(closeTab); assert.equal(fewer.length, tabs.length - 1); assert.ok(!fewer.includes("才 and 就"));
   await run(helpersJs + `button("Today", document.querySelector(".open-tabs")).click(); await wait(300);`); assert.deepEqual(await run(closeTab), fewer);
   pass("Close tab closes the open tab, and Today stays");
+
+  // PDFs in the Mac's own web view: a printed sheet becomes a guide, and a reading opens as its printed page with words that can be picked.
+  await run(clock);
+  const pdfs = await madePdfs(), give = (input, name, bytes) => run(`const f = new DataTransfer(); f.items.add(new File([Uint8Array.from(atob("${Buffer.from(bytes).toString("base64")}"), (c) => c.charCodeAt(0))], "${name}", { type: "application/pdf" })); const i = ${input}; i.files = f.files; i.dispatchEvent(new Event("change", { bubbles: true })); return true`);
+  await run(`location.hash = "#page=guides"; return true`); await until(`return !!document.querySelector(".guide-import input[type=file]")`, "the study guides page");
+  await give(`document.querySelector(".guide-import input[type=file]")`, "review.pdf", pdfs.review);
+  const sheet = await until(`const t = document.querySelector(".guide-import > [role=status]")?.textContent ?? ""; return t.startsWith("Found") && t`, "the questions in the sheet"); assert.match(sheet, /^Found 4 questions in 2 parts/);
+  await run(`location.hash = "#page=sources"; return true`); await until(helpersJs + `return !!button("Add source")`, "the Library"); await run(helpersJs + `button("Add source").click(); await wait(300);`);
+  await give(`document.querySelector(".modal input[type=file]")`, "Ledgers.pdf", pdfs.columns); await until(helpersJs + `const b = button("Preserve document source"); return !!b && !b.disabled`, "the PDF's preview"); await run(helpersJs + `button("Preserve document source").click(); return true`);
+  await until(helpersJs + `return !!button("Original page")`, "the reading"); await run(helpersJs + `button("Original page").click(); return true`);
+  const drawn = await until(`const c = document.querySelector('.page[data-page-number="1"] canvas'), t = document.querySelector('.page[data-page-number="1"] .textLayer')?.textContent ?? ""; if (!c?.width || !t.includes("The harbor board")) return null; const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let ink = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] && d[i] < 120) ink++; return ink > 500 && ink`, "the printed page", 80);
+  pass("PDFs open here too: a printed sheet becomes a guide, and a reading shows its printed page", `${sheet} ${drawn} dark pixels`);
 
   const found = await run(`return (await window.__TAURI_INTERNALS__.invoke("helpers_find")).filter((h) => h.found).map((h) => h.helper)`);
   pass("AI apps found here:", found.join(", ") || "none");
