@@ -48,12 +48,15 @@ try {
   await until(`return document.querySelectorAll('.bd-card[data-kind="question"]').length === 2`, "the question");
   pass("Pointing at words opens the box, and hiding them makes a question");
 
-  // A picture with known words in known places.
-  const read = await run(`
+  // A picture with known words in known places. The first reading can take 20 seconds while macOS prepares its model, and
+  // macOS puts the page of a hidden window to sleep after about five, so this starts the reading and then asks for the result.
+  await run(`
     const c = document.createElement("canvas"); c.width = 900; c.height = 420; const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, 900, 420); g.fillStyle = "#111"; g.font = "64px PingFang SC"; g.textBaseline = "top";
     g.fillText("我们在火车站见面", 60, 60); g.fillText("今天天气很好", 60, 240);
-    const b = await new Promise((d) => c.toBlob(d, "image/png")), from = performance.now(), lines = await window.lumenDesktop.board.readPicture(b);
-    return { lines, ms: Math.round(performance.now() - from) };`, 30000);
+    const b = await new Promise((d) => c.toBlob(d, "image/png")), from = performance.now();
+    window.proofRead = null; window.lumenDesktop.board.readPicture(b).then((lines) => { window.proofRead = { lines, ms: Math.round(performance.now() - from) }; }, (e) => { window.proofRead = { error: String(e) }; });`);
+  const read = await until("return window.proofRead", "the reading of the picture", 300);
+  assert.equal(read.error, undefined);
   assert.deepEqual(read.lines.map((l) => l.text.replace(/\s/g, "")), ["我们在火车站见面", "今天天气很好"]);
   const [first] = read.lines, fire = first.marks[3];
   assert.equal(first.marks.length, 8); assert.equal(fire.text, "火");
