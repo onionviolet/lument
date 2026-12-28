@@ -119,7 +119,16 @@ export function mapMedia(w: Workspace, f: Visit): Workspace {
     const body = inText(a.body), original = a.original && inText(a.original), versions = a.versions?.map((v) => { const text = inText(v.body); return text === v.body ? v : { ...v, body: text }; });
     return body === a.body && original === a.original && same2(versions, a.versions) ? a : { ...a, body, original, versions };
   });
+  const boards = w.boards?.map((b) => {
+    const cards = b.cards.map((c) => {
+      if (!c.picture) return c;
+      const src = f(c.picture.src);
+      return src === undefined || src === c.picture.src ? c : { ...c, picture: { ...c.picture, src } };
+    });
+    return same(cards, b.cards) ? b : { ...b, cards };
+  });
   return same(sets, w.sets) &&
+    same2(boards, w.boards) &&
     same(sessions, w.sessions) &&
     same(sources, w.sources) &&
     same2(collections, w.questionCollections) &&
@@ -135,6 +144,7 @@ export function mapMedia(w: Workspace, f: Visit): Workspace {
         sets,
         sessions,
         sources,
+        ...(boards ? { boards } : {}),
         ...(collections ? { questionCollections: collections } : {}),
         ...(runs ? { assessmentRuns: runs } : {}),
         ...(attempts ? { questionAttempts: attempts } : {}),

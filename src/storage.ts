@@ -8,6 +8,7 @@ import { validArtifact, validConfiguration } from "./ai-validation";
 import { blank, palettes, type Workspace, type SetData } from "./model";
 import { validExtraction, validSourcePage } from "./document-contract";
 import { validateActivity } from "./primitives";
+import { validBoard } from "./board/model";
 import { validFileCourse } from "./rehearsal/course-file";
 import { validSavedStudyFile, validStudyFileProposal } from "./study-files";
 export { open, load, save, loadOrSeed } from "./db";
@@ -81,7 +82,7 @@ let refs: Set<string> = new Set();
 const mediaAllowed = (x: string) => isRef(x) && refs.has(refHash(x));
 export function validate(
   value: unknown,
-  { version = 1, media = [] }: { version?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12; media?: string[] } = {},
+  { version = 1, media = [] }: { version?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13; media?: string[] } = {},
 ): Workspace {
   refs = new Set(media);
   const fail = () => {
@@ -97,6 +98,10 @@ export function validate(
   )
     return fail();
   const w = value.workspace;
+  if (w.boards !== undefined &&
+      (!Array.isArray(w.boards) || (w.boards.length > 0 && version < 13) || !w.boards.every((b: unknown) => validBoard(b, mediaAllowed)) ||
+        new Set(w.boards.map((board: { id: string }) => board.id)).size !== w.boards.length))
+    return fail();
   if (w.fileCourses !== undefined &&
       (version < 12 || !list(w.fileCourses, validFileCourse) ||
         new Set(w.fileCourses.map((course: { id: string }) => course.id)).size !== w.fileCourses.length))
@@ -581,6 +586,10 @@ export function merge(
   if (source.ai || current.ai) w.ai = source.ai || current.ai;
   if (incoming.artifacts || current.artifacts)
     w.artifacts = [...(current.artifacts || []), ...(incoming.artifacts || [])];
+  if (incoming.boards?.some((board) => current.boards?.some((entry) => entry.id === board.id)))
+    throw new Error("Board IDs overlap existing work. Nothing was replaced.");
+  if (incoming.boards || current.boards)
+    w.boards = [...(current.boards || []), ...(incoming.boards || [])];
   if (incoming.fileCourses?.some(course => current.fileCourses?.some(entry => entry.id === course.id)))
     throw new Error("File course IDs overlap existing work. Nothing was replaced.");
   if (incoming.fileCourses || current.fileCourses)

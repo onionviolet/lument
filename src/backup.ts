@@ -80,6 +80,7 @@ export function nameMissing(w: Workspace, missing: string[]) {
   for (const s of [...w.sources, ...(w.readingImports ?? []).flatMap((d) => d.status === "pending" ? [d.source] : [])]) for (const r of s.revisions) add(r.original, `the original of ${short(s.title, "a reading")}`);
   for (const c of w.questionCollections ?? []) for (const [i, q] of c.items.entries()) add(q.image?.src, `the picture on question ${i + 1}, ${short(q.prompt, "untitled")}, in ${short(c.title, "a question set")}`);
   for (const d of w.questionDrafts ?? []) for (const ref of d.body.match(/lumen-blob:[0-9a-f]{64}/g) ?? []) add(ref, "a picture in a question draft");
+  for (const b of w.boards ?? []) for (const c of b.cards) add(c.picture?.src, `the picture ${short(c.title || c.picture?.alt || "", "without a name")} on the board ${short(b.title, "without a name")}`);
   for (const a of w.artifacts ?? []) for (const ref of [a.body, a.original, ...a.versions.map((v) => v.body)].join(" ").match(/lumen-blob:[0-9a-f]{64}/g) ?? []) add(ref, `a picture in the AI draft ${short(a.title, "without a title")}`);
   const all = [...new Set(missing.map((h) => names.get(h) ?? "a picture from an earlier practice"))], said = all.length > 5 ? [...all.slice(0, 4), `${all.length - 4} more`] : all;
   return said.length > 1 ? said.slice(0, -1).join(", ") + " and " + said.at(-1) : said[0] ?? "";
@@ -118,7 +119,7 @@ export async function exportBackup(w: Workspace, getMedia = getBlob, opts: Expor
   }
   const json = JSON.stringify({
     format: "lumen-backup",
-    version: w.fileCourses !== undefined ? 12 : usesLateSheetFields(w) ? 11 : hasExamProfiles(w) || usesGuideRef(w) || hasFiledCollections(w) || usesRunParts(w) ? 10 : w.studyFiles !== undefined || w.studyFileProposals !== undefined ? 9 : hasGuideRecords(w) || needsDraftScopeModel(w) ? 8 : needsUnderlineModel(w) || needsMarkOffsetModel(w) ? 7 : needsCalculatorModel(w) ? 6 : needsEliminationModel(w) ? 5 : needsObjectiveModel(w) ? 4 : needsModel2(w) ? 3 : 2,
+    version: w.boards?.length ? 13 : w.fileCourses !== undefined ? 12 : usesLateSheetFields(w) ? 11 : hasExamProfiles(w) || usesGuideRef(w) || hasFiledCollections(w) || usesRunParts(w) ? 10 : w.studyFiles !== undefined || w.studyFileProposals !== undefined ? 9 : hasGuideRecords(w) || needsDraftScopeModel(w) ? 8 : needsUnderlineModel(w) || needsMarkOffsetModel(w) ? 7 : needsCalculatorModel(w) ? 6 : needsEliminationModel(w) ? 5 : needsObjectiveModel(w) ? 4 : needsModel2(w) ? 3 : 2,
     exported: new Date().toISOString(),
     media,
     missing,
@@ -148,7 +149,7 @@ export interface ReadBackup {
   workspace: Workspace;
   blobs: Map<string, StoredBlob>;
   missing: string[];
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
 }
 // Validates everything before returning; the caller writes nothing on failure.
 export async function readBackup(file: Blob): Promise<ReadBackup> {
@@ -188,7 +189,7 @@ export async function readBackup(file: Blob): Promise<ReadBackup> {
     throw new Error(
       "The backup's media list is not valid. Nothing was changed.",
     );
-  const envelope = manifest?.version === 12 ? 12 : manifest?.version === 11 ? 11 : manifest?.version === 10 ? 10 : manifest?.version === 9 ? 9 : manifest?.version === 8 ? 8 : manifest?.version === 7 ? 7 : manifest?.version === 6 ? 6 : manifest?.version === 5 ? 5 : manifest?.version === 4 ? 4 : manifest?.version === 3 ? 3 : 2;
+  const envelope = manifest?.version === 13 ? 13 : manifest?.version === 12 ? 12 : manifest?.version === 11 ? 11 : manifest?.version === 10 ? 10 : manifest?.version === 9 ? 9 : manifest?.version === 8 ? 8 : manifest?.version === 7 ? 7 : manifest?.version === 6 ? 6 : manifest?.version === 5 ? 5 : manifest?.version === 4 ? 4 : manifest?.version === 3 ? 3 : 2;
   const workspace = validate(manifest, {
     version: envelope,
     media: [...media.map((e) => e.hash), ...missing],

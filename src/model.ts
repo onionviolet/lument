@@ -1,4 +1,5 @@
 import type { FileCourse } from "./rehearsal/course-file";
+import type { Board } from "./board/model";
 import type { ReadingImport } from "./reading-intake";
 import type { ExamProfile } from "./exam-profile";
 import type { SavedStudyFile, StudyFileProposal } from "./study-files";
@@ -236,6 +237,8 @@ export type TrashEntry = { id: string; deletedAt: number } & (
   | { kind: "note"; item: Note }
 );
 export interface Workspace {
+  // Study boards (src/board). Backup envelope 13 when there are any.
+  boards?: Board[];
   fileCourses?: FileCourse[];
   studyFiles?: SavedStudyFile[];
   studyFileProposals?: StudyFileProposal[];
