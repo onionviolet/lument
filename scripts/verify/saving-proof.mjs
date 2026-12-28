@@ -132,7 +132,7 @@ await check("closing the window right after typing in a guide keeps the words, a
   // What the Mac app asks before it quits: may I close? It asks again until the answer is yes.
   const box = page.locator("main textarea").first(); await box.click(); await page.keyboard.type("SYNTHETIC last words"); const ask = () => page.evaluate(() => window.dispatchEvent(new Event("beforeunload", { cancelable: true }))); expect(await ask(), "not yet, the words aren't stored").toBe(false);
   await expect.poll(ask).toBe(true); await p.kill(); page = await p.open(); expect(JSON.stringify(await dump(page))).toContain("SYNTHETIC last words");
-  await expect(page.locator("footer")).toContainText("Your work stays on this device"); await page.evaluate(() => { IDBObjectStore.prototype.put = () => { throw new DOMException("SYNTHETIC full disk", "QuotaExceededError"); }; }); await capture(page, "SYNTHETIC unsaved"); await expect(page.locator("footer")).toContainText("Not everything is saved yet");
+  const said = page.locator(".save-bar"); await expect(said).toContainText("Saved on this device"); await page.evaluate(() => { IDBObjectStore.prototype.put = () => { throw new DOMException("SYNTHETIC full disk", "QuotaExceededError"); }; }); await capture(page, "SYNTHETIC unsaved"); await expect(said).toHaveAttribute("data-state", "failed"); await expect(said.getByRole("status")).toBeVisible(); await expect(said).toContainText("Not saved");
 });
 // Every record in a backup must be there after a restore. The new library's own sample records are left out of the comparison.
 const records = (all) => Object.fromEntries(Object.entries(all).filter(([k]) => !k.startsWith("meta/")));

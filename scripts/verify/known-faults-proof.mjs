@@ -1,7 +1,7 @@
 // The faults that ended the patch rounds (F10 to F14, F16) and two found while testing them (F19, F20). Each case says what should happen, so a FAIL
 // here is a fault that is still open. NOT part of the release checks, and this branch is not for shipping.
 // AI drafts take no picture until they are accepted, so F10 checks that. F20 still matters for a draft that got one before.
-// F14 by hand passes only because the first Undo press right after typing does nothing, which is a fault of its own.
+// F14 by hand: Undo pressed right after typing takes back the typing, which is the last change, and the guide stays. The first press used to miss.
 // "By hand" cases use the page as a person would. "Forced" cases call two handlers in the same instant.
 // Run `npm run build` first. Serves dist/ on port 5254 (override LUMEN_FAULTS_PORT; never 5173). Synthetic data only.
 import { createHash } from "node:crypto";
@@ -58,7 +58,7 @@ await proof("known-faults", Number(process.env.LUMEN_FAULTS_PORT || 5254), async
   const kept = async (page) => expect((await stored(page)).includes("SYNTHETIC typed answer"), "the typed words are still saved somewhere").toBe(true);
   const orphan = async (page) => { const [g, p] = [await objects(page, "guide"), (await stored(page)).includes("SYNTHETIC typed answer")]; expect(g.length ? "guide and answer" : p ? "answer without its guide" : "neither").not.toBe("answer without its guide"); };
   await check("F14 by hand: Undo of a guide import pressed while an answer is being typed leaves a valid library", async (page) => {
-    await addGuide(page, "g.sheet.json", answerGuide); await settled(page); await page.locator("main textarea").first().fill("SYNTHETIC typed answer"); await expect(undo(page), "Undo is offered").toBeVisible(); await undo(page).click(); await settled(page); await orphan(page); await kept(page);
+    await addGuide(page, "g.sheet.json", answerGuide); await settled(page); await page.locator("main textarea").first().fill("SYNTHETIC typed answer"); await expect(undo(page), "Undo is offered").toBeVisible(); await undo(page).click(); await settled(page); await orphan(page); expect((await objects(page, "guide")).length, "the guide stays").toBe(1); expect(await page.locator("main textarea").first().inputValue(), "the box shows what is saved").toBe((await stored(page)).includes("SYNTHETIC typed answer") ? "SYNTHETIC typed answer" : "");
   });
   await check("F14 forced: a draft that saves itself as its guide is undone leaves a valid library", async (page) => {
     await addGuide(page, "g.sheet.json", answerGuide); await settled(page); await page.locator("main textarea").first().fill("SYNTHETIC typed answer");
