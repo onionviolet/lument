@@ -72,16 +72,16 @@ try {
       pass(`${tag}: ${name}: focus returns to the opener`);
     }
 
-    const searchButton = page.locator("button.sidebar-search, button[data-tip='Search or run a command']").first();
+    const searchButton = page.getByRole("banner").getByRole("button", { name: "Search", exact: true });
     // Keyboard shortcuts: the dialog with only a Close button.
-    const anchor = page.locator("main button, #workspace-side button").first();
+    const anchor = page.locator("main button, #workspace-side button").filter({ visible: true }).first();
     await cycle("Keyboard shortcuts", anchor, () => page.keyboard.press("?"));
 
     // Quick capture, opened with its keyboard shortcut from the sidebar's own button.
     const capture = page.getByRole("button", { name: "Quick capture", exact: true }).last();
     await cycle("Quick capture", capture, () => capture.click());
     // Command palette from its shortcut.
-    await cycle("Go to saved work", searchButton, () => page.keyboard.press("Control+k"));
+    await cycle("Open", searchButton, () => page.keyboard.press("Control+k"));
 
     // Card import, from a new set.
     await page.keyboard.press("Control+k");

@@ -100,7 +100,7 @@ try {
     await bar.getByRole("button", { name: "Focus view" }).click();
     await expect(page.locator("body")).toHaveAttribute("data-source-focus", "");
     await expect(sidebar).toBeHidden();
-    await expect(page.locator(".source-back")).toBeHidden();
+    await expect(page.locator(".path-up")).toBeHidden();
     const more = page.locator(".reader-bar details.reader-more");
     await more.locator("summary").click();
     await page.keyboard.press("Escape");
@@ -115,16 +115,16 @@ try {
     await bar.getByRole("button", { name: "Focus view" }).click();
     await expect(page.locator("body")).toHaveAttribute("data-source-focus", "");
     await page.goBack();
-    await expect(page.locator(".source-back")).toHaveCount(0);
+    await expect(bar).toHaveCount(0);
     await expect(page.locator("body")).not.toHaveAttribute("data-source-focus", "");
     await page.locator(".source-card", { hasText: "Reader fixture" }).first().click();
     await expect(bar).toBeVisible();
-    await expect(page.locator(".source-back")).toBeVisible();
+    await expect(page.locator(".path-up")).toBeVisible();
     await expect(bar.getByRole("button", { name: "Focus view" })).toHaveAttribute("aria-pressed", "false");
   });
 
   // Chinese text source.
-  await page.locator(".source-back").click();
+  await page.locator(".path-up").click();
   await page.getByRole("button", { name: "Add source", exact: true }).click();
   await page.getByLabel("Title").fill("Reader Chinese fixture");
   await page.getByLabel("Original text").fill("我们学习中文。今天天气很好。");
@@ -170,6 +170,8 @@ try {
       await page.keyboard.press("Escape");
       return bg;
     };
+    // Lumen starts dark.
+    await page.evaluate(() => (document.documentElement.dataset.theme = "light"));
     const light = await colours();
     await page.evaluate(() => (document.documentElement.dataset.theme = "dark"));
     const dark = await colours();
