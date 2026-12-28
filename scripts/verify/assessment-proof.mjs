@@ -193,7 +193,7 @@ try {
     true,
   );
   await page
-    .getByRole("button", { name: "Save reviewed collection", exact: true })
+    .getByRole("button", { name: "Save questions", exact: true })
     .click();
   await saved();
   let w = await data();
@@ -220,13 +220,13 @@ try {
     .click();
   await first.getByLabel("Option text 2", { exact: true }).fill(" Blue ");
   await page
-    .getByRole("button", { name: "Save reviewed collection", exact: true })
+    .getByRole("button", { name: "Save questions", exact: true })
     .click();
   await expect(page.getByRole("alert")).toContainText("distinct");
   expect((await data()).questionCollections[0]).toEqual(initial);
   await first.getByLabel("Option text 2", { exact: true }).fill("Red");
   await page
-    .getByRole("button", { name: "Save reviewed collection", exact: true })
+    .getByRole("button", { name: "Save questions", exact: true })
     .click();
   await saved();
   c = (await data()).questionCollections[0];
@@ -352,7 +352,7 @@ try {
     .click();
   await first.getByLabel("Key option 1", { exact: true }).check();
   await page
-    .getByRole("button", { name: "Save reviewed collection", exact: true })
+    .getByRole("button", { name: "Save questions", exact: true })
     .click();
   await saved();
   w = await data();
@@ -385,7 +385,7 @@ try {
     .getByLabel("Exact source passage", { exact: true })
     .fill(sourceText);
   await page
-    .getByRole("button", { name: "Save reviewed collection", exact: true })
+    .getByRole("button", { name: "Save questions", exact: true })
     .click();
   await saved();
   expect((await data()).questionAttempts).toEqual(raw);

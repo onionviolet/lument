@@ -29,6 +29,7 @@ import {
   type SheetQuestion,
   type StudySheet,
   type TranslationBox,
+  NOT_WRITTEN,
 } from "./study-sheet";
 
 export interface GuideRevision {
@@ -179,7 +180,7 @@ export interface GuideImport {
 export function importGuide(
   w: Workspace,
   sheet: StudySheet,
-  { now = Date.now(), courseId, review }: { now?: number; courseId?: string; review?: { name: string; text: string } } = {},
+  { now = Date.now(), courseId, review, readingId }: { now?: number; courseId?: string; review?: { name: string; text: string }; /** The reading in the library it was made from. */ readingId?: string } = {},
 ): GuideImport {
   const errs = guideSheetProblems(sheet);
   if (errs.length) throw new Error("Not a valid study guide: " + errs.slice(0, 4).join("; "));
@@ -187,7 +188,7 @@ export function importGuide(
   const guides = w.guides || [];
   const old = guides.find((g) => g.id === sheet.id);
   let sources = w.sources;
-  let sourceId = old?.sourceId;
+  let sourceId = old?.sourceId ?? (w.sources.some((s) => s.id === readingId) ? readingId : undefined);
   if (review) {
     sourceId = "guide-review:" + sheet.id;
     const rid = contentHash(review.text);
@@ -354,8 +355,9 @@ export function itemView(g: StudyGuide, revisionId: string, item: SheetQuestion,
     translation: item.translation,
     code: item.code,
     predict: item.predict,
-    steps: item.steps,
-    teach: item.teach,
+    // A guide made from plain text can have questions nobody wrote steps for.
+    steps: item.steps.filter((s) => s !== NOT_WRITTEN),
+    teach: item.teach === NOT_WRITTEN ? "" : item.teach,
     readings,
     ...(disputed ? {} : multi ? { reading } : {}),
   };

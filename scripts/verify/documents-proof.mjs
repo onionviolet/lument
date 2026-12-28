@@ -325,7 +325,7 @@ try {
     "Real DOCX extraction, Unicode, exact bytes and reload without invented pagination",
   );
   for (const [name, buffer, message] of [
-    ["Scanned.pdf", pdf([""]), "No readable PDF text"],
+    ["Scanned.pdf", pdf([""]), "This PDF is a scan"],
     ["Broken.pdf", Buffer.from("not a PDF"), "PDF"],
     ["Broken.docx", Buffer.from("not a zip"), ""],
     ["Empty.txt", Buffer.alloc(0), "empty"],

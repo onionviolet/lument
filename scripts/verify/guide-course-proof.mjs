@@ -126,7 +126,7 @@ try {
     await openSidebarPage(page, "Study guides");
     if (await page.getByRole("button", { name: "← All study guides" }).count()) await page.getByRole("button", { name: "← All study guides" }).click();
     await page.getByLabel("Guide file").setInputFiles(SHEET);
-    await page.locator(".guide-import select").selectOption("course-a");
+    await page.locator(".guide-import select").last().selectOption("course-a");
     await page.getByRole("button", { name: "Import study guide" }).click();
     const note = page.locator("section.study-guides p[role=status]").first();
     await expect(note).toContainText("already imported");

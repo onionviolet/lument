@@ -41,9 +41,9 @@ await proof("known-faults", Number(process.env.LUMEN_FAULTS_PORT || 5254), async
     await finish(page, 1); await settled(page); expect((await objects(page, "draft"))[0].body, "the second one is saved").toContain(blue.hash); await finish(page, 0); await settled(page); expect((await objects(page, "draft"))[0].body, "the second one stays").toContain(blue.hash);
   });
   await check("F12 saving one reviewed draft keeps another draft of the same collection", async (page) => {
-    const open = async (name, text) => { await questions(page); await page.getByLabel("Source-reviewed collection file").setInputFiles(file(name, text)); await page.getByRole("button", { name: "Save reviewed collection", exact: true }).waitFor(); await settled(page); };
+    const open = async (name, text) => { await questions(page); await page.getByLabel("Source-reviewed collection file").setInputFiles(file(name, text)); await page.getByRole("button", { name: "Save questions", exact: true }).waitFor(); await settled(page); };
     const one = await reviewed(page, "rev:one", "SYNTHETIC only in the first"), two = await reviewed(page, "rev:two", "SYNTHETIC only in the second"); await open("one.json", one); await page.getByRole("button", { name: "Leave draft", exact: true }).click(); await go(page, "#page=sets"); await delay(200); await open("two.json", two); expect((await objects(page, "draft")).length).toBe(2);
-    await page.getByRole("button", { name: "Save reviewed collection", exact: true }).click(); await settled(page); expect((await stored(page)).includes("SYNTHETIC only in the second")).toBe(true); expect((await stored(page)).includes("SYNTHETIC only in the first"), "the other draft's question is kept").toBe(true);
+    await page.getByRole("button", { name: "Save questions", exact: true }).click(); await settled(page); expect((await stored(page)).includes("SYNTHETIC only in the second")).toBe(true); expect((await stored(page)).includes("SYNTHETIC only in the first"), "the other draft's question is kept").toBe(true);
   });
   await check("F13 by hand: an answer given as autoplay turns the card is kept", async (page) => {
     await flashcards(page); await page.locator("button.flashcard").click(); await settled(page); const before = await answers(page); await page.clock.install(); await page.getByRole("button", { name: /Autoplay/ }).click();

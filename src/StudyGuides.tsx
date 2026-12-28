@@ -55,7 +55,7 @@ import {
   type StudyGuide,
 } from "./guide";
 import { profileWindows, type ProfileWindow } from "./exam-profile";
-import { PREDICT_MAX, checkKeyText, inline, refText, visualDocument, type FillTable, type StudySheet, type Visual } from "./study-sheet";
+import { PREDICT_MAX, checkKeyText, inline, lessonParts, refText, visualDocument, type FillTable, type StudySheet, type Visual } from "./study-sheet";
 import { draftQuestionFromGuideItem } from "./guide-question";
 import { ModelAnswerWidget } from "./ModelAnswerWidget";
 import { CodeBlock } from "./CodeBlock";
@@ -63,6 +63,8 @@ import { PatternTableWidget } from "./PatternTableWidget";
 import { PredictOutputWidget } from "./PredictOutputWidget";
 import { TranslationBoxWidget } from "./TranslationBoxWidget";
 import { StudySheetView, readSheetFile } from "./StudySheetView";
+import { GUIDE_EXAMPLE, GUIDE_PROMPT, guideFromText, guideSummary, wordsAsTyped } from "./guide-from-text";
+import { readSourceFile, type ImportedDocument } from "./documents";
 
 // Interactive study guides (SG1-SG3, SG5 for math). Explanation first: every
 // worked step can be read without attempting anything. "Try it first" only hides
@@ -107,6 +109,11 @@ export function StudyGuides({
   const pendingText = pending === 1 ? "Reading guide file…" : `Reading ${pending} guide files…`;
   const message = pending ? { text: result ? `${result.text} ${pendingText}` : pendingText, error: result?.error } : result;
   const [sheetFile, setSheetFile] = useState<File | null>(null);
+  const [readingId, setReadingId] = useState("");
+  const [pasted, setPasted] = useState("");
+  const [read, setRead] = useState<ImportedDocument>();
+  const reader = useRef<AbortController>(undefined);
+  const [copied, setCopied] = useState("");
   const [reviewFile, setReviewFile] = useState<File | null>(null);
   // Clear the submitted files at the start so a late import cannot clear the next selection.
   const [pickerKey, setPickerKey] = useState(0);
@@ -120,7 +127,32 @@ export function StudyGuides({
   // An import that failed stays named when another one finishes after it.
   const report = (text: string, error = false) => setMessage((last) => (last?.error ? { text: `${last.text} ${text}`, error: true } : { text, error }));
 
-  const runImport = () => holdsQuit(bringIn());
+  const runImport = () => (shared ? holdsQuit(bringIn()) : makeOne());
+  // An ordinary sheet: a file, a reading that is already here, or pasted words. It is read as it is picked, so the page
+  // can say what it found before anything is made.
+  const reading = w.sources.find((s) => s.id === readingId), now = reading?.revisions.find((r) => r.id === reading.current), shared = !!sheetFile && /\.json$/i.test(sheetFile.name);
+  const typed = useMemo(() => { const from = read ?? now; return from ? wordsAsTyped(from) : ""; }, [read, now]);
+  const plain = sheetFile && !shared ? { text: typed, name: sheetFile.name, title: read?.title } : reading ? { text: typed, name: reading.title, id: "reading-" + reading.id, title: reading.title } : pasted.trim() ? { text: pasted, name: "Pasted text" } : undefined;
+  const busy = !!sheetFile && !read;
+  const found = useMemo((): { sheet?: StudySheet; problem?: string } => {
+    if (!plain || busy) return {};
+    try { return { sheet: guideFromText(plain.text, plain) }; } catch (e) { return { problem: (e as Error).message }; }
+  }, [plain?.text, plain?.name, plain?.id, busy]);
+  function choose(from: { file?: File; reading?: string; text?: string }) {
+    reader.current?.abort(); const mine = reader.current = new AbortController(), file = from.file;
+    setSheetFile(file ?? null); setReadingId(from.reading ?? ""); setPasted(from.text ?? ""); setRead(undefined); setMessage(null);
+    if (!file) setPickerKey((k) => k + 1);
+    else if (!/\.json$/i.test(file.name)) readSourceFile(file, mine.signal, () => {}).then((r) => { if (!mine.signal.aborted) setRead(r); }, (e) => { if (!mine.signal.aborted) { choose({}); report(`${file.name}: ${(e as Error).message}`, true); } });
+  }
+  useEffect(() => () => reader.current?.abort(), []);
+  function makeOne() {
+    if (!found.sheet || !plain) return;
+    try {
+      const asText = /\.(md|markdown|txt)$/i.test(plain.name), imported = finishGuideImport(changeLatest, w, found.sheet, { courseId: courseId || undefined,
+        ...(reading ? { readingId: reading.id } : { review: { name: asText ? plain.name : plain.name + ".txt", text: plain.text } }) });
+      choose({}); report(imported.text); setOpenId(imported.guideId);
+    } catch (e) { report((e as Error).message, true); }
+  }
   async function bringIn() {
     if (!sheetFile) return;
     setPending((count) => count + 1);
@@ -173,41 +205,77 @@ export function StudyGuides({
   return (
     <section className="study-guides" aria-labelledby="guides-title">
       <h1 id="guides-title">Study guides</h1>
-      <p className="muted">Import a study sheet to read worked steps one at a time, check your answers and keep your attempts.</p>
+      <p className="muted">Go through questions one at a time: the worked steps, your own answer, then the check.</p>
       {message && (
         <p role={message.error ? "alert" : "status"} className={message.error ? "error" : "notice"}>
           {message.text}
         </p>
       )}
+      {guides.length ? (
+        <>
+          {loose.length > 0 && <>
+            <h2>Guides in no course</h2>
+            <ul className="guide-list" aria-label="Your study guides">{loose.map(row)}</ul>
+          </>}
+          {inCourses.length > 0 && <>
+            <h2>Guides in your courses</h2>
+            <p className="muted small">Each opens on its course's Guide tab.</p>
+            <ul className="guide-list" aria-label="Study guides in courses">{inCourses.map(row)}</ul>
+          </>}
+        </>
+      ) : <p className="muted">No study guides yet.</p>}
       <div className="panel guide-import">
-        <h2>Import a study guide</h2>
+        <h2>Make a guide</h2>
+        <p className="muted small">Start from a review sheet or problem set with numbered questions. Worked steps and answers come along if they are written there. Lumen adds none of its own.</p>
         <div className="guide-import-fields">
           <label>
-            Guide file (.sheet.json)
-            <input key={"sheet" + pickerKey} type="file" accept=".json,application/json" aria-label="Guide file" onChange={(e) => { setSheetFile(e.target.files?.[0] ?? null); setMessage(null); }} />
+            A file
+            <input key={"sheet" + pickerKey} type="file" accept=".pdf,.docx,.md,.markdown,.txt,.json" aria-label="Guide file" onChange={(e) => choose({ file: e.target.files?.[0] })} />
+            <small className="muted">PDF, Word, text, or a guide someone shared</small>
           </label>
+          {w.sources.length > 0 && <label>
+            Or a reading in your Library
+            <select value={readingId} onChange={(e) => choose({ reading: e.target.value })}>
+              <option value="">Choose a reading</option>
+              {[...w.sources].sort((a, b) => a.title.localeCompare(b.title)).map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}
+            </select>
+          </label>}
+          <label className="guide-paste">
+            Or paste it
+            <textarea rows={4} value={pasted} placeholder={"1. What is a derivative?\n   Answer: the slope of the tangent line"} onChange={(e) => (sheetFile || readingId ? choose({ text: e.target.value }) : setPasted(e.target.value))} />
+          </label>
+          {w.courses.length > 0 && <label>
+            Course
+            <select value={courseId} onChange={(e) => setCourseId(e.target.value)}>
+              <option value="">No course</option>
+              {w.courses.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
+            </select>
+          </label>}
+        </div>
+        {plain && <p role="status">{busy ? "Reading the file…" : found.problem ?? `Found ${guideSummary(found.sheet!)}.`}</p>}
+        <div className="row wrap">
+          <button className="primary" disabled={shared ? false : !found.sheet} onClick={runImport}>
+            {shared ? "Import study guide" : "Make study guide"}
+          </button>
+        </div>
+        <details>
+          <summary>No sheet yet? Let an AI write one</summary>
+          <p>Copy the instructions, give them to the AI you use together with your notes, and paste what comes back above. Read it before you trust it: an AI can get an answer wrong.</p>
+          <div className="row wrap">
+            <button onClick={async () => { try { await navigator.clipboard.writeText(GUIDE_PROMPT); setCopied("Copied."); } catch { setCopied("Couldn't copy. The shape is shown below."); } }}>Copy instructions for an AI</button>
+            {copied && <span className="small" role="status">{copied}</span>}
+          </div>
+          <p className="muted small">This is the shape it will use, and you can write one by hand the same way:</p>
+          <pre className="context-preview" tabIndex={0}>{GUIDE_EXAMPLE}</pre>
+        </details>
+        <details>
+          <summary>Add the original sheet to a shared guide</summary>
           <label>
             Original review, optional (.md or .txt)
             <input key={"review" + pickerKey} type="file" accept=".md,.markdown,.txt,text/plain,text/markdown" aria-label="Original review file" onChange={(e) => { setReviewFile(e.target.files?.[0] ?? null); setMessage(null); }} />
           </label>
-          {w.courses.length > 0 && (
-            <label>
-              Course
-              <select value={courseId} onChange={(e) => setCourseId(e.target.value)}>
-                <option value="">No course</option>
-                {w.courses.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.title}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-        </div>
-        <p className="muted small">The original review stays on this device as a source. Importing the same guide again adds nothing; a changed guide becomes a new revision.</p>
-        <button className="primary" disabled={!sheetFile} onClick={runImport}>
-          Import study guide
-        </button>
+          <p className="muted small">It is kept on this device as a source. Importing the same guide again adds nothing; a changed guide becomes a new revision.</p>
+        </details>
       </div>
       <details className="panel">
         <summary>Preview a study sheet without importing</summary>
@@ -231,23 +299,6 @@ export function StudyGuides({
         {previewError && <p className="error" role="alert">{previewError}</p>}
         {preview && <StudySheetView sheet={preview} />}
       </details>
-      {guides.length ? (
-        <>
-          {loose.length > 0 && <>
-            <h2>Guides in no course</h2>
-            <ul className="guide-list" aria-label="Your study guides">{loose.map(row)}</ul>
-          </>}
-          {inCourses.length > 0 && <>
-            <h2>Guides in your courses</h2>
-            <p className="muted small">Each opens on its course's Guide tab.</p>
-            <ul className="guide-list" aria-label="Study guides in courses">{inCourses.map(row)}</ul>
-          </>}
-        </>
-      ) : (
-        <p className="muted">
-          No study guides yet. A study sheet is a worked review saved as a .sheet.json file: each question comes with its steps and an answer you can check. To get one, ask your AI assistant to turn a review or practice set into a study sheet and save the file, then import it above.
-        </p>
-      )}
     </section>
   );
 }
@@ -440,7 +491,7 @@ function GuideView({
             if (!qs.length) return null;
             const sec = sectionStanding(sheet.questions.filter((q) => q.style === st.id).map((q) => standing.get(q.id)!));
             const ids = sheet.questions.filter((q) => q.style === st.id).map((q) => q.id);
-            const heading = `Style ${st.number ?? i + 1}: ${st.name}`;
+            const heading = lessonParts(st.lesson).length > 1 ? `Style ${st.number ?? i + 1}: ${st.name}` : st.name;
             const collapsed = !weakOnly && !block && sec.settled && !shown.includes(st.id) && !touched(ids);
             if (collapsed)
               return (
@@ -459,14 +510,14 @@ function GuideView({
             return (
               <section key={st.id} className="guide-style" aria-label={st.name}>
                 <h2>{heading}</h2>
-                <details className="guide-lesson" open>
+                {lessonParts(st.lesson).length > 0 && <details className="guide-lesson" open>
                   <summary>Lesson</summary>
-                  {(["idea", "spot", "move", "why", "trap"] as const).map((k) => (
-                    <p key={k}>
-                      <strong>{{ idea: "The idea.", spot: "Spot it.", move: "The move.", why: "Why it works.", trap: "Trap." }[k]}</strong> <Html text={st.lesson[k]} />
+                  {lessonParts(st.lesson).map(([name, text]) => (
+                    <p key={name}>
+                      <strong>{name}</strong> <Html text={text} />
                     </p>
                   ))}
-                </details>
+                </details>}
                 {qs.map((q) => (
                   <GuideItem
                     key={q.id}
@@ -642,7 +693,7 @@ function GuideItem({
   const [result, setResult] = useState<{ correct: boolean; text: string } | null>(null);
   const [drafted, setDrafted] = useState(false);
   const revealed = Math.min(progress.revealed[view.key] ?? 0, view.steps.length);
-  const hidden = progress.tryFirst && revealed === 0 && attempts.length === 0;
+  const hidden = progress.tryFirst && view.steps.length > 0 && revealed === 0 && attempts.length === 0;
   const learnerCollected = policy.collected.includes(`${guide.id}/${q.id}`);
   const reveal = (n: number) => change(saveProgress(w, guide, (p) => ({ revealed: { ...p.revealed, [view.key]: n } })));
   const setCollected = (on: boolean) =>
@@ -661,7 +712,7 @@ function GuideItem({
       <header className="guide-item-head" id={`guide-q-${q.id}`}>
         <span className="badge">{q.id}</span>
         {mark && <span className="guide-chip guide-mark">{mark === "new" ? "New in this revision" : "Changed in this revision"}</span>}
-        {q.ref ? <span className="guide-ref">Source {refText(q.ref)}</span> : <span className="guide-ref draft">Draft: no source location</span>}
+        {q.ref ? refText(q.ref) !== q.id.replace(/^Q/, "") && <span className="guide-ref">Source {refText(q.ref)}</span> : <span className="guide-ref draft">Draft: no source location</span>}
         {view.status === "collected" && <span className="guide-chip">Collected work</span>}
         {view.status === "disputed" && <span className="guide-chip">Disputed</span>}
         {q.flag && view.status !== "disputed" && <span className="guide-chip">{q.flag}</span>}
@@ -851,7 +902,7 @@ function GuideItem({
                 {revealed < view.steps.length ? (
                   <div className="row wrap">
                     <button onClick={() => reveal(revealed + 1)}>
-                      Show step {revealed + 1} of {view.steps.length}
+                      {view.steps.length === 1 && view.steps[0].startsWith("Answer: ") ? "Show the answer" : `Show step ${revealed + 1} of ${view.steps.length}`}
                     </button>
                     {view.steps.length - revealed > 1 && (
                       <button className="quiet" onClick={() => reveal(view.steps.length)}>
@@ -871,7 +922,8 @@ function GuideItem({
                       </ul>
                     )}
                     {view.check && <p className="small">Key: {checkKeyText(view.check)}</p>}
-                    <Html as="p" className="guide-teach" text={"**Teach:** " + view.teach} />
+                    {!view.steps.length && <p className="muted small">No worked steps were written for this one.</p>}
+                    {view.teach && <Html as="p" className="guide-teach" text={"**Teach:** " + view.teach} />}
                     {!view.check && !view.table && !view.modelAnswer && !view.translation && !view.predict && (
                       <div className="row wrap">
                         <span className="small">Mark yourself:</span>

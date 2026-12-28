@@ -42,14 +42,14 @@ const go = (page, hash) => page.evaluate((h) => { location.hash = h; }, hash);
 const samples = (page) => page.evaluate(async () => { const { load } = await import("/src/db.ts"), w = await load(), t = "Claims, evidence and interpretation", by = (all) => all.find((x) => x.title === t); return { title: t, c: by(w.courses).id, s: by(w.sources).id, set: by(w.sets).id }; });
 const library = async (page) => (await saved(page), page.evaluate(async () => { const { load } = await import("/src/db.ts"), w = await load(); return { notes: w.notes, boards: w.boards ?? [], hidden: (w.questionCollections ?? []).filter((c) => c.id.startsWith("reading:")).flatMap((c) => c.items), sources: w.sources.map((s) => ({ id: s.id, title: s.title })) }; }));
 /** Picks words the way a person does: press, drag, let go. */
-async function drag(page, inside, words) {
+async function drag(page, inside, words, noted = true) {
   await expect(page.locator(inside)).toBeVisible();
   const at = await page.evaluate(([inside, words]) => {
     const walk = document.createTreeWalker(document.querySelector(inside), NodeFilter.SHOW_TEXT); let n;
     while ((n = walk.nextNode())) { const i = n.data.indexOf(words); if (i < 0) continue; n.parentElement.scrollIntoView({ block: "center" }); const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + words.length); const all = [...r.getClientRects()], a = all[0], b = all.at(-1); return [a.left + 1, a.top + a.height / 2, b.right - 1, b.top + b.height / 2]; }
   }, [inside, words]);
   if (!at) throw new Error(`“${words}” is not on the page`);
-  await page.mouse.move(at[0], at[1]); await page.mouse.down(); await page.mouse.move(at[2], at[3], { steps: 6 }); await expect(box(page)).toHaveCount(0).catch(async (e) => { await page.screenshot({ path: `${OUT}/drag.png` }); throw e; }); await page.mouse.up(); await expect(box(page)).toBeVisible();
+  await page.mouse.move(at[0], at[1]); await page.mouse.down(); await page.mouse.move(at[2], at[3], { steps: 6 }); await expect(box(page)).toHaveCount(0).catch(async (e) => { await page.screenshot({ path: `${OUT}/drag.png` }); throw e; }); await page.mouse.up(); if (noted) await expect(box(page)).toBeVisible();
 }
 const box = (page) => page.getByRole("dialog", { name: "Write about these words" });
 const marked = (page, name) => page.evaluate((name) => [...(CSS.highlights.get(name) ?? [])].map((r) => r.toString()), name);
@@ -229,6 +229,32 @@ const parts = {
     // In the options the way can be changed without going back. A test always shows them first.
     await page.getByRole("button", { name: "Options", exact: true }).click(); await page.getByLabel("Way to practice").selectOption("Write"); await expect(page.getByRole("button", { name: "Start write" })).toBeVisible();
     await go(page, set); await page.locator(".mode-grid button").filter({ hasText: "Test" }).click(); await expect(page.getByRole("button", { name: "Start test" })).toBeVisible(); await done();
+  },
+  async guide() {
+    // A guide comes from the sheet a class hands out: a PDF, a reading, or words pasted in. Nothing is made up and nothing to hand in is solved.
+    const { review } = await madePdfs(), { page, done } = await open(), found = page.locator(".guide-import > [role=status]"), make = page.getByRole("button", { name: "Make study guide" });
+    await go(page, "#page=guides"); await expect(make).toBeDisabled(); await page.screenshot({ path: `${OUT}/guide-empty.png`, fullPage: true });
+    await page.getByLabel("Or paste it").fill("Whales are large."); await expect(found).toContainText("No numbered questions found"); await expect(make).toBeDisabled();
+    await page.getByLabel("Guide file").setInputFiles({ name: "review.pdf", mimeType: "application/pdf", buffer: Buffer.from(review) });
+    await expect(found).toHaveText("Found 4 questions in 2 parts, 3 with an answer to check, none with worked steps, 1 to hand in, left unsolved."); await expect(page.getByLabel("Or paste it")).toHaveValue(""); await page.screenshot({ path: `${OUT}/guide-found.png`, fullPage: true });
+    await make.click(); await expect(page.getByRole("heading", { name: "Harbor Math Review", level: 1 })).toBeVisible(); const q3 = page.locator("#guide-item-Q3"), q4 = page.locator("#guide-item-Q4");
+    await q3.getByRole("textbox").first().fill("Prime"); await q3.getByRole("button", { name: /^Check/ }).click(); await expect(q3).toContainText("Correct, by the printed key"); await expect(q4).toContainText("Lumen does not solve, key or check it"); await expect(page.locator("main")).not.toContainText("Not written yet");
+    await page.screenshot({ path: `${OUT}/guide-open.png`, fullPage: true }); await expect(page.locator("main")).toContainText("Part A: Remainders");
+    // From a reading, and back again with nothing doubled.
+    await go(page, "#page=guides"); await page.getByLabel("Or paste it").fill("# Two\n1. One and one?\nAnswer: 2\n2. What color is snow?\n- Light hits it\n- All of it comes back\nAnswer: white"); await expect(found).toContainText("Found 2 questions, 2 with an answer to check, 1 with worked steps");
+    await make.click(); await page.getByRole("button", { name: /Show step 1 of 2/ }).click(); await expect(page.locator("#guide-item-Q2")).toContainText("Light hits it"); await saved(page);
+    const kept = await page.evaluate(async () => { const { load } = await import("/src/db.ts"); return (await load()).guides.map((g) => [g.title, g.revisions.length]); }); expect(kept).toEqual([["Harbor Math Review", 1], ["Two", 1]]);
+    await go(page, "#page=guides"); await page.getByText("No sheet yet? Let an AI write one").click(); await expect(page.locator(".guide-import pre")).toContainText("Answer: 4"); await expect(page.getByLabel("Your study guides").getByRole("button")).toHaveCount(2); await page.screenshot({ path: `${OUT}/guide-list.png`, fullPage: true });
+    const bad = await new AxeBuilder({ page }).include("main").analyze(); expect(bad.violations.map((v) => v.id + " " + v.nodes[0].html.slice(0, 200))).toEqual([]); await done();
+  },
+  async questions() {
+    // Questions start from words picked in the reading itself. No internal ID, and no version menu when there is one version.
+    const { page, done } = await open(), it = await samples(page); await go(page, "#page=questions"); await page.getByLabel("Source", { exact: true }).selectOption(it.s); await expect(page.getByLabel("Source revision")).toHaveCount(0);
+    await page.getByRole("button", { name: "Write questions" }).click(); await expect(page.getByRole("alert")).toContainText("Pick the words your questions are about first");
+    await drag(page, ".passage-picker pre", "strangers to meet", false); await expect(page.getByLabel("Exact source passage")).toHaveValue("strangers to meet"); await page.screenshot({ path: `${OUT}/questions-picked.png`, fullPage: true });
+    const bad = await new AxeBuilder({ page }).include("main").analyze(); expect(bad.violations.map((v) => v.id + " " + v.nodes[0].html.slice(0, 200))).toEqual([]);
+    await page.getByRole("button", { name: "Write questions" }).click(); await expect(page.getByLabel("Exact source passage")).toHaveValue("strangers to meet"); await expect(page.getByRole("button", { name: "Save questions" })).toBeVisible(); await page.screenshot({ path: `${OUT}/questions-draft.png`, fullPage: true });
+    await page.getByRole("button", { name: "Leave draft" }).click(); await expect(page.getByText("Manage unfinished drafts (1)")).toBeVisible(); await expect(page.locator("main")).not.toContainText(it.s); await done();
   },
   async marks() {
     // Words on a reading are marked the way a board does it, and the reading opens on a board with what was written.

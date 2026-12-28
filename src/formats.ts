@@ -262,7 +262,7 @@ const noPick = () => undefined;
 const noKey = () => [] as string[];
 const KEYS = "Keys: 1–9 choose";
 const CHOICE_HINT =
-  "Choose the deliberate key below. Multiple response requires the exact selected set, with no partial credit. Option IDs follow their text when reordered.";
+  "Mark what is right. In a multiple response every right option has to be picked, and nothing else.";
 const choice = {
   family: "choice" as const,
   rule: "exact-set-v1" as const,

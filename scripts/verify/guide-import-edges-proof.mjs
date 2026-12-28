@@ -48,7 +48,7 @@ try {
 
     const guideInput = page.getByLabel("Guide file");
     const reviewInput = page.getByLabel("Original review file");
-    const button = page.getByRole("button", { name: "Import study guide" });
+    const button = page.getByRole("button", { name: /^(Import|Make) study guide$/ });
     const alert = page.locator("section.study-guides p[role=alert]");
     const status = page.locator("section.study-guides p[role=status]");
     const empty = page.locator("section.study-guides > p.muted").last();
@@ -66,8 +66,8 @@ try {
 
     // 1. The empty state says what a study sheet is and how to get one, with no internal tool names.
     await noGuides();
-    await expect(empty).toContainText("study sheet is a worked review");
-    await expect(empty).toContainText("ask your AI assistant");
+    await expect(page.locator(".guide-import")).toContainText("review sheet or problem set with numbered questions");
+    await expect(page.locator(".guide-import summary").first()).toHaveText("No sheet yet? Let an AI write one");
     const emptyText = await empty.innerText();
     assert.ok(!/studio|examples folder|MCP|render_|queue_/i.test(emptyText), "empty state names an internal tool: " + emptyText);
     await expect(button).toBeDisabled();
@@ -76,7 +76,7 @@ try {
 
     // 2. Invalid JSON.
     await tryFile(invalidJson);
-    await expect(alert).toHaveText("That guide file is not valid JSON.");
+    await expect(alert).toContainText("That guide file is not valid JSON.");
     await expect(button).toBeDisabled();
     await expect(guideInput).toHaveValue("");
     await noGuides();
@@ -106,7 +106,7 @@ try {
 
     // 6. A file over 5 MB.
     await tryFile(oversize);
-    await expect(alert).toHaveText("huge.sheet.json is larger than 5 MB.");
+    await expect(alert).toContainText("huge.sheet.json is larger than 5 MB.");
     await expect(button).toBeDisabled();
     await noGuides();
     await shot("4-oversize");
@@ -117,7 +117,7 @@ try {
     await reviewInput.setInputFiles(bigReview);
     await expect(alert).toHaveCount(0);
     await button.click();
-    await expect(alert).toHaveText("huge-review.md is larger than 2 MB.");
+    await expect(alert).toContainText("huge-review.md is larger than 2 MB.");
     await expect(reviewInput).toHaveValue("");
     await noGuides();
     pass(`${tag}: an oversize review file refuses the import and nothing is added`);
@@ -126,7 +126,7 @@ try {
     await tryFile(SHEET);
     await expect(page.getByRole("heading", { name: "Unit 4 review, worked and checkable" }).first()).toBeVisible();
     await page.getByRole("button", { name: "← All study guides" }).click();
-    await expect(page.getByRole("button", { name: /Unit 4 review/ })).toHaveCount(1);
+    await expect(page.locator(".guide-list").getByRole("button", { name: /Unit 4 review/ })).toHaveCount(1);
     await expect(guideInput).toHaveValue("");
     await expect(button).toBeDisabled();
     pass(`${tag}: after a good import the picker is empty and the button is off`);
@@ -142,7 +142,7 @@ try {
     await button.click();
     await expect(page.getByRole("heading", { name: "Unit 4 review, worked and checkable" }).first()).toBeVisible();
     await page.getByRole("button", { name: "← All study guides" }).click();
-    await expect(page.getByRole("button", { name: /Unit 4 review/ })).toHaveCount(1);
+    await expect(page.locator(".guide-list").getByRole("button", { name: /Unit 4 review/ })).toHaveCount(1);
     await shot("5-after-reimport");
     pass(`${tag}: the same file can be picked and imported again; still one guide`);
 
@@ -150,9 +150,9 @@ try {
     await tryFile(wrongSchema);
     await expect(alert).toContainText("Not a valid study guide:");
     await tryFile(invalidJson);
-    await expect(alert).toHaveText("That guide file is not valid JSON.");
-    await expect(page.getByRole("button", { name: /Unit 4 review/ })).toHaveCount(1);
-    await expect(page.getByRole("button", { name: /Unit 4 review/ })).toContainText("revision 1");
+    await expect(alert).toContainText("That guide file is not valid JSON.");
+    await expect(page.locator(".guide-list").getByRole("button", { name: /Unit 4 review/ })).toHaveCount(1);
+    await expect(page.locator(".guide-list").getByRole("button", { name: /Unit 4 review/ })).toContainText("revision 1");
     pass(`${tag}: bad files next to an existing guide leave it at one guide, revision 1`);
   }
   assert.deepEqual(errors, [], "page errors: " + errors.join("; "));

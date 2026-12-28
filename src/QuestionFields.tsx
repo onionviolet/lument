@@ -16,6 +16,7 @@ import { FORMATS, UNIT_CONVERSION, compatibleUnits } from "./formats";
 import CustomEditor from "./FormatEditors";
 import { storeMedia } from "./db";
 import { MediaImage } from "./ui";
+import { Folded } from "./Folded";
 export type EditableQuestion = Pick<
   ChoiceItem,
   "prompt" | "format" | "options" | "key" | "rule" | "explanation" | "hints"
@@ -60,84 +61,7 @@ export default function QuestionFields({
         Repair the draft JSON shape before using this editor.
       </p>
     );
-  return (
-    <div className="question-fields">
-      <label>
-        Question prompt
-        <textarea
-          aria-label="Question prompt"
-          value={q.prompt}
-          onChange={(e) => edit({ ...q, prompt: e.target.value })}
-        />
-      </label>
-      {calculatorPermissionEditable ? <>
-        <label>
-          Calculator allowed
-          <select
-            aria-label="Calculator allowed"
-            value={q.calculator ?? ""}
-            onChange={(e) => edit({ ...q, calculator: (e.target.value || undefined) as ChoiceItem["calculator"] })}
-          >
-            <option value="">None</option>
-            <option value="basic">Basic</option>
-            <option value="scientific">Scientific</option>
-            <option value="graphing">Graphing</option>
-          </select>
-        </label>
-        <p className="muted small">Enables the calculator during practice and tests for this question.</p>
-      </> : <p className="muted small">Enable calculator permission in the saved collection editor after accepting this draft.</p>}
-      <fieldset className="panel question-case">
-        <legend>Shared case (optional)</legend>
-        <p className="muted small">
-          Questions with the same case name show the same text above their own
-          question and run next to each other.
-        </p>
-        <label>
-          Case name
-          <input
-            list={"case-names-" + q.options[0]?.id}
-            aria-label="Case name"
-            value={q.case?.id ?? ""}
-            onChange={(e) => {
-              const name = e.target.value;
-              const known = cases.find((c) => c.id === name);
-              const text = q.case?.text || known?.text || "";
-              edit({
-                ...q,
-                case: name || text ? { id: name, text } : undefined,
-              });
-            }}
-          />
-          <datalist id={"case-names-" + q.options[0]?.id}>
-            {[...new Set(cases.map((c) => c.id))].map((c) => (
-              <option key={c} value={c} />
-            ))}
-          </datalist>
-        </label>
-        {q.case && (
-          <>
-            <label>
-              Case text
-              <textarea
-                aria-label="Case text"
-                value={q.case.text}
-                onChange={(e) =>
-                  edit({
-                    ...q,
-                    case:
-                      q.case!.id || e.target.value
-                        ? { id: q.case!.id, text: e.target.value }
-                        : undefined,
-                  })
-                }
-              />
-            </label>
-            <button onClick={() => edit({ ...q, case: undefined })}>
-              Remove case
-            </button>
-          </>
-        )}
-      </fieldset>
+  const picture = (
       <fieldset className="panel question-image">
         <legend>{q.format === "hotspot" ? "Image (required)" : "Image (optional)"}</legend>
         {!pictures ? <p className="muted small">Add an image in the saved collection editor after accepting this draft.</p> : <label>
@@ -205,6 +129,17 @@ export default function QuestionFields({
           </>
         )}
       </fieldset>
+  );
+  return (
+    <div className="question-fields">
+      <label>
+        Question prompt
+        <textarea
+          aria-label="Question prompt"
+          value={q.prompt}
+          onChange={(e) => edit({ ...q, prompt: e.target.value })}
+        />
+      </label>
       <label>
         Question format
         <select
@@ -266,6 +201,7 @@ export default function QuestionFields({
       <p className="muted small">
         {spec.editorHint}
       </p>
+      {q.format === "hotspot" && picture}
       {spec.editor === "table" && nouns &&
         q.rows?.map((r, ri) => (
           <fieldset className="panel" key={r.id}>
@@ -513,13 +449,13 @@ export default function QuestionFields({
                     })
                   }
                 />
-                Key option {i + 1}
+                Option {i + 1} is correct
               </label>
             )}
             <label>
-              Option rationale {i + 1}
-              {(q.format === "single-choice" || q.format === "multiple-response") && <span className="muted small">{q.key.includes(o.id) ? "Explain why the cited passage supports this option." : "Explain why this option does not fit the cited passage."}</span>}
+              {q.format !== "single-choice" && q.format !== "multiple-response" ? `Option rationale ${i + 1}` : <span className="muted small">{q.key.includes(o.id) ? "Explain why the cited passage supports this option." : "Explain why this option does not fit the cited passage."}</span>}
               <textarea
+                rows={2}
                 aria-label={`Option rationale ${i + 1}`}
                 value={o.rationale}
                 onChange={(e) =>
@@ -534,6 +470,7 @@ export default function QuestionFields({
             </label>
             <div className="row wrap">
               <button
+                className="quiet"
                 disabled={i === 0}
                 onClick={() => {
                   const options = [...q.options];
@@ -544,6 +481,7 @@ export default function QuestionFields({
                 Move option {i + 1} up
               </button>
               <button
+                className="quiet"
                 disabled={q.options.length <= 2}
                 onClick={() =>
                   edit({
@@ -581,19 +519,90 @@ export default function QuestionFields({
           onChange={(e) => edit({ ...q, explanation: e.target.value })}
         />
       </label>
-      <label>
-        Hints (one per line)
-        <textarea
-          aria-label="Hints (one per line)"
-          value={q.hints.join("\n")}
-          onChange={(e) =>
-            edit({
-              ...q,
-              hints: e.target.value ? e.target.value.split("\n") : [],
-            })
-          }
-        />
-      </label>
+      <Folded className="question-extras" summary="Hints, picture, calculator, shared case" start={!!(q.hints.length || q.image || q.calculator || q.case)}>
+        <label>
+          Hints (one per line)
+          <textarea
+            aria-label="Hints (one per line)"
+            value={q.hints.join("\n")}
+            onChange={(e) =>
+              edit({
+                ...q,
+                hints: e.target.value ? e.target.value.split("\n") : [],
+              })
+            }
+          />
+        </label>
+        {q.format !== "hotspot" && picture}
+        {calculatorPermissionEditable ? <>
+          <label>
+            Calculator allowed
+            <select
+              aria-label="Calculator allowed"
+              value={q.calculator ?? ""}
+              onChange={(e) => edit({ ...q, calculator: (e.target.value || undefined) as ChoiceItem["calculator"] })}
+            >
+              <option value="">None</option>
+              <option value="basic">Basic</option>
+              <option value="scientific">Scientific</option>
+              <option value="graphing">Graphing</option>
+            </select>
+          </label>
+          <p className="muted small">Enables the calculator during practice and tests for this question.</p>
+        </> : <p className="muted small">Enable calculator permission in the saved collection editor after accepting this draft.</p>}
+        <fieldset className="panel question-case">
+          <legend>Shared case (optional)</legend>
+          <p className="muted small">
+            Questions with the same case name show the same text above their own
+            question and run next to each other.
+          </p>
+          <label>
+            Case name
+            <input
+              list={"case-names-" + q.options[0]?.id}
+              aria-label="Case name"
+              value={q.case?.id ?? ""}
+              onChange={(e) => {
+                const name = e.target.value;
+                const known = cases.find((c) => c.id === name);
+                const text = q.case?.text || known?.text || "";
+                edit({
+                  ...q,
+                  case: name || text ? { id: name, text } : undefined,
+                });
+              }}
+            />
+            <datalist id={"case-names-" + q.options[0]?.id}>
+              {[...new Set(cases.map((c) => c.id))].map((c) => (
+                <option key={c} value={c} />
+              ))}
+            </datalist>
+          </label>
+          {q.case && (
+            <>
+              <label>
+                Case text
+                <textarea
+                  aria-label="Case text"
+                  value={q.case.text}
+                  onChange={(e) =>
+                    edit({
+                      ...q,
+                      case:
+                        q.case!.id || e.target.value
+                          ? { id: q.case!.id, text: e.target.value }
+                          : undefined,
+                    })
+                  }
+                />
+              </label>
+              <button onClick={() => edit({ ...q, case: undefined })}>
+                Remove case
+              </button>
+            </>
+          )}
+        </fieldset>
+      </Folded>
       <AuthorChoiceFeedback q={q} />
     </div>
   );

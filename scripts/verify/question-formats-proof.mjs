@@ -134,6 +134,7 @@ try {
     await page.getByRole("button", { name: "Add question", exact: true }).click();
     const item = page.locator("article.panel").filter({ has: page.getByLabel("Question prompt") }).last();
     await item.getByLabel("Question prompt").fill(prompt);
+    await item.locator(".question-extras > summary").click();
     return item;
   }
   const spot = await question("hotspot", "Select the center of the synthetic image.");
@@ -179,7 +180,7 @@ try {
   const written = await question("short-answer", "Explain why identity matrices are useful.");
   await written.getByLabel("Rubric point 1").fill("Says they leave the input unchanged.");
   await written.getByLabel("Explanation", { exact: true }).fill("The unique model answer leaves the input unchanged.");
-  await page.getByRole("button", { name: "Save reviewed collection", exact: true }).click();
+  await page.getByRole("button", { name: "Save questions", exact: true }).click();
   await expect(page.getByRole("button", { name: "Edit questions and keys" })).toBeVisible();
   console.log("PASS authored all six question variants");
 

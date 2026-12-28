@@ -7,8 +7,8 @@ import { PNG, addSource, check, draft, editTitle, firstSet, held, holdMedia, med
 
 const png = { name: "p.png", mimeType: "image/png", buffer: Buffer.from(PNG, "base64") };
 const objects = (page, prefix) => page.evaluate(async (p) => { const wait = (r) => new Promise((ok) => { r.onsuccess = () => ok(r.result); }), d = await wait(indexedDB.open("lumen-learning-v2")), s = d.transaction("objects").objectStore("objects"), [k, v] = await Promise.all([wait(s.getAllKeys()), wait(s.getAll())]); d.close(); return v.filter((_, i) => k[i].startsWith(p + ":")); }, prefix);
-const openReviewed = async (page) => { const text = await reviewed(page); await questions(page); await page.getByLabel("Source-reviewed collection file").setInputFiles({ name: "rev.json", mimeType: "application/json", buffer: Buffer.from(text) }); await page.getByRole("button", { name: "Save reviewed collection", exact: true }).waitFor(); await settled(page); };
-const save = (page) => page.getByRole("button", { name: "Save reviewed collection", exact: true });
+const openReviewed = async (page) => { const text = await reviewed(page); await questions(page); await page.getByLabel("Source-reviewed collection file").setInputFiles({ name: "rev.json", mimeType: "application/json", buffer: Buffer.from(text) }); await page.getByRole("button", { name: "Save questions", exact: true }).waitFor(); await settled(page); };
+const save = (page) => page.getByRole("button", { name: "Save questions", exact: true });
 
 await proof("late-work", Number(process.env.LUMEN_LATE_PORT || 5260), async () => {
   await check("a card waiting for its picture survives an import into the same set", async (page) => {

@@ -14,6 +14,13 @@ import { snapshotScript } from "./workspace-snapshot.mjs";
 const OUT = process.env.LUMEN_PROOF_OUT || "work/proof-output";
 const SHEET = "studio/examples/number-theory-review.sheet.json";
 const REVIEW = "studio/examples/number-theory-review.md";
+/** A place opens where it was left, so the course may be open already. */
+async function openGuideTab(page) {
+  await openSidebarPage(page, "Courses"); await page.waitForTimeout(400);
+  const card = page.locator(".course-card").filter({ hasText: "SYNTHETIC number theory" }), tab = page.locator(".beside").getByRole("button", { name: "Guide", exact: true });
+  if (!await tab.count()) await card.click();
+  await tab.click();
+}
 const PASSAGE = "Find the remainder when 17² is divided by 5.";
 await mkdir(OUT, { recursive: true });
 let server;
@@ -67,15 +74,13 @@ try {
   await openSidebarPage(page, "Study guides");
   await page.getByLabel("Guide file").setInputFiles(SHEET);
   await page.getByLabel("Original review file").setInputFiles(REVIEW);
-  await page.locator(".study-guides select").selectOption({ label: "SYNTHETIC number theory" });
+  await page.locator(".guide-import select").last().selectOption({ label: "SYNTHETIC number theory" });
   await page.getByRole("button", { name: "Import study guide" }).click();
   await expect(page.locator(".study-guides > p[role=status]")).toContainText('Imported "Unit 4 review');
   await saved(page);
   ok("created a course and imported the synthetic guide and review into it");
   // 2. Course Guide tab: draft a question from Q1.
-  await openSidebarPage(page, "Courses");
-  await page.locator(".course-card").filter({ hasText: "SYNTHETIC number theory" }).click();
-  await page.locator(".course-tabs").getByRole("button", { name: "Guide", exact: true }).click();
+  await openGuideTab(page);
   const q1 = page.locator("#guide-item-Q1");
   await expect(q1).toBeVisible();
   await q1.getByRole("button", { name: "Draft a question from Q1" }).click();
@@ -86,13 +91,13 @@ try {
   // 3. Make questions: open the unfinished draft.
   await openSidebarPage(page, "Make questions");
   await page.getByRole("button", { name: /^Review Unit 4 review.*Q1/ }).click();
-  await expect(page.getByRole("heading", { name: "Author a collection" })).toBeVisible();
-  const item = page.locator("article.panel").filter({ has: page.getByRole("heading", { name: /^Item 1/ }) });
+  await expect(page.getByRole("heading", { name: "New questions" })).toBeVisible();
+  const item = page.locator("article.panel").filter({ has: page.getByRole("heading", { name: /^Question 1/ }) });
   await expect(item.getByRole("heading", { name: /draft$/ })).toBeVisible();
   await expect(item.getByLabel("Question prompt")).toHaveValue(PASSAGE);
   await item.getByLabel("Option text 1").fill("2");
   await item.getByLabel("Option text 2").fill("4");
-  await item.getByLabel("Key option 2").check();
+  await item.getByLabel("Option 2 is correct").check();
   await item.getByLabel("Option rationale 1").fill("17 leaves 2, but the square 289 leaves 4, not 2.");
   await item.getByLabel("Option rationale 2").fill("289 = 57 * 5 + 4, so the remainder is 4.");
   await item.getByLabel("Explanation", { exact: true }).fill("Square 17 to get 289, then divide by 5: the remainder is 4.");
@@ -100,7 +105,7 @@ try {
   await item.locator("summary", { hasText: "Status, blueprint and audit" }).click();
   await item.getByLabel("Item status").selectOption("reviewed");
   await expect(item.getByRole("heading", { name: /reviewed$/ })).toBeVisible();
-  await page.getByRole("button", { name: "Save reviewed collection" }).click();
+  await page.getByRole("button", { name: "Save questions" }).click();
   await expect(page.getByRole("alert")).toHaveCount(0);
   await saved(page);
   ok("the draft is completed through Make questions (passage, options, key, rationale, reviewed) and saved");
@@ -123,7 +128,7 @@ try {
   await page.getByRole("button", { name: "Start new questions (1)" }).click();
   await page.getByRole("radio", { name: /^2\b/ }).check();
   await page.getByRole("button", { name: "Check answer" }).click();
-  await page.getByRole("button", { name: "Finish" }).click();
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
   await expect(page.getByText("Practice finished", { exact: true })).toBeVisible();
   await page.waitForTimeout(800);
   const miss = page.locator(".miss-map");
@@ -133,7 +138,7 @@ try {
   await link.click();
   await expect(q1).toBeVisible();
   await expect(q1).toBeFocused();
-  await expect(page.locator(".course-tabs").getByRole("button", { name: "Guide", exact: true })).toBeVisible();
+  await expect(page.locator(".beside").getByRole("button", { name: "Guide", exact: true })).toBeVisible();
   ok("a wrong answer shows Misses by guide section, and its link focuses guide item Q1 in the course Guide tab");
 
   // 6. Exam profile with one single-choice part of one question.
@@ -171,9 +176,7 @@ try {
   ok("the course rehearsal shows the part while answering, and its miss names the part in the miss map");
 
   // 7. Mark Q1 collected in the guide; the rehearsal stops counting it.
-  await openSidebarPage(page, "Courses");
-  await page.locator(".course-card").filter({ hasText: "SYNTHETIC number theory" }).click();
-  await page.locator(".course-tabs").getByRole("button", { name: "Guide", exact: true }).click();
+  await openGuideTab(page);
   await q1.getByRole("button", { name: "Mark Q1 as collected work" }).click();
   await expect(q1).toContainText("Lumen does not solve, key or check it");
   await saved(page);

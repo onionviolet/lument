@@ -1,4 +1,6 @@
 import { jumpTo } from "./frame/scroll";
+import { PassagePicker, versionName } from "./PassagePicker";
+import { Folded } from "./Folded";
 import type { Refusable } from "./useWorkspace";
 import { responseLines } from "./QuizRunner";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -35,6 +37,7 @@ import QuestionFields from "./QuestionFields";
 import { QuestionDraftManager } from "./QuestionDraftManager";
 import { questionDraftTarget } from "./question-draft-lookup";
 import { QuestionObjectiveSelect } from "./QuestionObjectiveSelect";
+import { questionObjectiveChoices } from "./question-objective-choices";
 import QuizRunner from "./QuizRunner";
 import ItemMetaEditor from "./ItemMetaEditor";
 import { importDraftBody, lintItems } from "./emt";
@@ -218,7 +221,7 @@ export default function Assessments({
               }
             }}
           >
-            <option value="">Choose a source</option>
+            <option value="">Choose a reading</option>
             {w.sources.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.title}
@@ -226,8 +229,8 @@ export default function Assessments({
             ))}
           </select>
         </label>
-        <label>
-          Source revision
+        {(s?.revisions.length ?? 0) > 1 && <label>
+          Version
           <select
             aria-label="Source revision"
             value={q?.source.revision || rev?.id || ""}
@@ -247,34 +250,14 @@ export default function Assessments({
           >
             {s?.revisions.map((r) => (
               <option key={r.id} value={r.id}>
-                {r.name} · {r.id}
+                {versionName(r, s)}
               </option>
             ))}
           </select>
-        </label>
-        {r && (
-          <details>
-            <summary>Read preserved source text</summary>
-            <pre className="context-preview">{r.text}</pre>
-          </details>
-        )}
-        <label>
-          Exact source passage
-          <textarea
-            value={q?.source.excerpt ?? excerpt}
-            onChange={(e) =>
-              q && edit
-                ? edit({
-                    ...q,
-                    source: { ...q.source, excerpt: e.target.value },
-                  })
-                : setExcerpt(e.target.value)
-            }
-          />
-        </label>
+        </label>}
         {r?.extraction?.pages && (
           <label>
-            Source page (optional)
+            Page
             <select
               aria-label="Source page (optional)"
               value={q?.source.page?.toString() ?? page}
@@ -292,7 +275,7 @@ export default function Assessments({
                   : setPage(e.target.value)
               }
             >
-              <option value="">No page selected</option>
+              <option value="">Every page</option>
               {r.extraction.pages.map((p) => (
                 <option key={p.number} value={p.number}>
                   {p.number}
@@ -301,6 +284,26 @@ export default function Assessments({
             </select>
           </label>
         )}
+        {r && (
+          <PassagePicker text={r.text} pages={r.extraction?.pages} page={Number(q?.source.page ?? page) || undefined} picked={q?.source.excerpt ?? excerpt}
+            pick={(words, at) => q && edit ? edit({ ...q, source: { ...q.source, excerpt: words, page: at } }) : (setExcerpt(words), setPage(at ? String(at) : ""))} />
+        )}
+        <label>
+          Exact source passage
+          <textarea
+            rows={3}
+            placeholder="Select words above, or paste them here"
+            value={q?.source.excerpt ?? excerpt}
+            onChange={(e) =>
+              q && edit
+                ? edit({
+                    ...q,
+                    source: { ...q.source, excerpt: e.target.value },
+                  })
+                : setExcerpt(e.target.value)
+            }
+          />
+        </label>
       </div>
     );
   }
@@ -338,8 +341,7 @@ export default function Assessments({
       {run ? <h1 className="sr-only">{run.submitted === undefined ? "Quiz" : "Quiz results"}</h1> : <div className="page-top">
         <h1>Make questions</h1>
         <p>
-          Write questions from a passage, check each against its source, then
-          practice them.
+          Pick a passage, write questions about it, then practice them.
         </p>
       </div>}
       {error && (
@@ -365,10 +367,10 @@ export default function Assessments({
         />
       ) : editing ? (
         <section>
-          <h2 ref={draftHeading} tabIndex={-1}>{c ? "Edit collection" : "Author a collection"}</h2>
+          <h2 ref={draftHeading} tabIndex={-1}>{c ? "Edit questions" : "New questions"}</h2>
           <p className="muted">
-            Authoring draft autosaves separately. Save reviewed collection
-            validates every item before changing accepted content.
+            Your draft saves itself as you type. Nothing joins your practice until
+            you press Save, which checks every question first.
           </p>
           <label>
             Collection title
@@ -377,27 +379,24 @@ export default function Assessments({
               onChange={(e) => putDraft({ ...editing!, title: e.target.value })}
             />
           </label>
-          {(editing.items.length > pageSize || advisories.length > 0) &&
-            <details className="panel" open={editing.items.length <= pageSize || showAdvisories}
-              onToggle={e => {
-                if (editing.items.length > pageSize) {
-                  setShowAdvisories(e.currentTarget.open);
-                  setCheckedDraft(e.currentTarget.open ? editing : undefined);
-                }
-              }}>
-              <summary>Advisory checks{!staleAdvisories && pageAdvisories.length > 0 ? ` (${pageAdvisories.length})` : ""}</summary>
-              {staleAdvisories ? <p>The draft has changed. <button onClick={() => setCheckedDraft(editing)}>Recheck draft</button></p> :
-                pageAdvisories.length ? <ul aria-label="Advisory checks">{pageAdvisories.map((f, i) =>
-                <li key={i}>{f.message}</li>)}</ul> : <p>No advisory findings for the questions on this page.</p>}
-            </details>}
           {editing.items.length > pageSize && <p role="status">Editing questions {firstDraftItem + 1} to {firstDraftItem + visibleDraftItems.length} of {editing.items.length}</p>}
           <QuestionPager label="Draft question pages" first={firstDraftItem} total={editing.items.length} size={pageSize} onPage={turnDraftPage} />
           {visibleDraftItems.map((q, i) => (
             <article className="panel" key={q.id}>
               <h3 tabIndex={-1} id={`draft-item-${q.id}`}>
-                Item {firstDraftItem + i + 1} · revision {q.revision}
+                Question {firstDraftItem + i + 1}{q.revision > 1 ? ` · revision ${q.revision}` : ""}
                 {q.meta?.status ? " · " + q.meta.status : ""}
               </h3>
+              <Folded className="question-passage" start={!q.source.excerpt.trim()} summary={q.source.excerpt.trim() ? <>About “{q.source.excerpt.trim().replace(/\s+/g, " ").slice(0, 160)}{q.source.excerpt.trim().length > 160 ? "…" : ""}”</> : "Pick the passage it is about"}>
+              {SourceControls({
+                q,
+                edit: (q) =>
+                  putDraft({
+                    ...editing!,
+                    items: editing!.items.map((x) => (x.id === q.id ? q : x)),
+                  }),
+              })}
+              </Folded>
               <QuestionFields
                 q={q}
                 cases={cases}
@@ -412,14 +411,6 @@ export default function Assessments({
                   })
                 }
               />
-              {SourceControls({
-                q,
-                edit: (q) =>
-                  putDraft({
-                    ...editing!,
-                    items: editing!.items.map((x) => (x.id === q.id ? q : x)),
-                  }),
-              })}
               <ItemMetaEditor
                 q={q}
                 edit={(meta) =>
@@ -436,7 +427,7 @@ export default function Assessments({
                   })
                 }
               />
-              <QuestionObjectiveSelect w={w} value={q.objectiveId} change={(objectiveId) =>
+              {(!!q.objectiveId || questionObjectiveChoices(w).length > 0) && <QuestionObjectiveSelect w={w} value={q.objectiveId} change={(objectiveId) =>
                     putDraft({
                       ...editing!,
                       items: editing!.items.map((x) =>
@@ -445,7 +436,7 @@ export default function Assessments({
                           : x,
                       ),
                     })
-                  } />
+                  } />}
               <button
                 disabled={editing!.items.length === 1}
                 onClick={() =>
@@ -455,10 +446,23 @@ export default function Assessments({
                   })
                 }
               >
-                Remove item {firstDraftItem + i + 1} from draft
+                Remove question {firstDraftItem + i + 1}
               </button>
             </article>
           ))}
+          {(editing.items.length > pageSize || advisories.length > 0) &&
+            <details className="panel" open={editing.items.length <= pageSize || showAdvisories}
+              onToggle={e => {
+                if (editing.items.length > pageSize) {
+                  setShowAdvisories(e.currentTarget.open);
+                  setCheckedDraft(e.currentTarget.open ? editing : undefined);
+                }
+              }}>
+              <summary>Advisory checks{!staleAdvisories && pageAdvisories.length > 0 ? ` (${pageAdvisories.length})` : ""}</summary>
+              {staleAdvisories ? <p>The draft has changed. <button onClick={() => setCheckedDraft(editing)}>Recheck draft</button></p> :
+                pageAdvisories.length ? <ul aria-label="Advisory checks">{pageAdvisories.map((f, i) =>
+                <li key={i}>{f.message}</li>)}</ul> : <p>No advisory findings for the questions on this page.</p>}
+            </details>}
           <QuestionPager label="Draft question pages, bottom" first={firstDraftItem} total={editing.items.length} size={pageSize} onPage={turnDraftPage} />
           <div className="row wrap">
             <label>
@@ -514,23 +518,19 @@ export default function Assessments({
                 })
               }
             >
-              Save reviewed collection
+              Save questions
             </button>
             <button onClick={() => setDraftId("")}>Leave draft</button>
             <button
               onClick={() => download("question-draft.json", draft!.body)}
             >
-              Export authoring draft
+              Export draft
             </button>
           </div>
         </section>
       ) : (
         <>
-          <section className="panel">
-            <h2>Questions from your material</h2>
-            <p>Collections hold questions with answer keys and source-linked explanations. Study sets hold cards for quick recall. Start with a source passage below, then review the questions before practice.</p>
-          </section>
-          <QuestionDraftManager drafts={w.questionDrafts || []} openDraft={(d, itemId) => act(() => {
+          {!!w.questionDrafts?.length && <QuestionDraftManager drafts={w.questionDrafts} openDraft={(d, itemId) => act(() => {
             const target = questionDraftTarget(w.questionDrafts || [], d.id, itemId, pageSize);
             setDraftPage(target.page); setShowAdvisories(false);
             setDraftId(target.draft.id);
@@ -539,10 +539,10 @@ export default function Assessments({
               if (target.itemId) document.getElementById(`draft-item-${target.itemId}`)?.focus();
               else draftHeading.current?.focus();
             });
-          })} />
+          })} />}
           <details open={!!seed || !w.questionCollections?.length} aria-label="Create from a source passage">
             <summary ref={passageSummary}>Create from a source passage</summary>
-            {seed && <p className="muted small" role="status">Passage loaded from {seed.title}{seed.page ? `, page ${seed.page}` : ""}. Check the excerpt, then author questions from it.</p>}
+            {seed && <p className="muted small" role="status">Passage loaded from {seed.title}{seed.page ? `, page ${seed.page}` : ""}. Check the words, then write questions about them.</p>}
             {SourceControls({})}
             <div className="row wrap">
               <button
@@ -551,7 +551,7 @@ export default function Assessments({
                   act(() => {
                     const source = binding();
                     if (!excerpt.trim())
-                      throw new Error("Select an exact passage first.");
+                      throw new Error("Pick the words your questions are about first.");
                     putDraft(
                       {
                         id: id(),
@@ -565,12 +565,13 @@ export default function Assessments({
                   })
                 }
               >
-                Author questions from passage
+                Write questions
               </button>
               <button
                 onClick={() =>
                   act(() => {
                     const s = binding();
+                    if (!excerpt.trim()) throw new Error("Pick the words your questions are about first.");
                     assist([
                       {
                         kind: "source",
@@ -584,11 +585,11 @@ export default function Assessments({
                   })
                 }
               >
-                Generate in Learning studio
+                Ask AI for questions
               </button>
             </div>
           </details>
-          <details className="panel">
+          <details className="panel question-imports">
             <summary>Import questions and reviewed collections</summary>
           <section>
             <h2>Import an authoring draft</h2>

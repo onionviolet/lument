@@ -14,6 +14,8 @@ export const STUDY_SHEET_SCHEMA = "lumen-study-sheet-1";
 export const STUDY_SHEET_SCHEMA_V2 = "lumen-study-sheet-2";
 export const isSheetV2 = (s: { schema?: unknown }) => s?.schema === STUDY_SHEET_SCHEMA_V2;
 
+/** Stands where a guide made from plain text has no lesson line, step or Teach line. The format wants one; a page leaves it out. */
+export const NOT_WRITTEN = "Not written yet.";
 /** Where an answer key came from: worked and checked by the author, or printed in the source. */
 export type KeySource = "computed" | "printed";
 /**
@@ -635,6 +637,10 @@ export function validateStudySheet(sheet: unknown): string[] {
 
 // ---------- text ----------
 const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+/** What was written about a kind of question, each part with its name. */
+export const lessonParts = (L: SheetStyle["lesson"]) =>
+  ([["The idea.", L.idea], ["Spot it.", L.spot], ["The move.", L.move], ["Why it works.", L.why], ["Trap.", L.trap]] as const).filter(([, text]) => text !== NOT_WRITTEN);
+const lessonLines = (L: SheetStyle["lesson"]) => lessonParts(L).map(([name, text]) => `<p><b>${name}</b> ${inline(text)}</p>`).join("");
 /** Escape, then allow **bold** and *italic* only. */
 export const inline = (t: string) =>
   esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*([^*\s][^*]*?)\*(?!\*)/g, "$1<i>$2</i>");
@@ -806,9 +812,9 @@ export function renderReadings(rs: Reading[]): string {
 }
 
 export function renderQuestion(q: SheetQuestion): string {
-  const steps = q.steps.map((s) => `<p>${inline(s)}</p>`).join("");
+  const steps = q.steps.filter((s) => s !== NOT_WRITTEN).map((s) => `<p>${inline(s)}</p>`).join("");
   const readings = q.readings?.length ? renderReadings(q.readings) : "";
-  const teach = `<p class="teach"><b>Teach:</b> ${inline(q.teach)}</p>`;
+  const teach = q.teach === NOT_WRITTEN ? "" : `<p class="teach"><b>Teach:</b> ${inline(q.teach)}</p>`;
   const wide = !!q.readings?.length;
   const vis = q.visual ? `<div class="vis"${wide ? ' style="flex:0 0 30%"' : ""}>${renderVisuals(q.visual)}</div>` : "";
   const flag = q.flag ? `<span class="fg">⚠ ${esc(q.flag)}</span>` : "";
@@ -930,7 +936,7 @@ function renderAnswerV2(q: SheetQuestion): string {
     if (t.model) h += `<p><b>Model translation.</b> <span${t.to ? ` lang="${esc(t.to)}"` : ""}>${esc(t.model)}</span></p>`;
   }
   if (q.check) h += `<p class="key">Key: ${esc(checkKeyText(q.check))}</p>`;
-  return h + `<p class="teach"><b>Teach:</b> ${inline(q.teach)}</p></div>`;
+  return h + (q.teach === NOT_WRITTEN ? "" : `<p class="teach"><b>Teach:</b> ${inline(q.teach)}</p>`) + "</div>";
 }
 
 function renderStudySheetV2(sheet: StudySheet): string {
@@ -949,7 +955,7 @@ function renderStudySheetV2(sheet: StudySheet): string {
   for (const { st, i, qs } of grouped) {
     const L = st.lesson;
     h += `<h2>Style ${st.number ?? i + 1}: ${esc(st.name)} <span style="font-weight:400;font-size:9pt">(${qs.map((q) => esc(q.id)).join(", ")})</span></h2>`;
-    h += `<div class="lesson"><p><b>The idea.</b> ${inline(L.idea)}</p><p><b>Spot it.</b> ${inline(L.spot)}</p><p><b>The move.</b> ${inline(L.move)}</p><p><b>Why it works.</b> ${inline(L.why)}</p><p><b>Trap.</b> ${inline(L.trap)}</p></div>`;
+    if (lessonParts(L).length) h += `<div class="lesson">${lessonLines(L)}</div>`;
     for (const q of qs) h += renderQuestionV2(q);
   }
   h += '<h2 style="break-before:page">Answers and worked steps</h2>';
@@ -979,7 +985,7 @@ export function renderStudySheetHtml(sheet: StudySheet): string {
     if (!qs.length) return;
     const L = st.lesson;
     h += `<h2>Style ${st.number ?? i + 1}: ${esc(st.name)} <span style="font-weight:400;font-size:9pt">(${qs.map((q) => esc(q.id)).join(", ")})</span></h2>`;
-    h += `<div class="lesson"><p><b>The idea.</b> ${inline(L.idea)}</p><p><b>Spot it.</b> ${inline(L.spot)}</p><p><b>The move.</b> ${inline(L.move)}</p><p><b>Why it works.</b> ${inline(L.why)}</p><p><b>Trap.</b> ${inline(L.trap)}</p></div>`;
+    if (lessonParts(L).length) h += `<div class="lesson">${lessonLines(L)}</div>`;
     for (const q of qs) h += renderQuestion(q);
   });
   return h + "</body></html>";

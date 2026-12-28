@@ -88,12 +88,13 @@ try {
   await page.setViewportSize({width:390,height:844});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   await preview.scrollIntoViewIfNeeded();await preview.screenshot({path:join(output,'author-option-phone.png')});
+  await page.locator('.question-passage > summary').click();
   const excerpt=page.getByRole('textbox',{name:/^Exact source passage/});
   await excerpt.fill('SYNTHETIC passage absent from source');
-  await page.getByRole('button',{name:'Save reviewed collection',exact:true}).click();
+  await page.getByRole('button',{name:'Save questions',exact:true}).click();
   await expect(page.getByRole('alert')).toContainText('passage must exist verbatim');
   const rejected=await snapshot();assert.deepEqual(rejected.workspace.questionAttempts,initial.workspace.questionAttempts);
-  await excerpt.fill(data.source.excerpt);await page.getByRole('button',{name:'Save reviewed collection',exact:true}).click();await saved();
+  await excerpt.fill(data.source.excerpt);await page.getByRole('button',{name:'Save questions',exact:true}).click();await saved();
   const accepted=await snapshot(),current=accepted.workspace.questionCollections.find(c=>c.id==='author-options').items[0];
   assert.equal(current.options.find(o=>o.id==='b').rationale,rationale);assert.deepEqual(current.key,['a']);
   assert.deepEqual(current.source,initial.workspace.assessmentRuns[0].items[0].source);

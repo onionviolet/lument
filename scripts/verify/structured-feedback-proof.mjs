@@ -69,8 +69,9 @@ try {
   await editor.getByRole("combobox", { name: "Columns", exact: true }).selectOption("2");
   for (const [index, value] of ["1", "0", "0", "1"].entries()) await editor.getByLabel(cells[index], { exact: true }).fill(value);
   await editor.getByLabel("Explanation", { exact: true }).fill(explanation);
+  if (await editor.locator(".question-passage").getAttribute("open") === null) await editor.locator(".question-passage > summary").click();
   await editor.getByRole("textbox", { name: /^Exact source passage/ }).fill(sourcePassage);
-  await page.getByRole("button", { name: "Save reviewed collection", exact: true }).click();
+  await page.getByRole("button", { name: "Save questions", exact: true }).click();
   await expect(page.getByRole("button", { name: "Edit questions and keys", exact: true })).toBeVisible();
   const authored = await snapshot();
   const item = authored.workspace.questionCollections.flatMap((collection) => collection.items).find((question) => question.prompt === prompt);

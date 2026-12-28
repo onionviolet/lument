@@ -702,6 +702,8 @@ export function lintItems(items: ChoiceItem[], limit = Infinity): Finding[] {
   const out: Finding[] = [];
   if (limit <= 0) return out;
   const stems: Set<string>[] = [];
+  // Exam coverage is only worth a word in questions written for that exam.
+  const emt = items.some(({ meta: m }) => m?.target === "nremt" || m?.target === "both" || m?.nremtDomain || m?.aaosChapter !== undefined);
   const label = (q: ChoiceItem, i: number) => `Question ${i + 1}`;
   for (const [i, q] of items.entries()) {
     const generatedText = [q.prompt, q.explanation, ...q.options.map((o) => o.rationale), ...(q.rows || []).map((r) => r.rationale)].join(" ");
@@ -728,14 +730,14 @@ export function lintItems(items: ChoiceItem[], limit = Infinity): Finding[] {
       }
     const missing = (q.format === "numeric" ? [] : q.options).filter(
       (o) =>
-        !o.rationale.trim() &&
+        o.text.trim() && !o.rationale.trim() &&
         !includesOption(q, q.key, o.id),
     );
     if (missing.length)
       out.push({
         code: "missing-rationale",
         itemId: q.id,
-        message: `${label(q, i)}: ${missing.length} distractor(s) have no rationale naming the misconception.`,
+        message: `${label(q, i)}: ${missing.length === 1 ? "one wrong option doesn't" : `${missing.length} wrong options don't`} say why ${missing.length === 1 ? "it is" : "they are"} wrong.`,
       });
     if ((q.meta?.target === "nremt" || q.meta?.target === "both") && !mrShapeOk(q))
       out.push({
@@ -755,7 +757,7 @@ export function lintItems(items: ChoiceItem[], limit = Infinity): Finding[] {
       m?.aaosChapter === undefined && "AAOS chapter",
       !m?.mentalAction && "mental action",
     ].filter(Boolean);
-    if (unknown.length)
+    if (unknown.length && emt)
       out.push({
         code: "unverifiable",
         itemId: q.id,
