@@ -4400,7 +4400,12 @@ label + article.panel:has(.question-fields) { margin-top: 18px; }
 .guide-teach { background: var(--soft); border-radius: var(--r-s); padding: 6px 10px; font-size: 13px; }
 .guide-table input { width: 72px; }
 /* Results never rely on colour: a wrong cell has a thick dashed border and the word "not yet"; a blank one a dotted grey border and "blank"; a right one a solid border and a tick. */
+.guide-table td.guide-cell-ok input { border: 2px solid var(--ok); }
+.guide-table td.guide-cell-miss input { border: 3px dashed var(--bad); }
+.guide-table td.guide-cell-empty input { border: 2px dotted var(--muted); }
 .guide-cell-mark { display: block; margin-top: 2px; font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.guide-cell-miss .guide-cell-mark { color: var(--bad); }
+.guide-cell-ok .guide-cell-mark { color: var(--ok); }
 /* Sideways scroll: edge shadows that appear only while there is more to see, a visible hint, and a first column that stays put. */
 .guide-scroll {
   background:

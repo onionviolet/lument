@@ -120,7 +120,7 @@ try {
   const TITLE = "SYNTHETIC code reading drill";
   const openGuide = async (page) => {
     await openSidebarPage(page, "Study guides");
-    await page.getByRole("button", { name: new RegExp(TITLE) }).click();
+    await page.locator(".guide-list").getByRole("button", { name: new RegExp(TITLE) }).first().click();
     await expect(page.getByRole("heading", { level: 1, name: TITLE })).toBeVisible();
     // SG6 folds a section that was answered correctly; opening it is part of returning to the guide.
     for (const fold of await page.getByRole("button", { name: /^Show section:/ }).all()) await fold.click();

@@ -83,7 +83,7 @@ try {
   const TITLE = "SYNTHETIC political science short answers";
   const openGuide = async (page) => {
     await openSidebarPage(page, "Study guides");
-    await page.getByRole("button", { name: new RegExp(TITLE) }).click();
+    await page.locator(".guide-list").getByRole("button", { name: new RegExp(TITLE) }).first().click();
     await expect(page.getByRole("heading", { level: 1, name: TITLE })).toBeVisible();
     // SG6 folds a section that was answered correctly; opening it is part of returning to the guide.
     const fold = page.getByRole("button", { name: "Show section: Short answers" });

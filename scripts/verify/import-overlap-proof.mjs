@@ -46,8 +46,8 @@ await proof("import-overlap", Number(process.env.LUMEN_IMPORT_PORT || 5246), asy
       const wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), button = () => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Import study guide");
       const until = async (ready) => { while (!ready()) await wait(5); };
       const start = async (name) => { const input = document.querySelector('input[aria-label="Guide file"]'), data = new DataTransfer(); data.items.add(new File([text], name, { type: "application/json" })); input.files = data.files; input.dispatchEvent(new Event("change", { bubbles: true })); await wait(40); button().click(); await until(() => window.__held(name)); };
-      button().click(); await until(() => !button()); const t0 = performance.now(); // The first guide is open.
-      location.hash = "#page=guides"; await until(button); await start("slow-b1.sheet.json"); await start("slow-b2.sheet.json"); return performance.now() - t0;
+      const picker = () => document.querySelector('input[aria-label="Guide file"]'); button().click(); await until(() => !picker()); const t0 = performance.now(); // The first guide is open.
+      location.hash = "#page=guides"; await until(picker); await start("slow-b1.sheet.json"); await start("slow-b2.sheet.json"); return performance.now() - t0;
     }, guideB);
     expect(gone, "both reads must start inside 0.8 s").toBeLessThan(800);
     await later(page, "slow-b1.sheet.json", 800 - gone); await later(page, "slow-b2.sheet.json", 2500 - gone); await delay(3200); await has(page, guideTitle, titleB);

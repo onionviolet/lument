@@ -75,7 +75,7 @@ try {
   passed.push('AI notice shown on the spot, with working setup navigation and no silent enablement');
 
   await nav('Question collections');
-  await expect(page.getByRole('heading',{name:'Questions from your material',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Make questions',exact:true})).toBeVisible();
   await expect(page.getByLabel('Authoring draft file',{exact:true})).not.toBeVisible();
   await page.getByText('Import questions and reviewed collections',{exact:true}).click();
   await expect(page.getByLabel('Authoring draft file',{exact:true})).toBeVisible();

@@ -84,7 +84,7 @@ try {
   const saved = async (page) => { await page.waitForTimeout(400); await expect(page.locator(".save-bar")).toContainText("Saved on this device"); };
   const openGuide = async (page, title) => {
     await openSidebarPage(page, "Study guides");
-    await page.getByRole("button", { name: new RegExp(title) }).click();
+    await page.locator(".guide-list").getByRole("button", { name: new RegExp(title) }).first().click();
     await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
   };
 

@@ -33,7 +33,7 @@ await proof("known-faults", Number(process.env.LUMEN_FAULTS_PORT || 5254), async
       t.objectStore("objects").put({ id: "art1", title: "SYNTHETIC AI draft", body, original: body, action: "assessment", status: "generated", created: 1, updated: 1, provider: { id: "p", name: "p", model: "m", adapter: "ollama", locality: "device" }, context: [], request: "", versions: [], targetIds: [] }, "artifact:art1"); t.objectStore("meta").put(["art1"], "order:artifacts"); await new Promise((ok) => { t.oncomplete = ok; }); d.close();
     });
     await page.reload(); await settled(page); await go(page, "#page=ai"); await page.getByRole("button", { name: /SYNTHETIC AI draft/ }).first().click();
-    await page.getByLabel("Editable draft").waitFor(); await expect(page.getByLabel("Question image file"), "an AI draft takes no picture before it is accepted").toHaveCount(0); await expect(page.getByText(/Add an image in the saved collection editor after accepting/).first()).toBeVisible();
+    await page.getByLabel("Editable draft").waitFor(); await expect(page.getByLabel("Question image file"), "an AI draft takes no picture before it is accepted").toHaveCount(0); await page.locator(".question-extras > summary").first().click(); await expect(page.getByText(/Add an image in the saved collection editor after accepting/).first()).toBeVisible();
   });
   await check("F11 of two pictures picked for one question, the one picked last stays", async (page) => {
     await questions(page); await addDraft(page, file("q.json", draft("qqq"))); await settled(page); await page.getByRole("button", { name: /^Review SYNTHETIC qqq/ }).click(); await holdMedia(page); const input = page.getByLabel("Question image file").first();
