@@ -288,8 +288,13 @@ const parts = {
     expect((await at("note"))[1] - before[1]).toBeGreaterThan(80);
     await saved(page); const moved = await at("note"); await page.reload(); await expect(page.locator(".react-flow__node")).toHaveCount(4); await page.waitForTimeout(300); expect(await at("note")).toEqual(moved);
     // Enter on a button of a picked note presses that button. It doesn't open the note.
-    const spot = await node(page, "note").boundingBox(); await page.mouse.click(spot.x + spot.width / 2, spot.y + spot.height - 4); const remove = page.getByRole("button", { name: "Remove from the board" }); await remove.focus(); await page.keyboard.press("Enter");
+    const spot = await node(page, "note").boundingBox(); await page.mouse.click(spot.x + spot.width / 2, spot.y + spot.height - 4); const remove = page.getByRole("button", { name: "Remove from the board" }); await remove.focus();
+    // Other keys on a focused button leave the card alone.
+    const stays = await at("note"); await page.keyboard.press("ArrowRight"); await page.keyboard.press("Backspace"); await page.waitForTimeout(80); await expect(node(page, "note")).toHaveCount(1); expect(await at("note")).toEqual(stays);
+    await remove.focus(); await page.keyboard.press("Enter");
     await expect(node(page, "note")).toHaveCount(0); await page.keyboard.press("Meta+z"); await expect(node(page, "note")).toHaveCount(1); await page.keyboard.press("Escape"); await page.keyboard.press("Escape");
+    // With nothing picked, Backspace does nothing. Safari's engine would go back a page.
+    await page.evaluate(() => { document.activeElement?.blur(); window.stayed = true; }); await page.keyboard.press("Backspace"); await page.waitForTimeout(200); expect(await page.evaluate(() => window.stayed)).toBe(true); await expect(page.locator(".react-flow__node")).toHaveCount(4);
     // Scrolling over a reading moves the board. A pinch keeps the place under the pointer.
     const a = await view(); await page.mouse.move(600, 400); await page.mouse.wheel(30, 120); await page.waitForTimeout(80);
     const b = await view(); expect([Math.round(a.x - b.x), Math.round(a.y - b.y)]).toEqual([30, 120]);
@@ -372,6 +377,13 @@ const parts = {
     const part = async () => { const f = await frame(), s = await inked.boundingBox(); return [(s.x + s.width / 2 - f.x) / f.width, (s.y + s.height / 2 - f.y) / f.height, s.width / f.width]; }, before = await part();
     const label = await picture.locator(".bd-title span").boundingBox(); await page.mouse.click(label.x + 20, label.y + 6); const edge = await page.locator(".bd-resize").boundingBox(); await page.mouse.move(edge.x + edge.width / 2, edge.y + 60); await page.mouse.down(); await page.mouse.move(edge.x + 110, edge.y + 60, { steps: 5 }); await page.mouse.up(); await page.waitForTimeout(150);
     expect((await frame()).width).toBeGreaterThan(f.width + 60); (await part()).forEach((v, i) => expect(Math.abs(v - before[i])).toBeLessThan(0.02));
+    // Everything about the pen works with the mouse alone, and pressing its buttons draws nothing.
+    const all = page.locator("[data-ink]"), had = await all.count(), bar = page.getByRole("toolbar", { name: "Pen" }), sheet = page.locator(".bd-pen-sheet"); await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Pen", exact: true }).click(); await bar.getByRole("button", { name: "Blue pen" }).click(); await line([[240, 640], [300, 660]]); await expect(all).toHaveCount(had + 1); await expect(page.locator('[data-ink][data-color="blue"]')).toHaveCount(1);
+    await page.getByRole("button", { name: /^Take back/ }).click(); await expect(all).toHaveCount(had); await page.getByRole("button", { name: /^Do again/ }).click(); await expect(all).toHaveCount(had + 1);
+    const still = await page.locator(".react-flow__viewport").evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).f); await page.mouse.move(270, 500); await page.mouse.wheel(0, 90); await page.waitForTimeout(80); expect(Math.round(still - await page.locator(".react-flow__viewport").evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).f))).toBe(90);
+    await bar.getByRole("button", { name: "Eraser" }).click(); await line([[270, 540], [270, 580]], 0); await expect(all).toHaveCount(had);
+    await bar.getByRole("button", { name: "Done" }).click(); await expect(sheet).toHaveCount(0); await expect(all).toHaveCount(had);
     // Two fingers move the board and draw nothing. After a stylus, one finger moves it too.
     await page.keyboard.press("Escape"); await page.keyboard.press("p"); const count = await page.locator("[data-ink]").count(), view = () => page.locator(".react-flow__viewport").evaluate((e) => { const m = new DOMMatrix(getComputedStyle(e).transform); return [m.e, m.f, m.a]; });
     const press = (type, id, kind, x, y) => page.evaluate(([type, id, kind, x, y]) => document.querySelector(".bd-pen-sheet").dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: id, pointerType: kind, clientX: x, clientY: y, button: type === "pointermove" ? -1 : 0, isPrimary: id === 1 })), [type, id, kind, x, y]);
@@ -396,6 +408,8 @@ const parts = {
     await small.page.locator(".bd-name").click(); await small.page.getByRole("button", { name: /river project/ }).click(); await small.page.locator(".bd-ai").click(); await small.page.getByRole("button", { name: "Turn on AI" }).click(); await small.page.keyboard.press("Escape"); await expect(small.page.locator(".bd-ai")).toHaveText("AI: feedback only");
     await small.page.keyboard.press("n"); await small.page.keyboard.type("On the phone."); await expect(small.page.locator(".bd-saved")).toHaveText("Saving…");
     const [left, right] = await Promise.all(["top-left", "top-right"].map((at) => small.page.locator(`.bd-bar[data-at="${at}"]`).boundingBox())); await small.page.screenshot({ path: `${OUT}/13-phone-saving.png` }); expect(left.x + left.width).toBeLessThanOrEqual(right.x);
+    // On the phone the pen is left by its button, and Today is in reach with the pen on.
+    await small.page.keyboard.press("Escape"); const pen = small.page.getByRole("button", { name: "Pen", exact: true }); await pen.click(); await small.page.getByRole("button", { name: "Done" }).click(); await expect(small.page.locator(".bd-pen-sheet")).toHaveCount(0); await pen.click();
     await small.page.getByRole("button", { name: "Today", exact: true }).click(); await expect(small.page.getByRole("heading", { name: "Today", level: 1 })).toBeVisible(); await small.done();
   },
 };

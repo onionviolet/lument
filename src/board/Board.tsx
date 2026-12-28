@@ -487,21 +487,25 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
   // ---- Keys, paste and drop ----
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e) => {
-    const cmd = e.metaKey || e.ctrlKey, k = e.key.toLowerCase(), typing = typingNow();
+    const cmd = e.metaKey || e.ctrlKey, k = e.key.toLowerCase(), typing = typingNow(), handled = e.defaultPrevented;
+    // Outside of writing, the Mac's web view takes this key as "go back a page", which would close the board.
+    if (k === "backspace" && !typing) e.preventDefault();
     if (cmd && k === "z") { if (typing && !(document.activeElement as HTMLElement).closest(".react-flow__pane")) return; e.preventDefault(); return step(e.shiftKey ? "redo" : "undo"); }
     if (cmd && (k === "=" || k === "+")) { e.preventDefault(); return zoomBy(1.25); }
     if (cmd && k === "-") { e.preventDefault(); return zoomBy(0.8); }
     if (cmd && k === "0") { e.preventDefault(); return zoomBy(1); }
     if (cmd && k === "1") { e.preventDefault(); return seeAll(); }
-    if (typing || cmd || e.altKey || panel || e.defaultPrevented) return;
+    if (typing || cmd || e.altKey || panel || handled) return;
     if (pen) { const want = PENS.find((p) => p.key.toLowerCase() === k)?.pen; if (want) { e.preventDefault(); return setPen(want); } if (k === "escape" || k === "p") { e.preventDefault(); return setPen(null); } return; }
     const selected = nodes.filter((n) => n.selected && cards.some((c) => c.id === n.id));
     if (k === "escape") { if (round) return setRound(null); clear(); return setNodes((all) => all.map((n) => (n.selected ? { ...n, selected: false } : n))); }
-    if ((k === "backspace" || k === "delete") && selected.length) { e.preventDefault(); return actions.current.remove(selected.map((n) => n.id)); }
-    if (k.startsWith("arrow") && selected.length) { e.preventDefault(); const by = e.shiftKey ? 60 : 12, dx = k === "arrowleft" ? -by : k === "arrowright" ? by : 0, dy = k === "arrowup" ? -by : k === "arrowdown" ? by : 0; return change("Move", (b) => changeCards(b, selected.map((n) => { const p = b.cards.find((c) => c.id === n.id)!.place; return { id: n.id, set: { place: { ...p, x: p.x + dx, y: p.y + dy } } }; }), device), "nudge"); }
-    if (k === "enter" && selected.length === 1 && !(e.target as Element).closest?.("button, a, summary") && cards.find((c) => c.id === selected[0].id)?.kind === "note") { e.preventDefault(); clear(); return setEditing(selected[0].id); }
+    // On a button, these keys belong to the button. The letters below still work, so a press on the bar doesn't switch them off.
+    const onButton = !!(e.target as Element).closest?.("button, a, summary, [role=radio]");
+    if (!onButton && (k === "backspace" || k === "delete") && selected.length) { e.preventDefault(); return actions.current.remove(selected.map((n) => n.id)); }
+    if (!onButton && k.startsWith("arrow") && selected.length) { e.preventDefault(); const by = e.shiftKey ? 60 : 12, dx = k === "arrowleft" ? -by : k === "arrowright" ? by : 0, dy = k === "arrowup" ? -by : k === "arrowdown" ? by : 0; return change("Move", (b) => changeCards(b, selected.map((n) => { const p = b.cards.find((c) => c.id === n.id)!.place; return { id: n.id, set: { place: { ...p, x: p.x + dx, y: p.y + dy } } }; }), device), "nudge"); }
+    if (!onButton && k === "enter" && selected.length === 1 && cards.find((c) => c.id === selected[0].id)?.kind === "note") { e.preventDefault(); clear(); return setEditing(selected[0].id); }
     // Typing right after pointing goes to the box beside it.
-    if (points.length && e.key.length === 1 && !(e.key === " " && (e.target as Element).closest?.("button"))) { document.querySelector<HTMLTextAreaElement>(".bd-composer textarea")?.focus({ preventScroll: true }); return; }
+    if (points.length && e.key.length === 1 && !(e.key === " " && onButton)) { document.querySelector<HTMLTextAreaElement>(".bd-composer textarea")?.focus({ preventScroll: true }); return; }
     if (k === "n") { e.preventDefault(); return newNote(); }
     if (k === "p" && !round) { e.preventDefault(); return startPen(); }
     if (k === "g") { e.preventDefault(); return startRound(); }
