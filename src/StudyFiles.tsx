@@ -202,7 +202,7 @@ export function StudyFiles({ w, initialCourseId, change, open, read, folderImpor
   }
 
   return (
-    <section aria-labelledby="study-files-heading">
+    <section className="study-files" aria-labelledby="study-files-heading">
       <h2 id="study-files-heading">Study files</h2>
       <button className="quiet" onClick={async () => {
         try { selectContent(await parseStudyFile("the-crossing.md", crossing)); }

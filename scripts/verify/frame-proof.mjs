@@ -110,8 +110,6 @@ const parts = {
     await go(page, `#page=setup&set=${ids.set}&mode=Learn`); await expect(here(page)).toHaveText("Choose how"); const walk = [];
     for (let i = 0; i < 8 && await page.getByRole("button", { name: /^Up to / }).count(); i++) { walk.push(await page.getByRole("button", { name: /^Up to / }).getAttribute("aria-label")); if (i % 2) await page.keyboard.press("Meta+ArrowUp"); else await page.getByRole("button", { name: /^Up to / }).click(); await page.waitForTimeout(250); }
     expect(walk[0]).toBe("Up to " + ids.title); expect(walk.at(-1)).toBe("Up to Today"); await expect(page.getByRole("heading", { name: "Today", level: 1 })).toBeVisible();
-    // #desk has no frame of its own, so it needs its own way back.
-    await go(page, "#desk"); await page.waitForTimeout(800); await page.screenshot({ path: `${OUT}/desk.png` });
     await done();
   },
   async keys() {

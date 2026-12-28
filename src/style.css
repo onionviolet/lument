@@ -4963,3 +4963,10 @@ input[type="file"]::file-selector-button { margin-right: 10px; padding: 5px 10px
 /* A long choice or file name gives way to the screen, never the other way round. */
 :is(label, fieldset) { min-width: 0; max-width: 100%; }
 :is(select, input[type="file"]) { min-width: 0; max-width: 100%; }
+/* Bringing in a file is one line above the library, until there is a file to look over. */
+.study-files { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 28px; padding: 8px 14px; border: 1px solid var(--line); border-radius: var(--r-m); font-size: 13px; }
+.study-files > * { flex: 1 1 100%; margin: 0; }
+.study-files > :is(h2, button, label, details:not([open])) { flex: none; }
+.study-files > h2 { font-size: 13px; }
+.study-files > label { display: flex; flex-direction: row; align-items: center; gap: 8px; }
+.study-files > label > input[type="file"] { width: 230px; border: 0; background: none; }

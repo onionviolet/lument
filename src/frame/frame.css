@@ -94,7 +94,7 @@ html:has(.app-shell) { scroll-padding-top: calc(var(--frame-top) + 14px); }
 /* The pages beside this one, marked from above like Onlook's Design and Interact. */
 .beside { display: flex; align-self: stretch; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .app-shell .beside > button { position: relative; height: 100%; padding: 0 12px; border-radius: 0; color: var(--muted); white-space: nowrap; }
-.app-shell .beside > button[aria-pressed="true"] { color: var(--text); }
+.app-shell .beside > button[aria-pressed="true"] { background: none; color: var(--text); }
 .beside > button[aria-pressed="true"]::before { content: ""; position: absolute; inset: 0 8px auto; height: 3px; background: var(--accent); }
 .beside > button:focus-visible { outline-offset: -4px; }
 .path-end { display: flex; align-items: center; justify-content: flex-end; gap: 2px; min-width: 0; }
@@ -155,7 +155,9 @@ html:has(.app-shell) { scroll-padding-top: calc(var(--frame-top) + 14px); }
   .rail { width: 100%; padding: 8px; overflow: visible; }
   .rail > * { grid-template-columns: 1fr 1fr; justify-items: stretch; }
   .app-shell .rail button { width: 100%; height: 40px; justify-content: flex-start; gap: 10px; padding: 0 10px; }
-  .rail button > span:not(.sr-only) { position: static; width: auto; height: auto; clip-path: none; font-size: 13px; }
+  /* A phone has no keyboard to list. */
+  .rail button[data-keys="?"] { display: none; }
+  .rail button > span:not(.sr-only) { white-space: nowrap; position: static; width: auto; height: auto; clip-path: none; font-size: 13px; }
   .app-shell .side-panel :is(.tree-course, .tree-item, .tree-head, .tree-more) { min-height: 40px; }
   .app-shell .tree-row > .options-trigger { width: 40px; height: 40px; top: 0; right: 0; }
   .tree-row > :first-child { padding-right: 44px; }

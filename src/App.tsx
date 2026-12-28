@@ -347,6 +347,7 @@ export default function App() {
       if (window.lumenDesktop && e.key === "Backspace" && !e.metaKey && !target?.closest("input, textarea, select, [contenteditable]")) e.preventDefault();
       if (e.key === "Escape") {
         setReaderFocus(false);
+        if (menu) document.querySelector<HTMLElement>(".drawer-button")?.focus();
         sMenu(false);
         sq("");
       }
@@ -1704,7 +1705,7 @@ export default function App() {
       </a>
       <header className="strip">
         <StripEnd side="left">
-          <button className="strip-button drawer-button" data-stale={backup.stale || undefined} aria-label="Toggle navigation" aria-controls="workspace-side" aria-expanded={menu} onClick={() => sMenu(!menu)}><Menu size={17} aria-hidden /></button>
+          <button className="strip-button drawer-button" data-stale={backup.stale || undefined} aria-label="Toggle navigation" aria-controls="workspace-side" aria-expanded={menu} onClick={() => { sMenu(!menu); if (!menu) requestAnimationFrame(() => document.querySelector<HTMLElement>(".rail [aria-current], .rail button")?.focus()); }}><Menu size={17} aria-hidden /></button>
           <button className="strip-button fold-button" aria-label={folded ? "Show the side panel" : "Hide the side panel"} aria-controls="workspace-sidebar" aria-expanded={!folded} onClick={fold}><PanelLeft size={16} aria-hidden /></button>
         </StripEnd>
         <TabStrip w={w} index={index} tabs={tabs} enabled={allowed()} menu={folderMenu} pick={pickTab} shut={shutTab} shutOthers={shutOthers} shift={(key, to) => putTabs(moveTab(tabsNow.current, key, to))} add={() => setPalette(true)} />

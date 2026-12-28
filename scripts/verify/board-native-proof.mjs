@@ -23,7 +23,7 @@ async function start(first = false) {
   // Lumen opens at Today. The first time there is no board yet, and after that the one last used comes first.
   await when("return !!document.querySelector('.today-boards button:not(:disabled)') && !location.hash.includes('board')", "Today");
   if (first) pass("Lumen opens at Today");
-  await press(first ? ".today-boards header button" : ".board-tile");
+  await press(first ? "[data-warm-page=board], .rail nav button:nth-child(3)" : ".board-tile");
   if (first) { await when("return [...document.querySelectorAll('button')].some((b) => b.textContent.includes('Look at the sample boards'))", "the start page"); await run("[...document.querySelectorAll('button')].find((b) => b.textContent.includes('Look at the sample boards')).click(); return true"); }
   await when("return document.querySelectorAll('.react-flow__node').length > 0", "the board"); await run(clock);
 }
@@ -43,7 +43,7 @@ const helpersJs = `
 `;
 try {
   await start(true);
-  await until(`const n = [...document.querySelectorAll('.react-flow__node')]; return n.length === 4 && document.querySelector('.bd-name').textContent === "才 and 就" && n.every((x) => getComputedStyle(x).visibility === "visible" && x.getBoundingClientRect().height > 40)`, "four drawn cards");
+  await until(`const n = [...document.querySelectorAll('.react-flow__node')]; return n.length === 4 && document.querySelector('.trail [data-last]')?.textContent === "才 and 就" && n.every((x) => getComputedStyle(x).visibility === "visible" && x.getBoundingClientRect().height > 40)`, "four drawn cards");
   pass("The board opens with its cards drawn");
   const marks = await run(helpersJs + `const r = spot("train", "火车站").getBoundingClientRect(); const c = document.caretRangeFromPoint?.(r.left + 4, r.top + r.height / 2) ?? document.caretPositionFromPoint?.(r.left + 4, r.top + r.height / 2); return { highlights: !!CSS.highlights?.size, caret: !!c, node: text("train").contains(c?.startContainer ?? c?.offsetNode ?? null) && /[火车站]/.test((c?.startContainer ?? c?.offsetNode)?.data ?? "") }`);
   assert.deepEqual(marks, { highlights: true, caret: true, node: true });
@@ -84,7 +84,7 @@ try {
 
   // The shared folder, with this script as the other computer.
   assert.equal(await run("return await window.lumenDesktop.board.shared.get()"), null);
-  await run(helpersJs + `document.querySelector(".bd-name").click(); await wait(200); button("Choose a folder").click(); await wait(200);`);
+  await run(helpersJs + `button("Board options").click(); await wait(200); button("Choose a folder").click(); await wait(200);`);
   let files = [];
   for (let i = 0; i < 40 && files.length < 3; i++) { await sleep(150); files = (await readdir(resolve(folder, "Lumen boards"), { recursive: true }).catch(() => [])).filter((f) => f.endsWith(".json")); }
   assert.equal(files.length, 3);
@@ -107,7 +107,7 @@ try {
 
   // The pen in the Mac's own view, as a stylus would send it.
   const inked = `const s = [...document.querySelectorAll('[data-id="train"] [data-ink]')].at(-1).getBoundingClientRect(), w = spot("train", "睡着").getBoundingClientRect(); return [Math.round(s.left + s.width / 2 - w.left - w.width / 2), Math.round(s.top - w.bottom)];`;
-  await run(helpersJs + `document.activeElement?.blur(); dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await wait(200); if (document.querySelector(".bd-panel")) document.querySelector(".bd-name").click(); await wait(200); button("Pen").click(); await wait(200);
+  await run(helpersJs + `document.activeElement?.blur(); dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await wait(200); if (document.querySelector(".bd-panel")) button("Board options").click(); await wait(200); button("Pen").click(); await wait(200);
     const w = spot("train", "睡着").getBoundingClientRect(), sheet = document.querySelector(".bd-pen-sheet"), send = (type, x) => sheet.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, pointerType: "pen", clientX: x, clientY: w.bottom + 2, button: type === "pointermove" ? -1 : 0 }));
     send("pointerdown", w.left); for (let i = 1; i <= 8; i++) send("pointermove", w.left + (w.width * i) / 8); send("pointerup", w.right); await wait(300); button("Done").click();`);
   await until(`return document.querySelectorAll('[data-id="train"] [data-ink]').length === 1`, "the line");
@@ -115,14 +115,23 @@ try {
   pass("A line drawn with a stylus lands on the reading, under its word", String(drawnAt));
 
   // Writing survives closing.
-  await run(helpersJs + `if (!button("Application")) { document.querySelector(".bd-name").click(); await wait(200); } button("Application").click(); await wait(500); const t = text("draft"); if (t.contentEditable !== "plaintext-only") throw new Error("The draft can't be written in"); t.focus(); getSelection().selectAllChildren(t); getSelection().collapseToEnd(); document.execCommand("insertText", false, " Written natively."); await wait(900); t.blur(); await wait(700);`);
-  await until(`return document.querySelector(".bd-saved")?.textContent === ""`, "saving");
+  await run(helpersJs + `button("Application", document.querySelector("#workspace-sidebar")).click(); await wait(500); const t = text("draft"); if (t.contentEditable !== "plaintext-only") throw new Error("The draft can't be written in"); t.focus(); getSelection().selectAllChildren(t); getSelection().collapseToEnd(); document.execCommand("insertText", false, " Written natively."); await wait(900); t.blur(); await wait(700);`);
+  await until(`return document.querySelector(".save-bar")?.textContent === "Saved on this device"`, "saving");
   await stop(); await start();
-  assert.deepEqual(await run(helpersJs + `return [document.querySelector(".bd-name").textContent, text("draft").innerText.includes("Written natively."), await window.lumenDesktop.board.shared.get()]`), ["Application: river project", true, folder]);
-  await run(helpersJs + `document.querySelector(".bd-name").click(); await wait(200); button("才 and 就").click();`);
+  assert.deepEqual(await run(helpersJs + `return [document.querySelector(".trail [data-last]").textContent, text("draft").innerText.includes("Written natively."), await window.lumenDesktop.board.shared.get()]`), ["Application: river project", true, folder]);
+  await run(helpersJs + `button("才 and 就", document.querySelector("#workspace-sidebar")).click();`);
   await until(`return document.querySelector(".bd-picture img")?.naturalWidth === 900`, "the picture after a restart");
   const again = await run(helpersJs + inked); assert.ok(Math.abs(again[0]) <= 3 && Math.abs(again[1]) <= 6, "The line left its word: " + again);
   pass("After closing and opening again, the board, the draft, the picture, the drawn line and the folder are still there");
+
+  // The menu's "Close tab" sends this. It closes the open tab, and on Today it does nothing. The window stays either way.
+  const strip = `return [...document.querySelectorAll(".open-tabs .tab-name")].map((b) => b.firstElementChild.nextElementSibling.textContent)`, tabs = await run(strip);
+  assert.equal(tabs[0], "Today"); assert.ok(tabs.includes("才 and 就") && tabs.includes("Application: river project"), "Tabs after a restart: " + tabs);
+  pass("Tabs are still there after closing and opening again", tabs.join(" | "));
+  const closeTab = `await window.__TAURI_INTERNALS__.invoke("plugin:event|emit", { event: "lumen:close-tab", payload: null }); await new Promise((d) => setTimeout(d, 400)); ` + strip;
+  const fewer = await run(closeTab); assert.equal(fewer.length, tabs.length - 1); assert.ok(!fewer.includes("才 and 就"));
+  await run(helpersJs + `button("Today", document.querySelector(".open-tabs")).click(); await wait(300);`); assert.deepEqual(await run(closeTab), fewer);
+  pass("Close tab closes the open tab, and Today stays");
 
   const found = await run(`return (await window.__TAURI_INTERNALS__.invoke("helpers_find")).filter((h) => h.found).map((h) => h.helper)`);
   pass("AI apps found here:", found.join(", ") || "none");
