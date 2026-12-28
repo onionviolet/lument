@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
+import { exportBackup, readBackup } from "../backup";
+import { demo, restoreDestination } from "../demo";
 import { blank } from "../model";
 import { paletteEntries } from "../palette-entries";
 import { changeCards, mergeBoards, newBoard, takeBackStep, validBoard, withInk, type Board, type CardChange } from "./model";
+import { withQuestions } from "./questions";
 import { sampleBoards } from "./samples";
 import { apart, boxOf, packed, pathOf, thin, touches } from "./strokes";
 import { boardsInOrder } from "./Tiles";
+import { withWords } from "./words";
+import { merge } from "../storage";
 
 const stroke = (id: string, on: string, x = 0): CardChange => ({ id, kind: "ink", set: { by: "you", place: { x, y: 0, w: 10, h: 4 }, from: [{ card: on }], ink: { points: [0, 0, 10, 4], color: "red", size: 2.6, at: [0, 0, 0] } } });
 const sketch: CardChange = { id: "s", kind: "sketch", set: { by: "you", place: { x: 5, y: 5, w: 1, h: 0 } } };
@@ -70,5 +75,17 @@ describe("boards on Today", () => {
   it("finds a board by its name in the command search", () => {
     expect(paletteEntries(w, "river")).toContainEqual({ kind: "Board", id: "sample-application", label: "Application: river project" });
     expect(paletteEntries(w, "boards")[0]).toMatchObject({ kind: "Action", id: "boards" });
+  });
+});
+
+describe("bringing an older library in", () => {
+  it("adds what a backup from before boards holds, next to the boards and their ink", async () => {
+    const boards = sampleBoards().map((b, i) => (i ? b : changeCards(b, [stroke("a", "train")], "mac00001"))), mine = boards.reduce((w, b) => withWords(withQuestions(w, b), b), { ...blank(), boards });
+    const saved = await readBackup((await exportBackup(demo(), async () => undefined)).blob), old = saved.workspace, both = merge(restoreDestination(mine, old), old);
+    expect(both.boards).toEqual(boards); expect(drawnOn(both.boards![0], "train")).toEqual(["a"]); expect(saved.version).toBeLessThan(13); expect(Math.min(old.sets.length, old.courses.length, old.sources.length)).toBeGreaterThan(0);
+    for (const k of ["sets", "sources", "sessions", "notes", "courses"] as const) { expect(both[k]).toHaveLength(mine[k].length + old[k].length); for (const x of [...mine[k], ...old[k]]) expect(both[k]).toContainEqual(x); }
+    // And the two of them survive a backup of their own.
+    const back = await readBackup((await exportBackup(both, async () => undefined)).blob);
+    expect(back.version).toBe(13); expect(back.workspace.boards).toEqual(boards); expect(back.workspace.sets).toHaveLength(both.sets.length);
   });
 });
