@@ -109,7 +109,8 @@ try {
   const found = await run(`return (await window.__TAURI_INTERNALS__.invoke("helpers_find")).filter((h) => h.found).map((h) => h.helper)`);
   pass("AI apps found here:", found.join(", ") || "none");
   if (asking) for (const helper of found) {
-    const said = await run(`try { const from = performance.now(), text = await window.__TAURI_INTERNALS__.invoke("helper_ask", { id: "proof-${helper}", helper: "${helper}", rules: "Answer in one short sentence.", words: "What does 火车站 mean in English?", onEvent: "__CHANNEL__:" + window.__TAURI_INTERNALS__.transformCallback(() => {}) }); return { text, ms: Math.round(performance.now() - from) }; } catch (e) { return { error: String(e) }; }`, 160000);
+    await run(`window.proofSaid = null; const from = performance.now(); window.__TAURI_INTERNALS__.invoke("helper_ask", { id: "proof-${helper}", helper: "${helper}", rules: "Answer in one short sentence.", words: "What does 火车站 mean in English?", onEvent: "__CHANNEL__:" + window.__TAURI_INTERNALS__.transformCallback(() => {}) }).then((text) => { window.proofSaid = { text, ms: Math.round(performance.now() - from) }; }, (e) => { window.proofSaid = { error: String(e) }; });`);
+    const said = await until("return window.proofSaid", "an answer from " + helper, 700);
     console.log(said.text && /station/i.test(said.text) ? "PASS" : "NOTE", helper, JSON.stringify(said));
   }
 } catch (e) { console.log("FAIL", e.message); process.exitCode = 1; }
