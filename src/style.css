@@ -5657,6 +5657,29 @@ button.diagram-marker {
   color: var(--muted);
 }
 
+/* Your boards on Today, each as a small map of its cards. */
+.today-boards { display: grid; gap: 10px; margin-bottom: 16px; }
+.today-boards + .today-next { margin-top: 0; }
+.today-boards > header { display: flex; align-items: center; justify-content: space-between; }
+.today-boards h2 { font-size: 1rem; margin: 0; }
+.today-boards p { margin: 0; }
+.today-boards ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.today-boards ul > li { margin: 0; padding: 0; min-width: 0; background: none; }
+.board-tile { display: grid; grid-template-rows: auto auto auto; justify-content: stretch; justify-items: start; gap: 2px; width: 100%; padding: 6px 6px 9px; text-align: left; }
+.board-tile > span, .board-tile > small { max-width: 100%; padding-inline: 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-tile > span { margin-top: 5px; font-weight: 600; }
+.board-tile > small { color: var(--muted); font-weight: 450; }
+.board-tile > svg { display: block; width: 100%; aspect-ratio: 2; background: var(--bg); border-radius: var(--r-s); }
+.board-tile rect { fill: var(--surface); stroke: var(--line); stroke-width: 6; }
+.board-tile rect[data-kind="note"] { fill: var(--mark-bg); }
+.board-tile rect[data-kind="question"] { fill: color-mix(in srgb, var(--accent) 34%, var(--surface)); }
+.board-tile rect[data-kind="word"] { fill: color-mix(in srgb, var(--ok) 30%, var(--surface)); }
+.board-tile rect[data-kind="answer"] { fill: var(--ok-bg); }
+.board-tile rect[data-kind="picture"] { fill: color-mix(in srgb, var(--muted) 38%, var(--surface)); }
+.board-tile rect:is([data-kind="label"], [data-kind="sketch"]) { fill: none; stroke: none; }
+.board-tile path { fill: none; stroke: var(--accent); stroke-width: 7; stroke-linecap: round; }
+@media (hover: hover) { .board-tile:not(:disabled):hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); background: var(--hover); } }
+
 /* Cards can be grouped by set or by grouped deck. */
 .group-by {
   display: flex;

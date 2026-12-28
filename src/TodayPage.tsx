@@ -12,12 +12,13 @@ import { scheduledQuestions } from "./weak-spots";
 import { guideReturns } from "./guide-progress";
 import { planSessions, skippedProfiles } from "./session-planner";
 import type { StudyGuide } from "./guide";
+import { BoardTiles } from "./board/Tiles";
 import { HOME_MIXED_COUNT, HOME_MIXED_ID, matchingPractice } from "./quiz-practice";
 
 export default function Today({
   w, now: time, enabled, read, openNote, openSchedule, markRead,
   resumeStudy, resumeQuiz, review, reviewQuestions, browse, add, openGuide, rehearse, editProfile, folderNotices, openFolderCourse,
-  resumeLesson, openLibrary, openPracticeQuestions, startMixedQuestions, openFileStudy,
+  resumeLesson, openLibrary, openPracticeQuestions, startMixedQuestions, openFileStudy, openBoard,
 }: {
   w: Workspace;
   now: number;
@@ -41,6 +42,8 @@ export default function Today({
   /** Opens Practice › Questions with this exam profile chosen. */
   rehearse?: (profileId: string) => void;
   openFileStudy?: () => void;
+  /** Opens a study board by id, the page that starts one, or the last one used. */
+  openBoard?: (where?: string) => void;
   /** Opens Practice › Questions with this exam profile chosen and its editor open. */
   editProfile?: (profileId: string) => void;
   /** Courses with new files in a linked folder. Shown as one count line. */
@@ -237,6 +240,7 @@ export default function Today({
           </div>
         </section>
       </div>
+      {openBoard && <BoardTiles w={w} enabled={enabled} open={openBoard} />}
       <section className="panel today-next" aria-labelledby="today-next">
         <h2 id="today-next">{rows.length ? "Next up" : "Nothing queued"}</h2>
         {rows.length > 0 ? (

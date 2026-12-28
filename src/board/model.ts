@@ -4,7 +4,7 @@
 import { isRef, isDataUrl } from "../media";
 import { validateItem, type ChoiceItem } from "../assessment";
 
-export const CARD_KINDS = ["reading", "note", "question", "word", "picture", "draft", "answer", "label"] as const;
+export const CARD_KINDS = ["reading", "note", "question", "word", "picture", "draft", "answer", "label", "sketch", "ink"] as const;
 export type CardKind = (typeof CARD_KINDS)[number];
 /** Who wrote it. Anything but "you" came from an AI tool and says so for good. */
 export type By = "you" | "claude" | "chatgpt" | "gemini";
@@ -25,6 +25,16 @@ export interface QuestionData {
 }
 export interface DraftData { ask: string; limit?: number; unit?: "words" | "characters"; version: number }
 export interface AskData { kind: string; words: string }
+export const INK_COLORS = ["black", "red", "blue", "marker"] as const;
+/** One stroke of the pen. Its card's `place` is where it lies on the card it was drawn on, which `from` names, with the words under it when there were any. */
+export interface InkData {
+  /** x and y in turns, from the stroke's own corner. */
+  points: number[];
+  color: (typeof INK_COLORS)[number];
+  size: number;
+  /** Where the words or the picture under it stood when it was drawn, and how tall the words or how wide the picture. The stroke moves and grows along with them. */
+  at: [x: number, y: number, size: number];
+}
 
 /** The parts of a card that change and merge on their own. */
 export interface CardFields {
@@ -41,10 +51,11 @@ export interface CardFields {
   picture?: PictureData;
   draft?: DraftData;
   ask?: AskData;
+  ink?: InkData;
   gone?: boolean;
 }
 export type FieldName = keyof CardFields;
-export const FIELD_NAMES: readonly FieldName[] = ["place", "title", "text", "from", "by", "proposed", "source", "question", "word", "picture", "draft", "ask", "gone"];
+export const FIELD_NAMES: readonly FieldName[] = ["place", "title", "text", "from", "by", "proposed", "source", "question", "word", "picture", "draft", "ask", "ink", "gone"];
 export interface Card extends CardFields { id: string; kind: CardKind; at: Record<string, string> }
 
 export interface BoardFields { title: string; ai: AIHelp; gone?: boolean }
@@ -107,6 +118,14 @@ export function changeBoard(board: Board, set: Partial<BoardFields>, device: str
 }
 export const same = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
 export const cardsOf = (board: Board) => board.cards.filter((c) => !c.gone);
+/** The cards to draw, and the strokes on each. A sketch is a card made of strokes alone, so one with none left isn't there. */
+export function withInk(board: Board, before?: ReadonlyMap<string, Card[]>): { cards: Card[]; ink: Map<string, Card[]> } {
+  const all = cardsOf(board), ink = new Map<string, Card[]>();
+  for (const c of all) if (c.kind === "ink" && c.ink && c.from?.[0]) { const on = c.from[0].card, list = ink.get(on); if (list) list.push(c); else ink.set(on, [c]); }
+  // The same strokes stay the same list, so a card whose ink didn't change isn't drawn again.
+  if (before) for (const [id, list] of ink) { const was = before.get(id); if (was?.length === list.length && was.every((c, i) => c === list[i])) ink.set(id, was); }
+  return { cards: all.filter((c) => c.kind !== "ink" && (c.kind !== "sketch" || ink.has(c.id))), ink };
+}
 
 // ---- Merging ----
 // For each field the later stamp wins. Taking the same board twice, or two boards in either order, gives the same result.
@@ -191,5 +210,7 @@ export function validBoard(v: unknown, media: (ref: string) => boolean = (r) => 
     opt(c.picture, (p) => obj(p) && only(p, ["src", "width", "height", "alt", "lines"]) && text(p.src, 60_000_000) && media(p.src) && num(p.width) && num(p.height) && text(p.alt, 2000) &&
       opt(p.lines, (l) => Array.isArray(l) && l.every((x) => obj(x) && text(x.text, 5000) && Array.isArray(x.marks) && x.marks.every((m: any) => obj(m) && text(m.text, 200) && Array.isArray(m.box) && m.box.length === 4 && m.box.every(num))))) &&
     opt(c.draft, (d) => obj(d) && only(d, ["ask", "limit", "unit", "version"]) && text(d.ask, 20_000) && opt(d.limit, (n) => num(n) && n > 0) && opt(d.unit, (u) => u === "words" || u === "characters") && num(d.version)) &&
+    opt(c.ink, (i) => obj(i) && only(i, ["points", "color", "size", "at"]) && Array.isArray(i.points) && i.points.length >= 2 && i.points.length <= 40_000 && i.points.length % 2 === 0 && i.points.every(num) &&
+      INK_COLORS.includes(i.color) && num(i.size) && i.size > 0 && Array.isArray(i.at) && i.at.length === 3 && i.at.every(num)) && (c.kind !== "ink" || c.from?.length === 1) &&
     opt(c.ask, (a) => obj(a) && only(a, ["kind", "words"]) && text(a.kind, 50) && text(a.words, 20_000)));
 }

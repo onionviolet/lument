@@ -84,11 +84,12 @@ Questions use a separate path. `weak-spots.ts` `scheduledQuestions` asks `quiz-h
 
 ## 5. How the study board fits in
 
-`src/board/` is a second screen over the same `Workspace`. `main.tsx` opens it at `#board`, or first when built with `VITE_FRONT=board`.
+`src/board/` is a second screen over the same `Workspace`. Lumen opens at Today. `main.tsx` opens the board at `#board`, and `door.ts` holds the ways there and back: the tiles on Today (`Tiles.tsx`), the sidebar and the command search.
 
 - **Data.** `model.ts`: a `Board` has cards, and every field of a card has its own time stamp. `changeCards` writes, `takeBackStep` undoes one step, `mergeBoards` joins two copies. The later stamp wins for each field.
 - **One owner.** The board owns its questions and words. After every change `put` (`Board.tsx`) writes them again as a normal question collection (`questions.ts`) and word set (`words.ts`), so undo and edits from another computer reach practice without extra code.
 - **Pointing.** `dom.ts` turns a selection or the pointer into a place in a card's text. `anchor.ts` keeps the place as the words plus a little on each side, so it survives edits nearby. `Threads.tsx` draws the marks and lines.
+- **The pen.** Every line is a card of kind `ink` that belongs to the card it was drawn on, so undo, backups and other computers treat it like the rest (`withInk` in `model.ts`). Lines on empty board belong to a `sketch` card. `Ink.tsx` ties a line to the nearest words or to the picture and measures them again when the card changes size. `strokes.ts` holds the plain geometry.
 - **AI.** `agents.ts` builds the two texts that are sent and checks what comes back. A question whose quote isn't in the text is dropped. `src-tauri/src/agents.rs` runs the learner's own signed-in app with its tools off, in an empty folder.
 - **Other computers.** `sync.ts` writes one file for each device and reads the others'. When both wrote in one note or draft apart from each other, `join` keeps both texts.
 - **Pictures.** `src-tauri/src/ocr.rs` finds the words with macOS Vision, on the Mac itself.

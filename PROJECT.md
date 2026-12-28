@@ -42,10 +42,11 @@ The full course graph, general artifact workbench, Anki import and scheduling br
 
 ## The board's direction
 
-On December 27, 2026, Weibao asked to "Change lumen to be a onlook style learning tool with their canvas and more". Everything below is a proposal (Claude, December 27) until he has tried it.
+On December 27, 2026, Weibao asked to "Change lumen to be a onlook style learning tool with their canvas and more". The same day he decided where it opens: "lumen should open at today, since it would be for me". Everything below is a proposal (Claude, December 27) until he has tried it.
 
-- The board becomes the way in and today's pages stay behind it. The board build opens on it (`VITE_FRONT=board`). The normal build still opens on Today, with the board at `#board`.
+- Boards sit on Today as small maps that say what is due, with the one used last first. The sidebar and the command search open them too.
+- A pen for writing on readings and pictures and for sketching on the board. What is drawn on words stays with those words when the text wraps differently.
 - The canvas is React Flow (MIT). tldraw needs a license key in production.
 - The unmerged redesign on `claude/lumen-whole-app-1222` stays unmerged. The canvas replaces its layout trials, and merging it conflicts in 39 files. Its PDF layout reader and quote finder may be worth bringing over.
-- Open: a real study session, a second real computer, iPad and phone, Claude and Gemini answering from inside the app, trackpad pinch.
+- Open: a real study session, a second real computer, iPad and phone, a real stylus, Claude and Gemini answering from inside the app, trackpad pinch.
 - Before anyone else gets a build that runs Claude Code, Anthropic's [terms for products](https://code.claude.com/docs/en/legal-and-compliance) need a yes from Weibao. They ask for the Commercial Terms and don't allow blocking a sign-in method. Lumen leaves API keys out today so that a key can't run up a bill.

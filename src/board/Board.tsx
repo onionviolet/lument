@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { applyNodeChanges, Background, BackgroundVariant, ReactFlow, ReactFlowProvider, useReactFlow, type Node, type NodeChange } from "@xyflow/react";
-import { BookOpenText, ChevronDown, FileImage, Home, Maximize, Minus, PenLine, Play, Plus, Redo2, StickyNote, Undo2, X } from "lucide-react";
+import { BookOpenText, ChevronDown, FileImage, Home, Maximize, Minus, Pencil, PenLine, Play, Plus, Redo2, StickyNote, Undo2, X } from "lucide-react";
 import { ConfirmHost } from "../confirm";
 import { disclose, activeTest, startRun } from "../assessment";
 import { useChineseDictionary } from "../chinese-dictionary";
@@ -19,10 +19,12 @@ import { Composer } from "./Composer";
 import { ActionsContext, LiveContext, type Actions, type Live, type Point, type Round, type Waiting } from "./context";
 import { deviceId, keepLastBoard, keepLookedUp, keepPicked, keepView, lastBoard, lastView, lookedUp, pickedHelpers } from "./device";
 import { coveredBy, drawn } from "./dom";
-import { openLumen } from "./door";
-import { cardsOf, changeBoard, changeCards, newBoard, takeBackStep, type Board as BoardData, type Card, type CardChange, type CardKind, type From, type Place, type Step, type WordData } from "./model";
+import { boardAddress, boardInAddress, NEW, openLumen } from "./door";
+import { apart, boxOf, packed, touches } from "./strokes";
+import { PenBar, PENS, PenSheet, roomOf, tie, type Pen, type Sheet } from "./Ink";
+import { changeBoard, changeCards, newBoard, takeBackStep, withInk, type Board as BoardData, type Card, type CardChange, type CardKind, type From, type Place, type Step, type WordData } from "./model";
 import { AIPanel, BoardsPanel, ReadingPanel, WordsPanel } from "./Panels";
-import { around, beside, freePlace, pushDown, type Side } from "./place";
+import { around, beside, freePlace, pushDown, SIZE, type Side } from "./place";
 import { answer, askedItem, checkedByLearner, collectionOf, hideWords, rawExcerpt, round as dueCards, sourceFor, withQuestions } from "./questions";
 import { sampleBoards } from "./samples";
 import { SharedPart, useShared, type SharedState } from "./Shared";
@@ -32,7 +34,6 @@ import { asWord, withWords, wordAt } from "./words";
 import "@xyflow/react/dist/base.css";
 import "./board.css";
 
-const FRONT = import.meta.env.VITE_FRONT === "board";
 const put = (w: Workspace, board: BoardData): Workspace =>
   withWords(withQuestions({ ...w, boards: w.boards?.some((b) => b.id === board.id) ? w.boards.map((b) => (b.id === board.id ? board : b)) : [...(w.boards ?? []), board] }, board), board);
 /** Adds the samples that aren't there and brings back the ones that were removed. */
@@ -44,14 +45,13 @@ export default function BoardPage() {
     document.documentElement.dataset.theme = loaded.preferences.theme;
     document.documentElement.dataset.palette = loaded.preferences.palette ?? defaultPalette;
   }, { say: setSaid });
-  const [chosen, setChosen] = useState(() => new URLSearchParams(location.hash.slice(1).replace(/^board&?/, "")).get("id") || lastBoard());
-  useEffect(() => { if (FRONT && w && !w.boards && !readOnly) update(withSamples); }, [!w, !w?.boards]);
+  const [chosen, setChosen] = useState(boardInAddress() ?? lastBoard());
   useEffect(() => { document.title = "Lumen board"; }, []);
   const shared = useShared(w, update, put, readOnly || stopped);
   if (!w) return <div className="bd-loading" role="status">{status}</div>;
   if (activeTest(w) || w.sessions.some(lockedSetTest)) return <div className="bd-loading"><p>Finish your open test to return to your boards.</p><a href={location.pathname + "#page=home"} onClick={(e) => { e.preventDefault(); openLumen(); }}>Go to the test</a></div>;
-  const boards = (w.boards ?? []).filter((b) => !b.gone), board = boards.find((b) => b.id === chosen) ?? boards[0];
-  const open = (id: string) => { setChosen(id); keepLastBoard(id); };
+  const boards = (w.boards ?? []).filter((b) => !b.gone), board = chosen === NEW ? undefined : boards.find((b) => b.id === chosen) ?? boards[0];
+  const open = (id: string) => { setChosen(id); history.replaceState(null, "", location.pathname + boardAddress(id)); };
   const add = (title: string) => { const b = newBoard(title, deviceId()); update((now) => put(now, b)); open(b.id); };
   const notices = <>
     {readOnly && <ReadingOnly free={free} />}{stopped && !readOnly && <NoMoreTyping />}<ConfirmHost /><Tooltips />
@@ -59,14 +59,13 @@ export default function BoardPage() {
   </>;
   if (!board) return <div className="bd-start">{notices}<h1>Start a board</h1><p>A board holds what you read, and everything you think about it, in one place.</p>
     <form className="bd-row" onSubmit={(e) => { e.preventDefault(); const t = new FormData(e.currentTarget).get("title")?.toString().trim(); if (t) add(t); }}><input name="title" aria-label="Name" placeholder="What are you studying?" autoFocus maxLength={200} /><button className="bd-small bd-go">Start</button></form>
-    <button className="bd-link" onClick={() => update(withSamples)}>Look at the sample boards</button><LeaveLink /></div>;
+    <div className="bd-row">{!sampleBoards().every((s) => boards.some((b) => b.id === s.id)) && <button className="bd-link" onClick={() => { update(withSamples); open(sampleBoards()[0].id); }}>Look at the sample boards</button>}<LeaveLink /></div></div>;
   return <>{notices}<ReactFlowProvider key={board.id}><Canvas w={w} board={board} update={update} open={open} add={add} said={said} say={setSaid} saveState={status} readOnly={readOnly} shared={shared} /></ReactFlowProvider></>;
 }
 function LeaveLink() {
-  return <button className="bd-link" data-tip="Practice, sets, courses and settings" onClick={openLumen}><Home size={14} aria-hidden /> Lumen</button>;
+  return <button className="bd-link" data-tip="Reviews, courses, practice and settings" onClick={openLumen}><Home size={14} aria-hidden /> <span className="bd-wide">Today</span></button>;
 }
 
-const SIZE: Record<CardKind, { w: number; h: number }> = { reading: { w: 640, h: 500 }, note: { w: 260, h: 80 }, question: { w: 300, h: 150 }, word: { w: 190, h: 110 }, picture: { w: 480, h: 360 }, draft: { w: 560, h: 420 }, answer: { w: 320, h: 180 }, label: { w: 420, h: 60 } };
 const typingNow = () => !!(document.activeElement as HTMLElement | null)?.closest("input, textarea, select, [contenteditable]");
 type PanelName = "boards" | "reading" | "words" | "ai" | null;
 interface CanvasProps { w: Workspace; board: BoardData; update: (fn: (w: Workspace) => Workspace) => void; open: (id: string) => void; add: (title: string) => void; said: string; say: (text: string) => void; saveState: string; readOnly: boolean; shared?: SharedState }
@@ -78,13 +77,15 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
   const [nodes, setNodes] = useState<Node[]>([]), [zoom, setZoom] = useState(1), [reading, setReading] = useState<ReadonlySet<string>>(new Set());
   const [bridge, setBridge] = useState<HelperBridge>(), [found, setFound] = useState<Helper[]>([]), [looking, setLooking] = useState(true), [picked, setPicked] = useState<Helper[]>(pickedHelpers);
   const [looked, setLooked] = useState<WordData[]>(() => lookedUp(board.id)), [history, setHistory] = useState<{ undo: Step[]; redo: Step[] }>({ undo: [], redo: [] });
-  const cards = useMemo(() => cardsOf(board), [board]), texts = useMemo(() => cards.map((c) => c.text ?? "").join("\u0000"), [cards]);
+  const inkWas = useRef<Map<string, Card[]>>(undefined), { cards, ink } = useMemo(() => withInk(board, inkWas.current), [board]), texts = useMemo(() => cards.map((c) => c.text ?? "").join("\u0000"), [cards]);
   const dictionary = useChineseDictionary(/\p{Script=Han}/u.test(texts) || cards.some((c) => c.picture?.lines?.length));
   const taken = useMemo(() => new Set(cards.flatMap((c) => (c.word ? [c.word.text] : []))), [cards]);
   const canReadPictures = !!window.lumenDesktop?.board?.readPicture;
   const helpers = useMemo(() => HELPERS.filter((h) => found.includes(h)), [found]);
   const chosen = useMemo(() => { const p = picked.filter((h) => helpers.includes(h)); return p.length ? p : helpers.slice(0, 1); }, [picked, helpers]);
   const aiOff = !w.preferences.aiEnabled ? "app" as const : board.ai === "off" ? "board" as const : !helpers.length ? "none" as const : undefined;
+  const [pen, setPen] = useState<Pen | null>(null);
+  inkWas.current = ink;
   const joined = useRef({ key: "", at: 0 }), heights = useRef(new Map<string, number>()), typed = useRef(false);
   const now = useRef({ w, board, cards, waiting, points, history, round, chosen, bridge, nodes, dictionary, taken });
   now.current = { w, board, cards, waiting, points, history, round, chosen, bridge, nodes, dictionary, taken };
@@ -129,7 +130,7 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
     const map = new Map<string, Place>();
     for (const n of now.current.nodes) map.set(n.id, { x: n.position.x, y: n.position.y, w: n.measured?.width ?? (n.width as number) ?? 200, h: n.measured?.height ?? heights.current.get(n.id) ?? 120 });
     // Cards made a moment ago that aren't drawn yet.
-    for (const c of now.current.board.cards) if (!c.gone && !map.has(c.id)) map.set(c.id, { ...c.place, h: c.place.h || SIZE[c.kind].h });
+    for (const c of now.current.board.cards) if (!c.gone && c.kind !== "ink" && c.kind !== "sketch" && !map.has(c.id)) map.set(c.id, { ...c.place, h: c.place.h || SIZE[c.kind].h });
     return map;
   };
   const spot = (from: Point | From | undefined, kind: CardKind, also: Place[] = [], side: Side = "right"): Place => {
@@ -138,6 +139,8 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
     const range = rangeOf(from), box = range?.getClientRects()[0], el = range && textOnScreen(from.card)?.closest(".react-flow__node")?.getBoundingClientRect();
     return { ...beside(home, box && el ? (box.top - el.top) / flow.getZoom() - 10 : 0, size, taken, side), h: 0 };
   };
+  /** Where a card is after it was dragged. A sketch is drawn around its lines, which may start before its place. */
+  const placeOf = (n: Node): Place => { const off = n.data.off as { x: number; y: number } | undefined; return rounded({ x: n.position.x - (off?.x ?? 0), y: n.position.y - (off?.y ?? 0), w: (n.width as number) ?? n.measured?.width ?? 200, h: 0 }); };
   const rounded = (p: Place): Place => ({ x: Math.round(p.x), y: Math.round(p.y), w: Math.round(p.w), h: 0 });
   const show = (ids: string[], duration = 200) => {
     const all = places(), area_ = around(ids.flatMap((id) => all.get(id) ?? []));
@@ -157,7 +160,7 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
     void flow.setViewport(aim.current.v, { duration: 200, interpolate: "linear" });
   };
   const drawnText = (id: string) => { const el = textOnScreen(id); return el ? drawn(el).text : cards.find((c) => c.id === id)?.text ?? ""; };
-  const nameOfCard = (c: Card) => c.title || (c.kind === "draft" ? c.draft!.ask.slice(0, 200) || "Draft" : c.kind === "word" ? c.word!.text : c.kind === "note" ? "Note" : c.kind === "answer" ? `Answer from ${nameOfHelper[c.by as Helper] ?? "a helper"}` : "Reading");
+  const nameOfCard = (c: Card) => c.title || (c.kind === "sketch" ? "Sketch" : "") || (c.kind === "draft" ? c.draft!.ask.slice(0, 200) || "Draft" : c.kind === "word" ? c.word!.text : c.kind === "note" ? "Note" : c.kind === "answer" ? `Answer from ${nameOfHelper[c.by as Helper] ?? "a helper"}` : "Reading");
   const pointed = (list: Point[]): Pointed[] => list.flatMap((p): Pointed[] => {
     const c = now.current.cards.find((x) => x.id === p.card);
     if (!c) return [];
@@ -339,13 +342,16 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
   useLayoutEffect(() => setNodes((old) => {
     const was = new Map(old.map((n) => [n.id, n]));
     return [...cards.map((card): Node => {
-      const prior = was.get(card.id), position = prior?.dragging ? prior.position : { x: card.place.x, y: card.place.y };
-      if (prior && prior.data.card === card && !prior.dragging) return prior;
+      const prior = was.get(card.id), lines = ink.get(card.id);
+      if (prior && prior.data.card === card && prior.data.ink === lines && !prior.dragging) return prior;
+      const off = card.kind === "sketch" ? roomOf(lines!) : undefined, position = prior?.dragging ? prior.position : { x: card.place.x + (off?.x ?? 0), y: card.place.y + (off?.y ?? 0) };
+      // Only the lines of a sketch can be picked up, so what it was drawn around stays in reach.
+      if (off) return { ...prior, id: card.id, type: "card", position, width: off.w, height: off.h, data: { card, ink: lines, off }, zIndex: 1, style: { pointerEvents: "none" } };
       return { ...prior, id: card.id, type: "card", position, width: card.place.w,
         // A guess at its height, so it shows at once and can be typed in. The real one follows.
-        initialHeight: heights.current.get(card.id) ?? SIZE[card.kind].h, data: { card }, zIndex: card.kind === "label" ? -1 : 0 };
+        initialHeight: heights.current.get(card.id) ?? SIZE[card.kind].h, data: { card, ink: lines }, zIndex: card.kind === "label" ? -1 : 0 };
     }), ...waiting.map((x): Node => { const prior = was.get(x.id); return prior?.data.waiting === x ? prior : { ...prior, id: x.id, type: "waiting", position: prior?.position ?? { x: x.place.x, y: x.place.y }, width: x.place.w, data: { waiting: x } }; })];
-  }), [cards, waiting]);
+  }), [cards, ink, waiting]);
   const onNodesChange = (changes: NodeChange[]) => {
     setNodes((old) => applyNodeChanges(changes, old));
     const ends = changes.filter((c) => c.type === "dimensions" && c.resizing === false);
@@ -357,9 +363,10 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
   const inUse = (id: string) => (pressed.current.id === id && Date.now() - pressed.current.at < 1500) || document.activeElement?.closest<HTMLElement>(".react-flow__node")?.dataset.id === id;
   useEffect(() => {
     const all = places(), moves = new Map<string, number>();
+    for (const n of nodes) if ((n.data.card as Card | undefined)?.kind === "sketch") all.delete(n.id);
     for (const n of nodes) {
       const h = n.measured?.height;
-      if (!h || n.dragging) continue;
+      if (!h || n.dragging || !all.has(n.id)) continue;
       const was = heights.current.get(n.id);
       heights.current.set(n.id, h);
       if (was !== undefined && h > was + 2 && inUse(n.id)) reachInto(all.get(n.id)!, Math.min(h, (area.current!.clientHeight - 190) / flow.getZoom()));
@@ -390,7 +397,7 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
   const zoomBy = (by: number) => { const r = area.current!.getBoundingClientRect(), v = flow.getViewport(), z = Math.min(2.5, Math.max(0.08, by === 1 ? 1 : v.zoom * by)), px = r.width / 2, py = r.height / 2; void flow.setViewport({ x: px - ((px - v.x) / v.zoom) * z, y: py - ((py - v.y) / v.zoom) * z, zoom: z }, { duration: 120 }); };
   const seeAll = () => show([...places().keys()]);
   const begin = () => {
-    const v = lastView(board.id), first = board.cards.filter((c) => !c.gone && c.kind !== "label").sort((a, b) => a.place.x - b.place.x || a.place.y - b.place.y)[0];
+    const v = lastView(board.id), first = cards.filter((c) => c.kind !== "label" && c.kind !== "sketch").sort((a, b) => a.place.x - b.place.x || a.place.y - b.place.y)[0];
     if (v) void flow.setViewport(v);
     else if (area.current!.clientWidth < 720 && first) { const main = board.cards.find((c) => !c.gone && c.kind === "reading") ?? first, z = Math.min(1, (area.current!.clientWidth - 20) / main.place.w); void flow.setViewport({ x: 10 - main.place.x * z, y: 100 - main.place.y * z, zoom: z }); }
     else if (cards.length) setTimeout(() => { const all = around([...places().values()])!, r = area.current!.getBoundingClientRect(), z = Math.min(1, Math.max(0.55, (r.width - 80) / all.w)); void flow.setViewport({ x: Math.max(40, (r.width - all.w * z) / 2) - all.x * z, y: 96 - Math.min(all.y, first?.place.y ?? 0) * z, zoom: z }); }, 40);
@@ -428,10 +435,54 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
     const p = points[points.length - 1], home = p && places().get(p.card);
     if (!home) return undefined;
     const range = rangeOf(p), boxes = range ? [...range.getClientRects()] : [];
-    if (!boxes.length) return { x: home.x, y: home.y, h: Math.min(home.h, 90) };
+    if (!boxes.length) return { x: home.x, y: home.y, h: home.h, least: Math.min(home.h, 90) };
     const top = flow.screenToFlowPosition({ x: Math.min(...boxes.map((b) => b.left)), y: Math.min(...boxes.map((b) => b.top)) }), end = flow.screenToFlowPosition({ x: 0, y: Math.max(...boxes.map((b) => b.bottom)) });
     return { x: top.x, y: top.y, h: end.y - top.y };
   }, [points]);
+
+  // ---- The pen ----
+  const lastLine = useRef({ ended: 0, box: { x: 0, y: 0, w: 0, h: 0 } as Place, host: "", tied: undefined as ReturnType<typeof tie> | undefined });
+  const startPen = () => { clear(); setPanel(null); setEditing(null); setNodes((all) => all.map((n) => (n.selected ? { ...n, selected: false } : n))); setPen("black"); };
+  /** Asks what is on the screen as if the pen's sheet weren't over it. */
+  const beneath = <T,>(ask: () => T): T => { const el = area.current!.querySelector<SVGElement>(".bd-pen-sheet"); if (el) el.style.pointerEvents = "none"; try { return ask(); } finally { if (el) el.style.pointerEvents = ""; } };
+  const sheet: Sheet = {
+    draw: (line, began) => {
+      const r = area.current!.getBoundingClientRect(), v = flow.getViewport(), zoom = v.zoom, all = now.current.board.cards, color = pen as Exclude<Pen, "eraser">;
+      const p = line.map((c, i) => (i % 2 ? (c - r.top - v.y) / zoom : (c - r.left - v.x) / zoom)), box = boxOf(p), last = lastLine.current, there = (id: string) => all.some((c) => c.id === id && !c.gone);
+      // Lines that follow each other closely are one piece of writing, so they hold on to the same thing.
+      const same = began - last.ended < 1500 && apart(box, last.box) < 48 && there(last.host) ? last : undefined;
+      let host = same?.host ?? beneath(() => {
+        const count = new Map<string, number>(), step = Math.max(1, Math.floor(line.length / 2 / 12));
+        let looked = 0;
+        for (let i = 0; i < line.length; i += step * 2, looked++) { const id = document.elementsFromPoint(line[i], line[i + 1]).map((e) => e.closest<HTMLElement>(".react-flow__node")?.dataset.id).find((id) => id && now.current.cards.some((c) => c.id === id && c.kind !== "sketch")); if (id) count.set(id, (count.get(id) ?? 0) + 1); }
+        return [...count].find(([, n]) => n * 2 > looked)?.[0];
+      });
+      const changes: CardChange[] = [];
+      if (!host) host = now.current.nodes.filter((n) => (n.data.card as Card | undefined)?.kind === "sketch").map((n) => ({ id: n.id, far: apart(box, { ...n.position, w: n.width ?? 0, h: n.height ?? 0 }) })).sort((a, b) => a.far - b.far).find((n) => n.far < 32)?.id;
+      if (!host) { host = crypto.randomUUID(); changes.push({ id: host, kind: "sketch", set: { by: "you", place: { x: Math.round(box.x), y: Math.round(box.y), w: 1, h: 0 } } }); }
+      const card = all.find((c) => c.id === host), node = area.current!.querySelector(`.react-flow__node[data-id="${host}"]`), home = card?.place ?? changes[0].set.place!;
+      // A flat line is about the words above it, anything else about what is in its middle.
+      const flat = box.h * zoom < 14, px = r.left + v.x + (flat ? box.x + Math.min(box.w / 2, 20) : box.x + box.w / 2) * zoom, py = r.top + v.y + (box.y + box.h / 2 - (flat && color !== "marker" ? 11 : 0)) * zoom;
+      const tied = same?.tied ?? (card && card.kind !== "sketch" && node ? beneath(() => tie(node, card, px, py)) : { from: { card: host }, at: [0, 0, 0] as [number, number, number] });
+      const { points, ...place } = packed(p, 0.4 / zoom), at = (v: number) => Math.round(v * 10) / 10;
+      changes.push({ id: crypto.randomUUID(), kind: "ink", set: { by: "you", place: { ...place, x: at(place.x - home.x), y: at(place.y - home.y) }, from: [tied.from], ink: { points: points.slice(0, 40_000), color, size: PENS.find((x) => x.pen === color)!.size, at: tied.at.map(at) as [number, number, number] } } });
+      lastLine.current = { ended: Date.now(), box, host, tied };
+      change(color === "marker" ? "Highlight" : "Draw", changes);
+    },
+    rub: (from, to, key) => {
+      const zoom = flow.getZoom(), steps = Math.max(1, Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / 6)), hit: string[] = [], strokes = new Map([...ink.values()].flat().map((s) => [s.id, s.ink!]));
+      for (const svg of area.current!.querySelectorAll<SVGSVGElement>(".bd-ink")) {
+        const o = svg.getBoundingClientRect();
+        for (const path of svg.querySelectorAll<SVGPathElement>("[data-ink]")) {
+          const s = strokes.get(path.dataset.ink!), m = path.transform.baseVal.consolidate()?.matrix;
+          if (!s || !m) continue;
+          for (let i = 0; i <= steps; i++) { const x = from[0] + ((to[0] - from[0]) * i) / steps, y = from[1] + ((to[1] - from[1]) * i) / steps; if (touches(s.points, ((x - o.left) / zoom - m.e) / m.a, ((y - o.top) / zoom - m.f) / m.a, s.size / 2 + 7 / zoom / m.a)) { hit.push(path.dataset.ink!); break; } }
+        }
+      }
+      if (hit.length) change("Erase", hit.map((id) => ({ id, set: { gone: true } })), "rub:" + key);
+    },
+    move: (from, to, times) => { const v = flow.getViewport(), z = Math.min(2.5, Math.max(0.08, v.zoom * times)); void flow.setViewport({ x: to[0] - ((from[0] - v.x) / v.zoom) * z, y: to[1] - ((from[1] - v.y) / v.zoom) * z, zoom: z }); },
+  };
 
   // ---- Keys, paste and drop ----
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
@@ -443,15 +494,16 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
     if (cmd && k === "0") { e.preventDefault(); return zoomBy(1); }
     if (cmd && k === "1") { e.preventDefault(); return seeAll(); }
     if (typing || cmd || e.altKey || panel || e.defaultPrevented) return;
+    if (pen) { const want = PENS.find((p) => p.key.toLowerCase() === k)?.pen; if (want) { e.preventDefault(); return setPen(want); } if (k === "escape" || k === "p") { e.preventDefault(); return setPen(null); } return; }
     const selected = nodes.filter((n) => n.selected && cards.some((c) => c.id === n.id));
     if (k === "escape") { if (round) return setRound(null); clear(); return setNodes((all) => all.map((n) => (n.selected ? { ...n, selected: false } : n))); }
     if ((k === "backspace" || k === "delete") && selected.length) { e.preventDefault(); return actions.current.remove(selected.map((n) => n.id)); }
     if (k.startsWith("arrow") && selected.length) { e.preventDefault(); const by = e.shiftKey ? 60 : 12, dx = k === "arrowleft" ? -by : k === "arrowright" ? by : 0, dy = k === "arrowup" ? -by : k === "arrowdown" ? by : 0; return change("Move", (b) => changeCards(b, selected.map((n) => { const p = b.cards.find((c) => c.id === n.id)!.place; return { id: n.id, set: { place: { ...p, x: p.x + dx, y: p.y + dy } } }; }), device), "nudge"); }
-    if (k === "enter" && selected.length === 1 && cards.find((c) => c.id === selected[0].id)?.kind === "note") { e.preventDefault(); clear(); return setEditing(selected[0].id); }
+    if (k === "enter" && selected.length === 1 && !(e.target as Element).closest?.("button, a, summary") && cards.find((c) => c.id === selected[0].id)?.kind === "note") { e.preventDefault(); clear(); return setEditing(selected[0].id); }
     // Typing right after pointing goes to the box beside it.
     if (points.length && e.key.length === 1 && !(e.key === " " && (e.target as Element).closest?.("button"))) { document.querySelector<HTMLTextAreaElement>(".bd-composer textarea")?.focus({ preventScroll: true }); return; }
-    if ((e.target as Element).closest?.("button, a, summary, [role=radio]")) return;
     if (k === "n") { e.preventDefault(); return newNote(); }
+    if (k === "p" && !round) { e.preventDefault(); return startPen(); }
     if (k === "g") { e.preventDefault(); return startRound(); }
   };
   const pasted = useRef<(e: ClipboardEvent) => void>(() => {});
@@ -481,6 +533,9 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
     return () => stops.forEach((stop) => stop());
   }, []);
 
+  // However it was opened, this is the board to come back to.
+  useEffect(() => keepLastBoard(board.id), []);
+
   // ---- Helpers on this computer ----
   const look = async () => { setLooking(true); try { const b = await helperBridge(); setBridge(() => b); setFound(b ? (await b.find()).filter((x) => x.found).map((x) => x.helper) : []); } catch (e) { say(String((e as Error)?.message ?? e)); } setLooking(false); };
   useEffect(() => { void look(); }, []);
@@ -499,33 +554,35 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
   return <ActionsContext.Provider value={stable}><LiveContext.Provider value={live}>
     <div ref={area} className="bd-canvas" data-far={zoom < 0.45 || undefined} data-out={zoom < 0.7 || undefined} data-round={round ? "" : undefined} style={{ "--z": zoom } as CSSProperties}
       onPointerDownCapture={(e) => { pressed.current = { id: (e.target as Element).closest<HTMLElement>(".react-flow__node")?.dataset.id ?? "", at: Date.now() }; }}
-      onPointerUp={(e) => { if (e.button === 0 && !(e.target as Element).closest(".bd-composer, .bd-panel, .bd-bar")) { const more = e.metaKey || e.ctrlKey; setTimeout(() => takeSelection(more)); } }}
+      onPointerUp={(e) => { if (e.button === 0 && !(e.target as Element).closest(".bd-composer, .bd-panel, .bd-bar, .bd-pen-sheet")) { const more = e.metaKey || e.ctrlKey; setTimeout(() => takeSelection(more)); } }}
       onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); for (const f of [...e.dataTransfer.files].slice(0, 10)) void addFile(f); }}>
       <ReactFlow nodes={nodes} edges={[]} nodeTypes={nodeTypes as never} onNodesChange={onNodesChange} minZoom={0.08} maxZoom={2.5} onInit={begin}
         panOnDrag zoomOnScroll={false} zoomOnPinch={false} zoomOnDoubleClick={false} selectionKeyCode="Shift" multiSelectionKeyCode={["Meta", "Control", "Shift"]} deleteKeyCode={null} disableKeyboardA11y nodesConnectable={false} nodesDraggable={!readOnly} nodeDragThreshold={3} elevateNodesOnSelect
         proOptions={{ hideAttribution: false }} onMove={(_, v) => setZoom(v.zoom)} onMoveEnd={(_, v) => keepView(board.id, v)}
         onNodeMouseEnter={(_, n) => setHovered(n.id)} onNodeMouseLeave={() => setHovered(null)}
-        onNodeClick={(e, n) => { const t = e.target as Element; if (round || !cards.some((c) => c.id === n.id) || t.closest("button, input, textarea, [data-card-text], .bd-word") || !getSelection()?.isCollapsed || e.shiftKey || e.metaKey) return; setPoints((old) => typed.current && old.length ? [...old.filter((p) => p.card !== n.id), { card: n.id }] : [{ card: n.id }]); }}
-        onNodeDragStart={() => setPoints([])} onNodeDragStop={(_, __, moved) => change(moved.length === 1 ? "Move a card" : `Move ${moved.length} cards`, moved.map((n) => ({ id: n.id, set: { place: rounded({ x: n.position.x, y: n.position.y, w: (n.width as number) ?? n.measured?.width ?? 200, h: 0 }) } })))}
-        onSelectionDragStop={(_, moved) => change(`Move ${moved.length} cards`, moved.map((n) => ({ id: n.id, set: { place: rounded({ x: n.position.x, y: n.position.y, w: (n.width as number) ?? 200, h: 0 }) } })))}
+        onNodeClick={(e, n) => { const t = e.target as Element; if (round || !cards.some((c) => c.id === n.id && c.kind !== "sketch") || t.closest("button, input, textarea, [data-card-text], .bd-word") || !getSelection()?.isCollapsed || e.shiftKey || e.metaKey) return; setPoints((old) => typed.current && old.length ? [...old.filter((p) => p.card !== n.id), { card: n.id }] : [{ card: n.id }]); }}
+        onNodeDragStart={() => setPoints([])} onNodeDragStop={(_, __, moved) => change(moved.length === 1 ? "Move a card" : `Move ${moved.length} cards`, moved.map((n) => ({ id: n.id, set: { place: placeOf(n) } })))}
+        onSelectionDragStop={(_, moved) => change(`Move ${moved.length} cards`, moved.map((n) => ({ id: n.id, set: { place: placeOf(n) } })))}
         onPaneClick={() => { clear(); setPanel(null); }}
         onDoubleClick={(e) => { if (!(e.target as Element).classList.contains("react-flow__pane")) return; const p = flow.screenToFlowPosition({ x: e.clientX, y: e.clientY }), id = crypto.randomUUID(); heights.current.set(id, 60); change("Add a note", [{ id, kind: "note", set: { by: "you", text: "", place: rounded({ x: p.x - 20, y: p.y - 20, w: SIZE.note.w, h: 0 }) } }]); setEditing(id); }}>
         <Background variant={BackgroundVariant.Dots} gap={28} size={1.4} />
         <Threads threads={threads} nodes={nodes} lit={lit} points={points} hide={mask} texts={texts} />
       </ReactFlow>
 
-      <header className="bd-bar" data-at="top-left"><button className="bd-name" data-opens-panel aria-expanded={panel === "boards"} onClick={() => setPanel(panel === "boards" ? null : "boards")}>{board.title}<ChevronDown size={14} aria-hidden /></button><LeaveLink /></header>
+      <header className="bd-bar" data-at="top-left"><button className="bd-name" data-opens-panel aria-expanded={panel === "boards"} onClick={() => setPanel(panel === "boards" ? null : "boards")}><span>{board.title}</span><ChevronDown size={14} aria-hidden /></button><LeaveLink /></header>
       <div className="bd-bar" data-at="top-right">
-        <span className="bd-saved" role="status">{saveState === "Saved on this device" ? "" : saveState}</span>
+        <span className="bd-saved" role="status" data-busy={saveState.startsWith("Saving") || undefined}>{saveState === "Saved on this device" ? "" : saveState}</span>
         <button className="bd-icon" aria-label={undo.length ? `Take back: ${undo[undo.length - 1].says.toLowerCase()}` : "Nothing to take back"} data-keys="⌘Z" disabled={!undo.length} onClick={() => step("undo")}><Undo2 size={16} aria-hidden /></button>
         <button className="bd-icon" aria-label={redo.length ? `Do again: ${redo[redo.length - 1].says.toLowerCase()}` : "Nothing to do again"} data-keys="⇧⌘Z" disabled={!redo.length} onClick={() => step("redo")}><Redo2 size={16} aria-hidden /></button>
-        <button className="bd-ai" data-opens-panel aria-expanded={panel === "ai"} data-on={!aiOff || undefined} onClick={() => setPanel(panel === "ai" ? null : "ai")}>{aiOff === "app" || aiOff === "board" ? "AI off" : aiOff === "none" ? "No AI app" : board.ai === "feedback" ? "AI: feedback only" : "AI: full"}</button>
+        <button className="bd-ai" data-opens-panel aria-expanded={panel === "ai"} data-on={!aiOff || undefined} onClick={() => setPanel(panel === "ai" ? null : "ai")}>{aiOff === "app" || aiOff === "board" ? "AI off" : aiOff === "none" ? "No AI app" : board.ai === "feedback" ? <>AI: feedback<span className="bd-wide"> only</span></> : "AI: full"}</button>
       </div>
-      {!round && <div className="bd-bar" data-at="bottom" role="toolbar" aria-label="Add to the board">
+      {pen && <><PenSheet pen={pen} zoom={zoom} sheet={sheet} /><PenBar pen={pen} pick={setPen} done={() => setPen(null)} /></>}
+      {!round && !pen && <div className="bd-bar" data-at="bottom" role="toolbar" aria-label="Add to the board">
         <button data-keys="N" data-tip="Write a note" onClick={() => newNote()}><StickyNote size={16} aria-hidden /> <span>Note</span></button>
         <button data-opens-panel aria-expanded={panel === "reading"} onClick={() => setPanel(panel === "reading" ? null : "reading")}><BookOpenText size={16} aria-hidden /> <span>Reading</span></button>
         <button data-tip="Or paste a screenshot anywhere" onClick={chooseFile}><FileImage size={16} aria-hidden /> <span>Picture</span></button>
         <button onClick={() => { const id = make("Add a draft", "draft", { text: "", draft: { ask: "", unit: "words", version: 1 } }); setTimeout(() => show([id]), 60); }}><PenLine size={16} aria-hidden /> <span>Draft</span></button>
+        <button data-keys="P" data-tip="Draw on anything" onClick={startPen}><Pencil size={16} aria-hidden /> <span>Pen</span></button>
         {(looked.length > 0 || taken.size > 0) && <button data-opens-panel aria-expanded={panel === "words"} data-tip="Words you stopped on" onClick={() => setPanel(panel === "words" ? null : "words")}><i lang="zh" aria-hidden>词</i> <span>Words</span>{looked.some((x) => !taken.has(x.text)) && <b>{looked.filter((x) => !taken.has(x.text)).length}</b>}</button>}
         <button className="bd-go" data-keys="G" disabled={!due.length} data-tip={due.length ? "Answer your questions one by one" : "Hide some words or keep a question first"} onClick={startRound}><Play size={15} aria-hidden /> Go over{due.length > 0 && <b>{due.length}</b>}</button>
       </div>}
@@ -539,7 +596,7 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
         hide={hidden && (() => { make("Hide words", "question", { question: { item: hideWords(sourceFor(w, board, onlyCard!, hidden.excerpt), hidden.sentence, hidden.at) } }, [only!]); clear(); })}
         word={pointedWord && (() => actions.current.addWord(pointedWord, only))}
         note={(text) => { make("Keep a note", "note", { text }, points); clear(); }} />}
-      <WordHover area={area} cards={cards} dictionary={dictionary} taken={taken} quiet={points.length > 0 || !!round || !!panel} onLooked={(word) => setLooked((all) => { if (all.some((x) => x.text === word.text)) return all; const next = [...all, word]; keepLookedUp(board.id, next); return next; })} />
+      <WordHover area={area} cards={cards} dictionary={dictionary} taken={taken} quiet={points.length > 0 || !!round || !!panel || !!pen} onLooked={(word) => setLooked((all) => { if (all.some((x) => x.text === word.text)) return all; const next = [...all, word]; keepLookedUp(board.id, next); return next; })} />
       {panel === "boards" && <BoardsPanel folder={shared && <SharedPart shared={shared} />} w={w} board={board} open={open} add={add} close={() => setPanel(null)} addSamples={sampleBoards().some((s) => !w.boards?.some((b) => b.id === s.id && !b.gone)) ? () => update(withSamples) : undefined}
         rename={(title) => change("Rename the board", (b) => changeBoard(b, { title }, device))} remove={() => commit((b) => changeBoard(b, { gone: true }, device))} restore={(id) => { update((lib) => { const b = lib.boards!.find((x) => x.id === id)!; return put(lib, changeBoard(b, { gone: undefined }, device)); }); open(id); }} />}
       {panel === "ai" && <AIPanel on={w.preferences.aiEnabled} turn={(on) => update((lib) => ({ ...lib, preferences: { ...lib.preferences, aiEnabled: on } }))} level={board.ai} setLevel={(ai) => change("Change what AI may do", (b) => changeBoard(b, { ai }, device))} found={helpers} looking={looking} look={look} close={() => setPanel(null)} />}

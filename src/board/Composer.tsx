@@ -7,7 +7,7 @@ import { useActions, useLive, type Point } from "./context";
 import type { Card } from "./model";
 
 export interface ComposerProps {
-  points: Point[]; cards: Card[]; at: { x: number; y: number; h: number };
+  points: Point[]; cards: Card[]; at: { x: number; y: number; h: number; /** A whole card, and how much of it has to stay in view. */ least?: number };
   pointed: (points: Point[]) => Pointed[];
   chosen: Helper[]; choose: (helpers: Helper[]) => void;
   /** Hide the words and ask for them later. Missing when the selection can't be hidden. */
@@ -26,8 +26,9 @@ export function Composer({ points, cards, at, pointed, chosen, choose, hide, wor
     if (!el) return;
     const { width, height } = el.getBoundingClientRect(), x = at.x * view.zoom + view.x, top = at.y * view.zoom + view.y, bottom = top + at.h * view.zoom, below = bottom + 10;
     el.style.left = Math.max(12, Math.min(innerWidth - width - 12, x)) + "px";
-    // Below the words, or above them when there is no room.
-    el.style.top = Math.max(60, Math.min(innerHeight - height - 76, below + height > innerHeight - 76 && top - height - 10 > 60 ? top - height - 10 : below)) + "px";
+    // Below the words, or above them when there is no room. Over a card's lower part, as low as it goes, when it can't be below the card.
+    const lowest = innerHeight - height - 76, y = at.least === undefined ? below : Math.min(below, lowest), fits = y <= lowest && y >= top + (at.least ?? at.h) * view.zoom;
+    el.style.top = Math.max(60, Math.min(lowest, !fits && top - height - 10 > 60 ? top - height - 10 : y)) + "px";
   });
   const can = (verb: Verb) => !aiOff && allowed(verb, board.ai);
   const mine = kinds.length === 1 && kinds[0] === "note";
@@ -62,4 +63,4 @@ export function Composer({ points, cards, at, pointed, chosen, choose, hide, wor
     {sent && <div className="bd-sent"><p>This goes to {chosen.map((h) => nameOfHelper[h]).join(" and ")}, through the app you signed in to:</p><pre>{sent.words}</pre><p>With Lumen's instructions for “{VERBS[shownVerb].label}”:</p><pre>{sent.rules}</pre></div>}
   </div>;
 }
-const chipFor = (card?: Card) => !card ? "Gone" : card.title || { reading: "This reading", note: "This note", question: "This question", word: card.word?.text ?? "Word", picture: "This picture", draft: "This draft", answer: "This answer", label: "This heading" }[card.kind];
+const chipFor = (card?: Card) => !card ? "Gone" : card.title || { reading: "This reading", note: "This note", question: "This question", word: card.word?.text ?? "Word", picture: "This picture", draft: "This draft", answer: "This answer", label: "This heading", sketch: "This sketch", ink: "This line" }[card.kind];

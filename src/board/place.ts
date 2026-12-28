@@ -1,5 +1,14 @@
 // Finds room for a new card. A card goes beside what it came from, level with the words it came from, and never on top of another.
-import type { Place } from "./model";
+import type { Card, CardKind, Place } from "./model";
+
+/** How big a new card is taken to be until it is drawn. */
+export const SIZE: Record<CardKind, { w: number; h: number }> = { reading: { w: 640, h: 500 }, note: { w: 260, h: 80 }, question: { w: 300, h: 150 }, word: { w: 190, h: 110 }, picture: { w: 480, h: 360 }, draft: { w: 560, h: 420 }, answer: { w: 320, h: 180 }, label: { w: 420, h: 60 }, sketch: { w: 200, h: 120 }, ink: { w: 1, h: 1 } };
+/** About where a card lies, without drawing it. The board keeps no heights, as they follow from the text. */
+export function roughly(c: Card): Place {
+  const { x, y, w } = c.place, text = c.text ?? "", big = c.kind === "reading" || c.kind === "draft", wide = [...text.slice(0, 20_000)].reduce((n, l) => n + (l > "\u2e80" ? 21 : 8.4), 0);
+  const h = c.kind === "picture" && c.picture ? (w * c.picture.height) / c.picture.width : text ? (wide / Math.max(80, w - (big ? 104 : 30))) * (big ? 32 : 24) + (big ? 150 : 40) : SIZE[c.kind].h;
+  return { x, y, w, h: Math.max(big ? 200 : 50, Math.min(h, w * 4)) };
+}
 
 export const GAP = 28;
 const meets = (a: Place, b: Place, gap: number) => a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap;

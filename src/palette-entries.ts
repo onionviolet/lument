@@ -16,7 +16,8 @@ export type PaletteKind =
   | "AI artifact"
   | "Question collection"
   | "Study guide"
-  | "Exam profile";
+  | "Exam profile"
+  | "Board";
 
 export type PaletteEntry = {
   kind: PaletteKind;
@@ -31,6 +32,7 @@ export const PALETTE_ACTIONS = [
   { id: "capture", label: "Quick capture" },
   { id: "create-set", label: "Create set" },
   { id: "go:home", label: "Go to Today" },
+  { id: "boards", label: "Go to Boards" },
   { id: "go:sets", label: "Go to Practice" },
   { id: "go:sources", label: "Go to Library" },
   { id: "go:stats", label: "Go to Progress" },
@@ -100,6 +102,7 @@ export function paletteEntries(w: Workspace, query: string): PaletteEntry[] {
       label: c.title,
       course: codeOf(index.ofCollection.get(c.id)),
     })),
+    ...(w.boards || []).filter((b) => !b.gone).map((b) => ({ kind: "Board" as const, id: b.id, label: b.title })),
     ...(w.guides || []).map((g) => ({ kind: "Study guide" as const, id: g.id, label: g.title, course: code(g.courseId) })),
     // The id is the choice Practice > Questions uses for the profile, so it opens there.
     ...(w.examProfiles || []).map((p) => ({ kind: "Exam profile" as const, id: profileChoice(p), label: p.title, course: code(p.courseId) })),

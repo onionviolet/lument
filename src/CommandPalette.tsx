@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import type { Page, Workspace } from "./model";
 import { Modal } from "./ui-core";
+import { openBoards } from "./board/door";
 import { paletteActionPage, paletteEntries, type PaletteEntry } from "./palette-entries";
 export function CommandPalette({
   w,
@@ -43,7 +44,7 @@ export function CommandPalette({
     if (e.kind === "Action") {
       const target = paletteActionPage(e.id);
       if (target) page(target);
-      else ({ capture, "create-set": createSet, questions, settings } as Record<string, () => void>)[e.id]();
+      else ({ capture, "create-set": createSet, questions, settings, boards: () => openBoards() } as Record<string, () => void>)[e.id]();
     } else if (e.kind === "Course") course(e.id);
     else if (e.kind === "Set") set(e.id);
     else if (e.kind === "Source") source(e.id);
@@ -51,6 +52,7 @@ export function CommandPalette({
     else if (e.kind === "AI artifact") artifact(e.id);
     else if (e.kind === "Question collection") collection(e.id);
     else if (e.kind === "Exam profile") rehearse(e.id);
+    else if (e.kind === "Board") openBoards(e.id);
     else guide(e.id);
   };
   return (

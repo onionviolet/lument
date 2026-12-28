@@ -108,7 +108,8 @@ describe("paletteEntries", () => {
     expect(paletteActionPage(first.id)).toBe("stats");
     expect(paletteActionPage("capture")).toBeUndefined();
     const keys = ["home", "sets", "sources", "stats", "guides"];
-    expect(paletteEntries(w, "go to").map((e) => paletteActionPage(e.id))).toEqual(keys);
+    // Boards are a page of their own, outside the pages the sidebar lists.
+    expect(paletteEntries(w, "go to").filter((e) => e.id !== "boards").map((e) => paletteActionPage(e.id))).toEqual(keys);
   });
 
   it("lists saved exam profiles by name with their course code", () => {

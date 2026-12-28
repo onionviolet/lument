@@ -1,5 +1,5 @@
 // Native proof of the study board in the real WKWebView, in a hidden window with a throwaway profile. Needs:
-//   VITE_FRONT=board npm run build && npx tauri build --features proof --no-bundle --config src-tauri/tauri.proof.conf.json
+//   npm run build && npx tauri build --features proof --no-bundle --config src-tauri/tauri.proof.conf.json
 // Add "ask" to send one short made-up sentence to each helper installed here, on the plan you are signed in to.
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -16,13 +16,21 @@ const { run } = await import("./tauri-driver.mjs");
 let app;
 // macOS stops the frame clock of a window nobody can see, so a timer stands in for it here. Movement itself is not proven by this.
 const clock = "window.requestAnimationFrame = (f) => setTimeout(() => f(performance.now()), 16); window.cancelAnimationFrame = clearTimeout; return true";
-async function start() {
+async function start(first = false) {
   await rm(resolve(root, "endpoint"), { force: true });
   app = spawn(resolve("src-tauri/target/release/lumen-desktop"), [], { env: { ...process.env, LUMEN_PROOF_DIR: root, LUMEN_PROOF_STORE: store, LUMEN_PROOF_BACKGROUND: "1", LUMEN_PROOF_SHARED_DIR: folder }, stdio: "ignore" });
   for (let i = 0; i < 100; i++) { try { await stat(resolve(root, "endpoint")); break; } catch { await sleep(100); } }
-  for (let i = 0; i < 30; i++) { try { if (await run("return document.querySelectorAll('.react-flow__node').length > 0", 1500)) return void (await run(clock)); } catch { /* still opening */ } await sleep(200); }
-  throw new Error("The board did not open.");
+  // Lumen opens at Today. The first time there is no board yet, and after that the one last used comes first.
+  await when("return !!document.querySelector('.today-boards button:not(:disabled)') && !location.hash.includes('board')", "Today");
+  if (first) pass("Lumen opens at Today");
+  await press(first ? ".today-boards header button" : ".board-tile");
+  if (first) { await when("return [...document.querySelectorAll('button')].some((b) => b.textContent.includes('Look at the sample boards'))", "the start page"); await run("[...document.querySelectorAll('button')].find((b) => b.textContent.includes('Look at the sample boards')).click(); return true"); }
+  await when("return document.querySelectorAll('.react-flow__node').length > 0", "the board"); await run(clock);
 }
+/** Asks until it is so. A page that is still loading doesn't answer. */
+const when = async (script, what) => { for (let i = 0; i < 40; i++) { try { if (await run(script, 1500)) return; } catch { /* still opening */ } await sleep(200); } throw new Error("Never opened: " + what); };
+/** Opening a board loads the page again, so the click may never answer. */
+const press = (selector) => run(`setTimeout(() => document.querySelector(${JSON.stringify(selector)}).click(), 50); return true`);
 const stop = async () => { const gone = new Promise((done) => app.once("exit", done)); app.kill(); await gone; };
 const pass = (name, more = "") => console.log("PASS", name, more);
 const until = async (script, what, tries = 40) => { for (let i = 0; i < tries; i++) { const v = await run(script); if (v) return v; await sleep(200); } throw new Error("Never happened: " + what); };
@@ -34,7 +42,7 @@ const helpersJs = `
   const wait = (ms) => new Promise((d) => setTimeout(d, ms));
 `;
 try {
-  await start();
+  await start(true);
   await until(`const n = [...document.querySelectorAll('.react-flow__node')]; return n.length === 4 && document.querySelector('.bd-name').textContent === "才 and 就" && n.every((x) => getComputedStyle(x).visibility === "visible" && x.getBoundingClientRect().height > 40)`, "four drawn cards");
   pass("The board opens with its cards drawn");
   const marks = await run(helpersJs + `const r = spot("train", "火车站").getBoundingClientRect(); const c = document.caretRangeFromPoint?.(r.left + 4, r.top + r.height / 2) ?? document.caretPositionFromPoint?.(r.left + 4, r.top + r.height / 2); return { highlights: !!CSS.highlights?.size, caret: !!c, node: text("train").contains(c?.startContainer ?? c?.offsetNode ?? null) && /[火车站]/.test((c?.startContainer ?? c?.offsetNode)?.data ?? "") }`);
@@ -97,6 +105,15 @@ try {
   await rm(resolve(folder, "Lumen boards/sample-cai-jiu/broken01.json"));
   pass("A damaged copy is reported and left alone");
 
+  // The pen in the Mac's own view, as a stylus would send it.
+  const inked = `const s = [...document.querySelectorAll('[data-id="train"] [data-ink]')].at(-1).getBoundingClientRect(), w = spot("train", "睡着").getBoundingClientRect(); return [Math.round(s.left + s.width / 2 - w.left - w.width / 2), Math.round(s.top - w.bottom)];`;
+  await run(helpersJs + `document.activeElement?.blur(); dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await wait(200); if (document.querySelector(".bd-panel")) document.querySelector(".bd-name").click(); await wait(200); button("Pen").click(); await wait(200);
+    const w = spot("train", "睡着").getBoundingClientRect(), sheet = document.querySelector(".bd-pen-sheet"), send = (type, x) => sheet.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, pointerType: "pen", clientX: x, clientY: w.bottom + 2, button: type === "pointermove" ? -1 : 0 }));
+    send("pointerdown", w.left); for (let i = 1; i <= 8; i++) send("pointermove", w.left + (w.width * i) / 8); send("pointerup", w.right); await wait(300); button("Done").click();`);
+  await until(`return document.querySelectorAll('[data-id="train"] [data-ink]').length === 1`, "the line");
+  const drawnAt = await run(helpersJs + inked); assert.ok(Math.abs(drawnAt[0]) <= 3 && Math.abs(drawnAt[1]) <= 6, "The line is not under its word: " + drawnAt);
+  pass("A line drawn with a stylus lands on the reading, under its word", String(drawnAt));
+
   // Writing survives closing.
   await run(helpersJs + `if (!button("Application")) { document.querySelector(".bd-name").click(); await wait(200); } button("Application").click(); await wait(500); const t = text("draft"); if (t.contentEditable !== "plaintext-only") throw new Error("The draft can't be written in"); t.focus(); getSelection().selectAllChildren(t); getSelection().collapseToEnd(); document.execCommand("insertText", false, " Written natively."); await wait(900); t.blur(); await wait(700);`);
   await until(`return document.querySelector(".bd-saved")?.textContent === ""`, "saving");
@@ -104,7 +121,8 @@ try {
   assert.deepEqual(await run(helpersJs + `return [document.querySelector(".bd-name").textContent, text("draft").innerText.includes("Written natively."), await window.lumenDesktop.board.shared.get()]`), ["Application: river project", true, folder]);
   await run(helpersJs + `document.querySelector(".bd-name").click(); await wait(200); button("才 and 就").click();`);
   await until(`return document.querySelector(".bd-picture img")?.naturalWidth === 900`, "the picture after a restart");
-  pass("After closing and opening again, the board, the draft, the picture and the folder are still there");
+  const again = await run(helpersJs + inked); assert.ok(Math.abs(again[0]) <= 3 && Math.abs(again[1]) <= 6, "The line left its word: " + again);
+  pass("After closing and opening again, the board, the draft, the picture, the drawn line and the folder are still there");
 
   const found = await run(`return (await window.__TAURI_INTERNALS__.invoke("helpers_find")).filter((h) => h.found).map((h) => h.helper)`);
   pass("AI apps found here:", found.join(", ") || "none");

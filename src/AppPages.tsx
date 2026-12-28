@@ -19,6 +19,7 @@ import { CourseGuide, hasCourseGuide } from "./StudyGuides";
 import { newSet, newCard, type Workspace, type SetData, type Course, type Note, type Session, type Page, type Mode, type ContextItem, type AIAction } from "./model";
 import { Sources, CourseHome, Courses, ActivityPage, QuizHub, AIWorkspace } from "./pages";
 import Today from "./TodayPage";
+import { openBoards } from "./board/door";
 import { requestProfileEdit } from "./ExamProfiles";
 import { readQuizHubSetup, writeQuizHubSetup } from "./quiz-hub-setup";
 
@@ -567,7 +568,7 @@ export function HomePage(p: HomePageProps) {
   return (
     <Today w={w} now={statsNow} read={openSource} openNote={openNote} enabled={allowed()}
       openSchedule={(course) => openCourseTab(course, "Readings")}
-      markRead={markReading}
+      markRead={markReading} openBoard={openBoards}
       resumeStudy={resumeStudy} resumeQuiz={openQuizRun}
       review={(setId) => startReview("home", setId)}
       reviewQuestions={startQuestionReview}

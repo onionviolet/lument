@@ -108,6 +108,27 @@
 .bd-count[data-over] { color: var(--bad); font-weight: 600; }
 .bd-count input { width: 62px; padding: 3px 6px; font-size: 13px; appearance: textfield; border-radius: var(--r-s); }
 
+/* Ink */
+.bd-canvas { --ink-black: var(--text); --ink-red: #c8382b; --ink-blue: #2c5fc4; --ink-marker: #ffe875; --marked: multiply; }
+[data-theme="dark"] .bd-canvas { --ink-red: #ff8a7a; --ink-blue: #8db4ff; --ink-marker: #6b5200; --marked: screen; }
+.bd-ink { position: absolute; top: 0; left: 0; overflow: visible; pointer-events: none; }
+.bd-ink path, .bd-pen-sheet path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+/* A highlighter colors the paper and leaves the letters as dark as they were. */
+.bd-ink [data-color="marker"], .bd-pen-sheet[data-pen="marker"] { mix-blend-mode: var(--marked); }
+.bd-ink .bd-ink-grab { stroke: transparent; pointer-events: stroke; cursor: grab; }
+.bd-canvas [data-color="black"] { stroke: var(--ink-black); background: var(--ink-black); }
+.bd-canvas [data-color="red"] { stroke: var(--ink-red); background: var(--ink-red); }
+.bd-canvas [data-color="blue"] { stroke: var(--ink-blue); background: var(--ink-blue); }
+.bd-canvas [data-color="marker"] { stroke: var(--ink-marker); background: var(--ink-marker); }
+.bd-card[data-kind="sketch"] { height: 100%; background: none; border-color: transparent; box-shadow: none; }
+.bd-card[data-kind="sketch"][data-picked] { border: 1px dashed var(--accent); }
+.bd-card[data-kind="sketch"] > button { pointer-events: auto; }
+.bd-pen-sheet { position: absolute; inset: 0; z-index: 10; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+.bd-pen-sheet[data-pen="eraser"] { cursor: cell; }
+.bd-pen i { display: block; width: 18px; height: 18px; border-radius: 50%; }
+.bd-pen i[data-color="marker"] { border-radius: 4px; }
+.bd-canvas .bd-bar > button.bd-pen[aria-pressed="true"] { background: var(--soft); border-color: var(--accent); }
+
 /* Threads and marks */
 .bd-threads { position: absolute; top: 0; left: 0; overflow: visible; pointer-events: none; z-index: -1; }
 .bd-threads path { fill: none; stroke: color-mix(in srgb, var(--flag) 55%, var(--line)); stroke-width: calc(1.4px / var(--z)); opacity: 0.6; }
@@ -152,6 +173,8 @@
 .bd-bar[data-at="bottom"] { bottom: 14px; left: 50%; transform: translateX(-50%); }
 .bd-bar[data-at="bottom-right"] { bottom: 14px; right: 12px; }
 .bd-name { font-family: var(--display); max-width: 320px; }
+.bd-name > svg { flex: none; }
+.bd-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bd-canvas .bd-bar > button.bd-name { font-size: 16px; font-weight: 600; }
 .bd-zoom { min-width: 54px; font-variant-numeric: tabular-nums; }
 .bd-saved:not(:empty) { padding: 0 8px; font-size: 12px; color: var(--muted); }
@@ -242,6 +265,10 @@
   .bd-bar[data-at="bottom"] > button { flex: none; }
   .bd-bar[data-at="bottom"] > button { padding-inline: 10px; }
   .bd-bar[data-at="bottom"] > button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .bd-canvas .bd-bar > button.bd-name { max-width: 130px; padding-right: 4px; overflow: hidden; white-space: nowrap; }
+  /* The way back to Today stays in reach: saving goes on quietly, and anything that needs reading hangs under the bar. */
+  .bd-saved[data-busy] { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+  .bd-saved:not(:empty, [data-busy]) { position: absolute; top: calc(100% + 6px); right: 0; padding: 4px 10px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--surface); white-space: nowrap; }
+  .bd-canvas .bd-bar > button.bd-name { max-width: 124px; padding-right: 4px; }
+  .bd-wide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .bd-canvas .react-flow__attribution { bottom: 66px; }
 }

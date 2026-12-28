@@ -5,10 +5,11 @@ import { MediaImage, Rich, RichInline } from "../ui";
 import { gradeChoice } from "../assessment";
 import { nameOfHelper, VERBS } from "./agents";
 import { useActions, useLive, type Waiting } from "./context";
+import { InkLayer } from "./Ink";
 import { same, type Card } from "./model";
 import { BLANK, standing, type Standing } from "./questions";
 
-export type CardNode = Node<{ card: Card }, "card">;
+export type CardNode = Node<{ card: Card; ink?: Card[]; off?: { x: number; y: number } }, "card">;
 export type WaitingNode = Node<{ waiting: Waiting }, "waiting">;
 const isHan = (text: string) => { const n = text.match(/\p{Script=Han}/gu)?.length ?? 0; return n > 12 && n * 2 > text.replace(/\s/g, "").length * 0.7; };
 const author = { you: "You", claude: "Claude", chatgpt: "ChatGPT", gemini: "Gemini" };
@@ -157,10 +158,10 @@ function Title({ card }: { card: Card }) {
     : <span onDoubleClick={() => setOpen(true)} data-tip="Drag to move. Double-click to rename.">{heading(card)}</span>}</div>;
 }
 
-export const CardView = memo(function CardView({ data: { card }, selected, dragging }: NodeProps<CardNode>) {
+export const CardView = memo(function CardView({ data: { card, ink, off }, selected, dragging }: NodeProps<CardNode>) {
   const actions = useActions(), by = card.by ?? "you", kind = card.kind;
   const canKeep = kind !== "question" || !!card.question?.tried;
-  return <div className="bd-card" data-kind={kind} data-by={by} data-proposed={card.proposed || undefined} data-picked={selected || undefined} data-dragging={dragging || undefined}>
+  return <><div className="bd-card" data-kind={kind} data-by={by} data-proposed={card.proposed || undefined} data-picked={selected || undefined} data-dragging={dragging || undefined}>
     {titled.has(kind) && <Title card={card} />}
     {by !== "you" && <p className="bd-by">{author[by]}{card.ask && kind === "answer" ? ` · ${(VERBS as Record<string, { label: string }>)[card.ask.kind]?.label ?? ""}` : kind === "question" ? " · question" : ""}</p>}
     {kind === "reading" && <PointText id={card.id} text={card.text ?? ""} />}
@@ -175,10 +176,10 @@ export const CardView = memo(function CardView({ data: { card }, selected, dragg
       {canKeep ? <button className="bd-small bd-go nodrag" onClick={() => actions.keep(card)}><Check size={14} aria-hidden /> Keep</button> : <span className="bd-quiet">Try it before you keep it</span>}
       <button className="bd-small nodrag" onClick={() => actions.remove([card.id])}><X size={14} aria-hidden /> Throw away</button>
     </div>}
-    {selected && <NodeResizeControl position="right" className="bd-resize" minWidth={160} maxWidth={1200} resizeDirection="horizontal" />}
+    {selected && kind !== "sketch" && <NodeResizeControl position="right" className="bd-resize" minWidth={160} maxWidth={1200} resizeDirection="horizontal" />}
     {selected && !card.proposed && <button className="bd-remove nodrag" aria-label="Remove from the board" data-keys="⌫" onClick={() => actions.remove([card.id])}><Trash2 size={14} aria-hidden /></button>}
-  </div>;
-}, (a, b) => a.selected === b.selected && a.dragging === b.dragging && (a.data.card === b.data.card || same(a.data.card, b.data.card)));
+  </div>{ink && <InkLayer card={card} strokes={ink} off={off} />}</>;
+}, (a, b) => a.selected === b.selected && a.dragging === b.dragging && a.data.ink === b.data.ink && (a.data.card === b.data.card || same(a.data.card, b.data.card)));
 
 export const WaitingView = memo(function WaitingView({ data: { waiting } }: NodeProps<WaitingNode>) {
   const actions = useActions(), { helper, verb, soFar, error } = waiting;

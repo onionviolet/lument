@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from "react";
+import { Fragment, type Dispatch, type SetStateAction } from "react";
 import {
   Folder as FolderIcon,
   Home,
@@ -105,16 +105,12 @@ export function Sidebar({
         </button>
       </div>
       <nav className="sidebar-nav" aria-label="Workspace">
-        <button data-tip={rail ? "Boards" : undefined} disabled={!enabled} onClick={openBoards}>
-          <LayoutDashboard size={18} />
-          <span className="rail-label">Boards</span>
-        </button>
         {verbs.map((v) => {
           const Icon = verbIcons[v.id];
           const active = activeVerb?.id === v.id;
           return (
+            <Fragment key={v.id}>
             <button
-              key={v.id}
               data-warm-verb={v.id}
               className={active ? "nav-active" : ""}
               aria-current={active ? "page" : undefined}
@@ -124,6 +120,11 @@ export function Sidebar({
               <Icon size={18} />
               <span className="rail-label">{v.label}</span>
             </button>
+            {v === verbs[0] && <button data-tip={rail ? "Boards" : undefined} disabled={!enabled} onClick={() => openBoards()}>
+              <LayoutDashboard size={18} />
+              <span className="rail-label">Boards</span>
+            </button>}
+            </Fragment>
           );
         })}
         <button

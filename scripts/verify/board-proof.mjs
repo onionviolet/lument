@@ -13,7 +13,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 const port = Number(process.env.LUMEN_PROOF_PORT || 5193), origin = `http://127.0.0.1:${port}`, OUT = process.env.LUMEN_PROOF_OUT || "work/proof-output/board";
 if (port === 5173) throw new Error("Refusing to use the real-data origin port 5173.");
 await mkdir(OUT, { recursive: true });
-const server = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], { stdio: "ignore", env: { ...process.env, VITE_FRONT: "board" } });
+const server = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], { stdio: "ignore" });
 for (let i = 0; i < 60; i++) { try { if ((await fetch(origin)).ok) break; } catch { /* not up yet */ } await sleep(200); }
 // LUMEN_PROOF_BROWSER=webkit runs the same parts, with a real mouse and keys, in the engine the Mac app uses.
 const safari = process.env.LUMEN_PROOF_BROWSER === "webkit", browser = safari ? await webkit.launch({ headless: true }) : await chromium.launch({ headless: true, channel: "chrome" });
@@ -41,7 +41,7 @@ const helpers = () => {
     stop: async () => {},
   };
 };
-async function open(width = 1440, height = 900, shared) {
+async function open(width = 1440, height = 900, shared, samples = true) {
   // WebKit stores no files in a private window, so there each page gets a throwaway profile of its own.
   const dir = safari && await mkdtemp(path(tmpdir(), "lumen-board-proof-"));
   const context = dir ? await webkit.launchPersistentContext(dir, { headless: true, viewport: { width, height } }) : await browser.newContext({ viewport: { width, height } }), page = await context.newPage(), problems = [];
@@ -51,8 +51,11 @@ async function open(width = 1440, height = 900, shared) {
   page.on("pageerror", (e) => { if (!/^ResizeObserver loop/.test(e.message)) problems.push(e.message); });
   page.on("console", (m) => { if (m.type() === "error") problems.push(m.text()); });
   await page.addInitScript(helpers);
-  await page.goto(origin);
-  await expect(page.locator(".react-flow__node")).toHaveCount(4);
+  if (!samples) await page.goto(origin);
+  else {
+    await page.goto(origin + "/#board&id=new"); await page.getByRole("button", { name: "Look at the sample boards" }).click();
+    await expect(page.locator(".react-flow__node")).toHaveCount(4);
+  }
   await page.waitForTimeout(400);
   return { page, problems, done: async () => { expect(problems).toEqual([]); await context.close(); if (dir) await rm(dir, { recursive: true, force: true }); } };
 }
@@ -284,6 +287,9 @@ const parts = {
     await page.mouse.move(box.x + 30, box.y + 20); await page.mouse.down(); await page.mouse.move(box.x + 90, box.y + 120, { steps: 6 }); await page.mouse.up();
     expect((await at("note"))[1] - before[1]).toBeGreaterThan(80);
     await saved(page); const moved = await at("note"); await page.reload(); await expect(page.locator(".react-flow__node")).toHaveCount(4); await page.waitForTimeout(300); expect(await at("note")).toEqual(moved);
+    // Enter on a button of a picked note presses that button. It doesn't open the note.
+    const spot = await node(page, "note").boundingBox(); await page.mouse.click(spot.x + spot.width / 2, spot.y + spot.height - 4); const remove = page.getByRole("button", { name: "Remove from the board" }); await remove.focus(); await page.keyboard.press("Enter");
+    await expect(node(page, "note")).toHaveCount(0); await page.keyboard.press("Meta+z"); await expect(node(page, "note")).toHaveCount(1); await page.keyboard.press("Escape"); await page.keyboard.press("Escape");
     // Scrolling over a reading moves the board. A pinch keeps the place under the pointer.
     const a = await view(); await page.mouse.move(600, 400); await page.mouse.wheel(30, 120); await page.waitForTimeout(80);
     const b = await view(); expect([Math.round(a.x - b.x), Math.round(a.y - b.y)]).toEqual([30, 120]);
@@ -302,12 +308,77 @@ const parts = {
     await page.keyboard.press("n"); await expect(notes).toHaveCount(had + 1); await page.keyboard.press("Escape"); await expect(notes).toHaveCount(had); await expect(undo).toHaveAttribute("aria-label", last);
     await page.keyboard.press("n"); await page.keyboard.type("Nine new nouns."); await page.keyboard.press("Escape"); await expect(notes).toHaveCount(had + 1); await expect(notes.last()).toContainText("Nine new nouns.");
     // Out to the rest of Lumen right after a change, and back. Nothing is lost on the way.
-    await page.keyboard.press("n"); await page.keyboard.type("Written just before leaving."); await page.locator(".bd-bar").getByRole("button", { name: "Lumen", exact: true }).click();
+    await page.keyboard.press("n"); await page.keyboard.type("Written just before leaving."); await page.locator(".bd-bar").getByRole("button", { name: "Today", exact: true }).click();
     await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Boards" }).click();
     await expect(page.getByText("Written just before leaving.")).toBeVisible();
     // Taking a board away can be undone from the same list.
     await page.locator(".bd-name").click(); await page.getByRole("button", { name: "Remove", exact: true }).click(); await expect(page.locator(".bd-name")).not.toHaveText("How Lumen works");
     await page.locator(".bd-name").click(); await page.getByRole("button", { name: /How Lumen works/ }).click(); await expect(page.locator(".bd-name")).toHaveText("How Lumen works");
+    await done();
+  },
+  async today() {
+    // Lumen opens at Today. A board is one step away and one step back, by its tile, by the sidebar and by the search.
+    const { page, done } = await open(1440, 900, undefined, false), panel = page.getByRole("region", { name: "Boards" }), title = page.getByRole("heading", { name: "Today", level: 1 });
+    await expect(title).toBeVisible(); await expect(panel).toContainText("A board holds something you read");
+    await panel.getByRole("button", { name: "New board" }).click(); await page.getByRole("textbox", { name: "Name" }).fill("River"); await page.keyboard.press("Enter");
+    await expect(page.locator(".bd-name")).toHaveText("River"); await page.keyboard.press("n"); await page.keyboard.type("First thought."); await page.keyboard.press("Escape");
+    // The address follows the board, so opening the page again comes back to it.
+    await saved(page); await page.reload(); await expect(page.locator(".bd-name")).toHaveText("River"); await expect(page.getByText("First thought.")).toBeVisible();
+    await page.locator(".bd-name").click(); await page.getByRole("button", { name: "Add the sample boards" }).click(); await page.locator(".bd-name").click(); await page.getByRole("button", { name: /才 and 就/ }).click(); await expect(page.locator(".bd-name")).toHaveText("才 and 就");
+    await saved(page); await page.reload(); await expect(page.locator(".bd-name")).toHaveText("才 and 就");
+    await page.getByRole("button", { name: "Today", exact: true }).click(); await expect(title).toBeVisible();
+    // Each tile says what waits on it, and the last one opened comes first.
+    const tiles = panel.locator(".board-tile"); await expect(tiles).toHaveCount(4); await expect(tiles.first()).toContainText("才 and 就"); await expect(tiles.first()).toContainText("1 to go over");
+    await page.waitForTimeout(200); await page.screenshot({ path: `${OUT}/11-today.png` });
+    const scan = await new AxeBuilder({ page }).include(".today").withTags(["wcag2a", "wcag2aa"]).analyze(); expect(scan.violations.map((v) => v.id)).toEqual([]);
+    await tiles.first().click(); await page.getByRole("button", { name: /Go over/ }).click(); await page.waitForTimeout(400); await page.keyboard.type("才"); await page.keyboard.press("Enter"); await expect(page.locator(".bd-verdict")).toHaveText("Right");
+    await page.keyboard.press("Enter"); await page.getByRole("button", { name: "Done" }).click(); await page.getByRole("button", { name: "Today", exact: true }).click(); await expect(tiles.first()).toContainText("4 cards");
+    await page.keyboard.press("Meta+k"); await page.getByRole("textbox", { name: "Search commands and titles" }).fill("river pro"); await page.keyboard.press("Enter"); await expect(page.locator(".bd-name")).toHaveText("Application: river project");
+    await page.getByRole("button", { name: "Today", exact: true }).click(); await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Boards" }).click(); await expect(page.locator(".bd-name")).toHaveText("Application: river project");
+    await done();
+  },
+  async pen() {
+    const { page, done } = await open(), lines = (id) => page.locator(`.react-flow__node[data-id="${id}"] [data-ink]`), sketches = page.locator('.react-flow__node:has([data-kind="sketch"])');
+    const line = async (points, wait = 1600) => { await page.waitForTimeout(wait); await page.mouse.move(...points[0]); await page.mouse.down(); for (const p of points.slice(1)) await page.mouse.move(...p, { steps: 3 }); await page.mouse.up(); await page.waitForTimeout(50); };
+    const ring = (b, by = 6) => { const x = (b.x1 + b.x2) / 2, w = (b.x2 - b.x1) / 2 + by; return Array.from({ length: 21 }, (_, i) => [x + w * Math.cos(i * 0.32), b.y1 + 16 * Math.sin(i * 0.32)]); };
+    /** How far the middle of a stroke is from the middle of some words, as drawn. */
+    const off = async (nth, words) => { const b = await boxOf(page, "train", words), s = await lines("train").nth(nth).boundingBox(); return [Math.abs(s.x + s.width / 2 - (b.x1 + b.x2) / 2), Math.abs(s.y + s.height / 2 - b.y1)]; };
+    const near = async (nth, words, most) => { const [x, y] = await off(nth, words); expect(x).toBeLessThan(most[0]); expect(y).toBeLessThan(most[1]); };
+    await page.keyboard.press("p"); await page.keyboard.press("2");
+    await line(ring(await boxOf(page, "train", "睡着"))); await expect(lines("train")).toHaveCount(1); await near(0, "睡着", [3, 3]);
+    await page.keyboard.press("4"); const m = await boxOf(page, "train", "两点"); await line([[m.x1, m.y1], [m.x2, m.y1]]); await expect(lines("train")).toHaveCount(2);
+    // On empty board the lines make a sketch, and the next ones close by join it.
+    await page.keyboard.press("1"); await line([[1080, 690], [1130, 650], [1180, 700], [1240, 640]]); await line([[1080, 720], [1240, 716]], 0); await line([[1160, 735], [1161, 760]]);
+    await expect(sketches).toHaveCount(1); await expect(sketches.locator("[data-ink]")).toHaveCount(3); await expect(lines("train")).toHaveCount(2);
+    await page.screenshot({ path: `${OUT}/12-pen.png` });
+    // The eraser takes whole lines, and one step brings them back.
+    await page.keyboard.press("e"); await line([[1100, 712], [1100, 730]], 0); await expect(sketches.locator("[data-ink]")).toHaveCount(2); await page.keyboard.press("Meta+z"); await expect(sketches.locator("[data-ink]")).toHaveCount(3);
+    await page.keyboard.press("Escape"); await expect(page.locator(".bd-pen-sheet")).toHaveCount(0);
+    // A sketch moves by its lines. Between them the board is still in reach.
+    const was = await sketches.boundingBox(); expect(await page.evaluate(() => document.elementFromPoint(1130, 690).className.toString())).toContain("react-flow__pane");
+    await page.mouse.move(1160, 718); await page.mouse.down(); await page.mouse.move(1130, 668, { steps: 30 }); await page.mouse.up(); await page.waitForTimeout(80);
+    const is = await sketches.boundingBox(); expect(Math.abs(was.x - is.x - 30)).toBeLessThan(5); expect(Math.abs(was.y - is.y - 50)).toBeLessThan(5);
+    // Ink stays on its words when the card is moved, made narrow, zoomed and opened again.
+    await page.keyboard.press("Escape"); const name = await node(page, "train").locator(".bd-title span").boundingBox();
+    await page.mouse.move(name.x + 40, name.y + 8); await page.mouse.down(); await page.mouse.move(name.x + 70, name.y + 40, { steps: 4 }); await page.mouse.up(); await near(0, "睡着", [3, 3]);
+    const grip = await page.locator(".bd-resize").boundingBox(); await page.mouse.move(grip.x + grip.width / 2, grip.y + 200); await page.mouse.down(); await page.mouse.move(grip.x - 170, grip.y + 200, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(150);
+    await near(0, "睡着", [4, 4]); await near(1, "两点", [6, 4]);
+    await page.keyboard.press("Meta+-"); await page.waitForTimeout(250); await near(0, "睡着", [4, 4]);
+    await saved(page); await page.reload(); await expect(lines("train")).toHaveCount(2); await page.waitForTimeout(400); await near(0, "睡着", [4, 4]); await near(1, "两点", [6, 4]); await expect(sketches.locator("[data-ink]")).toHaveCount(3);
+    // On a picture the ink grows with the picture.
+    await page.keyboard.press("Meta+0"); await addPicture(page); await expect(page.locator(".bd-picture img")).toBeVisible(); await page.waitForTimeout(400);
+    const picture = page.locator('.react-flow__node:has([data-kind="picture"])'), frame = () => page.locator("[data-card-picture]").boundingBox(), f = await frame(), inked = picture.locator("[data-ink]");
+    await page.keyboard.press("p"); await line([[f.x + f.width * 0.25, f.y + f.height * 0.5], [f.x + f.width * 0.75, f.y + f.height * 0.5]]); await expect(inked).toHaveCount(1); await page.keyboard.press("p");
+    const part = async () => { const f = await frame(), s = await inked.boundingBox(); return [(s.x + s.width / 2 - f.x) / f.width, (s.y + s.height / 2 - f.y) / f.height, s.width / f.width]; }, before = await part();
+    const label = await picture.locator(".bd-title span").boundingBox(); await page.mouse.click(label.x + 20, label.y + 6); const edge = await page.locator(".bd-resize").boundingBox(); await page.mouse.move(edge.x + edge.width / 2, edge.y + 60); await page.mouse.down(); await page.mouse.move(edge.x + 110, edge.y + 60, { steps: 5 }); await page.mouse.up(); await page.waitForTimeout(150);
+    expect((await frame()).width).toBeGreaterThan(f.width + 60); (await part()).forEach((v, i) => expect(Math.abs(v - before[i])).toBeLessThan(0.02));
+    // Two fingers move the board and draw nothing. After a stylus, one finger moves it too.
+    await page.keyboard.press("Escape"); await page.keyboard.press("p"); const count = await page.locator("[data-ink]").count(), view = () => page.locator(".react-flow__viewport").evaluate((e) => { const m = new DOMMatrix(getComputedStyle(e).transform); return [m.e, m.f, m.a]; });
+    const press = (type, id, kind, x, y) => page.evaluate(([type, id, kind, x, y]) => document.querySelector(".bd-pen-sheet").dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: id, pointerType: kind, clientX: x, clientY: y, button: type === "pointermove" ? -1 : 0, isPrimary: id === 1 })), [type, id, kind, x, y]);
+    const a = await view(); for (const s of [["pointerdown", 1, "touch", 500, 700], ["pointerdown", 2, "touch", 700, 700], ["pointermove", 1, "touch", 520, 740], ["pointermove", 2, "touch", 720, 740], ["pointerup", 1, "touch", 520, 740], ["pointerup", 2, "touch", 720, 740]]) await press(...s);
+    const b = await view(); expect([b[0] - a[0], b[1] - a[1]].map(Math.round)).toEqual([20, 40]); expect(b[2]).toBeCloseTo(a[2], 2); await expect(page.locator("[data-ink]")).toHaveCount(count);
+    for (const s of [["pointerdown", 5, "pen", 300, 800], ["pointermove", 5, "pen", 340, 790], ["pointerup", 5, "pen", 340, 790]]) await press(...s); await expect(page.locator("[data-ink]")).toHaveCount(count + 1);
+    for (const s of [["pointerdown", 1, "touch", 500, 700], ["pointermove", 1, "touch", 510, 690], ["pointerup", 1, "touch", 510, 690]]) await press(...s); await expect(page.locator("[data-ink]")).toHaveCount(count + 1); expect(Math.round((await view())[0] - b[0])).toBe(10);
     await done();
   },
   async access() {
@@ -316,11 +387,16 @@ const parts = {
     await scan("board");
     await pointAt(page, "train", "睡着"); await scan("composer"); await page.keyboard.press("Escape");
     await page.locator(".bd-ai").click(); await page.waitForTimeout(300); await scan("AI panel"); await page.keyboard.press("Escape");
-    await page.locator(".bd-name").click(); await scan("boards");
+    await page.locator(".bd-name").click(); await scan("boards"); await page.keyboard.press("Escape"); await page.keyboard.press("p"); await scan("pen");
     await done();
     const small = await open(390, 800); await small.page.screenshot({ path: `${OUT}/8-phone.png` });
     // Nothing in the bottom bar is cut off.
-    expect(await small.page.locator('.bd-bar[data-at="bottom"]').evaluate((bar) => { const r = bar.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && bar.scrollWidth <= bar.clientWidth && [...bar.querySelectorAll("button, b")].every((x) => x.getBoundingClientRect().right <= r.right); })).toBe(true); await small.done();
+    expect(await small.page.locator('.bd-bar[data-at="bottom"]').evaluate((bar) => { const r = bar.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && bar.scrollWidth <= bar.clientWidth && [...bar.querySelectorAll("button, b")].every((x) => x.getBoundingClientRect().right <= r.right); })).toBe(true);
+    // Nor do the two bars at the top cover each other, with a long name, AI on and a save under way.
+    await small.page.locator(".bd-name").click(); await small.page.getByRole("button", { name: /river project/ }).click(); await small.page.locator(".bd-ai").click(); await small.page.getByRole("button", { name: "Turn on AI" }).click(); await small.page.keyboard.press("Escape"); await expect(small.page.locator(".bd-ai")).toHaveText("AI: feedback only");
+    await small.page.keyboard.press("n"); await small.page.keyboard.type("On the phone."); await expect(small.page.locator(".bd-saved")).toHaveText("Saving…");
+    const [left, right] = await Promise.all(["top-left", "top-right"].map((at) => small.page.locator(`.bd-bar[data-at="${at}"]`).boundingBox())); await small.page.screenshot({ path: `${OUT}/13-phone-saving.png` }); expect(left.x + left.width).toBeLessThanOrEqual(right.x);
+    await small.page.getByRole("button", { name: "Today", exact: true }).click(); await expect(small.page.getByRole("heading", { name: "Today", level: 1 })).toBeVisible(); await small.done();
   },
 };
 const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts);
