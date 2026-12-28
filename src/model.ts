@@ -332,6 +332,7 @@ export const defaults: Options = {
 export type Page =
   | "home"
   | "file-study"
+  | "board"
   | "decks"
   | "sets"
   | "set"

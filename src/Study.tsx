@@ -426,6 +426,7 @@ export default function Study({
                 </button>
               )}
               <button onClick={back}>Return to {backLabel}</button>
+              {suggestion.kind !== "today" && today && backLabel !== "Today" && <button onClick={today}>Back to Today</button>}
               <button onClick={() => retry([])}>
                 <RotateCcw size={16} />
                 Start again

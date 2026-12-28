@@ -1,11 +1,11 @@
 .rehearsal {
-  --studio-paper: #f6f6fa;
-  --studio-ink: #181a2b;
-  --studio-muted: #57596e;
-  --studio-line: #dcddea;
-  --studio-cobalt: #28218e;
-  --studio-action: #3d32ac;
-  --studio-lime: #e0f997;
+  --studio-paper: transparent;
+  --studio-ink: var(--text);
+  --studio-muted: var(--muted);
+  --studio-line: var(--line);
+  --studio-card: var(--chrome);
+  --studio-action: var(--accent);
+  --studio-lime: var(--hl-ink);
   max-width: none;
   padding: 0;
   min-height: 100vh;
@@ -16,7 +16,7 @@
 .rehearsal button {
   min-height: 42px;
   border-color: var(--studio-line);
-  background: #fff;
+  background: var(--surface);
   color: var(--studio-ink);
 }
 .rehearsal :is(button, input):focus-visible {
@@ -30,7 +30,7 @@
 }
 .rehearsal-notice {
   padding: 10px 14px;
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--studio-line);
   border-radius: var(--r-m);
 }
@@ -63,7 +63,7 @@
   border-color: transparent;
   background: transparent;
   padding-inline: 10px;
-  color: var(--studio-cobalt);
+  color: var(--studio-ink);
 }
 .rehearsal-layout {
   display: grid;
@@ -77,8 +77,8 @@
   min-height: 335px;
   padding: clamp(15px, 2.5vw, 25px);
   border-radius: var(--r-l);
-  background: linear-gradient(142deg, #342aab, var(--studio-cobalt) 64%, #201767);
-  color: #fff;
+  background: var(--studio-card);
+  color: var(--studio-ink);
 }
 .rehearsal-card-bar, .rehearsal-controls {
   display: flex;
@@ -96,15 +96,15 @@
   font-size: 14px;
 }
 .rehearsal-card-bar p span {
-  color: #e1defc;
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   font-weight: 450;
 }
 .rehearsal-card button {
-  color: #fff;
-  background: #ffffff12;
-  border-color: #ffffff61;
+  color: var(--studio-ink);
+  background: var(--wash);
+  border-color: var(--line);
 }
 .rehearsal-card :is(button, input):focus-visible { outline-color: var(--studio-lime); }
 .rehearsal-cue {
@@ -121,10 +121,10 @@
   letter-spacing: .02em;
   overflow-wrap: anywhere;
 }
-.rehearsal-cue p { margin: 8px 0 0; color: #edeaff; font-size: 22px; }
+.rehearsal-cue p { margin: 8px 0 0; color: var(--text); font-size: 22px; }
 .rehearsal-answer, .rehearsal-form {
   min-height: 88px;
-  border-top: 1px solid #ffffff4d;
+  border-top: 1px solid var(--line);
   padding-top: 16px;
 }
 .rehearsal-meaning { margin-bottom: 6px; font-size: clamp(21px, 3vw, 29px); font-weight: 620; }
@@ -133,15 +133,15 @@
   flex-wrap: wrap;
   column-gap: 12px;
   row-gap: 3px;
-  color: #e4e0ff;
+  color: var(--muted);
   margin-bottom: 0;
   line-height: 1.5;
 }
-.rehearsal-example span { color: #fff; }
+.rehearsal-example span { color: var(--text); }
 .rehearsal-result { color: var(--studio-lime); font-size: 14px; margin-bottom: 4px; }
 .rehearsal-form label { margin-bottom: 6px; }
 .rehearsal-form > div { display: flex; flex-wrap: wrap; gap: 8px; }
-.rehearsal-form input { flex: 1 1 10rem; color: var(--studio-ink); background: #fff; }
+.rehearsal-form input { flex: 1 1 10rem; color: var(--studio-ink); background: var(--surface); }
 .rehearsal-controls {
   flex-direction: row;
   flex-wrap: wrap;
@@ -153,19 +153,19 @@
   padding-block: 10px;
 }
 .rehearsal button.rehearsal-primary {
-  color: #fff;
-  background: var(--studio-action);
-  border-color: var(--studio-action);
+  color: var(--on-go);
+  background: var(--go);
+  border-color: var(--go);
 }
 .rehearsal-form button.rehearsal-primary {
-  background: var(--studio-lime);
-  border-color: var(--studio-lime);
-  color: #1e2440;
+  background: var(--go);
+  border-color: var(--go);
+  color: var(--on-go);
 }
 .rehearsal-mark[aria-pressed="true"] {
-  color: #342391;
-  border-color: #897bca;
-  background: #ebe7ff;
+  color: var(--hl-ink);
+  border-color: transparent;
+  background: var(--hl);
 }
 .rehearsal-list {
   padding: 15px;
@@ -187,9 +187,9 @@
 }
 .rehearsal-list li button:focus-visible { outline-offset: -3px; }
 .rehearsal-list li button[aria-current="step"] {
-  color: var(--studio-cobalt);
-  background: #ebe9fe;
-  border-color: #bfb6f4;
+  color: var(--studio-ink);
+  background: var(--hl);
+  border-color: transparent;
 }
 .rehearsal-list li button span[lang] { color: var(--studio-ink); font-size: 15px; }
 .rehearsal-index { font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -219,11 +219,11 @@
   padding: 0;
   border: 1px solid var(--studio-line);
   border-radius: var(--r-l);
-  background: #fff;
+  background: var(--surface);
   color: var(--studio-ink);
-  box-shadow: 0 24px 80px #1b10455c;
+  box-shadow: 0 24px 80px #0000005c;
 }
-.rehearsal-reader::backdrop { background: #18123698; }
+.rehearsal-reader::backdrop { background: #00000098; }
 .rehearsal-reader header {
   position: sticky;
   top: 0;
@@ -232,23 +232,23 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  background: #fff;
+  background: var(--surface);
   border-bottom: 1px solid var(--studio-line);
   z-index: 1;
   padding: 14px 20px;
 }
 .rehearsal-reader header h2 { margin: 0; }
 /* The reader is opened from inside the dark study card, whose white button text would vanish here. */
-.rehearsal .rehearsal-reader header button { color: var(--studio-ink); background: #fff; border-color: var(--studio-line); }
+.rehearsal .rehearsal-reader header button { color: var(--studio-ink); background: var(--surface); border-color: var(--studio-line); }
 .rehearsal-reader article { padding: 20px; }
 .rehearsal-reader article section { padding: 13px; border-inline-start: 3px solid transparent; }
-.rehearsal-reader article section[data-current="true"] { background: #f0eeff; border-color: var(--studio-action); }
+.rehearsal-reader article section[data-current="true"] { background: var(--hl); border-color: var(--studio-action); }
 .rehearsal-reader article h3 { scroll-margin-top: 138px; }
 @media (hover: hover) {
-  .rehearsal button:not(:disabled):hover { background: #eeeafd; border-color: #927fe1; }
-  .rehearsal-card button:not(:disabled):hover { color: #fff; background: #ffffff28; border-color: #ffffffaa; }
-  .rehearsal button.rehearsal-primary:not(:disabled):hover { color: #fff; background: #30248c; }
-  .rehearsal-form button.rehearsal-primary:not(:disabled):hover { color: #1e2440; background: #edffc1; }
+  .rehearsal button:not(:disabled):hover { background: var(--soft); border-color: var(--muted); }
+  .rehearsal-card button:not(:disabled):hover { color: var(--text); background: var(--wash-2); border-color: var(--muted); }
+  .rehearsal button.rehearsal-primary:not(:disabled):hover { color: var(--on-go); background: var(--go-hover); }
+  .rehearsal-form button.rehearsal-primary:not(:disabled):hover { color: var(--on-go); background: var(--go-hover); }
 }
 @media (max-width: 700px) {
   .rehearsal-body { padding-inline: 14px; }
@@ -269,9 +269,9 @@
   margin-block: 0 16px;
 }
 .rehearsal :is(.rehearsal-lesson-nav, .rehearsal-variants) button:is([aria-current], [aria-pressed="true"]) {
-  background: #ebe9fe;
-  border-color: #bfb6f4;
-  color: var(--studio-cobalt);
+  background: var(--hl);
+  border-color: transparent;
+  color: var(--studio-ink);
 }
 .rehearsal-selector { max-width: 24rem; margin-bottom: 10px; }
 .rehearsal-sort {
@@ -294,19 +294,19 @@
   padding: 13px;
   border: 1px solid var(--studio-line);
   border-radius: var(--r-m);
-  background: #f4f2ff;
+  background: var(--soft);
 }
-.rehearsal-bins h3 { margin-bottom: 8px; color: var(--studio-cobalt); }
+.rehearsal-bins h3 { margin-bottom: 8px; color: var(--studio-ink); }
 .rehearsal-bins ul { display: flex; flex-wrap: wrap; list-style: none; padding: 0; gap: 7px; }
 .rehearsal-bins li {
   background: white;
   border-radius: var(--r-s);
-  border: 1px solid #bfb6f4;
+  border: 1px solid transparent;
   font-size: 14px;
   padding: 5px 8px;
 }
 .rehearsal-authoring { margin-top: 18px; }
-.rehearsal-authoring summary { color: var(--studio-cobalt); }
+.rehearsal-authoring summary { color: var(--studio-ink); }
 .rehearsal-authoring p { margin: 12px 0 8px; }
 .rehearsal-review { margin-bottom: 16px; }
 .rehearsal-notice p { margin: 0 0 6px; }
@@ -324,20 +324,20 @@
 
 /* Keep the shared sort board readable against the studio's fixed light boards. */
 .rehearsal .category-sort {
-  --surface: #fff;
-  --surface-2: #eeebff;
-  --bg: #f2f1f8;
+  --surface: var(--chrome);
+  --surface-2: var(--soft);
+  --bg: var(--bg);
   --text: var(--studio-ink);
   --muted: var(--studio-muted);
   --line: var(--studio-line);
   --accent: var(--studio-action);
 }
 .rehearsal-sort > details > summary {
-  color: var(--studio-cobalt);
+  color: var(--studio-ink);
   padding-block: 8px;
 }
 
-.rehearsal-sort .category-sort-help > summary { color: var(--studio-cobalt); }
+.rehearsal-sort .category-sort-help > summary { color: var(--studio-ink); }
 @media (max-width: 700px) {
   .rehearsal-sort > header h2 { font-size: 17px; }
   .rehearsal-sort > header button { white-space: nowrap; padding-inline: 9px; }

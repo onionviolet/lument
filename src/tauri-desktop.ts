@@ -71,6 +71,7 @@ if (isTauri()) {
     revealData: () => invoke("reveal_data"),
     freeSpace: () => invoke("free_space"),
     onCapture: (callback) => subscribe("lumen:capture", callback),
+    onCloseTab: (callback) => subscribe("lumen:close-tab", callback),
     onFile: (callback) =>
       subscribe<{ name: string; bytes: number[] }>("lumen:file", (f) =>
         callback({ name: f.name, bytes: new Uint8Array(f.bytes) }),

@@ -9,7 +9,7 @@ On December 11, 2026, Weibao accepted the defaults for D1 through D5: "For Lumen
 | Decision | What it covers |
 | --- | --- |
 | D1 | Land the installed reader-practice source on `main`. Landed December 11 in `d53fac3`. |
-| D2 | Build the desk behind `#desk`: course outline, open page and a drill panel. Keep the current shell until the desk covers its routes. |
+| D2 | Build the desk behind `#desk`: course outline, open page and a drill panel. Keep the current shell until the desk covers its routes. The shell itself was rebuilt on December 28 (see "The look"). |
 | D3 | Unattended work is authorized for **Now [C] slices only**. Stay within the slice's write area and meet its end check. The supervisor reviews and merges green, in-scope changes, then pushes `main` (run rule relayed with his Dec 11 answer "For Lumen we can let them work by themselves"). Each slice gets a blind second-model check. UI slices supply matched before/after captures, navigation clicks and return position. At most five slices may await Weibao's review. |
 | D4 | File-first course authoring is **Next**. X5 will test editing one Mandarin folder with an agent inside the desk. |
 | D5 | Keep the coverage map in the public repo. The planning ledger and untracked dated delivery records have private archive copies outside it. |
@@ -40,11 +40,15 @@ The coverage map's F2 records 1,296 tests passed, 9 skipped, 58/58 EMT browser c
 
 The full course graph, general artifact workbench, Anki import and scheduling bridge, and voice teach-back remain open. The exam-window default for take-homes, review authority for imported draft keys and the default quiz's blueprint-tag requirement remain owner questions. The [roadmap](ROADMAP.md) keeps the product constraints and proposals.
 
+## The look
+
+On December 28, 2026, Weibao sent pictures of [Onlook](https://github.com/onlook-dev/onlook) and [Gui](https://github.com/brijr/gui): "adapt their looks butr for our goals". He wants "tabs for different pages" and "Everything lives under something else so that its easy to know where the user is?" Lumen now has tabs, a path, a rail and a panel around every page (`src/frame/`), dark first with a light look. [DESIGN.md](DESIGN.md) has the rules and the credits, and [the frame check](scripts/verify/frame-proof.mjs) walks tabs, a study session, the path, keys and fit. On branch `claude/lumen-board-1227`, not merged. The colors and what earns a tab are Claude's proposal until he has tried it. The look before is at the local tag `look-before-1228`. The Study shelf trial in Settings was retired with the old shell.
+
 ## The board's direction
 
 On December 27, 2026, Weibao asked to "Change lumen to be a onlook style learning tool with their canvas and more". The same day he decided where it opens: "lumen should open at today, since it would be for me". Everything below is a proposal (Claude, December 27) until he has tried it.
 
-- Boards sit on Today as small maps that say what is due, with the one used last first. The sidebar and the command search open them too.
+- Boards sit on Today as small maps that say what is due, with the one used last first. The rail, the side panel and the command search open them too, each in its own tab.
 - A pen for writing on readings and pictures and for sketching on the board. What is drawn on words stays with those words when the text wraps differently.
 - The canvas is React Flow (MIT). tldraw needs a license key in production.
 - The unmerged redesign on `claude/lumen-whole-app-1222` stays unmerged. The canvas replaces its layout trials, and merging it conflicts in 39 files. Its PDF layout reader and quote finder may be worth bringing over.

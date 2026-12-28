@@ -1,4 +1,5 @@
 import { prepareDesktopWorkspace } from "./tauri-desktop";
+import { readLook, wear } from "./frame/look";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
@@ -10,6 +11,8 @@ import { TwoCopiesFound } from "./TwoCopiesFound";
 import "pdfjs-dist/web/pdf_viewer.css";
 import "./style.css";
 import "katex/dist/katex.min.css";
+// The right look is on from the first drawing.
+wear(readLook());
 // Before anything is read, moved over or repaired: only one window may save.
 claimLibrary().then(async (right) => {
   const copies = await twoCopies().catch(() => undefined);
@@ -19,7 +22,6 @@ claimLibrary().then(async (right) => {
   if (copies) return createRoot(document.getElementById("root")!).render(<React.StrictMode><TwoCopiesFound {...copies} /></React.StrictMode>);
   if (location.hash === "#rehearsal") history.replaceState(history.state, "", "#page=file-study");
   if (location.hash.startsWith("#desk")) return import("./desk/Desk").then(({ default: Desk }) => createRoot(document.getElementById("root")!).render(<React.StrictMode><Desk /></React.StrictMode>));
-  if (location.hash.startsWith("#board")) return import("./board/Board").then(({ default: Board }) => createRoot(document.getElementById("root")!).render(<React.StrictMode><Board /></React.StrictMode>));
   createRoot(document.getElementById("root")!).render(<React.StrictMode><App /></React.StrictMode>);
 }).catch(error => {
   const root = document.getElementById("root")!;

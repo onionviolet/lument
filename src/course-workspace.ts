@@ -206,6 +206,7 @@ export type Navigation = {
   // A study guide and one of its items (a question id in the guide's sheet).
   guideId?: string;
   guideBlock?: string;
+  boardId?: string;
 };
 export type NavigationPreferences = {
   pins: string[];
@@ -217,7 +218,7 @@ export type NavigationPreferences = {
   lessonFolders?: Record<string, string>;
   // New-file notice per course: watch since this time, minus names the learner dismissed. Per device.
   folderNotice?: Record<string, import("./folder-notice").FolderNotice>;
-  // The sidebar is collapsed to an icon rail on this device.
+  // The left panel is folded away on this device.
   collapsed?: boolean;
 };
 const emptyNavigation = (): NavigationPreferences => ({
@@ -225,7 +226,7 @@ const emptyNavigation = (): NavigationPreferences => ({
   tabs: {},
   positions: {},
 });
-function validPosition(x: unknown): x is Navigation {
+export function validPosition(x: unknown): x is Navigation {
   if (!x || typeof x !== "object") return false;
   const n = x as Navigation;
   return (
@@ -247,6 +248,7 @@ function validPosition(x: unknown): x is Navigation {
       n.noteId,
       n.guideId,
       n.guideBlock,
+      n.boardId,
     ].every((v) => v === undefined || typeof v === "string") &&
     (n.sourcePage === undefined ||
       (Number.isInteger(n.sourcePage) && n.sourcePage > 0))

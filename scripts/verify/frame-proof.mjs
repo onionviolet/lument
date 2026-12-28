@@ -1,0 +1,181 @@
+// Browser proof of the frame: tabs, the path, the rail and panel, and one study session from Today to finished.
+// Made-up samples in isolated contexts, on its own port. Run: node scripts/verify/frame-proof.mjs [part ...]   Parts run side by side.
+import { chromium, webkit } from "playwright";
+import { expect } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { spawn } from "node:child_process";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+
+const port = Number(process.env.LUMEN_PROOF_PORT || 5194), origin = `http://127.0.0.1:${port}`, OUT = process.env.LUMEN_PROOF_OUT || "work/proof-output/frame";
+if (port === 5173) throw new Error("Refusing to use the real-data origin port 5173.");
+await mkdir(OUT, { recursive: true });
+const server = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], { stdio: "ignore" });
+for (let i = 0; i < 60; i++) { try { if ((await fetch(origin)).ok) break; } catch { /* not up yet */ } await sleep(200); }
+const safari = process.env.LUMEN_PROOF_BROWSER === "webkit", browser = safari ? await webkit.launch({ headless: true }) : await chromium.launch({ headless: true, channel: "chrome" });
+
+async function open(width = 1440, height = 900, look = "dark") {
+  // WebKit stores no files in a private window, so there each page gets a throwaway profile of its own.
+  const dir = safari && await mkdtemp(join(tmpdir(), "lumen-frame-proof-")), size = { viewport: { width, height }, timezoneId: "America/New_York" };
+  const context = dir ? await webkit.launchPersistentContext(dir, { headless: true, ...size }) : await browser.newContext(size), problems = [];
+  await context.addInitScript((look) => { if (!localStorage.getItem("lumen.look.v1")) localStorage.setItem("lumen.look.v1", look); }, look);
+  const visit = async () => {
+    const page = await context.newPage(); page.setDefaultTimeout(8000);
+    page.on("pageerror", (e) => { if (!/^ResizeObserver loop/.test(e.message)) problems.push(e.message); });
+    page.on("console", (m) => { if (m.type() === "error") problems.push(m.text()); });
+    await page.goto(origin); await saved(page); return page;
+  };
+  return { page: await visit(), visit, done: async () => { expect(problems).toEqual([]); await context.close(); if (dir) await rm(dir, { recursive: true, force: true }); } };
+}
+const saved = async (page) => { await page.waitForTimeout(500); await expect(page.locator(".save-bar")).toHaveText("Saved on this device"); };
+const rail = (page, name) => page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name, exact: true }).click();
+const tabs = (page) => page.locator(".open-tabs .tab-name");
+const here = (page) => page.locator(".trail [data-last]");
+const names = (page) => tabs(page).evaluateAll((all) => all.map((b) => b.querySelector(".tab-label").textContent));
+const top = (page) => page.evaluate(() => Math.round(scrollY));
+const go = (page, hash) => page.evaluate((h) => { location.hash = h; }, hash);
+
+/** The sample course that holds a reading and a set under one name. */
+const samples = (page) => page.evaluate(async () => { const { load } = await import("/src/db.ts"), w = await load(), t = "Claims, evidence and interpretation", by = (all) => all.find((x) => x.title === t); return { title: t, c: by(w.courses).id, s: by(w.sources).id, set: by(w.sets).id }; });
+/** Opens a set from Today and starts its Learn session. */
+async function learn(page) {
+  await page.getByRole("button", { name: /^Practice / }).first().click(); await page.getByRole("button", { name: "Set up Learn" }).click(); await page.getByRole("button", { name: "Start learn" }).click();
+  await expect(page.locator(".practice-card, .flashcard").first()).toBeVisible();
+}
+/** Answers the card on the screen the way it asks for, then moves on. */
+async function answer(page) {
+  const main = page.locator("main"), next = main.getByRole("button", { name: /^Continue( ·.*)?$/ });
+  await expect(main.locator(".practice-card, .flashcard").first()).toBeVisible();
+  if (!await next.count()) {
+    if (await main.locator(".flashcard").count()) await main.getByRole("button", { name: "I know this" }).click();
+    else if (await main.locator(".choices").count()) await main.locator(".choice").first().click();
+    else { await saved(page); await page.screenshot({ path: `${OUT}/answer.png` }); await main.getByLabel("Your answer").fill(await page.evaluate(async () => { const { load } = await import("/src/db.ts"), w = await load(), s = w.sessions.find((x) => !x.done), q = s.questions[s.index]; return q.accepted?.[0] ?? q.expected; })); await main.getByRole("button", { name: "Check answer" }).click(); }
+  }
+  await next.click().catch(async (e) => { await page.screenshot({ path: `${OUT}/stuck.png` }); throw e; });
+}
+
+const parts = {
+  async tabs() {
+    // A reading, a board and practice, each left somewhere in the middle.
+    const { page, visit, done } = await open(1200, 620);
+    await page.getByRole("button", { name: /^Read / }).first().click(); await expect(page.locator(".reader-content, .source-body, article").first()).toBeVisible();
+    const reading = await here(page).textContent(); await page.waitForTimeout(300);
+    await page.mouse.move(700, 400); await page.mouse.wheel(0, 260); await page.waitForTimeout(300); const readAt = await top(page); expect(readAt).toBeGreaterThan(80);
+    await rail(page, "Boards"); await page.getByRole("button", { name: "Look at the sample boards" }).click(); await expect(page.locator(".react-flow__node")).toHaveCount(4); await page.waitForTimeout(400);
+    const board = await here(page).textContent(); await page.mouse.move(300, 450); await page.mouse.wheel(0, 140); await page.waitForTimeout(500);
+    const view = () => page.locator(".react-flow__viewport").evaluate((e) => { const m = new DOMMatrix(getComputedStyle(e).transform); return [m.e, m.f, m.a * 100].map(Math.round); }), boardAt = await view();
+    await rail(page, "Today"); await learn(page); await answer(page); await page.waitForTimeout(300);
+    const text = () => page.locator("main").innerText(), practice = await here(page).textContent(), at = await text(); await saved(page);
+    const all = await names(page); expect(all[0]).toBe("Today"); for (const n of [reading, board]) expect(all).toContain(n);
+    const tab = (name, kind) => page.locator(".open-tabs").getByRole("button", { name: `${name} , ${kind}`, exact: true });
+    const check = async () => {
+      await tab(reading, "reading").click(); await expect(here(page)).toHaveText(reading); await page.waitForTimeout(500); expect(Math.abs(await top(page) - readAt)).toBeLessThan(4);
+      await tab(board, "board").click(); await expect(page.locator(".react-flow__node")).toHaveCount(4); await page.waitForTimeout(500); const now = await view(); now.forEach((v, i) => expect(Math.abs(v - boardAt[i])).toBeLessThan(3));
+      await page.locator('.tab[data-kind="cards"] .tab-name').click(); await expect(here(page)).toHaveText(practice); await page.waitForTimeout(300); expect(await text()).toBe(at);
+    };
+    await check(); await page.screenshot({ path: `${OUT}/tabs.png` });
+    // The same after a reload, which comes back to the tab that was open.
+    await saved(page); await page.reload(); await saved(page); expect(await names(page)).toEqual(all); await expect(here(page)).toHaveText(practice); await check();
+    // Closed and opened again it starts at Today, with every tab still there.
+    await saved(page); await page.close(); const again = await visit(); await expect(again.getByRole("heading", { name: "Today", level: 1 })).toBeVisible(); expect(await names(again)).toEqual(all);
+    await again.locator('.tab[data-kind="reading"] .tab-name').click(); await again.waitForTimeout(600); expect(Math.abs(await top(again) - readAt)).toBeLessThan(4);
+    // Closing one goes to its neighbor. Today can't be closed.
+    await again.getByRole("button", { name: "Close " + reading, exact: true }).first().click(); expect(await names(again)).toHaveLength(all.length - 1); await expect(again.locator(".open-tabs [aria-current=page]")).toHaveCount(1); await expect(again.getByRole("button", { name: "Close Today" })).toHaveCount(0);
+    await done();
+  },
+  async session() {
+    // One real session. Learn a set, come back when it is due, and work from Today to finished.
+    const { page, done } = await open();
+    const work = async () => { for (let i = 0; i < 60 && !await page.locator(".result-hero").count(); i++) { await answer(page); await page.waitForTimeout(60); } await expect(page.getByText("Session saved")).toBeVisible(); };
+    await learn(page); await work(); await page.screenshot({ path: `${OUT}/session-first.png` });
+    await page.getByRole("button", { name: "Back to Today" }).first().click(); await expect(page.getByRole("heading", { name: "Today", level: 1 })).toBeVisible();
+    await saved(page); await page.clock.setFixedTime(new Date(Date.now() + 3 * 24 * 60 * 60 * 1000)); await page.reload(); await saved(page);
+    await rail(page, "Today"); await expect(page.getByRole("heading", { name: "Next up" })).toBeVisible(); const first = page.locator(".today-next-list > li").first(); await expect(first).toContainText(/due/i); await page.screenshot({ path: `${OUT}/session-due.png` });
+    await first.getByRole("button").first().click(); await expect(page.getByRole("heading", { name: "Today", level: 1 })).toHaveCount(0); await work(); await page.screenshot({ path: `${OUT}/session-end.png` });
+    // The end always leads somewhere, and Today no longer asks for it.
+    const back = page.getByRole("button", { name: /Return to Today|Back to Today/ }).first(); await back.click(); await expect(page.getByRole("heading", { name: "Today", level: 1 })).toBeVisible(); await expect(page.getByText("Nothing is due now.")).toBeVisible();
+    await done();
+  },
+  async path() {
+    // Everywhere it is clear which course and which thing this is, and going up ends at Today.
+    const { page, done } = await open(), ids = await samples(page);
+    const steps = () => page.locator(".trail li").evaluateAll((all) => all.map((x) => x.textContent.replace("/", "").trim()).filter(Boolean));
+    await go(page, `#page=sources&course=${ids.c}&source=${ids.s}`); await expect(here(page)).toHaveText(ids.title); expect(await steps()).toEqual(["Courses", ids.title, "Readings", ids.title]);
+    await expect(page.locator("#workspace-sidebar [aria-current=page]").last()).toContainText(ids.title); expect(await page.title()).toContain(ids.title);
+    await go(page, `#page=set&set=${ids.set}`); await expect(here(page)).toHaveText(ids.title); expect(await steps()).toContain(ids.title);
+    for (const [hash, name] of [["#page=quiz", "Questions"], ["#page=sources", "Sources & notes"], ["#page=stats", "Progress"], ["#page=settings", "Settings"], ["#page=trash", "Recently deleted"], ["#page=file-study", "File study"], ["#board", "Boards"]]) { await go(page, hash); await expect(here(page)).toHaveText(name); }
+    // One step up at a time, by the button and by the keys, from the deepest place to the top.
+    await go(page, `#page=setup&set=${ids.set}&mode=Learn`); await expect(here(page)).toHaveText("Choose how"); const walk = [];
+    for (let i = 0; i < 8 && await page.getByRole("button", { name: /^Up to / }).count(); i++) { walk.push(await page.getByRole("button", { name: /^Up to / }).getAttribute("aria-label")); if (i % 2) await page.keyboard.press("Meta+ArrowUp"); else await page.getByRole("button", { name: /^Up to / }).click(); await page.waitForTimeout(250); }
+    expect(walk[0]).toBe("Up to " + ids.title); expect(walk.at(-1)).toBe("Up to Today"); await expect(page.getByRole("heading", { name: "Today", level: 1 })).toBeVisible();
+    // #desk has no frame of its own, so it needs its own way back.
+    await go(page, "#desk"); await page.waitForTimeout(800); await page.screenshot({ path: `${OUT}/desk.png` });
+    await done();
+  },
+  async keys() {
+    const { page, done } = await open(); await rail(page, "Practice"); await rail(page, "Library");
+    const focused = () => page.evaluate(() => { const e = document.activeElement; return (e.getAttribute("aria-label") || e.textContent || "").trim(); });
+    // Straight to the page for someone without a mouse.
+    await page.locator(".skip-link").focus(); await expect(page.locator(".skip-link")).toBeInViewport(); await page.keyboard.press("Enter"); await expect(page.locator("#main-content")).toBeFocused();
+    // Arrows walk the tabs, Delete closes one, and the focus stays on the strip.
+    await tabs(page).first().focus(); await page.keyboard.press("ArrowRight"); const before = await names(page), at = await focused(); expect(at).toContain(before[1]); await page.keyboard.press("End"); expect(await focused()).toContain(before.at(-1)); await page.keyboard.press("Home"); expect(await focused()).toContain("Today");
+    await page.keyboard.press("End"); await page.keyboard.press("Delete"); await page.waitForTimeout(250); expect(await names(page)).toHaveLength(before.length - 1); expect(await page.evaluate(() => !!document.activeElement.closest(".open-tabs"))).toBe(true);
+    // Anything on the frame shows where the focus is.
+    for (const place of [".rail button", ".side-panel button", ".path-bar button", ".tab-name", ".strip-end button:visible:enabled"]) { const b = page.locator(place).first(); if (!await b.count()) continue; await b.focus(); await page.keyboard.press("Shift"); const ring = await b.evaluate((e) => { const s = getComputedStyle(e); return s.outlineStyle !== "none" && parseFloat(s.outlineWidth) >= 2 || s.boxShadow !== "none"; }); expect([place, ring]).toEqual([place, true]); }
+    // The search opens anything, in a tab of its own.
+    await page.keyboard.press("Meta+k"); const field = page.getByRole("textbox", { name: "Search commands and titles" }); await expect(field).toBeFocused(); await field.fill("everyday"); await page.waitForTimeout(150); await page.keyboard.press("Enter"); await expect(here(page)).toContainText("Everyday Chinese");
+    await done();
+  },
+  async fit() {
+    // Nothing is cut off and nothing scrolls sideways, at every size and in both looks.
+    const found = [];
+    await Promise.all([[1440, 900, "dark"], [1100, 720, "light"], [820, 1000, "dark"], [390, 844, "light"], [320, 640, "dark"]].map(async ([width, height, look]) => {
+      const { page, done } = await open(width, height, look), ids = await samples(page);
+      for (const [name, hash] of Object.entries({ today: "#page=home", courses: "#page=courses", course: `#page=courses&course=${ids.c}`, reading: `#page=sources&course=${ids.c}&source=${ids.s}`, set: `#page=set&set=${ids.set}`, setup: `#page=setup&set=${ids.set}&mode=Learn`, edit: `#page=editor&set=${ids.set}`, questions: "#page=quiz", library: "#page=sources", cards: "#page=sets", decks: "#page=decks", make: "#page=questions", guides: "#page=guides", progress: "#page=stats", trash: "#page=trash", settings: "#page=settings", filestudy: "#page=file-study", board: "#board" })) {
+        await go(page, hash); await page.waitForTimeout(500);
+        for (const p of await page.evaluate(() => {
+          const out = []; if (document.documentElement.scrollWidth > innerWidth + 1) out.push("scrolls sideways by " + (document.documentElement.scrollWidth - innerWidth));
+          for (const b of document.querySelectorAll("button, a, h1, h2, h3, select, input:not([type=file], [type=range], [type=checkbox], [type=radio])")) {
+            const r = b.getBoundingClientRect(), label = (b.getAttribute("aria-label") || b.textContent || "").trim().slice(0, 40); if (!r.width || r.bottom < 0 || r.top > innerHeight || b.closest(".open-tabs, .side:not([data-open]), .react-flow, .skip-link, .sr-only, [aria-hidden=true]") || getComputedStyle(b).visibility === "hidden") continue;
+            if (r.width <= 2 || b.classList.contains("skip-link")) continue;
+            if (r.right > innerWidth + 1 || r.left < -1) { let p = b.parentElement; while (p && !/auto|scroll/.test(getComputedStyle(p).overflowX)) p = p.parentElement; if (!p || p === document.documentElement) out.push(`"${label}" runs off the side`); }
+            // Words may end in an ellipsis on purpose. Anything else that doesn't fit is cut.
+            if (b.tagName === "BUTTON" && b.scrollWidth > b.clientWidth + 2 && getComputedStyle(b).textOverflow !== "ellipsis" && ![...b.querySelectorAll("*")].some((x) => getComputedStyle(x).textOverflow === "ellipsis" || getComputedStyle(x).position === "absolute")) out.push(`"${label}" is cut`);
+          }
+          return out;
+        })) found.push(`${width} ${name}: ${p}`);
+      }
+      // A reading has its own size, well above the controls.
+      await go(page, `#page=sources&course=${ids.c}&source=${ids.s}`); await page.waitForTimeout(500);
+      const read = await page.locator("main p").filter({ hasText: /\w+ \w+ \w+ \w+ \w+/ }).evaluateAll((all) => Math.max(...all.map((p) => parseFloat(getComputedStyle(p).fontSize)))); if (read < 17) found.push(`${width}: reading text is ${read}px`);
+      await done();
+    }));
+    expect([...new Set(found)]).toEqual([]);
+  },
+  async phone() {
+    // On a phone the rail and panel come from the side, and close by themselves once something is picked.
+    const { page, done } = await open(390, 844), side = page.locator("#workspace-side"), toggle = page.getByRole("button", { name: "Toggle navigation" }), out = () => side.evaluate((e) => Math.round(e.getBoundingClientRect().right));
+    await toggle.click(); await page.waitForTimeout(350); expect(await out()).toBeGreaterThan(200); await page.screenshot({ path: `${OUT}/phone-drawer.png` });
+    const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze(); expect(scan.violations.map((v) => v.id + " " + v.nodes[0].target.join(" "))).toEqual([]);
+    await page.keyboard.press("Escape"); await page.waitForTimeout(350); await expect(toggle).toHaveAttribute("aria-expanded", "false"); await expect(toggle).toBeFocused();
+    await toggle.click(); await rail(page, "Practice"); await page.waitForTimeout(350); await expect(toggle).toHaveAttribute("aria-expanded", "false"); await expect(here(page)).toHaveText(/Cards|Questions/);
+    for (const b of await page.locator(".strip button:visible, .path-bar button:visible").all()) { const r = await b.boundingBox(); if (r) expect(Math.max(r.height, r.width)).toBeGreaterThanOrEqual(24); }
+    await done();
+  },
+  async locked() {
+    // During a test nothing else opens, and the tabs come back when it ends.
+    const { page, done } = await open(); await page.getByRole("button", { name: /^Practice / }).first().click(); await page.locator(".mode-grid button").filter({ hasText: "Test" }).click(); await page.getByRole("button", { name: /^Start test/ }).click();
+    await expect(page.getByRole("button", { name: "Leave test" })).toBeVisible(); await expect(tabs(page).first()).toBeDisabled(); await rail(page, "Today"); await expect(page.getByRole("button", { name: "Leave test" })).toBeVisible();
+    await page.getByRole("button", { name: "Leave test" }).click();
+    // The dialog is over everything, with nothing of it covered.
+    expect(await page.getByRole("dialog").evaluate((d) => [...d.querySelectorAll("h2, button")].every((x) => { const r = x.getBoundingClientRect(); return x.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }))).toBe(true); await page.screenshot({ path: `${OUT}/locked.png` }); await page.getByRole("dialog").getByRole("button", { name: "Leave test" }).click(); await expect(tabs(page).first()).toBeEnabled(); await rail(page, "Today"); await expect(page.getByRole("heading", { name: "Today", level: 1 })).toBeVisible();
+    await done();
+  },
+};
+const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts);
+const results = await Promise.allSettled(wanted.map((name) => parts[name]()));
+results.forEach((r, i) => console.log(`${r.status === "fulfilled" ? "PASS" : "FAIL"} ${wanted[i]}${r.status === "rejected" ? "\n" + String(r.reason?.message ?? r.reason).slice(0, 2400) + "\n" + (String(r.reason?.stack).match(/frame-proof\.mjs:\d+:\d+/g) ?? []).join(" ") : ""}`));
+await browser.close(); server.kill();
+process.exit(results.some((r) => r.status === "rejected") ? 1 : 0);

@@ -3,10 +3,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const css = readFileSync("src/style.css", "utf8");
-const views = readdirSync("src")
+// The frame and the board are drawn with the same tokens, so they are held to the same rules. Lines are counted from the start of style.css.
+const css = ["style.css", "frame/frame.css", "board/board.css"].map((f) => readFileSync("src/" + f, "utf8")).join("\n");
+const views = ["", "frame/", "board/"].flatMap((dir) => readdirSync("src/" + dir)
   .filter((f) => f.endsWith(".tsx") && !f.includes(".test."))
-  .map((f) => ({ file: f, text: readFileSync("src/" + f, "utf8") }));
+  .map((f) => ({ file: dir + f, text: readFileSync("src/" + dir + f, "utf8") })));
 const where = (text: string, index: number) => text.slice(0, index).split("\n").length;
 
 describe("UI feel rules", () => {
@@ -61,7 +62,7 @@ describe("UI feel rules", () => {
 
   it("R2: every :hover rule sits inside @media (hover: hover), so phones keep no stuck hover", () => {
     const stray: string[] = [];
-    for (const f of readdirSync("src").filter((n) => n.endsWith(".css"))) {
+    for (const f of [...readdirSync("src"), "frame/frame.css", "board/board.css"].filter((n) => n.endsWith(".css"))) {
       const text = readFileSync("src/" + f, "utf8").replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "));
       const stack: { sel: string; start: number }[] = [];
       let from = 0;
@@ -69,7 +70,7 @@ describe("UI feel rules", () => {
         if (text[i] === "{") { stack.push({ sel: text.slice(from, i).trim(), start: from }); from = i + 1; }
         else if (text[i] === "}") {
           const rule = stack.pop()!;
-          if (!rule.sel.startsWith("@") && /:hover/.test(rule.sel) && !stack.some((p) => /hover:\s*hover/.test(p.sel))) {
+          if (!rule.sel.startsWith("@") && /:hover/.test(rule.sel.replace(/:not\(:hover\)/g, "")) && !stack.some((p) => /hover:\s*hover/.test(p.sel))) {
             stray.push(`${f}:${where(text, text.indexOf(rule.sel, rule.start))} ${rule.sel.replace(/\s+/g, " ")} (wrap in @media (hover: hover); keep :focus-visible outside)`);
           }
           from = i + 1;
@@ -98,5 +99,26 @@ describe("UI feel rules", () => {
       [...text.matchAll(shout)].map((m) => `${file}:${where(text, m.index!)} "${m[1]}"`),
     );
     expect(found).toEqual([]);
+  });
+
+  it("R5: the frame, the board and file study take every color from the tokens", () => {
+    const stray = ["frame/frame.css", "board/board.css", "rehearsal/rehearsal.css", "rehearsal/choice.css"].flatMap((f) => {
+      const text = readFileSync("src/" + f, "utf8");
+      // Shadows and the shade behind a dialog are black in both looks. The pens keep their ink.
+      return [...text.matchAll(/^.*#[0-9a-f]{3,8}\b.*$/gim)].filter((m) => !/--ink-/.test(m[0]) && m[0].replace(/#0{6}[0-9a-f]{2}\b/gi, "").match(/#[0-9a-f]{3,8}\b/i)).map((m) => `${f}:${where(text, m.index!)} ${m[0].trim()}`);
+    });
+    expect(stray).toEqual([]);
+  });
+  it("R5: words can be read on everything they lie on, in both looks", () => {
+    const block = (start: string) => Object.fromEntries([...css.slice(css.indexOf(start), css.indexOf("}", css.indexOf(start))).matchAll(/(--[\w-]+):\s*(#[0-9a-f]{6})\b/gi)].map((m) => [m[1], m[2]]));
+    const light = block(":root {\n  /* Lumen's own look."), dark = { ...light, ...block('[data-theme="dark"] {\n  --bg: #1a1a1a') };
+    const shine = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+    const ratio = (a: string, b: string) => { const [x, y] = [shine(a), shine(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+    for (const look of [light, dark]) {
+      for (const under of ["--bg", "--chrome", "--surface", "--soft"]) { expect(ratio(look["--text"], look[under]), under).toBeGreaterThan(10); expect(ratio(look["--muted"], look[under]), under).toBeGreaterThan(4.5); }
+      expect(ratio(look["--hl-ink"], look["--hl"])).toBeGreaterThan(7);
+      expect(ratio(look["--on-go"], look["--go"])).toBeGreaterThan(7);
+      expect(ratio(look["--hl-line"], look["--surface"])).toBeGreaterThan(3);
+    }
   });
 });

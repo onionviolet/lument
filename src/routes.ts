@@ -15,6 +15,7 @@ export type Route = {
 export const routes: Record<Page, Route> = {
   home: { label: "Today", nav: true },
   "file-study": { label: "File study" },
+  board: { label: "Boards", nav: true },
   decks: { label: "Grouped decks", nav: true },
   sets: { label: "Cards", nav: true },
   courses: { label: "Courses", nav: true, courseScoped: true },
@@ -33,7 +34,7 @@ export const routes: Record<Page, Route> = {
   trash: { label: "Recently deleted" },
 };
 
-// The sidebar's verbs. Each one owns a group of existing pages; a hub with
+// The rail's verbs. Each one owns a group of existing pages; a hub with
 // more than one page shows its pages as tabs, labelled with the page labels
 // above. Practice has two doors, Cards and Questions (Grouped decks is a
 // "Group by" view of Cards). Making questions and guides live in Library.
@@ -94,6 +95,7 @@ const keys = {
   mode: "mode",
   guideId: "guide",
   guideBlock: "block",
+  boardId: "board",
 } as const;
 
 export function toHash(n: Navigation): string {
@@ -109,6 +111,7 @@ export function toHash(n: Navigation): string {
     if ((field === "sourceId" || field === "studyFileId" || field === "studyFileRevisionId" || field === "sourceRevision" || field === "sourcePage" || field === "assignmentId" || field === "noteId") && n.page !== "sources") continue;
     if ((field === "guideId" || field === "guideBlock") && !(n.page === "guides" || (n.page === "courses" && n.courseId))) continue;
     if (field === "guideBlock" && !n.guideId) continue;
+    if (field === "boardId" && n.page !== "board") continue;
     params.set(key, String(value));
   }
   return "#" + params.toString();
@@ -123,6 +126,8 @@ export function parseHash(hash: string): ParsedHash {
   const raw = hash.startsWith("#") ? hash.slice(1) : hash;
   if (!raw) return { kind: "none" };
   const params = new URLSearchParams(raw);
+  // A board's address from before boards had tabs: #board&id=b1.
+  if (params.has("board") && !params.has("page")) return { kind: "position", position: { page: "board", ...(params.get("id") ? { boardId: params.get("id")! } : {}) } };
   const page = params.get("page");
   if (!page) return { kind: "legacy", params };
   if (!isPage(page)) return { kind: "none" };
@@ -158,6 +163,7 @@ export function isNewPlace(a: Navigation | undefined, b: Navigation): boolean {
     a.quizRunId !== b.quizRunId ||
     a.guideId !== b.guideId ||
     a.guideBlock !== b.guideBlock ||
+    a.boardId !== b.boardId ||
     (a.sessionId || "") !== (b.sessionId || "")
   );
 }

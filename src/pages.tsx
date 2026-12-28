@@ -41,3 +41,4 @@ export const ActivityPage = page("stats", () => import("./ActivityPage").then((m
 export const SettingsPage = page("settings", () => import("./SettingsPage").then((m) => m.default));
 
 export const FileStudyPage = page("file-study", () => import("./rehearsal/FileStudyPage").then((m) => m.default));
+export const BoardPage = page("board", () => import("./board/Board").then((m) => m.default));

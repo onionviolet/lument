@@ -45,6 +45,8 @@ interface Window {
     /** Bytes free on the disk that holds the library, or null when the system won't say. */
     freeSpace?: () => Promise<number | null>;
     onCapture: (callback: () => void) => () => void;
+    /** The menu's "Close tab". */
+    onCloseTab?: (callback: () => void) => () => void;
     onFile: (
       callback: (file: { name: string; bytes: Uint8Array }) => void,
     ) => () => void;

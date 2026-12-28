@@ -182,18 +182,6 @@ export function CourseHome({
           </div>
         </details>
       </div>
-      <div className="course-tabs workspace-tabs" role="group" aria-label="Course sections">
-        {tabs.map((t) => (
-          <button
-            key={t}
-            aria-pressed={current === t}
-            className={current === t ? "active" : ""}
-            onClick={() => onTab(t)}
-          >
-            {t}
-          </button>
-        ))}
-      </div>
       {folderNotice && (
         <FolderNoticeRow folder={folderNotice.folder} files={folderNotice.files}
           importFile={folderNotice.importFile} dismiss={folderNotice.dismiss} />

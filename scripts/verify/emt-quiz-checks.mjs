@@ -506,11 +506,11 @@ await saved(page); await page.reload(); await saved(page);
 await expect(page.getByRole("heading", { name: /Question \d of 4|Review before/ })).toBeVisible();
 record("An open exam reopens in the runner after reload (active test redirect)");
 // A running exam owns the page: the Practice tabs are hidden, so the way back is the sidebar verb.
-const practiceVerb = page.locator(".sidebar").getByRole("button", { name: "Practice", exact: true });
+const practiceVerb = page.locator("#workspace-side").getByRole("button", { name: "Practice", exact: true });
 if (await page.getByRole("button", { name: "Toggle navigation" }).isVisible()) await page.getByRole("button", { name: "Toggle navigation" }).click();
 await practiceVerb.click();
 await expect(page.getByRole("heading", { name: /Question \d of 4|Review before/ })).toBeVisible();
-await expect(page.locator(".hub-tabs")).toHaveCount(0);
+await expect(page.locator(".beside")).toHaveCount(0);
 if (await page.getByRole("button", { name: "Review", exact: true }).count()) await page.getByRole("button", { name: "Review", exact: true }).click();
 await page.getByRole("button", { name: "Submit exam" }).click();
 await expect(page.getByRole("alertdialog", { name: "Submit with incomplete answers?" })).toBeVisible();
@@ -660,9 +660,9 @@ expect(JSON.parse(retained[1].body).items[8].prompt).toBe("Synthetic edited on t
 record("Editing a 16-question draft mounts eight editors, opens the newly added question and preserves saved changes when its last page disappears");
 // backup then restore into a fresh profile
 await nav(page, "Settings & backup");
-await expect(page.locator(".save-bar")).toContainText("No backup recorded from this device yet");
+await expect(page.locator(".strip-pill")).toHaveAttribute("data-tip", /No backup recorded from this device yet/);
 const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: /Download complete backup/ }).click()]);
-await expect(page.locator(".save-bar")).not.toContainText("No backup recorded");
+await expect(page.locator(".strip-pill")).toHaveCount(0);
 await expect(page.getByRole("status").filter({ hasText: "Backup download started today, but Lumen can't tell whether the file was kept" })).toBeVisible();
 record("Backup nudge shows before the first backup and rests for the day after a download, which is not counted as kept");
 const saveTo = `${FIX}/roundtrip.lumen.zip`;
@@ -695,10 +695,13 @@ await ctx.close();
   expect(bar.height).toBeGreaterThanOrEqual(48);
   for (const el of await c.page.locator(".quiz-option").all()) expect((await el.boundingBox()).height).toBeGreaterThanOrEqual(48);
   record("Phone layout: no horizontal scroll, touch targets at least 48px");
-  await c.page.evaluate(() => document.querySelector('[aria-label="Toggle theme"]').click());
+  // Dark until the learner picks light, and the pick takes at once.
   await expect(c.page.locator("[data-theme=dark]").first()).toBeAttached();
   await c.page.getByRole("button", { name: "Check answer" }).click();
   await shot(c.page, "emt-quiz-dark-phone");
+  await c.page.evaluate(() => document.querySelector('[aria-label="Toggle theme"]').click());
+  await expect(c.page.locator("[data-theme=light]").first()).toBeAttached();
+  await shot(c.page, "emt-quiz-light-phone");
   record("Dark theme renders on a phone viewport", "screenshot saved");
   await c.page.emulateMedia({ reducedMotion: "reduce" });
   const dur = await c.page.locator(".quiz-progress > div").evaluate((el) => getComputedStyle(el).transitionDuration);

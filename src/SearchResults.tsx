@@ -8,6 +8,7 @@ import { Empty } from "./ui-core";
 export function SearchResults({
   w,
   query,
+  setQuery,
   matches,
   clear,
   openSet,
@@ -22,6 +23,7 @@ export function SearchResults({
 }: {
   w: Workspace;
   query: string;
+  setQuery: (text: string) => void;
   matches: SearchMatches;
   clear: () => void;
   openSet: (s: SetData) => void;
@@ -38,7 +40,8 @@ export function SearchResults({
   return (
     <>
       <div className="page-top">
-        <h1>Results for “{query}”</h1>
+        <h1>Search</h1>
+        <input id="workspace-search" type="search" aria-label="Search your workspace" autoFocus value={query} onChange={(e) => setQuery(e.target.value)} />
         <button onClick={clear}>Clear search</button>
       </div>
       <div className="source-grid">

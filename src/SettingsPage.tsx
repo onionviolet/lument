@@ -3,7 +3,8 @@ import { Modal } from "./ui";
 import { askConfirm } from "./confirm";
 import AISettings from "./AISettings";
 import { Download, Upload } from "lucide-react";
-import { blank, defaultPalette, palettes, type Palette, type Workspace, type Review, type Page } from "./model";
+import type { Look } from "./frame/look";
+import { blank, palettes, type Palette, type Workspace, type Review, type Page } from "./model";
 import { useEffect, useRef, useState } from "react";
 import { download } from "./storage";
 import { listBlobs, storageMode } from "./db";
@@ -26,6 +27,8 @@ export default function SettingsPage({
   go,
   undo,
   useAI,
+  look,
+  setLook,
 }: {
   w: Workspace;
   due: Review[];
@@ -41,6 +44,8 @@ export default function SettingsPage({
   undo: Workspace | null;
   /** Flips "Use AI". The first time on, the notice comes first. */
   useAI: (on: boolean) => void;
+  look: Look;
+  setLook: (look: Look) => void;
 }) {
   const [desktop, setDesktop] = useState<{
     globalCapture: boolean;
@@ -281,32 +286,25 @@ export default function SettingsPage({
           <label>
             Theme
             <select
-              value={w.preferences.theme}
-              onChange={(e) =>
-                mutate({
-                  ...w,
-                  preferences: {
-                    ...w.preferences,
-                    theme: e.target.value as "light" | "dark",
-                  },
-                })
-              }
+              value={look}
+              onChange={(e) => setLook(e.target.value as Look)}
             >
-              <option value="light">Light</option>
               <option value="dark">Dark</option>
+              <option value="light">Light</option>
             </select>
           </label>
           <label>
             Color palette
             <select
-              value={w.preferences.palette ?? defaultPalette}
+              value={w.preferences.palette ?? ""}
               onChange={(e) =>
                 mutate({
                   ...w,
-                  preferences: { ...w.preferences, palette: e.target.value as Palette },
+                  preferences: { ...w.preferences, palette: (e.target.value || undefined) as Palette | undefined },
                 })
               }
             >
+              <option value="">Lumen</option>
               {palettes.map((palette) => (
                 <option key={palette} value={palette}>
                   {palette[0].toUpperCase() + palette.slice(1)}

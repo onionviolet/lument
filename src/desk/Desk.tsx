@@ -4,7 +4,8 @@ import type { Refusable } from "../useWorkspace";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { NoMoreTyping, ReadingOnly } from "../ReadingOnly";
 import { useWorkspace } from "../useWorkspace";
-import { defaultPalette, type Workspace } from "../model";
+import type { Workspace } from "../model";
+import { readLook, wear } from "../frame/look";
 import { CourseGuide } from "../StudyGuides";
 import { currentAttempts, currentRevision, guideLock, itemStanding, itemView, policyFor, progressFor, type StudyGuide } from "../guide";
 import { activeTest, setRunProgress, submitRun } from "../assessment";
@@ -44,8 +45,7 @@ export default function Desk() {
   const [initial] = useState(openingPlace);
   const [said, setSaid] = useState("");
   const { w, missing, status, storageError, stopped, readOnly, free, record, persist } = useWorkspace((loaded) => {
-    document.documentElement.dataset.theme = loaded.preferences.theme;
-    document.documentElement.dataset.palette = loaded.preferences.palette ?? defaultPalette;
+    wear(readLook(), loaded.preferences.palette);
   }, { say: setSaid, seed: false });
   const [courseId, setCourseId] = useState(initial.get("course"));
   const [guideId, setGuideId] = useState(initial.get("guide"));

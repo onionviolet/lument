@@ -24,11 +24,13 @@ export function Composer({ points, cards, at, pointed, chosen, choose, hide, wor
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
-    const { width, height } = el.getBoundingClientRect(), x = at.x * view.zoom + view.x, top = at.y * view.zoom + view.y, bottom = top + at.h * view.zoom, below = bottom + 10;
-    el.style.left = Math.max(12, Math.min(innerWidth - width - 12, x)) + "px";
+    // The board starts beside the panel and under the bars, and this box is placed in the window.
+    const edge = document.querySelector(".bd-canvas")!.getBoundingClientRect();
+    const { width, height } = el.getBoundingClientRect(), x = edge.left + at.x * view.zoom + view.x, top = edge.top + at.y * view.zoom + view.y, bottom = top + at.h * view.zoom, below = bottom + 10;
+    el.style.left = Math.max(edge.left + 12, Math.min(innerWidth - width - 12, x)) + "px";
     // Below the words, or above them when there is no room. Over a card's lower part, as low as it goes, when it can't be below the card.
     const lowest = innerHeight - height - 76, y = at.least === undefined ? below : Math.min(below, lowest), fits = y <= lowest && y >= top + (at.least ?? at.h) * view.zoom;
-    el.style.top = Math.max(60, Math.min(lowest, !fits && top - height - 10 > 60 ? top - height - 10 : y)) + "px";
+    el.style.top = Math.max(edge.top + 8, Math.min(lowest, !fits && top - height - 10 > edge.top + 8 ? top - height - 10 : y)) + "px";
   });
   const can = (verb: Verb) => !aiOff && allowed(verb, board.ai);
   const mine = kinds.length === 1 && kinds[0] === "note";

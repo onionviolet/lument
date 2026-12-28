@@ -26,7 +26,7 @@ describe("header", () => {
   });
   it("save bar Back up uses the shared export, not a Settings detour", () => {
     const app = readFileSync("src/App.tsx", "utf8");
-    const bar = app.slice(app.indexOf('"save-bar '), app.indexOf("Undo last change", app.indexOf('"save-bar ')));
+    const bar = app.slice(app.indexOf('className="strip-pill"'), app.indexOf("</StripEnd>", app.indexOf('className="strip-pill"')));
     expect(bar).toMatch(/downloadCompleteBackup/);
     expect(bar).not.toMatch(/go\("settings"\)/);
     expect(readFileSync("src/SettingsPage.tsx", "utf8")).toMatch(/downloadCompleteBackup/);

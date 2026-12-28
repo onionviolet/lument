@@ -1,25 +1,21 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { applyNodeChanges, Background, BackgroundVariant, ReactFlow, ReactFlowProvider, useReactFlow, type Node, type NodeChange } from "@xyflow/react";
-import { BookOpenText, ChevronDown, FileImage, Home, Maximize, Minus, Pencil, PenLine, Play, Plus, Redo2, StickyNote, Undo2, X } from "lucide-react";
-import { ConfirmHost } from "../confirm";
-import { disclose, activeTest, startRun } from "../assessment";
+import { BookOpenText, Ellipsis, FileImage, Maximize, Minus, Pencil, PenLine, Play, Plus, Redo2, StickyNote, Undo2, X } from "lucide-react";
+import { disclose, startRun } from "../assessment";
 import { useChineseDictionary } from "../chinese-dictionary";
 import { getBlob, storeMedia } from "../db";
-import { lockedSetTest } from "../engine";
 import { isRef, refHash } from "../media";
-import { defaultPalette, type Workspace } from "../model";
-import { NoMoreTyping, ReadingOnly } from "../ReadingOnly";
+import type { Workspace } from "../model";
 import { holdsQuit } from "../slow-jobs";
-import Tooltips from "../Tooltip";
-import { useWorkspace } from "../useWorkspace";
 import { helperBridge, HELPERS, nameOfHelper, readComments, readQuestions, request, VERBS, type Helper, type HelperBridge, type Pointed, type Verb } from "./agents";
 import { quoteAt, sentenceAt, findQuote } from "./anchor";
 import { nodeTypes } from "./Cards";
 import { Composer } from "./Composer";
 import { ActionsContext, LiveContext, type Actions, type Live, type Point, type Round, type Waiting } from "./context";
-import { deviceId, keepLastBoard, keepLookedUp, keepPicked, keepView, lastBoard, lastView, lookedUp, pickedHelpers } from "./device";
+import { deviceId, keepLastBoard, keepLookedUp, keepPicked, keepView, lastView, lookedUp, pickedHelpers } from "./device";
 import { coveredBy, drawn } from "./dom";
-import { boardAddress, boardInAddress, NEW, openLumen } from "./door";
+import { BoardTiles } from "./Tiles";
 import { apart, boxOf, packed, touches } from "./strokes";
 import { PenBar, PENS, PenSheet, roomOf, tie, type Pen, type Sheet } from "./Ink";
 import { changeBoard, changeCards, newBoard, takeBackStep, withInk, type Board as BoardData, type Card, type CardChange, type CardKind, type From, type Place, type Step, type WordData } from "./model";
@@ -39,36 +35,31 @@ const put = (w: Workspace, board: BoardData): Workspace =>
 /** Adds the samples that aren't there and brings back the ones that were removed. */
 const withSamples = (w: Workspace) => sampleBoards().reduce((next, b) => { const mine = next.boards?.find((x) => x.id === b.id); return !mine ? put(next, b) : mine.gone ? put(next, changeBoard(mine, { gone: undefined }, deviceId())) : next; }, w);
 
-export default function BoardPage() {
-  const [said, setSaid] = useState("");
-  const { w, status, storageError, stopped, readOnly, free, update, persist } = useWorkspace((loaded) => {
-    document.documentElement.dataset.theme = loaded.preferences.theme;
-    document.documentElement.dataset.palette = loaded.preferences.palette ?? defaultPalette;
-  }, { say: setSaid });
-  const [chosen, setChosen] = useState(boardInAddress() ?? lastBoard());
-  useEffect(() => { document.title = "Lumen board"; }, []);
-  const shared = useShared(w, update, put, readOnly || stopped);
-  if (!w) return <div className="bd-loading" role="status">{status}</div>;
-  if (activeTest(w) || w.sessions.some(lockedSetTest)) return <div className="bd-loading"><p>Finish your open test to return to your boards.</p><a href={location.pathname + "#page=home"} onClick={(e) => { e.preventDefault(); openLumen(); }}>Go to the test</a></div>;
-  const boards = (w.boards ?? []).filter((b) => !b.gone), board = chosen === NEW ? undefined : boards.find((b) => b.id === chosen) ?? boards[0];
-  const open = (id: string) => { setChosen(id); history.replaceState(null, "", location.pathname + boardAddress(id)); };
+/** The page for boards: one of them, or all of them when none is named. Lumen's one library does the saving. */
+export default function BoardPage({ w, boardId, naming, update, readOnly, saveState, open }: { w: Workspace; boardId?: string; /** Came here to start one, so the name is asked for first. */ naming?: boolean; update: CanvasProps["update"]; readOnly: boolean; saveState: string; open: (id?: string) => void }) {
+  const [said, setSaid] = useState(""), shared = useShared(w, update, put, readOnly);
+  const board = w.boards?.find((b) => b.id === boardId && !b.gone), removed = (w.boards ?? []).filter((b) => b.gone);
   const add = (title: string) => { const b = newBoard(title, deviceId()); update((now) => put(now, b)); open(b.id); };
-  const notices = <>
-    {readOnly && <ReadingOnly free={free} />}{stopped && !readOnly && <NoMoreTyping />}<ConfirmHost /><Tooltips />
-    {storageError && <p className="bd-notice" role="alert">Changes could not be saved. {storageError} {stopped ? <button className="bd-small" onClick={() => location.reload()}>Reload</button> : <button className="bd-small" onClick={persist}>Save again</button>}</p>}
-  </>;
-  if (!board) return <div className="bd-start">{notices}<h1>Start a board</h1><p>A board holds what you read, and everything you think about it, in one place.</p>
-    <form className="bd-row" onSubmit={(e) => { e.preventDefault(); const t = new FormData(e.currentTarget).get("title")?.toString().trim(); if (t) add(t); }}><input name="title" aria-label="Name" placeholder="What are you studying?" autoFocus maxLength={200} /><button className="bd-small bd-go">Start</button></form>
-    <div className="bd-row">{!sampleBoards().every((s) => boards.some((b) => b.id === s.id)) && <button className="bd-link" onClick={() => { update(withSamples); open(sampleBoards()[0].id); }}>Look at the sample boards</button>}<LeaveLink /></div></div>;
-  return <>{notices}<ReactFlowProvider key={board.id}><Canvas w={w} board={board} update={update} open={open} add={add} said={said} say={setSaid} saveState={status} readOnly={readOnly} shared={shared} /></ReactFlowProvider></>;
+  if (board) return <ReactFlowProvider key={board.id}><Canvas w={w} board={board} update={update} open={open} add={add} said={said} say={setSaid} saveState={saveState} readOnly={readOnly} shared={shared} /></ReactFlowProvider>;
+  return <div className="bd-all">
+    <h1>Boards</h1>
+    <p>A board holds what you read, and everything you think about it, in one place.</p>
+    <form className="bd-row" onSubmit={(e) => { e.preventDefault(); const t = new FormData(e.currentTarget).get("title")?.toString().trim(); if (t) add(t); }}><input name="title" aria-label="Name" placeholder="What are you studying?" autoFocus={naming || !w.boards?.some((b) => !b.gone)} maxLength={200} disabled={readOnly} /><button className="primary" disabled={readOnly}>Start a board</button></form>
+    <BoardTiles w={w} enabled open={open} whole />
+    {!readOnly && !sampleBoards().every((s) => w.boards?.some((b) => b.id === s.id && !b.gone)) && <button className="bd-link" onClick={() => { update(withSamples); open(sampleBoards()[0].id); }}>Look at the sample boards</button>}
+    {removed.length > 0 && <details><summary>Removed ({removed.length})</summary><ul className="bd-list">{removed.map((b) => <li key={b.id}><button disabled={readOnly} onClick={() => { update((now) => put(now, changeBoard(now.boards!.find((x) => x.id === b.id)!, { gone: undefined }, deviceId()))); open(b.id); }}><span>{b.title}</span><small>Bring back</small></button></li>)}</ul></details>}
+  </div>;
 }
-function LeaveLink() {
-  return <button className="bd-link" data-tip="Reviews, courses, practice and settings" onClick={openLumen}><Home size={14} aria-hidden /> <span className="bd-wide">Today</span></button>;
+/** Puts the board's own controls in the bar at the top, beside its name. */
+function InBar({ children }: { children: ReactNode }) {
+  const [bar, setBar] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => setBar(document.getElementById("bar-end")), []);
+  return bar && createPortal(children, bar);
 }
 
 const typingNow = () => !!(document.activeElement as HTMLElement | null)?.closest("input, textarea, select, [contenteditable]");
 type PanelName = "boards" | "reading" | "words" | "ai" | null;
-interface CanvasProps { w: Workspace; board: BoardData; update: (fn: (w: Workspace) => Workspace) => void; open: (id: string) => void; add: (title: string) => void; said: string; say: (text: string) => void; saveState: string; readOnly: boolean; shared?: SharedState }
+interface CanvasProps { w: Workspace; board: BoardData; update: (fn: (w: Workspace) => Workspace) => void; open: (id?: string) => void; add: (title: string) => void; said: string; say: (text: string) => void; saveState: string; readOnly: boolean; shared?: SharedState }
 
 function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, shared }: CanvasProps) {
   const flow = useReactFlow(), area = useRef<HTMLDivElement>(null), device = deviceId();
@@ -146,8 +137,8 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
     const all = places(), area_ = around(ids.flatMap((id) => all.get(id) ?? []));
     if (!area_) return;
     // The bars at the top and bottom stay clear of the cards.
-    const r = area.current!.getBoundingClientRect(), wide = r.width - 80, high = r.height - 190, z = Math.min(1.1, Math.max(0.08, Math.min(wide / area_.w, high / area_.h)));
-    void flow.setViewport({ x: (r.width - area_.w * z) / 2 - area_.x * z, y: 104 + (high - area_.h * z) / 2 - area_.y * z, zoom: z }, { duration });
+    const r = area.current!.getBoundingClientRect(), wide = r.width - 80, high = r.height - 140, z = Math.min(1.1, Math.max(0.08, Math.min(wide / area_.w, high / area_.h)));
+    void flow.setViewport({ x: (r.width - area_.w * z) / 2 - area_.x * z, y: 52 + (high - area_.h * z) / 2 - area_.y * z, zoom: z }, { duration });
   };
   // While the board glides, the next move starts from where it is going, so two quick moves add up.
   const aim = useRef({ v: { x: 0, y: 0, zoom: 1 }, until: 0 });
@@ -182,7 +173,7 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
     const id = crypto.randomUUID(), all = [...places().values()], area_ = around(all), size = SIZE.reading;
     const place = rounded(near ? beside(places().get(near.id)!, 0, size, all) : freePlace(all, area_ ? { x: area_.x + area_.w + 90, y: area_.y, ...size } : { x: 0, y: 0, ...size }));
     change("Add a reading", [{ id, kind: "reading", set: { place, text, by: "you", ...(title ? { title } : {}), ...(source ? { source } : {}), ...(near ? { from: [{ card: near.id }] } : {}) } }]);
-    setTimeout(() => void flow.setCenter(place.x + place.w / 2, place.y + (area.current!.clientHeight / 2 - 90), { zoom: 1, duration: 200 }), 60);
+    setTimeout(() => void (area.current && flow.setCenter(place.x + place.w / 2, place.y + (area.current.clientHeight / 2 - 48), { zoom: 1, duration: 200 })), 60);
   };
   // A new card has no earlier picture to race with, but Lumen must not close before the picture is on the board.
   const addPicture = (file: Blob, name = "") => holdsQuit((async () => {
@@ -369,7 +360,7 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
       if (!h || n.dragging || !all.has(n.id)) continue;
       const was = heights.current.get(n.id);
       heights.current.set(n.id, h);
-      if (was !== undefined && h > was + 2 && inUse(n.id)) reachInto(all.get(n.id)!, Math.min(h, (area.current!.clientHeight - 190) / flow.getZoom()));
+      if (was !== undefined && h > was + 2 && inUse(n.id)) reachInto(all.get(n.id)!, Math.min(h, (area.current!.clientHeight - 140) / flow.getZoom()));
       if (was !== undefined && h > was + 2) for (const [id, y] of pushDown(all, n.id, was)) if (cards.some((c) => c.id === id)) moves.set(id, Math.max(y, moves.get(id) ?? -1e9));
     }
     if (moves.size) commit((b) => changeCards(b, [...moves].map(([id, y]) => ({ id, set: { place: { ...b.cards.find((c) => c.id === id)!.place, y: Math.round(y) } } })), device));
@@ -399,8 +390,8 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
   const begin = () => {
     const v = lastView(board.id), first = cards.filter((c) => c.kind !== "label" && c.kind !== "sketch").sort((a, b) => a.place.x - b.place.x || a.place.y - b.place.y)[0];
     if (v) void flow.setViewport(v);
-    else if (area.current!.clientWidth < 720 && first) { const main = board.cards.find((c) => !c.gone && c.kind === "reading") ?? first, z = Math.min(1, (area.current!.clientWidth - 20) / main.place.w); void flow.setViewport({ x: 10 - main.place.x * z, y: 100 - main.place.y * z, zoom: z }); }
-    else if (cards.length) setTimeout(() => { const all = around([...places().values()])!, r = area.current!.getBoundingClientRect(), z = Math.min(1, Math.max(0.55, (r.width - 80) / all.w)); void flow.setViewport({ x: Math.max(40, (r.width - all.w * z) / 2) - all.x * z, y: 96 - Math.min(all.y, first?.place.y ?? 0) * z, zoom: z }); }, 40);
+    else if (area.current!.clientWidth < 720 && first) { const main = board.cards.find((c) => !c.gone && c.kind === "reading") ?? first, z = Math.min(1, (area.current!.clientWidth - 20) / main.place.w); void flow.setViewport({ x: 10 - main.place.x * z, y: 44 - main.place.y * z, zoom: z }); }
+    else if (cards.length) setTimeout(() => { if (!area.current) return; const all = around([...places().values()])!, r = area.current.getBoundingClientRect(), z = Math.min(1, Math.max(0.55, (r.width - 80) / all.w)); void flow.setViewport({ x: Math.max(40, (r.width - all.w * z) / 2) - all.x * z, y: 56 - Math.min(all.y, first?.place.y ?? 0) * z, zoom: z }); }, 40);
   };
 
   // ---- Pointing ----
@@ -494,7 +485,6 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
     if (cmd && (k === "=" || k === "+")) { e.preventDefault(); return zoomBy(1.25); }
     if (cmd && k === "-") { e.preventDefault(); return zoomBy(0.8); }
     if (cmd && k === "0") { e.preventDefault(); return zoomBy(1); }
-    if (cmd && k === "1") { e.preventDefault(); return seeAll(); }
     if (typing || cmd || e.altKey || panel || handled) return;
     if (pen) { const want = PENS.find((p) => p.key.toLowerCase() === k)?.pen; if (want) { e.preventDefault(); return setPen(want); } if (k === "escape" || k === "p") { e.preventDefault(); return setPen(null); } return; }
     const selected = nodes.filter((n) => n.selected && cards.some((c) => c.id === n.id));
@@ -504,6 +494,7 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
     if (!onButton && (k === "backspace" || k === "delete") && selected.length) { e.preventDefault(); return actions.current.remove(selected.map((n) => n.id)); }
     if (!onButton && k.startsWith("arrow") && selected.length) { e.preventDefault(); const by = e.shiftKey ? 60 : 12, dx = k === "arrowleft" ? -by : k === "arrowright" ? by : 0, dy = k === "arrowup" ? -by : k === "arrowdown" ? by : 0; return change("Move", (b) => changeCards(b, selected.map((n) => { const p = b.cards.find((c) => c.id === n.id)!.place; return { id: n.id, set: { place: { ...p, x: p.x + dx, y: p.y + dy } } }; }), device), "nudge"); }
     if (!onButton && k === "enter" && selected.length === 1 && cards.find((c) => c.id === selected[0].id)?.kind === "note") { e.preventDefault(); clear(); return setEditing(selected[0].id); }
+    if (e.shiftKey && e.code === "Digit1" && !points.length) { e.preventDefault(); return seeAll(); }
     // Typing right after pointing goes to the box beside it.
     if (points.length && e.key.length === 1 && !(e.key === " " && onButton)) { document.querySelector<HTMLTextAreaElement>(".bd-composer textarea")?.focus({ preventScroll: true }); return; }
     if (k === "n") { e.preventDefault(); return newNote(); }
@@ -535,6 +526,15 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
     const stops = [desktop.onFile((f) => void fromMenu.current.addFile(new File([new Uint8Array(f.bytes)], f.name, { type: type(f.name) }))), desktop.onCapture(() => fromMenu.current.newNote())];
     void desktop.ready().catch((e) => say(String(e?.message ?? e)));
     return () => stops.forEach((stop) => stop());
+  }, []);
+
+  // The work stays put when the panel beside it opens, folds or is dragged wider.
+  useLayoutEffect(() => {
+    const el = area.current!;
+    let left = el.getBoundingClientRect().left;
+    const watch = new ResizeObserver(() => { const now = el.getBoundingClientRect().left; if (now === left) return; const v = flow.getViewport(); void flow.setViewport({ ...v, x: v.x + left - now }); left = now; });
+    watch.observe(el);
+    return () => watch.disconnect();
   }, []);
 
   // However it was opened, this is the board to come back to.
@@ -573,13 +573,12 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
         <Threads threads={threads} nodes={nodes} lit={lit} points={points} hide={mask} texts={texts} />
       </ReactFlow>
 
-      <header className="bd-bar" data-at="top-left"><button className="bd-name" data-opens-panel aria-expanded={panel === "boards"} onClick={() => setPanel(panel === "boards" ? null : "boards")}><span>{board.title}</span><ChevronDown size={14} aria-hidden /></button><LeaveLink /></header>
-      <div className="bd-bar" data-at="top-right">
-        <span className="bd-saved" role="status" data-busy={saveState.startsWith("Saving") || undefined}>{saveState === "Saved on this device" ? "" : saveState}</span>
+      <InBar><div className="bd-bar bd-top">
         <button className="bd-icon" aria-label={undo.length ? `Take back: ${undo[undo.length - 1].says.toLowerCase()}` : "Nothing to take back"} data-keys="⌘Z" disabled={!undo.length} onClick={() => step("undo")}><Undo2 size={16} aria-hidden /></button>
         <button className="bd-icon" aria-label={redo.length ? `Do again: ${redo[redo.length - 1].says.toLowerCase()}` : "Nothing to do again"} data-keys="⇧⌘Z" disabled={!redo.length} onClick={() => step("redo")}><Redo2 size={16} aria-hidden /></button>
         <button className="bd-ai" data-opens-panel aria-expanded={panel === "ai"} data-on={!aiOff || undefined} onClick={() => setPanel(panel === "ai" ? null : "ai")}>{aiOff === "app" || aiOff === "board" ? "AI off" : aiOff === "none" ? "No AI app" : board.ai === "feedback" ? <>AI: feedback<span className="bd-wide"> only</span></> : "AI: full"}</button>
-      </div>
+        <button className="bd-icon" aria-label="Board options" data-opens-panel aria-expanded={panel === "boards"} onClick={() => setPanel(panel === "boards" ? null : "boards")}><Ellipsis size={16} aria-hidden /></button>
+      </div></InBar>
       {pen && <><PenSheet pen={pen} zoom={zoom} sheet={sheet} /><PenBar pen={pen} pick={setPen} done={() => setPen(null)} /></>}
       {!round && !pen && <div className="bd-bar" data-at="bottom" role="toolbar" aria-label="Add to the board">
         <button data-keys="N" data-tip="Write a note" onClick={() => newNote()}><StickyNote size={16} aria-hidden /> <span>Note</span></button>
@@ -593,7 +592,7 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
       {round && <div className="bd-bar bd-round" data-at="bottom" role="status">{finished
         ? <><b>{round.right} right, {round.missed} missed</b><span>{round.missed ? "The missed ones come first next time." : ""}</span><button className="bd-go" autoFocus onClick={() => setRound(null)}>Done</button></>
         : <><b>{round.at + 1} of {round.cards.length}</b><progress value={round.at} max={round.cards.length} aria-label="Progress" /><button onClick={() => actions.current.next()}>{round.answered ? "Next" : "Skip"}</button><button className="bd-icon" aria-label="Stop" data-keys="Esc" onClick={() => setRound(null)}><X size={16} aria-hidden /></button></>}</div>}
-      <div className="bd-bar" data-at="bottom-right"><button className="bd-icon" aria-label="Zoom out" data-keys="⌘−" onClick={() => zoomBy(0.8)}><Minus size={15} aria-hidden /></button><button className="bd-zoom" data-tip="Back to full size" data-keys="⌘0" onClick={() => zoomBy(1)}>{Math.round(zoom * 100)}%</button><button className="bd-icon" aria-label="Zoom in" data-keys="⌘+" onClick={() => zoomBy(1.25)}><Plus size={15} aria-hidden /></button><button className="bd-icon" aria-label="See everything" data-keys="⌘1" onClick={seeAll}><Maximize size={15} aria-hidden /></button></div>
+      <div className="bd-bar" data-at="bottom-right"><button className="bd-icon" aria-label="Zoom out" data-keys="⌘−" onClick={() => zoomBy(0.8)}><Minus size={15} aria-hidden /></button><button className="bd-zoom" data-tip="Back to full size" data-keys="⌘0" onClick={() => zoomBy(1)}>{Math.round(zoom * 100)}%</button><button className="bd-icon" aria-label="Zoom in" data-keys="⌘+" onClick={() => zoomBy(1.25)}><Plus size={15} aria-hidden /></button><button className="bd-icon" aria-label="See everything" data-keys="⇧1" onClick={seeAll}><Maximize size={15} aria-hidden /></button></div>
       {!cards.length && !waiting.length && <div className="bd-empty"><p>Paste something to read, or drop a file here.</p><p className="bd-quiet">Double-click anywhere to write.</p></div>}
 
       {points.length > 0 && at && !round && <Composer points={points} cards={cards} at={at} pointed={pointed} chosen={chosen} choose={(h) => { setPicked(h); keepPicked(h); }} aiOff={aiOff} setUp={() => { clear(); setPanel("ai"); }} onText={(t) => { typed.current = t; }}
@@ -602,7 +601,7 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
         note={(text) => { make("Keep a note", "note", { text }, points); clear(); }} />}
       <WordHover area={area} cards={cards} dictionary={dictionary} taken={taken} quiet={points.length > 0 || !!round || !!panel || !!pen} onLooked={(word) => setLooked((all) => { if (all.some((x) => x.text === word.text)) return all; const next = [...all, word]; keepLookedUp(board.id, next); return next; })} />
       {panel === "boards" && <BoardsPanel folder={shared && <SharedPart shared={shared} />} w={w} board={board} open={open} add={add} close={() => setPanel(null)} addSamples={sampleBoards().some((s) => !w.boards?.some((b) => b.id === s.id && !b.gone)) ? () => update(withSamples) : undefined}
-        rename={(title) => change("Rename the board", (b) => changeBoard(b, { title }, device))} remove={() => commit((b) => changeBoard(b, { gone: true }, device))} restore={(id) => { update((lib) => { const b = lib.boards!.find((x) => x.id === id)!; return put(lib, changeBoard(b, { gone: undefined }, device)); }); open(id); }} />}
+        rename={(title) => change("Rename the board", (b) => changeBoard(b, { title }, device))} remove={() => { if (commit((b) => changeBoard(b, { gone: true }, device))) open(); }} restore={(id) => { update((lib) => { const b = lib.boards!.find((x) => x.id === id)!; return put(lib, changeBoard(b, { gone: undefined }, device)); }); open(id); }} />}
       {panel === "ai" && <AIPanel on={w.preferences.aiEnabled} turn={(on) => update((lib) => ({ ...lib, preferences: { ...lib.preferences, aiEnabled: on } }))} level={board.ai} setLevel={(ai) => change("Change what AI may do", (b) => changeBoard(b, { ai }, device))} found={helpers} looking={looking} look={look} close={() => setPanel(null)} />}
       {panel === "reading" && <ReadingPanel w={w} add={(text, title, source) => addReading(text, title, undefined, source)} file={chooseFile} close={() => setPanel(null)} />}
       {panel === "words" && <WordsPanel words={looked} taken={taken} close={() => setPanel(null)} clear={() => { setLooked([]); keepLookedUp(board.id, []); }} add={(words) => words.forEach((x) => { const card = cards.find((c) => c.kind === "reading" && drawnText(c.id).includes(x.sentence || x.text)); if (!card) return actions.current.addWord(x); const text = drawnText(card.id), i = text.indexOf(x.text, Math.max(0, text.indexOf(x.sentence ?? ""))); actions.current.addWord(x, i < 0 ? { card: card.id } : { card: card.id, ...quoteAt(text, i, i + x.text.length) }); })} />}

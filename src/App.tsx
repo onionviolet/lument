@@ -27,27 +27,23 @@ import { activeTest, startRun, type QuestionSource } from "./assessment";
 import { READS_ONLY } from "./owner";
 import { keepablePage } from "./library-actions";
 import { buildDueQuestions } from "./weak-spots";
-import { todayOf } from "./today";
-import { StudyShelf } from "./shell/StudyShelf";
-import { GuideDesk } from "./desk/Desk";
-import { isStudyPlace, readDeskSpot, writeDeskSpot, livePlaces, placeLabel, readPlaces, readShell, rememberPlace, workshopPages, writePlaces, writeShell, type Shell } from "./shell/study-shell";
+import { arrive, close as closeTab, move as moveTab, prune, readTabs, scrolled, tabKey, TODAY, writeTabs, type Tabs } from "./frame/tabs";
+import { courseOf, nameOf, pathTo, up, type Goal } from "./frame/places";
+import { settleAt } from "./frame/scroll";
+import { keepLook, readLook, wear, type Look } from "./frame/look";
+import { TabStrip, StripEnd } from "./frame/TabStrip";
+import { Rail, type Part } from "./frame/Rail";
+import { SidePanel } from "./frame/SidePanel";
+import { PathBar, type Beside } from "./frame/PathBar";
+import "./frame/frame.css";
 import { originsOf } from "./emt";
 import { buildLearnerPractice, HOME_MIXED_COUNT, HOME_MIXED_ID } from "./quiz-practice";
 import { typePracticeScope } from "./QuestionTypeExplorer";
 import { fileLabel } from "./lesson-files";
-import { version as appVersion } from "../package.json";
-import { defaultPalette, type Page } from "./model";
+import type { Page } from "./model";
 import { routes, verbs, verbOf, hubTabOf, parseHash, toHash, isNewPlace, isPage, type Verb } from "./routes";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Settings,
-  Search,
-  Sun,
-  Moon,
-  Check,
-  Archive,
-  Menu,
-} from "lucide-react";
+import { Check, CircleAlert, CloudUpload, LoaderCircle, Menu, PanelLeft, Plus, Search, Sparkles, Undo2 } from "lucide-react";
 import {
   type Workspace,
   type Course,
@@ -88,14 +84,13 @@ import { findReaderDrill, readerDrillPlace, saveReaderDrillPlace, type ReaderDri
 import { StudySetup } from "./StudySetup";
 import {
   StudyDecks, SetPage, Editor, Study, FolderReader,
-  Assessments, FileStudyPage, SettingsPage, preloadPage,
+  Assessments, BoardPage, FileStudyPage, SettingsPage, preloadPage,
 } from "./pages";
 import { Modal, Empty, TextEntry } from "./ui-core";
-import { Sidebar } from "./Sidebar";
 import { SetsPage } from "./SetsPage";
 import { SearchResults } from "./SearchResults";
-import { LocationBar } from "./LocationBar";
-import { StudyGuides, courseGuides, hasCourseGuide } from "./StudyGuides";
+import { StudyGuides, hasCourseGuide } from "./StudyGuides";
+import { courseTab, courseTabsFor } from "./course-tabs";
 import { AINoticeDialog, aiNoticeSeen, markAINoticeSeen } from "./ai-notice";
 import { HomePage, SourcesPage, CoursesPage, QuizPage, AIPage, StatsPage } from "./AppPages";
 import { courseIndex } from "./course-index";
@@ -126,8 +121,11 @@ export default function App() {
     [estimate, sEstimate] = useState(""),
     [persistent, sPersistent] = useState("Unknown");
   const sidebarWidth = usePanelWidth("lumen.sidebar.width", 238, 176, 360);
-  const [shell, setShell] = useState<Shell>(() => readShell());
-  const [places, setPlaces] = useState(readPlaces);
+  const [boardId, setBoardId] = useState<string>(), [naming, setNaming] = useState(0);
+  const [look, setLook] = useState<Look>(readLook);
+  const [tabs, setTabs] = useState(readTabs);
+  // The newest tabs, and how far down the open one is, for handlers that run between drawings.
+  const tabsNow = useRef(tabs), reached = useRef({ key: tabs.open, y: 0 }), settling = useRef<() => void>(undefined);
   const [readerState, setReaderState] = useState<ReaderState>({ folder: null, last: null });
   const [readerRequest, setReaderRequest] = useState(0);
   const [readerReturnPlace, setReaderReturnPlace] = useState<ReaderDrillPlace>();
@@ -195,6 +193,7 @@ export default function App() {
       mode,
       guideId: page === "guides" || page === "courses" ? guideId : undefined,
       guideBlock: (page === "guides" || page === "courses") && guideId ? guideBlock : undefined,
+      boardId: page === "board" ? boardId : undefined,
     };
   }
   function restorePosition(n?: Navigation) {
@@ -215,6 +214,7 @@ export default function App() {
     setNoteId(n.noteId);
     setGuideId(n.guideId);
     setGuideBlock(n.guideBlock);
+    setBoardId(n.boardId);
     if (n.mode) sm(n.mode);
   }
   function resumeLockedTest(state: Workspace) {
@@ -298,26 +298,11 @@ export default function App() {
         writePdfResume(saved.courseId, source.id, revision.id, { page: saved.sourcePage, view: "original" }, saved.assignmentId);
       }
     }
-    if (!resumeLockedTest(state)) {
-      const n = readShell() === "study" && !isStudyPlace(current) && !location.hash.slice(1)
-        ? livePlaces(state, readPlaces())[0] ?? current : current;
-      if (
-        n &&
-        (!n.courseId || state.courses.some((c) => c.id === n.courseId)) &&
-        (!n.sessionId || state.sessions.some((s) => s.id === n.sessionId)) &&
-        (!["set", "editor", "setup"].includes(n.page) ||
-          state.sets.some((s) => s.id === n.selected))
-      )
-        restorePosition(n);
-    }
+    // Lumen opens at Today with the tabs from last time beside it, unless an address says otherwise.
+    resumeLockedTest(state);
     if (storageNotice()) sNotice(storageNotice());
   }, { say: (message) => notify(message) });
-  useEffect(() => {
-    if (w) {
-      document.documentElement.dataset.theme = w.preferences.theme;
-      document.documentElement.dataset.palette = w.preferences.palette ?? defaultPalette;
-    }
-  }, [w?.preferences.theme, w?.preferences.palette]);
+  useEffect(() => { wear(look, w?.preferences.palette); }, [look, w?.preferences.palette]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -349,6 +334,17 @@ export default function App() {
         e.preventDefault();
         setShortcuts(true);
       }
+      if (e.metaKey && !e.ctrlKey && !e.altKey && e.key === "ArrowUp" && !target?.closest("input, textarea, select, [contenteditable]") && !document.querySelector("[role=dialog]") && w && allowed()) {
+        const above = up(steps, position());
+        if (above?.go) { e.preventDefault(); openGoal(above.go); }
+      }
+      // In the Mac app these are free. In a browser they belong to the browser's own tabs.
+      if (window.lumenDesktop && !document.querySelector("[role=dialog]")) {
+        if (e.ctrlKey && e.key === "Tab") { e.preventDefault(); stepTab(e.shiftKey ? -1 : 1); }
+        else if (e.metaKey && !e.shiftKey && !e.altKey && /^[1-9]$/.test(e.key)) { e.preventDefault(); const { list } = tabsNow.current; pickTab((e.key === "9" ? list.at(-1) : list[Number(e.key) - 1])?.key ?? ""); }
+      }
+      // The Mac's web view reads this key as "back a page" outside of writing.
+      if (window.lumenDesktop && e.key === "Backspace" && !e.metaKey && !target?.closest("input, textarea, select, [contenteditable]")) e.preventDefault();
       if (e.key === "Escape") {
         setReaderFocus(false);
         sMenu(false);
@@ -439,6 +435,7 @@ export default function App() {
       if (["set", "editor", "setup"].includes(n.page) && !n.selected) n.page = "sets";
       if (n.page === "study" && !n.sessionId) n.page = n.selected ? "set" : "sets";
       if (n.page === "reader" && !window.lumenDesktop?.reader) n.page = "home";
+      if (n.boardId && !w.boards?.some((b) => b.id === n.boardId && !b.gone)) n.boardId = undefined;
       restorePosition(n);
       if (n.page !== "ai") setAIAction(undefined);
       sMenu(false);
@@ -470,13 +467,56 @@ export default function App() {
     }
     lastHash.current = hash;
     lastPlace.current = current;
-    if (shell === "study" && isStudyPlace(current))
-      setPlaces(old => {
-        const next = rememberPlace(old, current);
-        if (JSON.stringify(next) !== JSON.stringify(old)) writePlaces(next);
-        return next;
-      });
-  }, [w, hashReady, page, selected, sourceId, studyFileId, studyFileRevisionId, sourceRevision, sourcePage, assignmentId, courseId, sessionId, quizRunId, quizItemId, quizOrigin, noteId, mode, guideId, guideBlock]);
+    // Every move, however it was made, ends up in a tab.
+    const left = reached.current, { tabs: arrived, back } = arrive(prune(w, scrolled(tabsNow.current, left.key, left.y)), current);
+    // The tab just left may show something that was removed, so it is looked at once more.
+    const next = prune(w, arrived);
+    putTabs(next);
+    if (next.open !== left.key) {
+      if (back) restorePosition(back.at);
+      settle(next.open, next.list.find((t) => t.key === next.open)?.y);
+    }
+  }, [w, hashReady, page, selected, sourceId, studyFileId, studyFileRevisionId, sourceRevision, sourcePage, assignmentId, courseId, sessionId, quizRunId, quizItemId, quizOrigin, noteId, mode, guideId, guideBlock, boardId]);
+  // Tabs and how far down each was read. Reading on doesn't redraw the page.
+  function putTabs(next: Tabs) {
+    if (next === tabsNow.current) return;
+    tabsNow.current = next;
+    setTabs(next);
+    if (!readOnly) writeTabs(next);
+  }
+  function settle(key: string, y = 0) {
+    settling.current?.();
+    reached.current = { key, y };
+    if (y) settling.current = settleAt(y, () => { settling.current = undefined; });
+    else window.scrollTo(0, 0);
+  }
+  useEffect(() => {
+    let timer = 0;
+    const keep = () => { clearTimeout(timer); const { key, y } = reached.current, next = scrolled(tabsNow.current, key, y); if (next !== tabsNow.current) { tabsNow.current = next; if (!readOnly) writeTabs(next); } };
+    const scroll = () => { if (settling.current) return; reached.current = { key: tabsNow.current.open, y: Math.round(window.scrollY) }; clearTimeout(timer); timer = window.setTimeout(keep, 400); };
+    const hide = () => { if (document.visibilityState === "hidden") keep(); };
+    window.addEventListener("scroll", scroll, { passive: true }); window.addEventListener("pagehide", keep); document.addEventListener("visibilitychange", hide);
+    return () => { clearTimeout(timer); window.removeEventListener("scroll", scroll); window.removeEventListener("pagehide", keep); document.removeEventListener("visibilitychange", hide); };
+  }, [readOnly]);
+  function leaveFor(n: Navigation) { restorePosition(n); if (n.page !== "ai") setAIAction(undefined); sMenu(false); sq(""); }
+  function pickTab(key: string) {
+    const tab = tabsNow.current.list.find((t) => t.key === key);
+    if (tab && key !== tabsNow.current.open && allowed()) leaveFor(tab.at);
+  }
+  function shutTab(key: string) {
+    if (!allowed()) return;
+    const { tabs: next, show } = closeTab(scrolled(tabsNow.current, reached.current.key, reached.current.y), key);
+    putTabs(next);
+    if (show) { leaveFor(show.at); settle(show.key, show.y); }
+  }
+  function shutOthers(key: string) {
+    if (!allowed()) return;
+    const now = scrolled(tabsNow.current, reached.current.key, reached.current.y), mine = now.list.find((t) => t.key === key);
+    if (!mine) return;
+    putTabs({ open: now.open === TODAY ? TODAY : key, list: now.list.filter((t) => t.key === TODAY || t.key === key) });
+    if (now.open !== key && now.open !== TODAY) { leaveFor(mine.at); settle(key, mine.y); }
+  }
+  const stepTab = (by: number) => { const { list, open } = tabsNow.current; pickTab(list[(list.findIndex((t) => t.key === open) + by + list.length) % list.length].key); };
   useEffect(() => window.lumenDesktop?.reader?.onOpen(() => setReaderRequest((request) => request + 1)), []);
   useEffect(() => window.lumenDesktop?.reader?.onError(sNotice), []);
   const folderMenu = useContextMenu();
@@ -522,9 +562,13 @@ export default function App() {
     });
     return () => { active = false; };
   }, [!!w, readerRequest]);
-  useEffect(() => window.lumenDesktop?.onCapture(() => beginCapture()));
+  // An open board takes these itself: the file lands on it, and the capture is a note.
+  const onBoard = page === "board" && !!boardId;
+  useEffect(() => window.lumenDesktop?.onCapture(() => { if (!onBoard) beginCapture(); }));
+  useEffect(() => window.lumenDesktop?.onCloseTab?.(() => { const { open } = tabsNow.current; if (open !== TODAY && !document.querySelector("[role=dialog]")) shutTab(open); }));
   useEffect(() =>
     window.lumenDesktop?.onFile((file) => {
+      if (onBoard) return;
       if (!allowed()) {
         sNotice("Finish the active test before opening a file.");
         return;
@@ -636,6 +680,7 @@ export default function App() {
     setQuizItemId(undefined);
     setStudyFileId(undefined);
     setStudyFileRevisionId(undefined);
+    setBoardId(undefined);
     sp(p);
     if (p !== "ai") setAIAction(undefined);
     sMenu(false);
@@ -646,6 +691,14 @@ export default function App() {
     const v = verbOf(page);
     if (v?.tabs?.includes(page)) setHubTabs((t) => (t[v.id] === page ? t : { ...t, [v.id]: page }));
   }, [page]);
+  /** A board by its id, or the page with all of them. */
+  function openBoard(id?: string) {
+    if (!allowed()) return;
+    sCourse(undefined);
+    go("board");
+    setBoardId(id === "new" ? undefined : id);
+    if (id === "new") setNaming((n) => n + 1);
+  }
   function openSet(s: SetData) {
     if (!allowed()) return;
     ss(s.id);
@@ -1189,13 +1242,10 @@ export default function App() {
     () => (w && showsStats ? workspaceStats(w, statsNow) : null),
     [page, showsStats, statsNow, w?.sessions, w?.sets, w?.reviews],
   );
-  // A set opened from outside its course still names the course it belongs to.
-  const setPage = ["set", "editor", "setup", "study"].includes(page);
-  const derivedCourse = useMemo(
-    () => (w && !courseId && setPage && selected ? courseIndex(w).ofSet.get(selected) : undefined),
-    [courseId, setPage, selected, w?.courses, w?.sets, w?.sources, w?.notes],
-  );
-  if (!w)
+  // Which course each thing belongs to, worked out again only when one of them changes.
+  const index = useMemo(() => (w ? courseIndex(w) : undefined), [w?.courses, w?.sets, w?.sources, w?.notes, w?.questionCollections, w?.guides, w?.artifacts]);
+  useEffect(() => { document.title = (w ? nameOf(w, position()) + " · " : "") + "Lumen"; });
+  if (!w || !index)
     return (
       <div className="loading">
         <img className="brand-mark brand-art" src="/icons/lumen-192.png" alt="" />
@@ -1227,14 +1277,11 @@ export default function App() {
     { label: "Archive", action: () => archiveFolder(f.id, true) },
     { label: "Delete folder…", danger: true, action: () => void deleteFolder(f.id) },
   ];
-  // One highlight at a time: an open course owns it (in the course list);
-  // otherwise the verb whose group holds the current page.
-  const inCourse = !!courseId && !!w?.courses.some((c) => c.id === courseId);
-  const locationCourse = (inCourse ? w.courses.find((c) => c.id === courseId) : undefined) ?? derivedCourse;
-  const locationItem = setPage ? w.sets.find((s) => s.id === selected)?.title
-    : page === "sources" && sourceId ? w.sources.find((s) => s.id === sourceId)?.title : undefined;
-  const activeVerb = inCourse ? undefined : verbOf(page);
-  const hubOf = activeVerb?.tabs?.includes(hubTabOf(page)) ? activeVerb : undefined;
+  const here = position(), course = courseOf(w, index, here), section = page === "courses" && course ? courseTab(navigation.tabs[course.id], hasCourseGuide(w, course.id)) : undefined;
+  const steps = matches ? [{ label: "Search", go: { page } as Goal }, { label: query.trim() }] : pathTo(w, course, here, section);
+  const verb = course && page !== "ai" ? undefined : verbOf(page), hubOf = verb?.tabs?.includes(hubTabOf(page)) ? verb : undefined;
+  const part: Part | undefined = page === "board" ? "boards" : page === "settings" || page === "trash" ? page : course || page === "courses" ? "courses" : verb?.id;
+  const practising = quizInProgress(w, page, activeTest(w)?.id ?? quizRunId);
   const reachable = (p: Page) => !routes[p].desktopOnly || !!window.lumenDesktop?.reader;
   function openPage(p: Page) {
     if (!allowed() && !routes[p].duringTest) {
@@ -1270,8 +1317,25 @@ export default function App() {
       : remembered && tabs.includes(remembered) ? remembered : tabs[0];
     return target;
   }
-  function openVerb(v: Verb) {
-    openPage(verbTarget(v));
+  function openPart(p: Part) {
+    if (p === "boards") openBoard();
+    else if (p === "courses") openPage("courses");
+    else if (p === "settings" || p === "trash") go(p);
+    else openPage(verbTarget(verbs.find((v) => v.id === p)!));
+  }
+  function openGoal(to: Goal) {
+    const at = w!.courses.find((c) => c.id === to.courseId);
+    if (matches) sq("");
+    else if (at) openCourseTab(at, to.section === "Overview" ? courseTab(undefined, hasCourseGuide(w!, at.id)) : to.section ?? "Overview");
+    else if (to.page === "set") { if (allowed()) { ss(to.selected ?? ""); go("set"); } }
+    else if (to.page === "board") openBoard();
+    else openPage(to.page);
+  }
+  // Opens a place from the panel. If it has a tab already, that tab comes back as it was left.
+  function openPlace(n: Navigation) {
+    if (!allowed()) return;
+    if (tabKey(n) === tabsNow.current.open) return;
+    leaveFor(n);
   }
   function warmIntent(event: React.PointerEvent<HTMLElement> | React.FocusEvent<HTMLElement>) {
     const control = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-warm-page],[data-warm-verb]") : null;
@@ -1282,16 +1346,24 @@ export default function App() {
     void preloadPage(target, control.dataset.warmCourse).catch(() => {});
   }
   const backup = backupStatus(w);
-  const dueCards = shell === "study" ? todayOf(w).due.reduce((n, d) => n + d.count, 0) : 0;
-  const dueQuestions = shell === "study" ? buildDueQuestions(w).items.length : 0;
-  const rail = !!navigation.collapsed;
+  const folded = !!navigation.collapsed;
+  const fold = () => setNavigation((n) => ({ ...n, collapsed: !n.collapsed }));
+  const pickLook = (next: Look) => { keepLook(next); setLook(next); };
+  const beside: Beside | undefined = matches || practising ? undefined
+    : page === "courses" && course && section && !quizRunId ? { label: "Course sections", value: section, options: courseTabsFor(hasCourseGuide(w, course.id)).map((t) => ({ id: t, label: t })), pick: (t) => openCourseTab(course, t) }
+    : hubOf ? { label: `${hubOf.label} sections`, value: hubTabOf(page), options: hubOf.tabs!.filter(reachable).map((p) => ({ id: p, label: routes[p].label, warm: p })), pick: (p) => openPage(p as Page) } : undefined;
   // Where each page is chosen: one case per page id (see the `Page` union in model.ts).
   // A case whose data is missing (no set, no session) falls through to the "no longer available" screen.
+  const barEnd = page === "set" && set && !matches && (
+    <button className="strip-text" onClick={() => assist([{ kind: "card", id: set.id, title: set.title, text: set.cards.map((c) => c.term + ": " + c.definition).join("\n").slice(0, 6000) }])}><Sparkles size={14} aria-hidden /><span>Explore with AI</span></button>
+  );
   const renderPage = () => {
     switch (page) {
     case "file-study":
       return <FileStudyPage w={w} change={(transform, immediate) => external(current =>
         activeTest(current) || current.sessions.some(lockedSetTest) ? current : transform(current), immediate)} />;
+    case "board":
+      return <BoardPage key={boardId ? "board" : "all" + naming} naming={naming > 0} w={w} boardId={boardId} update={update} readOnly={readOnly || stopped} saveState={status} open={openBoard} />;
     case "home":
       return (
         <HomePage
@@ -1304,7 +1376,7 @@ export default function App() {
           open: resumeLesson,
         } : undefined}
         openPage={openPage} beginCapture={beginCapture} openGuideAt={openGuideAt}
-        folderNotices={folderNotices} openCourse={openCourse} go={go}
+        folderNotices={folderNotices} openCourse={openCourse} go={go} openBoard={openBoard}
       />
       );
     case "decks":
@@ -1508,18 +1580,6 @@ export default function App() {
             />
       );
     case "courses": {
-      // Study shelf trial: a course with a guide opens as Desk (outline, page, drill panel) in place.
-      const deskCourse = shell === "study" && courseId && (navigation.tabs[courseId] ?? "Guide") === "Guide"
-        ? w.courses.find((c) => c.id === courseId) : undefined;
-      const deskGuides = deskCourse ? courseGuides(w, deskCourse.id) : [];
-      const deskGuide = deskGuides.find((g) => g.id === guideId) ?? deskGuides[0];
-      if (deskCourse && deskGuide) return (
-        <GuideDesk key={deskGuide.id} w={w} course={deskCourse} courses={w.courses} guide={deskGuide}
-          openingSpot={guideBlock ?? readDeskSpot(w, deskGuide)}
-          change={(next) => mutate(next)} saveState={status}
-          chooseCourse={(id) => openCourse(id)} chooseGuide={(id) => { setGuideId(id); setGuideBlock(undefined); }}
-          embedded={{ record, onSpot: (spot) => update(current => writeDeskSpot(current, deskGuide, spot)) }} />
-      );
       return (
       <CoursesPage
               w={w} courseId={courseId} quizRunId={quizRunId} quizItemId={quizItemId}
@@ -1607,6 +1667,7 @@ export default function App() {
     case "settings":
       return (
         <SettingsPage
+          look={look} setLook={pickLook}
           useAI={(on) => { if (!on || aiNoticeSeen()) useAI(on); else setAIAsked({ run: () => {} }); }}
           w={w}
           due={due}
@@ -1630,7 +1691,8 @@ export default function App() {
   };
 
   return (
-    <div className="app-shell" onPointerOverCapture={warmIntent} onFocusCapture={warmIntent} style={{ "--sidebar-width": `${sidebarWidth.width}px` } as React.CSSProperties} data-reading-focus={page === "reader" && readerFocus && !matches && !!readerState.last || undefined} data-rail={rail || undefined} data-shell={shell}>
+    <div className="app-shell" onPointerOverCapture={warmIntent} onFocusCapture={warmIntent} style={{ "--panel": `${sidebarWidth.width}px` } as React.CSSProperties} data-page={page} data-board={page === "board" && !!boardId && !matches || undefined}
+      data-reading-focus={page === "reader" && readerFocus && !matches && !!readerState.last || undefined} data-folded={folded || undefined} data-beside={beside ? "" : undefined}>
       <Tooltips />
       <ConfirmHost />
       {folderMenu.element}
@@ -1640,147 +1702,38 @@ export default function App() {
       }}>
         Skip to learning content
       </a>
-      {shell === "study" ? <StudyShelf
-        w={w}
-        here={isStudyPlace(position()) ? position() : undefined}
-        places={livePlaces(w, places)}
-        enabled={allowed()}
-        dueCards={dueCards}
-        dueQuestions={dueQuestions}
-        backup={backup}
-        readerAvailable={!!window.lumenDesktop?.reader}
-        theme={w.preferences.theme}
-        openPlace={(n) => { if (!allowed()) return; restorePosition(n); sq(""); window.scrollTo(0, 0); }}
-        openCourse={(id) => openCourse(id)}
-        openSet={openSet}
-        flipSet={(s) => {
-          if (!allowed()) return;
-          if (!s.cards.some(studyableCard)) { openSet(s); return; }
-          // Flip again resumes the unfinished pass instead of starting a second one.
-          const open = [...w.sessions].reverse().find((x) => !x.done && x.mode === "Flashcards" && !x.reviewFrom &&
-            x.setIds.length === 1 && x.setIds[0] === s.id);
-          if (open) resumeStudy(open);
-          else start(createSession(w, [s.id], "Flashcards", defaults));
-        }}
-        openPage={openPage}
-        reviewCards={() => startReview("home")}
-        reviewQuestions={startQuestionReview}
-        search={() => setPalette(true)}
-        capture={() => beginCapture()}
-        toggleTheme={() => mutate({ ...w, preferences: { ...w.preferences, theme: w.preferences.theme === "light" ? "dark" : "light" } })}
-        classic={() => { writeShell("classic"); setShell("classic"); }}
-      /> : <><Sidebar
-        w={w}
-        page={page}
-        open={menu}
-        rail={rail}
-        enabled={allowed()}
-        navigation={navigation}
-        setNavigation={setNavigation}
-        courseId={courseId}
-        inCourse={inCourse}
-        activeVerb={activeVerb}
-        backup={backup}
-        folderMenu={folderMenu}
-        folderItems={folderItems}
-        go={go}
-        openPage={openPage}
-        openVerb={openVerb}
-        openCourse={openCourse}
-        setCourseExpanded={setCourseExpanded}
-        openCourseTab={openCourseTab}
-        toggleCoursePin={toggleCoursePin}
-        renameCourse={(course) => setCourseRename({ id: course.id, title: course.title })}
-        deleteCourse={deleteCourse}
-        newFolder={() => setFolderPrompt({ action: "new" })}
-        openFolder={(folderId) => {
-          sScope(folderId);
-          go("sets");
-        }}
-        search={() => setPalette(true)}
-        capture={() => beginCapture()}
-      />
-      <PanelResize panel={sidebarWidth} label="Resize navigation panel" controls="workspace-sidebar" side="left" className="sidebar-resize" /></>}
-      <div className="main-shell">
-        {shell !== "study" && <header className="app-header">
-          <button
-            className="mobile-menu quiet"
-            aria-label="Toggle navigation"
-            aria-controls="workspace-sidebar"
-            aria-expanded={menu}
-            onClick={() => sMenu(!menu)}
-          >
-            <Menu size={22} />
-          </button>
-          <div className="search">
-            <Search size={19} />
-            <input
-              id="workspace-search"
-              disabled={!!activeTest(w) || !!openSetTest}
-              aria-label="Search your workspace"
-              placeholder="Search your workspace"
-              value={query}
-              onChange={(e) => sq(e.target.value)}
-            />
-          </div>
-          <div className="row header-right">
-            <button
-              className="quiet palette-button"
-              disabled={!allowed()}
-              onClick={() => setPalette(true)}
-              aria-label="Open command palette ⌘ K"
-            >
-              ⌘ K
-            </button>
-            <button
-              className="capture-button"
-              disabled={!allowed()}
-              onClick={() => beginCapture()}
-            >
-              Quick capture
-            </button>
-            <button
-              className="quiet icon"
-              aria-label="Toggle theme"
-              onClick={() =>
-                mutate({
-                  ...w,
-                  preferences: {
-                    ...w.preferences,
-                    theme: w.preferences.theme === "light" ? "dark" : "light",
-                  },
-                })
-              }
-            >
-              {w.preferences.theme === "light" ? (
-                <Moon size={19} />
-              ) : (
-                <Sun size={19} />
-              )}
-            </button>
-            <span className="avatar" aria-label="Personal workspace">
-              W
-            </span>
-          </div>
-        </header>}
-        <div className={"save-bar " + (storageError ? "failed" : "")}>
-          <span role="status">
-            {storageError ? "⚠" : status.startsWith("Saving") ? "◌" : "✓"}{" "}
-            {status}
+      <header className="strip">
+        <StripEnd side="left">
+          <button className="strip-button drawer-button" data-stale={backup.stale || undefined} aria-label="Toggle navigation" aria-controls="workspace-side" aria-expanded={menu} onClick={() => sMenu(!menu)}><Menu size={17} aria-hidden /></button>
+          <button className="strip-button fold-button" aria-label={folded ? "Show the side panel" : "Hide the side panel"} aria-controls="workspace-sidebar" aria-expanded={!folded} onClick={fold}><PanelLeft size={16} aria-hidden /></button>
+        </StripEnd>
+        <TabStrip w={w} index={index} tabs={tabs} enabled={allowed()} menu={folderMenu} pick={pickTab} shut={shutTab} shutOthers={shutOthers} shift={(key, to) => putTabs(moveTab(tabsNow.current, key, to))} add={() => setPalette(true)} />
+        <StripEnd side="right">
+          {undoId !== undefined && allowed() && page !== "board" && <button className="strip-button" aria-label="Undo last change" onClick={() => goBack(undoId)}><Undo2 size={16} aria-hidden /></button>}
+          <span className="save-bar" data-state={storageError ? "failed" : status.startsWith("Saving") ? "busy" : undefined} data-tip={storageError ? undefined : status}>
+            {storageError ? <CircleAlert size={15} aria-hidden /> : status.startsWith("Saving") ? <LoaderCircle size={15} aria-hidden /> : <Check size={15} aria-hidden />}<span role="status" className={storageError ? undefined : "sr-only"}>{status}</span>
           </span>
-          {shell !== "study" && allowed() && backupStatus(w).stale && (
-            <button
-              className="quiet small"
-              aria-disabled={backupBusy}
-              onClick={async () => {
-                if (backupBusy) return;
-                await downloadCompleteBackup(w);
-                setBackupTick((n) => n + 1);
-              }}
-            >
-              {backupStatus(w).label}. Back up
-            </button>
-          )}
+          <button className="strip-button" aria-label="Search" data-keys="⌘K" disabled={!allowed()} onClick={() => setPalette(true)}><Search size={16} aria-hidden /></button>
+          <button className="strip-button capture-button" aria-label="Quick capture" data-keys="⇧⌘C" disabled={!allowed()} onClick={() => beginCapture()}><Plus size={17} aria-hidden /></button>
+          {allowed() && backup.stale && <button className="strip-pill" aria-disabled={backupBusy} data-tip={backup.label} onClick={async () => {
+            if (backupBusy) return;
+            await downloadCompleteBackup(w);
+            setBackupTick((n) => n + 1);
+          }}><CloudUpload size={14} aria-hidden /><span>Back up</span></button>}
+        </StripEnd>
+      </header>
+      {menu && <div className="scrim" onClick={() => sMenu(false)} />}
+      <div className="side" id="workspace-side" data-open={menu || undefined}>
+        <Rail part={part} dark={look === "dark"} trash={w.trash?.length ?? 0} backup={backup} enabled={allowed()} open={openPart} turn={() => pickLook(look === "dark" ? "light" : "dark")} keys={() => setShortcuts(true)} />
+        <SidePanel w={w} index={index} here={here} section={section} courseId={course?.id} pins={navigation.pins} enabled={allowed()} menu={folderMenu} folders={page === "sets"}
+          open={openPlace} openCourse={openCourse} openSection={openCourseTab} openAll={() => openPage("courses")} openLoose={openPage}
+          addBoard={() => openBoard("new")} addReading={() => beginCapture(true)} pin={toggleCoursePin} rename={(c) => setCourseRename({ id: c.id, title: c.title })} remove={(c) => void deleteCourse(c)}
+          newFolder={() => setFolderPrompt({ action: "new" })} openFolder={(id) => { sScope(id); go("sets"); }} folderItems={folderItems} />
+      </div>
+      <PanelResize panel={sidebarWidth} label="Resize the side panel" controls="workspace-sidebar" side="left" className="side-resize" />
+      <PathBar steps={steps} here={matches ? { page: "sets" } : here} enabled={allowed()} open={openGoal} beside={beside}>{barEnd}</PathBar>
+      <div className="main-shell">
+        {(storageError || page !== "settings") && <div className="save-more">
           {page !== "settings" && (
             <ExportStatus
               job={backupJob}
@@ -1794,14 +1747,8 @@ export default function App() {
               canDownloadInstead={canDownloadBackupInstead}
             />
           )}
-          {undoId !== undefined && allowed() && (
-            <button className="quiet small" onClick={() => goBack(undoId)}>
-              Undo last change
-            </button>
-          )}
-          {storageError && (
-            <>
-              <span>{storageError}</span>
+          {storageError && <div className="save-failed" role="alert">
+              <p>{storageError}</p>
               {stopped ? (
                 <button className="small" onClick={() => location.reload()}>
                   Reload
@@ -1824,14 +1771,13 @@ export default function App() {
               >
                 Export draft
               </button>
-            </>
-          )}
-        </div>
+          </div>}
+        </div>}
         {readOnly && <ReadingOnly free={free} />}
         {stopped && !readOnly && <NoMoreTyping />}
         {notice && (
           <div className="notice" role="status">
-            {notice}{noticeUndo?.promise && " " + noticeUndo.promise}
+            <span>{notice}{noticeUndo?.promise && " " + noticeUndo.promise}</span>
             {page !== "sources" && allowed() && w.readingImports?.some((draft) => draft.status === "pending") && (
               <button className="quiet small" onClick={() => openSource()}>Review reading imports</button>
             )}
@@ -1843,59 +1789,12 @@ export default function App() {
                 Undo
               </button>
             )}
-            <button aria-label="Dismiss message" onClick={() => sNotice("")}>
+            <button className="quiet icon" aria-label="Dismiss message" onClick={() => sNotice("")}>
               ✕
             </button>
           </div>
         )}
-        {locationCourse && (
-          <LocationBar
-            course={locationCourse}
-            page={page}
-            tab={courseId ? navigation.tabs[courseId] : undefined}
-            item={locationItem}
-            hasGuide={hasCourseGuide(w, locationCourse.id)}
-            ownTabs={!(shell === "study" && page === "courses" && (navigation.tabs[locationCourse.id] ?? "Guide") === "Guide" && hasCourseGuide(w, locationCourse.id))}
-            enabled={allowed()}
-            openTab={openCourseTab}
-          />
-        )}
-        {window.lumenDesktop && (
-          <div className="desktop-profile-note">
-            Desktop workspace · separate from browser data. Use Settings &
-            backup to transfer your work.
-          </div>
-        )}
         <main id="main-content" tabIndex={-1}>
-          {shell === "study" && workshopPages.has(page) && livePlaces(w, places)[0] && !matches && allowed() && (
-            <div className="shelf-back">
-              <button onClick={() => { const back = livePlaces(w, places)[0]; restorePosition(back); window.scrollTo(0, 0); }}>
-                Back to {placeLabel(w, livePlaces(w, places)[0]).title}
-              </button>
-            </div>
-          )}
-          {page === "settings" && !matches && (
-            <div className="shell-choice" role="group" aria-label="Layout">
-              <span>Layout</span>
-              <button aria-pressed={shell === "classic"} onClick={() => { writeShell("classic"); setShell("classic"); }}>Classic sidebar</button>
-              <button aria-pressed={shell === "study"} onClick={() => { writeShell("study"); setShell("study"); }}>Study shelf (trial)</button>
-            </div>
-          )}
-          {shell !== "study" && hubOf && !matches && !quizInProgress(w, page, activeTest(w)?.id ?? quizRunId) && (
-            <div className="hub-tabs workspace-tabs" role="group" aria-label={`${hubOf.label} sections`}>
-              {hubOf.tabs!.filter(reachable).map((p) => (
-                <button
-                  key={p}
-                  data-warm-page={p}
-                  aria-pressed={hubTabOf(page) === p}
-                  className={hubTabOf(page) === p ? "active" : ""}
-                  onClick={() => openPage(p)}
-                >
-                  {routes[p].label}
-                </button>
-              ))}
-            </div>
-          )}
           {(page === "sets" || page === "decks") && !matches && (
             <div className="group-by" role="group" aria-label="Group cards by">
               <span className="muted small">Group by</span>
@@ -1903,30 +1802,12 @@ export default function App() {
               <button className="quiet small" aria-pressed={page === "decks"} onClick={() => openPage("decks")}>Grouped decks</button>
             </div>
           )}
-          {page === "set" && set && !matches && (
-            <button
-              onClick={() =>
-                assist([
-                  {
-                    kind: "card",
-                    id: set.id,
-                    title: set.title,
-                    text: set.cards
-                      .map((c) => c.term + ": " + c.definition)
-                      .join("\n")
-                      .slice(0, 6000),
-                  },
-                ])
-              }
-            >
-              Explore this set with AI
-            </button>
-          )}
           <Suspense fallback={<p className="muted page-loading" role="status">Loading…</p>}>
           {matches ? (
             <SearchResults
               w={w}
               query={query}
+              setQuery={sq}
               matches={matches}
               clear={() => sq("")}
               openSet={openSet}
@@ -1946,10 +1827,6 @@ export default function App() {
           ) : renderPage()}
           </Suspense>
         </main>
-        <footer>
-          Lumen {appVersion}
-          <span>{storageError ? "Not everything is saved yet. See the save bar." : "Your work stays on this device."}</span>
-        </footer>
       </div>
       {capture && allowed() && (
         <Capture
@@ -1986,6 +1863,8 @@ export default function App() {
           questions={() => go("questions")}
           settings={() => go("settings")}
           page={openPage}
+          board={openBoard}
+          inside={(text) => sq(text)}
           rehearse={(profileId) => {
             if (!allowed()) return;
             writeQuizHubSetup({ ...readQuizHubSetup(w), target: profileId, tab: "start" });
@@ -2019,6 +1898,8 @@ export default function App() {
               ["⌘/Ctrl Shift C", "Quick capture"],
               ["?", "This list (outside text fields)"],
               ["Esc", "Close a dialog or menu"],
+              ["⌘↑", "Go up one level"],
+              ...(window.lumenDesktop ? [["⌘1 to ⌘9", "Go to a tab"], ["Ctrl Tab", "Next tab"], ["⌘W", "Close the tab"]] : [["← →", "Move along the open tabs, when one is focused"], ["Delete", "Close the focused tab"]]),
               ["[[Title]]", "In a note: link to another note"],
               ["#topic/sub", "In a note: tag it, and its parent tag"],
             ].map(([k, d]) => (

@@ -528,6 +528,20 @@ fn main() {
             };
             use tauri::menu::{Menu, MenuItem, Submenu};
             let menu = Menu::default(app.handle())?;
+            // Closing the window quits Lumen, so the usual key closes the tab and the window takes Shift too.
+            let close_tab = MenuItem::with_id(app, "close-tab", "Close tab", true, Some("CmdOrCtrl+W"))?;
+            let close_window = MenuItem::with_id(app, "close-window", "Close window", true, Some("CmdOrCtrl+Shift+W"))?;
+            for part in menu.items()? {
+                let Some(part) = part.as_submenu() else { continue };
+                for item in part.items()? {
+                    if item.as_predefined_menuitem().and_then(|i| i.text().ok()).is_some_and(|t| t.replace('&', "").starts_with("Close")) {
+                        part.remove(&item)?;
+                    }
+                }
+                if part.text()? == "File" {
+                    part.prepend_items(&[&close_tab, &close_window])?;
+                }
+            }
             let capture_item = MenuItem::with_id(
                 app,
                 "capture",
@@ -552,6 +566,8 @@ fn main() {
         .on_menu_event(|app, event| match event.id().as_ref() {
             "capture" => capture(app),
             "open" => open_document(app),
+            "close-tab" => { let _ = app.emit("lumen:close-tab", ()); }
+            "close-window" => { if let Some(w) = app.get_webview_window("main") { let _ = w.close(); } }
             _ => {}
         });
     builder

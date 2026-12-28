@@ -2,7 +2,6 @@
 .quiz-activity-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 12px; padding: 0; border: 0; }
 .quiz-activity-controls legend { margin-block-end: 8px; font-weight: 600; }
 .quiz-activity-controls button { min-height: 44px; }
-.quiz-activity-controls button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); border-color: var(--accent); }
 .quiz-activity-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-block: 16px; }
 .quiz-activity-stats > div { min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-m); }
 .quiz-activity-stats dt { color: var(--muted); font-size: 13px; }

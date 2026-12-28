@@ -1,5 +1,6 @@
 /* The study board. Colours come from Lumen's palette, so every palette and the dark theme follow. */
-.bd-canvas { position: fixed; inset: 0; background: color-mix(in srgb, var(--bg) 88%, var(--text) 3%); color: var(--text); font-size: 15px; --mine: color-mix(in srgb, var(--mark-bg) 42%, var(--surface)); --ai: color-mix(in srgb, var(--ok) 72%, var(--text)); }
+/* The canvas fills the stage. The panel beside it can open and fold without moving the work (see Board.tsx). */
+.bd-canvas { position: fixed; inset: var(--chrome-top) 0 0 var(--left); background: var(--bg); color: var(--text); font-size: 15px; --mine: color-mix(in srgb, var(--mark-bg) 42%, var(--surface)); --ai: color-mix(in srgb, var(--ok) 72%, var(--text)); }
 .bd-canvas .react-flow__background-pattern.dots { fill: color-mix(in srgb, var(--text) 13%, transparent); }
 .bd-canvas .react-flow__pane { cursor: grab; }
 .bd-canvas .react-flow__pane.dragging { cursor: grabbing; }
@@ -12,7 +13,7 @@
 
 /* Cards */
 .bd-card { position: relative; width: 100%; background: var(--surface); border: 1px solid color-mix(in srgb, var(--line) 80%, transparent); border-radius: var(--r-m); box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 9%, transparent), 0 6px 18px color-mix(in srgb, var(--text) 5%, transparent); }
-.bd-card[data-picked] { border-color: var(--accent); box-shadow: 0 0 0 calc(1px / var(--z)) var(--accent); }
+.bd-card[data-picked] { border-color: var(--hl-line); box-shadow: 0 0 0 calc(1px / var(--z)) var(--hl-line); }
 .bd-card[data-dragging] { box-shadow: 0 10px 30px color-mix(in srgb, var(--text) 18%, transparent); }
 .bd-canvas .react-flow__node { container-type: inline-size; }
 .bd-card[data-kind="reading"] { border-radius: var(--r-s); }
@@ -48,7 +49,7 @@
 .bd-text .rich { line-height: inherit; }
 .bd-text .rich > :first-child { margin-top: 0; }
 .bd-text .rich > :last-child { margin-bottom: 0; }
-.bd-text h1, .bd-text h2, .bd-text h3 { font-family: var(--display); line-height: 1.25; font-weight: 600; letter-spacing: 0; }
+.bd-text h1, .bd-text h2, .bd-text h3 { font-family: var(--reading); line-height: 1.25; font-weight: 600; letter-spacing: 0; }
 .bd-text h1 { font-size: 30px; margin: 0 0 18px; }
 .bd-text h2 { font-size: 22px; margin: 28px 0 10px; }
 .bd-text h3 { font-size: 18px; margin: 22px 0 8px; }
@@ -101,7 +102,7 @@
 
 /* Drafts */
 .bd-canvas textarea.bd-draft-ask { margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 14px; }
-.bd-draft-text { min-height: 210px; outline: none; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--display); font-size: 18px; }
+.bd-draft-text { min-height: 210px; outline: none; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--reading); font-size: 18px; }
 .bd-draft-text[data-empty]::before { content: attr(data-placeholder); color: var(--muted); float: left; height: 0; pointer-events: none; }
 .bd-draft-foot { margin-top: 14px; }
 .bd-count { flex-direction: row; align-items: center; gap: 6px; font-weight: 450; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -150,34 +151,31 @@
 .bd-canvas button { --control: 1; }
 .bd-small { padding: 5px 10px; font-size: 13px; gap: 5px; border-radius: var(--r-s); }
 .bd-icon { padding: 7px; border-color: transparent; background: none; border-radius: var(--r-s); }
-.bd-go, .bd-canvas .bd-bar button.bd-go { background: var(--palette-button, var(--accent)); border-color: transparent; color: #fff; }
+.bd-go, .bd-canvas .bd-bar button.bd-go { background: var(--go); border-color: transparent; color: var(--on-go); }
 .bd-link { padding: 3px 6px; border: 0; background: none; color: var(--accent); font-size: 13px; font-weight: 500; text-decoration: none; display: inline-flex; align-items: center; gap: 5px; border-radius: var(--r-s); }
 .bd-canvas kbd { margin-left: 2px; padding: 0; border: 0; background: none; font: inherit; font-size: 11px; font-weight: 500; color: inherit; opacity: 0.6; }
 .bd-resize.react-flow__resize-control { width: calc(10px / var(--z)); height: 100%; top: 0; translate: 0 0; transform: translateX(-50%); border: 0; background: none; cursor: ew-resize; }
 .bd-remove { position: absolute; top: 0; left: 100%; margin-left: calc(8px / var(--z)); padding: 7px; transform: scale(calc(1 / var(--z))); transform-origin: left top; border-radius: var(--r-s); }
 @media (hover: hover) {
-  .bd-go:hover, .bd-canvas .bd-bar button.bd-go:hover { background: var(--palette-hover, var(--accent)); }
-  .bd-icon:hover:not(:disabled), .bd-bar > button:hover:not(:disabled) { background: var(--soft); }
+  .bd-go:hover, .bd-canvas .bd-bar button.bd-go:hover { background: var(--go-hover); }
+  .bd-icon:hover:not(:disabled), .bd-bar > button:hover:not(:disabled) { background: var(--wash-2); color: var(--text); }
   .bd-link:hover { background: var(--soft); }
   .bd-canvas button.bd-word:hover { background: var(--soft); }
   .bd-remove:hover { color: var(--bad); }
 }
 
-.bd-bar { position: absolute; z-index: 20; display: flex; align-items: center; gap: 2px; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-l); box-shadow: 0 4px 16px color-mix(in srgb, var(--text) 8%, transparent); }
-.bd-bar > button { border-color: transparent; background: none; padding: 7px 11px; font-size: 13px; gap: 6px; }
-.bd-bar > button.bd-icon { padding: 7px; }
+/* The toolbar floats 16 up from the bottom with 4 around its 32-high controls, as Onlook's does. */
+.bd-bar { position: absolute; z-index: 20; display: flex; align-items: center; gap: 2px; padding: 4px; background: var(--chrome); border: var(--hair); border-radius: var(--r-l); box-shadow: 0 8px 24px #00000026; }
+.bd-bar > button { height: 32px; border-color: transparent; background: none; padding: 0 10px; font-size: 13px; gap: 6px; color: var(--muted); white-space: nowrap; }
+.bd-bar > button.bd-icon { width: 32px; padding: 0; }
 .bd-bar > button i { font-style: normal; }
 .bd-bar > button b { min-width: 18px; padding: 0 5px; border-radius: 20px; background: color-mix(in srgb, currentColor 18%, transparent); font-size: 12px; font-variant-numeric: tabular-nums; }
-.bd-bar[data-at="top-left"] { top: 12px; left: 12px; }
-.bd-bar[data-at="top-right"] { top: 12px; right: 12px; }
-.bd-bar[data-at="bottom"] { bottom: 14px; left: 50%; transform: translateX(-50%); }
-.bd-bar[data-at="bottom-right"] { bottom: 14px; right: 12px; }
-.bd-name { font-family: var(--display); max-width: 320px; }
-.bd-name > svg { flex: none; }
-.bd-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bd-canvas .bd-bar > button.bd-name { font-size: 16px; font-weight: 600; }
+.bd-bar.bd-top { position: static; padding: 0; border: 0; background: none; box-shadow: none; }
+.bd-bar.bd-top > button { height: 28px; }
+.bd-bar.bd-top > button.bd-icon { width: 28px; }
+.bd-bar[data-at="bottom"] { width: max-content; max-width: calc(100% - 24px); bottom: 16px; left: 50%; transform: translateX(-50%); }
+.bd-bar[data-at="bottom-right"] { bottom: 16px; right: 12px; }
 .bd-zoom { min-width: 54px; font-variant-numeric: tabular-nums; }
-.bd-saved:not(:empty) { padding: 0 8px; font-size: 12px; color: var(--muted); }
 .bd-ai[data-on] { color: var(--ai); }
 .bd-round { gap: 10px; padding: 7px 10px 7px 16px; font-size: 14px; }
 .bd-round span:not(:empty) { color: var(--muted); }
@@ -217,12 +215,12 @@
 @media (hover: hover) { .bd-hover-card button:hover { background: color-mix(in srgb, currentColor 18%, transparent); } }
 
 /* Panels */
-.bd-panel { position: absolute; z-index: 25; width: 380px; max-width: calc(100vw - 24px); max-height: calc(100vh - 150px); overflow: auto; display: grid; gap: 10px; padding: 14px 16px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-l); box-shadow: 0 14px 44px color-mix(in srgb, var(--text) 18%, transparent); }
+.bd-panel { position: absolute; z-index: 25; width: 360px; max-width: calc(100% - 24px); max-height: calc(100% - 90px); overflow: auto; display: grid; gap: 10px; padding: 14px 16px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-l); box-shadow: 0 14px 44px color-mix(in srgb, var(--text) 18%, transparent); }
 .bd-panel[data-side="bottom"] { bottom: 72px; left: 50%; transform: translateX(-50%); }
-.bd-panel[data-side="top"] { top: 66px; left: 12px; }
-.bd-panel[data-side="right"] { top: 66px; right: 12px; }
+.bd-panel[data-side="top"] { top: 10px; right: 12px; }
+.bd-panel[data-side="right"] { top: 10px; right: 12px; }
 .bd-panel header { display: flex; align-items: center; justify-content: space-between; }
-.bd-panel h2 { margin: 0; font-family: var(--display); font-size: 19px; font-weight: 600; }
+.bd-panel h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .bd-panel h3 { margin: 6px 0 0; font-size: 13px; font-weight: 600; color: var(--muted); }
 .bd-panel p { margin: 0; line-height: 1.55; font-size: 14px; }
 .bd-panel input, .bd-panel textarea { width: 100%; padding: 8px 10px; font-size: 14px; }
@@ -247,12 +245,16 @@
 .bd-notice { position: fixed; z-index: 60; top: 10px; left: 50%; transform: translateX(-50%); margin: 0; padding: 10px 14px; background: var(--bad-bg); border: 1px solid var(--bad); border-radius: var(--r-m); }
 .bd-empty { position: absolute; inset: 0; display: grid; place-content: center; gap: 6px; text-align: center; pointer-events: none; }
 .bd-empty p { margin: 0; }
-.bd-empty p:first-child { font-family: var(--display); font-size: 24px; }
-.bd-start, .bd-loading { display: grid; gap: 14px; justify-items: start; align-content: center; min-height: 100vh; max-width: 460px; margin: 0 auto; padding: 24px; }
-.bd-start h1 { margin: 0; font-family: var(--display); font-size: 34px; font-weight: 600; }
-.bd-start p { margin: 0; line-height: 1.6; }
-.bd-start form { width: 100%; }
-.bd-start input { flex: 1; }
+.bd-empty p:first-child { font-size: 18px; font-weight: 600; }
+/* All boards, when none is open. */
+.bd-all { display: grid; gap: 14px; justify-items: start; max-width: 880px; margin: 0 auto; }
+.bd-all > :is(h1, p) { margin: 0; }
+.bd-all form { width: 100%; max-width: 460px; }
+.bd-all input { flex: 1; }
+.bd-all .today-boards, .bd-all > details { width: 100%; }
+.bd-all > details { max-width: 460px; font-size: 13px; color: var(--muted); }
+.bd-all summary { cursor: pointer; }
+.bd-all .bd-list { margin: 6px 0 0; }
 @media (prefers-reduced-motion: no-preference) {
   .bd-composer, .bd-panel, .bd-said { animation: bd-in var(--fast) var(--ease); }
   .bd-pulse { animation: bd-pulse 1.6s ease-in-out infinite; }
@@ -265,10 +267,6 @@
   .bd-bar[data-at="bottom"] > button { flex: none; }
   .bd-bar[data-at="bottom"] > button { padding-inline: 10px; }
   .bd-bar[data-at="bottom"] > button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  /* The way back to Today stays in reach: saving goes on quietly, and anything that needs reading hangs under the bar. */
-  .bd-saved[data-busy] { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
-  .bd-saved:not(:empty, [data-busy]) { position: absolute; top: calc(100% + 6px); right: 0; padding: 4px 10px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--surface); white-space: nowrap; }
-  .bd-canvas .bd-bar > button.bd-name { max-width: 124px; padding-right: 4px; }
   .bd-wide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .bd-canvas .react-flow__attribution { bottom: 66px; }
 }

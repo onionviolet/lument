@@ -28,7 +28,8 @@ import {
   noteSummary,
   type NoteFilter,
 } from "./course-workspace";
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { frameTop } from "./frame/scroll";
 import { Plus, ArrowLeft, BookOpen, FileText, Save } from "lucide-react";
 import {
   type Workspace,
@@ -234,6 +235,8 @@ export function Sources({
   const citationText = citation?.page && pdfPages ? citationPage?.text || "" : r?.text || "";
   const citationFound = !!citationQuote && citationText.includes(citationQuote);
   const citationRegion = useRef<HTMLElement>(null);
+  // The frame leaves this much room at the right for the notes.
+  useLayoutEffect(() => { document.documentElement.style.setProperty("--notes-width", notesWidth.width + "px"); }, [notesWidth.width]);
   const readingBar = useRef<HTMLDivElement>(null);
   const assignmentCard = useRef<HTMLElement>(null);
   const [cardPassed, setCardPassed] = useState(false);
@@ -258,7 +261,7 @@ export function Sources({
       }
       if (passage instanceof Range && typeof Highlight === "function") CSS.highlights?.set("cited-passage", new Highlight(passage));
       const box = passage.getBoundingClientRect();
-      const bar = readingBar.current?.offsetHeight ?? 0;
+      const bar = frameTop() + (readingBar.current?.offsetHeight ?? 0);
       // In the middle when it fits, else from its first line, below the bar.
       if (box.top < bar || box.bottom > innerHeight)
         window.scrollBy({ top: box.top - Math.max(bar + 16, (innerHeight - box.height) / 2) });
@@ -534,7 +537,7 @@ export function Sources({
       if (bar && !bar.dataset.slim) setBarHeight(bar.offsetHeight);
       setCardPassed(!entry.isIntersecting);
       // Below the window counts as seen, so a jump from above the card straight past it is noticed too.
-    }, { rootMargin: "0px 0px 1000000px 0px" });
+    }, { rootMargin: `-${Math.round(frameTop())}px 0px 1000000px 0px` });
     watch.observe(card);
     return () => watch.disconnect();
   }, [hasCard, focus, s?.id, r?.id]);
@@ -594,7 +597,7 @@ export function Sources({
   });
   return (
     <>
-      <div className="row between page-top">
+      <div className="row between page-top" data-reading={s ? "" : undefined}>
         <div>
           <h1>
             {s
@@ -605,19 +608,17 @@ export function Sources({
           </h1>
         </div>
         <div className="row">
-          <button onClick={() => newNote()}>
-            {pdfPages ? "Note on this page" : "New note"}
-          </button>
+          {!s && <button onClick={() => newNote()}>New note</button>}
           {!s && onReadingSchedule && (
             <button onClick={onReadingSchedule}>Reading schedule</button>
           )}
-          <button
+          {!s && <button
             className="primary"
             onClick={() => (onAddCourseSource ? onAddCourseSource() : sa(true))}
           >
-            <Plus size={18} />
+            <Plus size={16} />
             Add source
-          </button>
+          </button>}
         </div>
       </div>
       {reading && (
@@ -634,16 +635,6 @@ export function Sources({
       {s ? (
         <>
           {s.kind === "Image" && returnToQuiz}
-          <button
-            className="quiet source-back"
-            onClick={() => {
-              open();
-              sr("");
-            }}
-          >
-            <ArrowLeft size={18} />
-            {activeCourse ? "Course sources" : "All sources"}
-          </button>
           {assignments.length > 0 && (
             <section
               className="panel source-assignment"
@@ -958,11 +949,6 @@ export function Sources({
           <div
             className="reading-layout"
             data-notes-hidden={!showNotes || undefined}
-            style={
-              {
-                "--notes-width": `${notesWidth.width}px`,
-              } as React.CSSProperties
-            }
           >
             <div>
               {citation && <section ref={citationRegion} className="panel" aria-label="Cited passage">
@@ -1319,14 +1305,14 @@ export function Sources({
         <>
           <div className="row wrap" role="group" aria-label="Library sections">
             <button
-              className={librarySection === "notes" ? "primary" : ""}
+              className="quiet"
               aria-pressed={librarySection === "notes"}
               onClick={() => setLibrarySection("notes")}
             >
               Notes · {libraryNotes.length}
             </button>
             <button
-              className={librarySection === "sources" ? "primary" : ""}
+              className="quiet"
               aria-pressed={librarySection === "sources"}
               onClick={() => setLibrarySection("sources")}
             >

@@ -95,9 +95,9 @@ export function WordHover({ area, cards, dictionary, onLooked, taken, quiet }: {
     mark("bd-hover", seen?.range ? [seen.range] : []);
     const el = box.current;
     if (!seen || !el) return;
-    const { width, height } = el.getBoundingClientRect(), above = seen.box.top - height - 8;
-    el.style.left = Math.max(8, Math.min(innerWidth - width - 8, seen.box.left - 12)) + "px";
-    el.style.top = (above >= 8 ? above : seen.box.bottom + 8) + "px";
+    const edge = document.querySelector(".bd-canvas")!.getBoundingClientRect(), { width, height } = el.getBoundingClientRect(), above = seen.box.top - height - 8;
+    el.style.left = Math.max(edge.left + 8, Math.min(innerWidth - width - 8, seen.box.left - 12)) + "px";
+    el.style.top = (above >= edge.top + 4 ? above : seen.box.bottom + 8) + "px";
   });
   if (!seen) return null;
   const { word } = seen, starred = unsure.has(word.text), hidden = starred && recalled !== word.text;

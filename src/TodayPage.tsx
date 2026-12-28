@@ -2,11 +2,13 @@ import { openReviews } from "./lesson-recall";
 import { toHash } from "./routes";
 import { fileStudyResume } from "./rehearsal/course-file";
 import { assignmentKey, readingStart, type OpenSource } from "./reading-intake";
+import type { Navigation } from "./course-workspace";
 import type { Course, Note, Session, Workspace } from "./model";
 import { readPdfResume } from "./pdf-resume";
 import { ReadingProgress } from "./ReadingProgress";
 import { classDayLabel, todayOf, type TodayReading } from "./today";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
+import { ArrowRight, BookOpenText, Layers, ListChecks, NotebookText, Plus, type LucideIcon } from "lucide-react";
 import { courseCode, courseIndex } from "./course-index";
 import { scheduledQuestions } from "./weak-spots";
 import { guideReturns } from "./guide-progress";
@@ -66,6 +68,7 @@ export default function Today({
       title: session.options.filter === "due" && session.setIds.length > 1
         ? "Continue mixed review"
         : `Continue ${session.title}`,
+      icon: Layers,
       detail: `${session.mode} · card ${Math.min(session.index + 1, session.questions.length)} of ${session.questions.length}`,
       started: session.started,
       open: () => resumeStudy(session),
@@ -73,6 +76,7 @@ export default function Today({
     ...(w.assessmentRuns ?? []).filter((run) => run.submitted === undefined && run.mode === "practice" && run.id !== mixedRun?.id).map((run) => ({
       id: run.id,
       title: `Resume ${run.title}`,
+      icon: ListChecks,
       detail: `Quiz · question ${(run.position ?? 0) + 1} of ${run.items.length}`,
       started: run.started,
       open: () => resumeQuiz(run.id),
@@ -84,8 +88,10 @@ export default function Today({
   // One ranked list: unfinished work first, then today's readings, then due
   // review. Each row says why it is here; the first is the suggested start.
   const rows: Row[] = [
+    ...(resumeLesson ? [{ key: "lesson", kind: "continue" as const, icon: BookOpenText, label: "Resume lesson", detail: resumeLesson.title, run: resumeLesson.open }] : []),
+    ...(fileResume && openFileStudy ? [{ key: "file", kind: "continue" as const, icon: BookOpenText, label: "Resume file study", detail: [fileResume.title, fileResume.place].filter(Boolean).join(" · "), run: openFileStudy }] : []),
     ...resumable.map((entry) => ({
-      key: entry.id, kind: "continue" as const, label: entry.title, detail: entry.detail, run: entry.open,
+      key: entry.id, kind: "continue" as const, icon: entry.icon, label: entry.title, detail: entry.detail, run: entry.open,
     })),
     ...today.readings.filter((r) => !r.item.done).map((r) => ({ key: "read:" + readingKey(r), kind: "read" as const, reading: r })),
   ];
@@ -93,17 +99,17 @@ export default function Today({
     const sets = today.due;
     const codes = [...new Set(sets.map(({ set }) => index?.ofSet.get(set.id)).filter(Boolean).map((c) => courseCode(c!)))];
     rows.push(sets.length > 1 ? {
-      key: "due-cards", kind: "review" as const, label: "Review across sets",
+      key: "due-cards", kind: "review" as const, icon: Layers, label: "Review across sets",
       detail: `${today.dueCount} due ${today.dueCount === 1 ? "card" : "cards"} in ${sets.length} sets${codes.length ? " · " + codes.join(", ") : ""}`,
       run: () => review(),
     } : {
-      key: "due-cards", kind: "review" as const, label: "Review due cards",
-      detail: `${sets[0].count} due ${sets[0].count === 1 ? "card" : "cards"} · ${sets[0].set.title}${codes.length ? " · " + codes[0] : ""}`,
+      key: "due-cards", kind: "review" as const, icon: Layers, label: "Review due cards",
+      detail: `${sets[0].count} due ${sets[0].count === 1 ? "card" : "cards"} · ${sets[0].set.title}${codes.length && !sets[0].set.title.startsWith(codes[0]) ? " · " + codes[0] : ""}`,
       run: () => review(sets[0].set.id),
     });
   }
   if (dueQuestions.length && !unfinishedDue) rows.push({
-    key: "due-questions", kind: "review" as const, label: `Review due questions (${Math.min(10, dueQuestions.length)})`,
+    key: "due-questions", kind: "review" as const, icon: ListChecks, label: `Review due questions (${Math.min(10, dueQuestions.length)})`,
     detail: "Oldest first",
     run: reviewQuestions, question: true,
   });
@@ -111,23 +117,36 @@ export default function Today({
   const plans = useMemo(() => planSessions(w, time).slice(0, 3), [w, time]);
   const skipped = useMemo(() => skippedProfiles(w, time), [w, time]);
   for (const g of returns) rows.push({
-    key: "guide:" + g.guide.id, kind: "review" as const,
+    key: "guide:" + g.guide.id, kind: "review" as const, icon: NotebookText,
     label: `Retry ${g.missed} missed ${g.missed === 1 ? "item" : "items"} in ${g.title}`,
     detail: `Study guide${g.courseTitle ? " · " + g.courseTitle : ""} · last missed ${new Date(g.last).toLocaleDateString()}`,
     run: openGuide && (() => openGuide(g.guide, g.firstMissed)),
   });
   const doneReadings = today.readings.filter((r) => r.item.done);
+  // With nothing waiting, something from the library is still one press away.
+  const queued = rows.length;
+  if (!queued) {
+    const place = (at: Navigation) => () => { location.hash = toHash(at); };
+    const noted = new Set(w.notes.map((n) => n.sourceId)), done = new Set(w.sessions.flatMap((x) => x.setIds));
+    const first = <T,>(list: T[], fresh: (x: T) => boolean) => list.find(fresh) ?? list[0];
+    const source = first(w.sources, (x) => !noted.has(x.id)), set = first(w.sets.filter((x) => !x.archived && x.cards.length), (x) => !done.has(x.id));
+    if (source) rows.push({ key: "start-reading", kind: "continue", icon: BookOpenText, label: `Read ${source.title}`, detail: "From your library", run: place({ page: "sources", sourceId: source.id }) });
+    if (set) rows.push({ key: "start-set", kind: "continue", icon: Layers, label: `Practice ${set.title}`, detail: `${set.cards.length} ${set.cards.length === 1 ? "card" : "cards"}`, run: place({ page: "set", selected: set.id }) });
+    rows.push({ key: "start-add", kind: "continue", icon: Plus, label: "Add something to study", detail: "Paste a reading, bring in a file or write cards", run: add });
+  }
   const LIMIT = 5;
   const shown = expanded ? rows : rows.slice(0, LIMIT);
   function row(entry: Row, i: number) {
     if (entry.kind === "read") return reading(entry.reading, i === 0);
     return (
       <li key={entry.key} aria-label={entry.question ? "Question review" : undefined}>
+        <entry.icon size={16} aria-hidden />
         <div>
           <button className={i === 0 ? "primary" : "quiet"} disabled={!enabled || !entry.run} onClick={entry.run}
             aria-describedby={`next-${entry.key}`}>{entry.label}</button>
           <small id={`next-${entry.key}`}>{entry.detail}</small>
         </div>
+        {i === 0 && go}
       </li>
     );
   }
@@ -181,6 +200,7 @@ export default function Today({
             <ReadingProgress scope={item.scope} pages={pages} resume={resume?.page} />
           )}
         </div>
+        {first && go}
       </li>
     );
   }
@@ -206,51 +226,12 @@ export default function Today({
           }}>Return to {revision.name}</button>
         </section>
       ))}
-      <div className="study-entry-grid">
-        <section className="panel study-entry" aria-labelledby="today-study">
-          <h2 id="today-study">{resumeLesson || fileResume ? "Continue studying" : "Study material"}</h2>
-          {resumeLesson && <p className="today-lesson-name">{resumeLesson.title}</p>}
-          <div className="study-entry-actions">
-            {resumeLesson && <button className="primary" disabled={!enabled} onClick={resumeLesson.open}>
-              Resume lesson
-            </button>}
-            {openFileStudy && <div className={fileResume ? "today-file-resume" : undefined}>
-              {fileResume && <p id="today-file-position" className="today-lesson-name">
-                {fileResume.title}{fileResume.place && <small>{fileResume.place}</small>}
-              </p>}
-              <button className={resumeLesson ? "quiet" : "primary"} disabled={!enabled} onClick={openFileStudy}
-                aria-describedby={fileResume ? "today-file-position" : undefined}>
-                {fileResume ? "Resume file study" : "Start file study"}
-              </button>
-            </div>}
-            <button disabled={!enabled} onClick={openLibrary}>Browse library</button>
-            {!w.studyFiles?.length && <p className="muted small">In Sources &amp; notes, try a short offline lesson or import an Obsidian folder.</p>}
-            <button className="quiet" disabled={!enabled} onClick={add}>Quick capture</button>
-          </div>
-        </section>
-        <section className="panel study-entry" aria-labelledby="today-practice">
-          <h2 id="today-practice">Start practice</h2>
-          {mixedCount === 0 && <p className="muted">Add reviewed questions to start a mixed set.</p>}
-          <div className="study-entry-actions">
-            {mixedCount > 0 && <button className="primary" disabled={!enabled} onClick={startMixedQuestions}>
-              {mixedRun ? "Resume mixed practice" : `Start mixed practice (${mixedCount})`}
-            </button>}
-            <button disabled={!enabled} onClick={browse}>Browse study sets</button>
-            <button className="quiet" disabled={!enabled} onClick={openPracticeQuestions}>Browse question practice</button>
-          </div>
-        </section>
-      </div>
-      {openBoard && <BoardTiles w={w} enabled={enabled} open={openBoard} />}
-      <section className="panel today-next" aria-labelledby="today-next">
-        <h2 id="today-next">{rows.length ? "Next up" : "Nothing queued"}</h2>
-        {rows.length > 0 ? (
-          <ol className="today-next-list" role="list">{shown.map(row)}</ol>
-        ) : (
-          <p className="muted">
-            {[nextCard, nextQuestion].filter(Boolean).join(" ") ||
-              "Today lists cards and questions when their review is due, and readings on their class day."}
-          </p>
-        )}
+      <section className="today-next" aria-labelledby="today-next">
+        <h2 id="today-next">{queued ? "Next up" : "Start here"}</h2>
+        {!queued && <p className="muted">
+          {["Nothing is due now.", nextCard, nextQuestion].filter(Boolean).join(" ")}
+        </p>}
+        <ol className="today-next-list" role="list">{shown.map(row)}</ol>
         {rows.length > LIMIT && (
           <button className="quiet small" aria-expanded={expanded} onClick={() => setExpanded((x) => !x)}>
             {expanded ? "Show fewer" : `Show ${rows.length - LIMIT} more`}
@@ -263,6 +244,21 @@ export default function Today({
           </details>
         )}
       </section>
+      {openBoard && <BoardTiles w={w} enabled={enabled} open={openBoard} />}
+      <section className="today-more" aria-labelledby="today-more">
+        <h2 id="today-more">Pick for yourself</h2>
+        <div className="row wrap">
+          {mixedCount > 0 && <button disabled={!enabled} onClick={startMixedQuestions}>
+            {mixedRun ? "Resume mixed practice" : `Start mixed practice (${mixedCount})`}
+          </button>}
+          <button disabled={!enabled} onClick={openLibrary}>Browse library</button>
+          <button disabled={!enabled} onClick={browse}>Browse study sets</button>
+          <button disabled={!enabled} onClick={openPracticeQuestions}>Browse question practice</button>
+          {openFileStudy && !fileResume && <button disabled={!enabled} onClick={openFileStudy}>Start file study</button>}
+          <button disabled={!enabled} onClick={add}>Quick capture</button>
+        </div>
+        {mixedCount === 0 && <p className="muted small">Add reviewed questions to start a mixed set.</p>}
+      </section>
       {folderNotices && folderNotices.length > 0 && (
         <p className="today-folder muted small" role="status">
           {folderNotices.reduce((n, item) => n + item.count, 0)} new files in linked folders.{" "}
@@ -274,7 +270,7 @@ export default function Today({
         </p>
       )}
       {(plans.length > 0 || skipped.length > 0) && (
-        <section className="panel today-plans" aria-labelledby="today-plans">
+        <section className="today-plans" aria-labelledby="today-plans">
           <h2 id="today-plans">Before your exams</h2>
           {plans.length > 0 && <p className="muted small">Suggestions from your exam profiles, soonest exam first. Each says why it is here.</p>}
           {plans.length > 0 && <ul className="today-next-list" role="list">
@@ -314,7 +310,7 @@ export default function Today({
         </section>
       )}
       {today.upcoming.length > 0 && (
-        <section className="panel today-upcoming-panel" aria-labelledby="today-upcoming">
+        <section className="today-upcoming-panel" aria-labelledby="today-upcoming">
           <h2 id="today-upcoming">Coming up</h2>
             <ul className="today-upcoming">
               {today.upcoming.map(({ course, day }) => (
@@ -334,8 +330,10 @@ export default function Today({
   );
 }
 
+/** Marks the row to start with. The whole row is the button. */
+const go: ReactNode = <i className="today-go" aria-hidden><ArrowRight size={16} /></i>;
 type Row =
-  | { key: string; kind: "continue" | "review"; label: string; detail: string; run?: () => void; question?: boolean }
+  | { key: string; kind: "continue" | "review"; icon: LucideIcon; label: string; detail: string; run?: () => void; question?: boolean }
   | { key: string; kind: "read"; reading: TodayReading };
 const readingKey = (r: TodayReading) => r.course.id + assignmentKey(r.day, r.item);
 

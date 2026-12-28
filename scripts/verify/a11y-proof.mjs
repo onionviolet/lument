@@ -49,6 +49,8 @@ async function fresh(viewport, scheme, fixture = `${FIX}/emt-synthetic.lumen.zip
   const ctx = await browser.newContext({ viewport, colorScheme: scheme, timezoneId: "America/New_York" });
   const page = await ctx.newPage();
   page.setDefaultTimeout(10000);
+  // The look is the learner's pick on this device, not the system's.
+  await page.addInitScript((look) => localStorage.setItem("lumen.look.v1", look), scheme);
   await page.goto(base);
   await saved(page);
   await nav(page, "Settings & backup");

@@ -2,7 +2,6 @@
 .structured-feedback h4 { font-family: var(--display); font-size: 18px; margin-bottom: 8px; }
 .structured-feedback-controls { gap: 8px; }
 .structured-feedback-controls button { min-height: 44px; }
-.structured-feedback-controls button[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
 .structured-feedback-parts { list-style: none; display: grid; gap: 8px; padding: 0; }
 .structured-feedback-parts > li { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: start; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-m); overflow-wrap: anywhere; }
 .structured-feedback-status { font-size: 13px; font-weight: 600; }
