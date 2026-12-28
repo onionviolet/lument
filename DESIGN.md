@@ -70,7 +70,7 @@ rail     panel
 | **Nothing at all** | One message at a time about backups. No second search box, no greeting, no picture of you, no footer. |
 
 - A tab keeps its place in the text. Tabs and their places survive closing Lumen. Lumen still opens at Today.
-- Two things with one name are told apart by their icon, and by their kind for a screen reader.
+- Tabs that share a name say what each one is in front of it: Course, Reading, Cards. Two of the same kind say their course.
 - A yellow dot on a tab means practice was begun and not finished.
 - During a test the tabs, the panel and the search are off until it is handed in or left.
 - On a phone the rail and the panel come in from the side, the tabs scroll and the path shows the course and the thing.

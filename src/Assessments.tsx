@@ -286,7 +286,7 @@ export default function Assessments({
         )}
         {r && (
           <PassagePicker text={r.text} pages={r.extraction?.pages} page={Number(q?.source.page ?? page) || undefined} picked={q?.source.excerpt ?? excerpt}
-            pick={(words, at) => q && edit ? edit({ ...q, source: { ...q.source, excerpt: words, page: at } }) : (setExcerpt(words), setPage(at ? String(at) : ""))} />
+            pick={(words, at) => q && edit ? edit({ ...q, source: { ...q.source, excerpt: words, page: at } }) : (setError(""), setExcerpt(words), setPage(at ? String(at) : ""))} />
         )}
         <label>
           Exact source passage
