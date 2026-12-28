@@ -442,6 +442,17 @@ function Canvas({ w, board, update, open, add, said, say, saveState, persist, re
     return () => { window.removeEventListener("keydown", key); window.removeEventListener("paste", paste); };
   }, []);
   const newNote = (from: Point[] = []) => { const id = make("Add a note", "note", { text: "" }, from); setEditing(id); };
+  // The Mac menu: "Open document or photo" puts the file on this board, "Quick capture" starts a note.
+  const fromMenu = useRef({ addFile, newNote });
+  fromMenu.current = { addFile, newNote };
+  useEffect(() => {
+    const desktop = window.lumenDesktop;
+    if (!desktop) return;
+    const type = (name: string) => { const e = /\.(png|jpe?g|webp|gif|heic|avif)$/i.exec(name)?.[1].toLowerCase(); return e ? "image/" + (e === "jpg" ? "jpeg" : e) : ""; };
+    const stops = [desktop.onFile((f) => void fromMenu.current.addFile(new File([new Uint8Array(f.bytes)], f.name, { type: type(f.name) }))), desktop.onCapture(() => fromMenu.current.newNote())];
+    void desktop.ready().catch((e) => say(String(e?.message ?? e)));
+    return () => stops.forEach((stop) => stop());
+  }, []);
 
   // ---- Helpers on this computer ----
   const look = async () => { setLooking(true); try { const b = await helperBridge(); setBridge(() => b); setFound(b ? (await b.find()).filter((x) => x.found).map((x) => x.helper) : []); } catch (e) { say(String((e as Error)?.message ?? e)); } setLooking(false); };

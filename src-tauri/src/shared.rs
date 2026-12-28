@@ -3,6 +3,7 @@
 // Pictures are stored once under the name of their contents. The page never supplies a path, and nothing is deleted.
 use std::{fs, path::{Path, PathBuf}, time::UNIX_EPOCH};
 use tauri::ipc::{InvokeBody, Request, Response};
+#[cfg(not(feature = "proof"))]
 use tauri_plugin_dialog::DialogExt;
 
 const MOST: u64 = 64 * 1024 * 1024;

@@ -99,7 +99,7 @@ function PictureBody({ card }: { card: Card }) {
   return <div className="bd-picture">
     <div className="bd-picture-frame" data-card-picture={card.id} style={{ aspectRatio: `${p.width} / ${p.height}` }}><MediaImage value={p.src} className="bd-image" alt={p.alt} /></div>
     <div className="bd-row">
-      {!p.lines && canReadPictures && <button className="bd-small nodrag" disabled={reading.has(card.id)} onClick={() => actions.readPicture(card)}><ScanText size={14} aria-hidden /> {reading.has(card.id) ? "Reading it…" : "Read the words in it"}</button>}
+      {!p.lines && canReadPictures && <button className="bd-small nodrag" disabled={reading.has(card.id)} onClick={() => actions.readPicture(card)}><ScanText size={14} aria-hidden /> {reading.has(card.id) ? "Reading it. The first time can take a minute." : "Read the words in it"}</button>}
       {p.lines && (words ? <button className="bd-small nodrag" onClick={() => actions.addReading(words, card.title || "From a picture", card)}><Copy size={13} aria-hidden /> Make it a reading</button> : <span className="bd-quiet">No words found in this picture</span>)}
     </div>
   </div>;
