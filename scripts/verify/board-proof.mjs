@@ -38,8 +38,9 @@ const helpers = () => {
     stop: async () => {},
   };
 };
-async function open(width = 1440, height = 900) {
+async function open(width = 1440, height = 900, shared) {
   const context = await browser.newContext({ viewport: { width, height } }), page = await context.newPage(), problems = [];
+  if (shared) await join(page, shared);
   page.setDefaultTimeout(6000);
   page.on("pageerror", (e) => problems.push(e.message));
   page.on("console", (m) => { if (m.type() === "error") problems.push(m.text()); });
@@ -48,6 +49,24 @@ async function open(width = 1440, height = 900) {
   await expect(page.locator(".react-flow__node")).toHaveCount(4);
   await page.waitForTimeout(400);
   return { page, problems, done: async () => { expect(problems).toEqual([]); await context.close(); } };
+}
+/** Gives a page a shared folder that lives here, the way two computers see one folder through a service that copies it. */
+async function join(page, files) {
+  await page.exposeFunction("lumenFolder", (what, name, text) => {
+    if (what === "list") return [...files].flatMap(([n, f]) => { const m = /^(.+)\/(.+)\.json$/.exec(n); return m ? [{ board: m[1], device: m[2], size: f.text.length, modified: f.at }] : []; });
+    if (what === "write") return void files.set(name, { text, at: Date.now() + files.size });
+    if (!files.has(name)) throw new Error("No such file");
+    return files.get(name).text;
+  });
+  await page.addInitScript(() => {
+    const call = globalThis.lumenFolder, pack = (b) => btoa(Array.from(new Uint8Array(b), (n) => String.fromCharCode(n)).join("")), unpack = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0)).buffer;
+    let on = localStorage.getItem("proof.folder");
+    globalThis.lumenTestFolder = {
+      get: async () => on, choose: async () => { on = "/Users/someone/Study"; localStorage.setItem("proof.folder", on); return on; }, clear: async () => { on = null; localStorage.removeItem("proof.folder"); },
+      list: () => call("list"), read: async (b, d) => unpack(await call("read", `${b}/${d}.json`)), write: async (b, d, x) => call("write", `${b}/${d}.json`, pack(x)),
+      picture: async (n) => unpack(await call("read", "files/" + n)), putPicture: async (n, x) => call("write", "files/" + n, pack(x)),
+    };
+  });
 }
 const node = (page, id) => page.locator(`.react-flow__node[data-id="${id}"]`);
 /** The box of some words in a card, as drawn. */
@@ -208,6 +227,39 @@ const parts = {
     await expect(page.locator('.bd-card[data-kind="draft"]')).toHaveCount(2); await expect(page.locator('.bd-card[data-kind="draft"]').last()).toContainText("It changed the count.");
     await saved(page); await page.reload(); await expect(page.locator('.bd-card[data-kind="draft"]')).toHaveCount(2);
     await done();
+  },
+  async folder() {
+    const files = new Map(), [mac, pc] = await Promise.all([open(1440, 900, files), open(1440, 900, files)]);
+    const share = async (p) => { await p.locator(".bd-name").click(); await p.getByRole("button", { name: "Choose a folder" }).click(); await expect(p.locator(".bd-shared")).toHaveText("Study"); };
+    const check = async (p) => { await p.getByRole("button", { name: "Check now" }).click(); await p.waitForTimeout(150); };
+    const draft = (p) => p.locator('[data-card-text="draft"]'), toDraft = async (p) => { await p.locator(".bd-name").click(); await p.getByRole("button", { name: /Application/ }).click(); await expect(draft(p)).toBeVisible(); };
+    const add = async (p, text) => { await draft(p).click(); await p.keyboard.press("Meta+ArrowDown"); await p.keyboard.type(text); await p.waitForTimeout(700); };
+    // A new question and a picture on one computer turn up on the other.
+    await pointAt(mac.page, "train", "睡着"); await mac.page.getByRole("button", { name: "Hide it" }).click();
+    await expect(mac.page.locator('.bd-card[data-kind="question"]')).toHaveCount(2); await mac.page.keyboard.press("Escape");
+    await mac.page.evaluate(async () => { const c = new OffscreenCanvas(400, 200); c.getContext("2d").fillRect(0, 0, 200, 200); const f = new File([await c.convertToBlob()], "page.png", { type: "image/png" }), d = new DataTransfer(); d.items.add(f); window.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d })); });
+    await expect(mac.page.locator(".bd-picture img")).toBeVisible(); await saved(mac.page);
+    await share(mac.page); await expect.poll(() => files.size).toBeGreaterThanOrEqual(4);
+    await share(pc.page); await expect(pc.page.getByText("In step with 1 other computer.")).toBeVisible();
+    await pc.page.screenshot({ path: `${OUT}/9-folder.png` }); await pc.page.keyboard.press("Escape");
+    await expect(pc.page.locator('.bd-card[data-kind="question"]')).toHaveCount(2); await expect(pc.page.locator(".bd-picture img")).toBeVisible();
+    // Clicking into a draft without typing must not put an old text over a newer one.
+    await mac.page.keyboard.press("Escape"); await toDraft(mac.page); await toDraft(pc.page);
+    await draft(pc.page).click();
+    await add(mac.page, " From the Mac."); await mac.page.keyboard.press("Escape");
+    await mac.page.waitForTimeout(1500); await pc.page.evaluate(() => window.dispatchEvent(new Event("focus"))); await pc.page.waitForTimeout(500);
+    await pc.page.keyboard.press("Escape"); await expect(draft(pc.page)).toContainText("From the Mac.");
+    await pc.page.waitForTimeout(700); await expect(draft(pc.page)).toContainText("From the Mac.");
+    // Both write in the same draft before either has seen the other: both texts are still there, on both.
+    await Promise.all([add(mac.page, " Only Mac."), add(pc.page, " Only PC.")]);
+    await Promise.all([mac.page.keyboard.press("Escape"), pc.page.keyboard.press("Escape")]);
+    await mac.page.waitForTimeout(1600);
+    for (let i = 0; i < 2; i++) for (const p of [mac.page, pc.page]) { await p.evaluate(() => window.dispatchEvent(new Event("focus"))); await p.waitForTimeout(350); }
+    for (const p of [mac.page, pc.page]) { const texts = (await p.locator('[data-card-text][role="textbox"]').allInnerTexts()).join("\n"); expect(texts).toContain("Only Mac."); expect(texts).toContain("Only PC."); await expect(p.locator('.bd-card[data-kind="draft"]')).toHaveCount(2); }
+    await pc.page.screenshot({ path: `${OUT}/10-both.png` });
+    // Stopping leaves the boards and the files where they are.
+    const count = files.size; await mac.page.locator(".bd-name").click(); await mac.page.getByRole("button", { name: "Stop sharing here" }).click(); await expect(mac.page.getByRole("button", { name: "Choose a folder" })).toBeVisible(); expect(files.size).toBe(count);
+    await mac.done(); await pc.done();
   },
   async canvas() {
     const { page, done } = await open();

@@ -24,6 +24,7 @@ import { AIPanel, BoardsPanel, ReadingPanel, WordsPanel } from "./Panels";
 import { around, beside, freePlace, pushDown, type Side } from "./place";
 import { answer, askedItem, checkedByLearner, collectionOf, hideWords, rawExcerpt, round as dueCards, sourceFor, withQuestions } from "./questions";
 import { sampleBoards } from "./samples";
+import { SharedPart, useShared, type SharedState } from "./Shared";
 import { rangeOf, textOnScreen, Threads, type Thread } from "./Threads";
 import { WordHover } from "./WordHover";
 import { asWord, withWords, wordAt } from "./words";
@@ -33,7 +34,8 @@ import "./board.css";
 const FRONT = import.meta.env.VITE_FRONT === "board";
 const put = (w: Workspace, board: BoardData): Workspace =>
   withWords(withQuestions({ ...w, boards: w.boards?.some((b) => b.id === board.id) ? w.boards.map((b) => (b.id === board.id ? board : b)) : [...(w.boards ?? []), board] }, board), board);
-const withSamples = (w: Workspace) => sampleBoards(deviceId()).filter((b) => !w.boards?.some((x) => x.id === b.id && !x.gone)).reduce((next, b) => put({ ...next, boards: next.boards?.filter((x) => x.id !== b.id) }, b), w);
+/** Adds the samples that aren't there and brings back the ones that were removed. */
+const withSamples = (w: Workspace) => sampleBoards().reduce((next, b) => { const mine = next.boards?.find((x) => x.id === b.id); return !mine ? put(next, b) : mine.gone ? put(next, changeBoard(mine, { gone: undefined }, deviceId())) : next; }, w);
 
 export default function BoardPage() {
   const [said, setSaid] = useState("");
@@ -44,6 +46,7 @@ export default function BoardPage() {
   const [chosen, setChosen] = useState(() => new URLSearchParams(location.hash.slice(1).replace(/^board&?/, "")).get("id") || lastBoard());
   useEffect(() => { if (FRONT && w && !w.boards && !readOnly) update(withSamples); }, [!w, !w?.boards]);
   useEffect(() => { document.title = "Lumen board"; }, []);
+  const shared = useShared(w, update, put, readOnly || stopped);
   if (!w) return <div className="bd-loading" role="status">{status}</div>;
   if (activeTest(w) || w.sessions.some(lockedSetTest)) return <div className="bd-loading"><p>Finish your open test to return to your boards.</p><a href={location.pathname + "#page=home"} onClick={() => setTimeout(() => location.reload())}>Go to the test</a></div>;
   const boards = (w.boards ?? []).filter((b) => !b.gone), board = boards.find((b) => b.id === chosen) ?? boards[0];
@@ -56,7 +59,7 @@ export default function BoardPage() {
   if (!board) return <div className="bd-start">{notices}<h1>Start a board</h1><p>A board holds what you read, and everything you think about it, in one place.</p>
     <form className="bd-row" onSubmit={(e) => { e.preventDefault(); const t = new FormData(e.currentTarget).get("title")?.toString().trim(); if (t) add(t); }}><input name="title" aria-label="Name" placeholder="What are you studying?" autoFocus maxLength={200} /><button className="bd-small bd-go">Start</button></form>
     <button className="bd-link" onClick={() => update(withSamples)}>Look at the sample boards</button><LeaveLink persist={persist} /></div>;
-  return <>{notices}<ReactFlowProvider key={board.id}><Canvas w={w} board={board} update={update} open={open} add={add} said={said} say={setSaid} saveState={status} persist={persist} readOnly={readOnly} /></ReactFlowProvider></>;
+  return <>{notices}<ReactFlowProvider key={board.id}><Canvas w={w} board={board} update={update} open={open} add={add} said={said} say={setSaid} saveState={status} persist={persist} readOnly={readOnly} shared={shared} /></ReactFlowProvider></>;
 }
 function LeaveLink({ persist }: { persist: () => void }) {
   return <a className="bd-link" href={location.pathname + "#page=home"} data-tip="Practice, sets, courses and settings" onClick={() => { persist(); setTimeout(() => location.reload()); }}><Home size={14} aria-hidden /> Lumen</a>;
@@ -65,9 +68,9 @@ function LeaveLink({ persist }: { persist: () => void }) {
 const SIZE: Record<CardKind, { w: number; h: number }> = { reading: { w: 640, h: 500 }, note: { w: 260, h: 80 }, question: { w: 300, h: 150 }, word: { w: 190, h: 110 }, picture: { w: 480, h: 360 }, draft: { w: 560, h: 420 }, answer: { w: 320, h: 180 }, label: { w: 420, h: 60 } };
 const typingNow = () => !!(document.activeElement as HTMLElement | null)?.closest("input, textarea, select, [contenteditable]");
 type PanelName = "boards" | "reading" | "words" | "ai" | null;
-interface CanvasProps { w: Workspace; board: BoardData; update: (fn: (w: Workspace) => Workspace) => void; open: (id: string) => void; add: (title: string) => void; said: string; say: (text: string) => void; saveState: string; persist: () => void; readOnly: boolean }
+interface CanvasProps { w: Workspace; board: BoardData; update: (fn: (w: Workspace) => Workspace) => void; open: (id: string) => void; add: (title: string) => void; said: string; say: (text: string) => void; saveState: string; persist: () => void; readOnly: boolean; shared?: SharedState }
 
-function Canvas({ w, board, update, open, add, said, say, saveState, persist, readOnly }: CanvasProps) {
+function Canvas({ w, board, update, open, add, said, say, saveState, persist, readOnly, shared }: CanvasProps) {
   const flow = useReactFlow(), area = useRef<HTMLDivElement>(null), device = deviceId();
   const [points, setPoints] = useState<Point[]>([]), [waiting, setWaiting] = useState<Waiting[]>([]), [editing, setEditing] = useState<string | null>(null);
   const [round, setRound] = useState<Round | null>(null), [panel, setPanel] = useState<PanelName>(null), [hovered, setHovered] = useState<string | null>(null);
@@ -321,10 +324,8 @@ function Canvas({ w, board, update, open, add, said, say, saveState, persist, re
       return { ...prior, id: card.id, type: "card", position, width: card.place.w, data: { card }, zIndex: card.kind === "label" ? -1 : 0 };
     }), ...waiting.map((x): Node => { const prior = was.get(x.id); return prior?.data.waiting === x ? prior : { ...prior, id: x.id, type: "waiting", position: prior?.position ?? { x: x.place.x, y: x.place.y }, width: x.place.w, data: { waiting: x } }; })];
   }), [cards, waiting]);
-  // Pressing on a card's text points into it. Only its edge and its name pick the card itself up.
-  const onText = useRef(false);
   const onNodesChange = (changes: NodeChange[]) => {
-    setNodes((old) => applyNodeChanges(onText.current ? changes.filter((c) => c.type !== "select" || !c.selected) : changes, old));
+    setNodes((old) => applyNodeChanges(changes, old));
     const ends = changes.filter((c) => c.type === "dimensions" && c.resizing === false);
     if (ends.length) setTimeout(() => change("Resize", now.current.nodes.filter((n) => ends.some((c) => "id" in c && c.id === n.id)).map((n) => ({ id: n.id, set: { place: rounded({ ...n.position, w: n.measured?.width ?? 200, h: 0 }) } }))));
   };
@@ -459,7 +460,6 @@ function Canvas({ w, board, update, open, add, said, say, saveState, persist, re
 
   return <ActionsContext.Provider value={stable}><LiveContext.Provider value={live}>
     <div ref={area} className="bd-canvas" data-far={zoom < 0.45 || undefined} data-out={zoom < 0.7 || undefined} data-round={round ? "" : undefined} style={{ "--z": zoom } as CSSProperties}
-      onPointerDownCapture={(e) => { onText.current = !!(e.target as Element).closest("[data-card-text]"); }}
       onPointerUp={(e) => { if (e.button === 0 && !(e.target as Element).closest(".bd-composer, .bd-panel, .bd-bar")) { const more = e.metaKey || e.ctrlKey; setTimeout(() => takeSelection(more)); } }}
       onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); for (const f of [...e.dataTransfer.files].slice(0, 10)) void addFile(f); }}>
       <ReactFlow nodes={nodes} edges={[]} nodeTypes={nodeTypes as never} onNodesChange={onNodesChange} minZoom={0.08} maxZoom={2.5} onInit={begin}
@@ -501,7 +501,7 @@ function Canvas({ w, board, update, open, add, said, say, saveState, persist, re
         word={pointedWord && (() => actions.current.addWord(pointedWord, only))}
         note={(text) => { make("Keep a note", "note", { text }, points); clear(); }} />}
       <WordHover area={area} cards={cards} dictionary={dictionary} taken={taken} quiet={points.length > 0 || !!round || !!panel} onLooked={(word) => setLooked((all) => { if (all.some((x) => x.text === word.text)) return all; const next = [...all, word]; keepLookedUp(board.id, next); return next; })} />
-      {panel === "boards" && <BoardsPanel w={w} board={board} open={open} add={add} close={() => setPanel(null)} addSamples={sampleBoards(device).some((s) => !w.boards?.some((b) => b.id === s.id && !b.gone)) ? () => update(withSamples) : undefined}
+      {panel === "boards" && <BoardsPanel folder={shared && <SharedPart shared={shared} />} w={w} board={board} open={open} add={add} close={() => setPanel(null)} addSamples={sampleBoards().some((s) => !w.boards?.some((b) => b.id === s.id && !b.gone)) ? () => update(withSamples) : undefined}
         rename={(title) => change("Rename the board", (b) => changeBoard(b, { title }, device))} remove={() => commit((b) => changeBoard(b, { gone: true }, device))} restore={(id) => { update((lib) => { const b = lib.boards!.find((x) => x.id === id)!; return put(lib, changeBoard(b, { gone: undefined }, device)); }); open(id); }} />}
       {panel === "ai" && <AIPanel on={w.preferences.aiEnabled} turn={(on) => update((lib) => ({ ...lib, preferences: { ...lib.preferences, aiEnabled: on } }))} level={board.ai} setLevel={(ai) => change("Change what AI may do", (b) => changeBoard(b, { ai }, device))} found={helpers} looking={looking} look={look} close={() => setPanel(null)} />}
       {panel === "reading" && <ReadingPanel w={w} add={(text, title, source) => addReading(text, title, undefined, source)} file={chooseFile} close={() => setPanel(null)} />}

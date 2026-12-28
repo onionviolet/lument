@@ -22,3 +22,6 @@ export const pickedHelpers = () => read<Helper[]>("lumen.board.helpers", []);
 export const keepPicked = (h: Helper[]) => write("lumen.board.helpers", h);
 export const lookedUp = (board: string) => read<WordData[]>("lumen.board.looked." + board, []);
 export const keepLookedUp = (board: string, words: WordData[]) => write("lumen.board.looked." + board, words.slice(-200));
+/** The newest edit seen from each device, per board. Losing it only means a text may be kept twice. */
+export const seenOn = (board: string) => read<Record<string, string>>("lumen.board.seen." + board, {});
+export const keepSeen = (board: string, seen: Record<string, string>) => write("lumen.board.seen." + board, seen);

@@ -1,0 +1,6 @@
+{
+  "identifier": "local.lumen.learning.board",
+  "productName": "Lumen Board",
+  "app": { "windows": [{ "label": "main", "title": "Lumen Board", "width": 1440, "height": 920, "minWidth": 380, "minHeight": 540, "dragDropEnabled": false, "create": false }] },
+  "bundle": { "fileAssociations": [] }
+}

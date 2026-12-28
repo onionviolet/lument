@@ -48,6 +48,20 @@ if (isTauri()) {
       receipt: (id, receipt) => invoke<void>("request_receipt", { id, receipt }),
       onRequest: (callback) => subscribe("lumen:requests", callback),
     },
+    board: {
+      // Vision is part of macOS. Elsewhere the button stays away.
+      ...(/Mac/.test(navigator.userAgent) ? { readPicture: async (picture: Blob) => invoke("read_picture", await picture.arrayBuffer()) } : {}),
+      shared: {
+        get: () => invoke("shared_get"),
+        choose: () => invoke("shared_choose"),
+        clear: () => invoke("shared_clear"),
+        list: () => invoke("shared_list"),
+        read: (board, device) => invoke("shared_read", { board, device }),
+        write: (board, device, bytes) => invoke("shared_write", bytes, { headers: { "x-lumen-board": board, "x-lumen-device": device } }),
+        picture: (name) => invoke("shared_picture", { name }),
+        putPicture: (name, bytes) => invoke("shared_put_picture", bytes, { headers: { "x-lumen-picture": name } }),
+      },
+    },
     ready: async () => {
       await Promise.all([...subscriptions]);
       await invoke("desktop_ready");

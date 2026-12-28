@@ -25,7 +25,8 @@ function mandarin(device: string): Board {
   const quote = "八点二十，大明才到。", d = drawnOf(TRAIN), at = d.indexOf(quote), s = sentenceAt(d, at), sentence = d.slice(s.start, s.end);
   const reading: CardChange = { id: "train", kind: "reading", set: { place: { x: 0, y: 0, w: 640, h: 0 }, title: "八点的火车", text: TRAIN, by: "you" } };
   const withText = changeCards(board, [reading], device), source = sourceFor(blank(), withText, withText.cards[0], sentence);
-  const item = { ...hideWords(source, sentence, { start: sentence.indexOf("才"), end: sentence.indexOf("才") + 1 }), id: "sample-cai-jiu-q1" };
+  const item = { ...hideWords(source, sentence, { start: sentence.indexOf("才"), end: sentence.indexOf("才") + 1 }), id: "sample-cai-jiu-q1", key: ["sample-cai-jiu-k1"] };
+  item.options = item.options.map((o) => ({ ...o, id: item.key[0] }));
   return changeCards(withText, [
     { id: "note", kind: "note", set: { place: { x: 700, y: 95, w: 270, h: 0 }, by: "you", text: "六点 is early for Xiaowen, so 就. Is it about the clock, or about what they expected?", from: [words("train", TRAIN, "六点就起床了")] } },
     { id: "q1", kind: "question", set: { place: { x: 700, y: 350, w: 300, h: 0 }, by: "you", question: { item }, from: [words("train", TRAIN, "才到")] } },
@@ -84,4 +85,8 @@ By the third week the numbers at one spot had dropped to almost nothing. I thoug
     { id: "idea2", kind: "note", set: { place: { x: 244, y: 380, w: 220, h: 0 }, by: "you", text: "What did I think *before* I saw the bank? Say that first.", from: [words("draft", FIRST, "I thought we had made a mistake")] } },
   ], device);
 }
-export const sampleBoards = (device: string): Board[] => [mandarin(device), architecture(device), application(device)];
+// The samples carry one old time stamp, the same everywhere. A computer that adds them later then never counts as
+// having changed them, so it can't undo what was written on them elsewhere.
+const WHEN = 1700000000000, STAMP = `${WHEN}-0000-sample`;
+const old = (at: Record<string, string>) => Object.fromEntries(Object.keys(at).map((k) => [k, STAMP]));
+export const sampleBoards = (): Board[] => [mandarin, architecture, application].map((make) => make("sample")).map((b) => ({ ...b, made: WHEN, at: old(b.at), cards: b.cards.map((c) => ({ ...c, at: old(c.at) })) }));

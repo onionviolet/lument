@@ -4,8 +4,11 @@ use tauri::{Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_plugin_opener::OpenerExt;
+mod agents;
+mod ocr;
 mod reader;
 mod requests;
+mod shared;
 #[cfg(windows)]
 mod shutdown;
 
@@ -422,6 +425,7 @@ fn main() {
         .manage(Desktop::default())
         .manage(reader::Reader::default())
         .manage(requests::Requests::default())
+        .manage(agents::Helpers::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(
@@ -459,7 +463,19 @@ fn main() {
             reader::reader_open,
             reader::reader_read,
             requests::requests_take,
-            requests::request_receipt
+            requests::request_receipt,
+            agents::helpers_find,
+            agents::helper_ask,
+            agents::helper_stop,
+            ocr::read_picture,
+            shared::shared_get,
+            shared::shared_choose,
+            shared::shared_clear,
+            shared::shared_list,
+            shared::shared_read,
+            shared::shared_write,
+            shared::shared_picture,
+            shared::shared_put_picture
         ])
         .on_page_load(|app, payload| {
             if payload.event() == tauri::webview::PageLoadEvent::Started {

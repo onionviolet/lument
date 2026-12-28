@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { NodeResizeControl, type Node, type NodeProps } from "@xyflow/react";
 import { ArrowRight, Check, Copy, RotateCcw, ScanText, Square, Trash2, X } from "lucide-react";
 import { MediaImage, Rich, RichInline } from "../ui";
@@ -14,23 +14,27 @@ const isHan = (text: string) => { const n = text.match(/\p{Script=Han}/gu)?.leng
 const author = { you: "You", claude: "Claude", chatgpt: "ChatGPT", gemini: "Gemini" };
 const standingText: Record<Standing, string> = { new: "Not tried", missed: "Missed last time", due: "Time to try again", helped: "Right, just after help", right: "Right last time" };
 
+// A click in text points into it. Only a card's edge and its name pick up the card. Links still get their click.
+const inText = (e: MouseEvent) => { if (!(e.target as Element).closest("a")) e.stopPropagation(); };
 /** Text that can be pointed at. Drawn once per text, so coloured marks and selections in it stay put. */
 const PointText = memo(function PointText({ id, text }: { id: string; text: string }) {
-  return <div className="bd-text nodrag" data-card-text={id} data-han={isHan(text) || undefined}><Rich text={text} /></div>;
+  return <div className="bd-text nodrag" data-card-text={id} data-han={isHan(text) || undefined} onClick={inText}><Rich text={text} /></div>;
 });
 
 /** A box that grows with its text and hands it in shortly after typing stops, when it is left, and when it goes away. */
 function GrowingText({ value, save, placeholder, label, autoFocus, onDone, className }: { value: string; save: (text: string) => void; placeholder: string; label: string; autoFocus?: boolean; onDone?: () => void; className?: string }) {
   const [text, setText] = useState(value), box = useRef<HTMLTextAreaElement>(null), latest = useRef({ text, value, save });
   latest.current = { text, value, save };
-  const hand = () => { if (latest.current.text !== latest.current.value) latest.current.save(latest.current.text); };
+  // Only what was typed here is handed in, so a text that came from another computer meanwhile isn't written over.
+  const typed = useRef(false);
+  const hand = () => { if (!typed.current) return; typed.current = false; if (latest.current.text !== latest.current.value) latest.current.save(latest.current.text); };
   useEffect(() => { if (document.activeElement !== box.current) setText(value); }, [value]);
   useEffect(() => { const t = setTimeout(hand, 500); return () => clearTimeout(t); }, [text]);
   useEffect(() => () => hand(), []);
   useLayoutEffect(() => { const el = box.current; if (el) { el.style.height = "0"; el.style.height = el.scrollHeight + "px"; } }, [text]);
   useEffect(() => { if (autoFocus) { box.current?.focus({ preventScroll: true }); box.current?.setSelectionRange(value.length, value.length); } }, []);
   return <textarea ref={box} className={"nodrag " + (className ?? "")} value={text} placeholder={placeholder} aria-label={label} rows={1}
-    onChange={(e) => setText(e.target.value)} onBlur={() => { hand(); onDone?.(); }}
+    onChange={(e) => { typed.current = true; setText(e.target.value); }} onBlur={() => { if (typed.current) hand(); else setText(latest.current.value); onDone?.(); }}
     onKeyDown={(e) => { if (e.key === "Escape" || (e.key === "Enter" && (e.metaKey || e.ctrlKey))) { e.stopPropagation(); e.currentTarget.blur(); } }} />;
 }
 
@@ -107,11 +111,14 @@ export const countOf = (text: string, unit: "words" | "characters") => unit === 
 function DraftText({ card }: { card: Card }) {
   const { change } = useActions(), el = useRef<HTMLDivElement>(null), timer = useRef<ReturnType<typeof setTimeout>>(undefined), latest = useRef(card);
   latest.current = card;
-  const hand = () => { clearTimeout(timer.current); const text = el.current?.innerText.replace(/\n$/, "") ?? ""; if (el.current && text !== (latest.current.text ?? "")) change("Write", [{ id: card.id, set: { text } }], "write:" + card.id); };
-  useLayoutEffect(() => { if (el.current && el.current.innerText.replace(/\n$/, "") !== (card.text ?? "") && document.activeElement !== el.current) el.current.textContent = card.text ?? ""; }, [card.text]);
+  // Only what was typed here is saved. A version that came from another computer meanwhile is shown, not written over.
+  const typed = useRef(false), shown = () => el.current?.innerText.replace(/\n$/, "") ?? "";
+  const show = () => { if (el.current && !typed.current && shown() !== (latest.current.text ?? "")) el.current.textContent = latest.current.text ?? ""; };
+  const hand = () => { clearTimeout(timer.current); if (!el.current || !typed.current) return; typed.current = false; const text = shown(); if (text !== (latest.current.text ?? "")) change("Write", [{ id: card.id, set: { text } }], "write:" + card.id); };
+  useLayoutEffect(() => { if (document.activeElement !== el.current) show(); }, [card.text]);
   useEffect(() => () => hand(), []);
-  return <div ref={el} className="bd-draft-text bd-text nodrag" data-card-text={card.id} data-empty={!card.text || undefined} contentEditable="plaintext-only" suppressContentEditableWarning role="textbox" aria-multiline aria-label="Your draft" spellCheck
-    data-placeholder="Write here" onInput={() => { el.current!.toggleAttribute("data-empty", !el.current!.innerText.trim()); clearTimeout(timer.current); timer.current = setTimeout(hand, 500); }} onBlur={hand}
+  return <div ref={el} className="bd-draft-text bd-text nodrag" data-card-text={card.id} data-empty={!card.text || undefined} contentEditable="plaintext-only" suppressContentEditableWarning onClick={inText} role="textbox" aria-multiline aria-label="Your draft" spellCheck
+    data-placeholder="Write here" onInput={() => { typed.current = true; el.current!.toggleAttribute("data-empty", !el.current!.innerText.trim()); clearTimeout(timer.current); timer.current = setTimeout(hand, 500); }} onBlur={() => { hand(); show(); }}
     onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); e.currentTarget.blur(); } }} />;
 }
 function DraftBody({ card }: { card: Card }) {
@@ -153,7 +160,7 @@ function Title({ card }: { card: Card }) {
 export const CardView = memo(function CardView({ data: { card }, selected, dragging }: NodeProps<CardNode>) {
   const actions = useActions(), by = card.by ?? "you", kind = card.kind;
   const canKeep = kind !== "question" || !!card.question?.tried;
-  return <div className="bd-card" data-kind={kind} data-by={by} data-proposed={card.proposed || undefined} data-selected={selected || undefined} data-dragging={dragging || undefined}>
+  return <div className="bd-card" data-kind={kind} data-by={by} data-proposed={card.proposed || undefined} data-picked={selected || undefined} data-dragging={dragging || undefined}>
     {titled.has(kind) && <Title card={card} />}
     {by !== "you" && <p className="bd-by">{author[by]}{card.ask && kind === "answer" ? ` · ${(VERBS as Record<string, { label: string }>)[card.ask.kind]?.label ?? ""}` : kind === "question" ? " · question" : ""}</p>}
     {kind === "reading" && <PointText id={card.id} text={card.text ?? ""} />}

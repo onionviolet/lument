@@ -33,6 +33,8 @@ interface Window {
     board?: {
       /** Finds the words in a picture on this device. */
       readPicture?: (picture: Blob) => Promise<NonNullable<import("./board/model").PictureData["lines"]>>;
+      /** Boards kept in step through a folder the learner chose. */
+      shared?: import("./board/sync").SharedFolder;
     };
     ready: () => Promise<void>;
     info: () => Promise<{ globalCapture: boolean; shortcutAvailable: boolean }>;
