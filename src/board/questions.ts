@@ -2,7 +2,7 @@
 // The kept questions on a board are an ordinary question collection, so they also show up in Lumen's own practice.
 import { answerRun, blankFor, checkPractice, newItem, questionReview, recordSourceReview, startRun, saveCollection, type ChoiceItem, type QuestionSource } from "../assessment";
 import type { Source, SourceRevision, Workspace } from "../model";
-import { findLoosely } from "./anchor";
+import { findLoosely, sentenceAt } from "./anchor";
 import { cardsOf, same, type Board, type Card } from "./model";
 
 export const collectionOf = (boardId: string) => "board:" + boardId;
@@ -21,6 +21,14 @@ export function rawExcerpt(raw: string, quote: string): string | undefined {
   const at = findLoosely(raw, quote);
   if (at) return raw.slice(at.start, at.end);
   return raw.split(/\n\s*\n/).map((p) => p.trim()).find((p) => p && findLoosely(plain(p), quote));
+}
+
+export interface Hideable { sentence: string; excerpt: string; at: { start: number; end: number } }
+/** The sentence around some words, when those words can be hidden in it: inside one sentence, and not most of it. */
+export function hideable(text: string, at: { start: number; end: number }, saved: string): Hideable | undefined {
+  const s = sentenceAt(text, at.start), sentence = text.slice(s.start, s.end), excerpt = rawExcerpt(saved, sentence);
+  if (!excerpt || at.end > s.end || (at.end - at.start) / (s.end - s.start) > 0.6) return undefined;
+  return { sentence, excerpt, at: { start: at.start - s.start, end: at.end - s.start } };
 }
 
 const titleOf = (board: Board, card: Card) => card.title || `${card.kind === "note" ? "Note" : "Text"} on ${board.title}`;
@@ -82,6 +90,15 @@ export function askedItem(source: QuestionSource, q: AskedQuestion): ChoiceItem 
 /** The learner checked the key against the sentence. */
 export const checkedByLearner = (item: ChoiceItem): ChoiceItem =>
   recordSourceReview(item, "learner", new Date().toISOString().slice(0, 10), "Tried on the board, then checked beside the quoted sentence");
+
+/** Words hidden while reading in the library. They are an ordinary question collection, one for each reading. */
+export const hiddenIn = (sourceId: string) => "reading:" + sourceId;
+export function hideInReading(w: Workspace, source: Source, revision: string, { sentence, excerpt, at }: Hideable, page?: number): Workspace {
+  const id = hiddenIn(source.id), old = w.questionCollections?.find((c) => c.id === id);
+  const item = hideWords({ id: source.id, revision, title: source.title, excerpt, ...(page ? { page } : {}) }, sentence, at);
+  if (old?.items.some((q) => q.prompt === item.prompt && q.source.excerpt === excerpt)) throw new Error("Those words are hidden already.");
+  return saveCollection(w, { id, title: source.title, items: [...(old?.items ?? []), item], updated: Date.now() });
+}
 
 // ---- Answering ----
 /** Records an answer the way every other question in Lumen is recorded. */

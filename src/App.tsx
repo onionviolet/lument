@@ -4,6 +4,9 @@
 // The big page bodies (home, sources, courses, quiz, ai, stats) are in
 // AppPages.tsx and receive what they use as props. Read the state, then
 // `go()`, then `renderPage()`.
+import { deviceId, keepPageView, keepView } from "./board/device";
+import { sendReading } from "./board/send";
+import { standing } from "./board/questions";
 import { holdsQuit } from "./slow-jobs";
 import { setReadingDone, type OpenSource } from "./reading-intake";
 import { readQuizHubSetup, writeQuizHubSetup } from "./quiz-hub-setup";
@@ -700,6 +703,31 @@ export default function App() {
     go("board");
     setBoardId(id === "new" ? undefined : id);
     if (id === "new") setNaming((n) => n + 1);
+  }
+  function sendToBoard(source: string, revision: string, to?: string) {
+    if (!w || !allowed()) return;
+    let went: ReturnType<typeof sendReading> | undefined, there = false;
+    const step = act((lib) => {
+      const from = lib.sources.find((s) => s.id === source), text = from?.revisions.find((r) => r.id === revision);
+      if (!from || !text) throw new Error("That reading was removed.");
+      went = sendReading(lib, from, text, to, deviceId(), innerWidth >= 900);
+      there = went.w === lib;
+      return went.w;
+    }, { undo: "separate" });
+    if (!went || (step === undefined && !there)) return;
+    if (went.printed) keepPageView(went.card, true);
+    const place = went.w.boards!.find((b) => b.id === went!.board)!.cards.find((c) => c.id === went!.card)!.place;
+    if (to) keepView(to, { x: 40 - place.x, y: 60 - place.y, zoom: 1 });
+    openBoard(went.board);
+  }
+  /** The questions made by hiding words in a reading: the ones to go over now, or all of them. */
+  function goOver(id: string) {
+    if (!w || !allowed()) return;
+    const saved = w.assessmentRuns?.find((run) => run.submitted === undefined && run.mode === "practice" && run.collectionId === id), c = w.questionCollections?.find((c) => c.id === id);
+    if (saved) return openQuizRun(saved.id);
+    if (!c) return;
+    const due = c.items.filter((q) => ["new", "missed", "due"].includes(standing(w, q))), next = startRun(w, c, "practice", due.length ? due : c.items);
+    if (mutate(next) !== false) openQuizRun(next.assessmentRuns!.at(-1)!.id);
   }
   function openSet(s: SetData) {
     if (!allowed()) return;
@@ -1578,7 +1606,7 @@ export default function App() {
               allowed={allowed} openQuizRun={openQuizRun} restorePosition={restorePosition}
               openCourseTab={openCourseTab} beginCapture={beginCapture} markReading={markReading}
               assist={assist} setQuestionSeed={setQuestionSeed} setCollectionId={setCollectionId}
-              go={go} notify={notify} ss={ss}
+              go={go} notify={notify} ss={ss} sendToBoard={sendToBoard} goOver={goOver}
             />
       );
     case "courses": {

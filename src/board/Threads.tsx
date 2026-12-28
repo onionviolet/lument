@@ -12,7 +12,7 @@ export const pagesOnScreen = (id: string) => document.querySelector<HTMLElement>
 export function rangeOf(from: Point | From): Range | undefined {
   const pages = from.quote ? pagesOnScreen(from.card) : null, el = pages ?? (from.quote ? textOnScreen(from.card) : null);
   if (!el) return undefined;
-  const d = drawn(el), at = (pages ? findLike : findQuote)(d.text, { quote: from.quote!, before: from.before, after: from.after });
+  const d = drawn(el), q = { quote: from.quote!, before: from.before, after: from.after }, at = (pages ? undefined : findQuote(d.text, q)) ?? findLike(d.text, q);
   return at && rangeAt(d, at.start, at.end);
 }
 /** Words picked on a printed page, as the card's own text has them, so they are found again in either view. */

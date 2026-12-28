@@ -12,9 +12,9 @@
 .bd-canvas .react-flow__attribution a { color: var(--muted); }
 
 /* Cards */
-.bd-card { position: relative; width: 100%; background: var(--surface); border: 1px solid color-mix(in srgb, var(--line) 80%, transparent); border-radius: var(--r-m); box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 9%, transparent), 0 6px 18px color-mix(in srgb, var(--text) 5%, transparent); }
+.bd-card { position: relative; width: 100%; background: var(--surface); border: 1px solid color-mix(in srgb, var(--line) 80%, transparent); border-radius: var(--r-m); box-shadow: 0 1px 2px rgb(0 0 0 / 9%), 0 6px 18px rgb(0 0 0 / 5%); }
 .bd-card[data-picked] { border-color: var(--hl-line); box-shadow: 0 0 0 calc(1px / var(--z)) var(--hl-line); }
-.bd-card[data-dragging] { box-shadow: 0 10px 30px color-mix(in srgb, var(--text) 18%, transparent); }
+.bd-card[data-dragging] { box-shadow: 0 10px 30px rgb(0 0 0 / 18%); }
 .bd-canvas .react-flow__node { container-type: inline-size; }
 .bd-card[data-kind="reading"] { border-radius: var(--r-s); }
 .bd-words > .bd-text { max-width: 760px; margin-inline: auto; padding: 44px 52px 48px; }
@@ -202,10 +202,10 @@
 .bd-canvas .bd-round > button.bd-icon { padding: 7px; }
 /* While going over questions, the rest of the board steps back. */
 [data-round] .bd-card:not([data-kind="reading"]):not(:has([data-asked])) { opacity: 0.32; }
-[data-round] .bd-card:has([data-asked]) { box-shadow: 0 0 0 2px var(--accent), 0 12px 34px color-mix(in srgb, var(--text) 16%, transparent); }
+[data-round] .bd-card:has([data-asked]) { box-shadow: 0 0 0 2px var(--accent), 0 12px 34px rgb(0 0 0 / 16%); }
 
 /* Beside what you pointed at */
-.bd-composer { position: fixed; z-index: 30; width: 400px; max-width: calc(100vw - 24px); display: grid; gap: 8px; padding: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-l); box-shadow: 0 12px 36px color-mix(in srgb, var(--text) 20%, transparent); }
+.bd-composer { position: fixed; z-index: 30; width: 400px; max-width: calc(100vw - 24px); display: grid; gap: 8px; padding: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-l); box-shadow: 0 12px 36px rgb(0 0 0 / 20%); }
 .bd-chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .bd-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 3px 2px 9px; border-radius: 20px; background: color-mix(in srgb, var(--accent) 14%, var(--surface)); font-size: 13px; }
 .bd-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -233,7 +233,7 @@
 @media (hover: hover) { .bd-hover-card button:hover { background: color-mix(in srgb, currentColor 18%, transparent); } }
 
 /* Panels */
-.bd-panel { position: absolute; z-index: 25; width: 360px; max-width: calc(100% - 24px); max-height: calc(100% - 90px); overflow: auto; display: grid; gap: 10px; padding: 14px 16px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-l); box-shadow: 0 14px 44px color-mix(in srgb, var(--text) 18%, transparent); }
+.bd-panel { position: absolute; z-index: 25; width: 360px; max-width: calc(100% - 24px); max-height: calc(100% - 90px); overflow: auto; display: grid; gap: 10px; padding: 14px 16px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-l); box-shadow: 0 14px 44px rgb(0 0 0 / 18%); }
 .bd-panel[data-side="bottom"] { bottom: 72px; left: 50%; transform: translateX(-50%); }
 .bd-panel[data-side="top"] { top: 10px; right: 12px; }
 .bd-panel[data-side="right"] { top: 10px; right: 12px; }

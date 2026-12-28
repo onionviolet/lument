@@ -37,7 +37,7 @@ describe("note-first library", () => {
         notify={() => {}}
         createCards={() => {}}
         createQuestions={() => {}}
-        assist={() => {}}
+        assist={() => {}} sendToBoard={() => {}} goOver={() => {}}
       />,
     );
     expect(html).toContain("Standalone counting note");

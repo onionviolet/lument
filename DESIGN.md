@@ -102,7 +102,7 @@ Small text is for controls. A reading has its own size.
 - A page is one column in the middle of the work area, 880 px for Today and wider for lists. Space in steps of 4.
 - Today is in this order: what's next, boards, pick for yourself. The first row of what's next is the way to start. With nothing due it suggests a reading and a set.
 - Every study session ends with a way on: practice what you missed, go back to the set, go back to Today.
-- Notes beside a reading are a panel of the frame, not a card on the page.
+- Notes beside a reading are a panel of the frame, not a card on the page. Picked words get a box right under them, as on a board: typing writes a note, and the other choices are buttons. A note or highlight is yellow on the words.
 - Boards fill the whole work area. Their tools float at the bottom, and undo, AI and options sit in the path line. With less room the tools lose their words, then the zoom goes.
 - A PDF on a board opens as its printed page, 820 px wide, with "Page" and "Text" beside its name. The page is white in both looks, so marks on it have their own colors (`--paper-*`). On a phone it opens as text.
 

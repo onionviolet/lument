@@ -143,6 +143,8 @@ export function validate(
     optString(n.sourceRevision) &&
     validSourcePage(n.sourcePage) &&
     optString(n.excerpt) &&
+    optString(n.before) &&
+    optString(n.after) &&
     optString(n.artifactId);
   if (
     w.trash !== undefined &&

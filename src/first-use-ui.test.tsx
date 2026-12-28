@@ -17,14 +17,14 @@ describe("fresh learner entry paths", () => {
   });
   it("opens existing sources when there are no notes, without hiding their contents behind an empty note screen", () => {
     const html = renderToStaticMarkup(<Sources w={demo()} act={noop} open={noop} notify={noop}
-      createCards={noop} createQuestions={noop} assist={noop} />);
+      createCards={noop} createQuestions={noop} assist={noop} sendToBoard={() => undefined} goOver={() => undefined} />);
     expect(html).toContain("Derivatives, from first principles");
     expect(html).not.toContain("Start with a note");
   });
   it("keeps reading visible and source revision maintenance collapsed", () => {
     const w = demo();
     const html = renderToStaticMarkup(<Sources w={w} selected={w.sources[0].id} act={noop} open={noop} notify={noop}
-      createCards={noop} createQuestions={noop} assist={noop} />);
+      createCards={noop} createQuestions={noop} assist={noop} sendToBoard={() => undefined} goOver={() => undefined} />);
     expect(html).toContain("Rate of change");
     expect(html).toMatch(/<details class="panel source-meta"><summary>Source details and revisions/);
     expect(html).not.toContain("Chinese reading aid");
@@ -35,7 +35,7 @@ describe("fresh learner entry paths", () => {
     const old = { ...source.revisions[0], id: "old-revision" };
     source.revisions.unshift(old);
     const html = renderToStaticMarkup(<Sources w={w} selected={source.id} initialRevision={old.id} act={noop} open={noop} notify={noop}
-      createCards={noop} createQuestions={noop} assist={noop} />);
+      createCards={noop} createQuestions={noop} assist={noop} sendToBoard={() => undefined} goOver={() => undefined} />);
     expect(html.indexOf("Reading a preserved older revision")).toBeLessThan(html.indexOf('class="panel source-meta"'));
     expect(html).toContain("Read current revision");
   });

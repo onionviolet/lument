@@ -148,7 +148,6 @@ try {
   const entry = page
     .locator(".source-note-entry")
     .filter({ hasText: "Edited adapter-test explanation" });
-  await entry.locator("summary").click();
   await entry.getByRole("button", { name: "Open note", exact: true }).click();
   await expect(page.getByLabel("Your note")).toHaveValue(
     "Edited adapter-test explanation in learner wording.",

@@ -9,7 +9,7 @@ import { isRef, refHash } from "../media";
 import type { Workspace } from "../model";
 import { holdsQuit } from "../slow-jobs";
 import { helperBridge, HELPERS, nameOfHelper, readComments, readQuestions, request, VERBS, type Helper, type HelperBridge, type Pointed, type Verb } from "./agents";
-import { quoteAt, sentenceAt, findQuote } from "./anchor";
+import { quoteAt, findQuote } from "./anchor";
 import { addSource, sourceFrom } from "../library-actions";
 import { SCAN } from "../document-contract";
 import { readingOf } from "../pdf-text";
@@ -24,7 +24,7 @@ import { PenBar, PENS, PenSheet, roomOf, tie, type Pen, type Sheet } from "./Ink
 import { changeBoard, changeCards, newBoard, takeBackStep, withInk, type Board as BoardData, type Card, type CardChange, type CardKind, type From, type Place, type Step, type WordData } from "./model";
 import { AIPanel, BoardsPanel, ReadingPanel, WordsPanel } from "./Panels";
 import { around, beside, freePlace, pushDown, SIZE, type Side } from "./place";
-import { answer, askedItem, checkedByLearner, collectionOf, hideWords, rawExcerpt, round as dueCards, sourceFor, withQuestions } from "./questions";
+import { answer, askedItem, checkedByLearner, collectionOf, hideable, hideWords, rawExcerpt, round as dueCards, sourceFor, withQuestions } from "./questions";
 import { sampleBoards } from "./samples";
 import { SharedPart, useShared, type SharedState } from "./Shared";
 import { rangeOf, textOnScreen, Threads, wordsPicked, type Thread } from "./Threads";
@@ -432,9 +432,7 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
     if (!only?.quote || !onlyCard || !["reading", "answer", "note"].includes(onlyCard.kind) || onlyCard.proposed) return undefined;
     const text = drawnText(onlyCard.id), at = findQuote(text, { quote: only.quote, before: only.before, after: only.after });
     if (!at) return undefined;
-    const s = sentenceAt(text, at.start), sentence = text.slice(s.start, s.end), excerpt = rawExcerpt(onlyCard.text ?? "", sentence);
-    if (!excerpt || at.end > s.end || (at.end - at.start) / (s.end - s.start) > 0.6) return undefined;
-    return { sentence, excerpt, at: { start: at.start - s.start, end: at.end - s.start } };
+    return hideable(text, at, onlyCard.text ?? "");
   }, [only, onlyCard]);
   const pointedWord = useMemo(() => {
     if (!only?.quote || !onlyCard || !/^\p{Script=Han}{1,8}$/u.test(only.quote) || taken.has(only.quote)) return undefined;

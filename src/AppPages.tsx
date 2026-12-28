@@ -130,7 +130,9 @@ export type SourcesPageProps = {
   setQuestionSeed: Setter<QuestionSource | undefined>;
   setCollectionId: Setter<string>;
   go: (p: Page) => void;
-  notify: (message: string) => void;
+  notify: (message: string, undoes?: number) => void;
+  sendToBoard: ComponentProps<typeof Sources>["sendToBoard"];
+  goOver: ComponentProps<typeof Sources>["goOver"];
   ss: Setter<string>;
 };
 
@@ -291,6 +293,8 @@ export function SourcesPage(p: SourcesPageProps) {
         setCollectionId("");
         go("questions");
       }}
+      sendToBoard={p.sendToBoard}
+      goOver={p.goOver}
       selected={sourceId}
       act={act}
       open={openSource}

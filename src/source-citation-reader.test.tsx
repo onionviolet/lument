@@ -14,7 +14,7 @@ function fixture() {
   const render = (quote = citation) => renderToStaticMarkup(<Sources
     w={w} selected={source.id} initialRevision={quote.revision} initialPage={quote.page}
     quizCitation={quote} onReturnToQuiz={noop} act={noop} open={noop}
-    notify={noop} createCards={noop} createQuestions={noop} assist={noop} />);
+    notify={noop} createCards={noop} createQuestions={noop} assist={noop} sendToBoard={() => undefined} goOver={() => undefined} />);
   return { w, source, revision, citation, render };
 }
 

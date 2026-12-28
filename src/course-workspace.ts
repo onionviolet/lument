@@ -36,11 +36,12 @@ export function unlinkNoteFromCourse(note: Note, course: Course): Note {
   };
 }
 
+/** What was written, without the link that files a note in a course. */
+export const noteText = (note: Note) => note.body.replace(/\[Course: [^\]\n]*\]\(#course=[^\s)]*\)\s*/g, "").trim();
 export function noteSummary(note: Note, length = 150) {
   return (
     note.excerpt ||
-    note.body
-      .replace(/\[Course: [^\]\n]*\]\(#course=[^\s)]*\)/g, "")
+    noteText(note)
       .replace(/\{\{([^|{}]+)\|[^{}]*\}\}/g, "$1")
       .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
       .replace(/[#*`>]/g, "")

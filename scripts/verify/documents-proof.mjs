@@ -108,11 +108,11 @@ async function nav(label) {
     await page.getByRole("button", { name: /^Sources ·/ }).click();
 }
 async function openSourceNote(title) {
-  // Source notes are collapsed entries, some inside the "other pages or revisions" group.
+  // Source notes are entries, some inside the "other pages or revisions" group.
   const groups = page.locator(".source-other-notes > summary");
   for (let i = 0; i < (await groups.count()); i++) await groups.nth(i).click();
   const entry = page.locator(".source-note-entry").filter({ hasText: title });
-  await entry.locator("summary").click();
+  if (!(await entry.evaluate((el) => el.open))) await entry.locator("summary").click();
   await entry.getByRole("button", { name: "Open note", exact: true }).click();
 }
 async function upload(name, buffer, mimeType, revision = false) {
@@ -159,7 +159,7 @@ try {
   expect(source.revisions[0].extraction.pages).toHaveLength(3);
   expect(source.revisions[0].original).toBe(blobRef(pdfBytes));
   await expect(
-    page.getByText("No text found on pages 3.", { exact: false }),
+    page.getByText("No text on page 3:", { exact: false }),
   ).toBeVisible();
   await page.getByLabel("PDF page", { exact: true }).selectOption("2");
   await expect(page.locator(".source-reader")).toContainText("PageTwoSignal");
@@ -185,14 +185,13 @@ try {
       s.removeAllRanges();
       s.addRange(range);
     });
-  await page
-    .getByRole("button", {
-      name: "Annotate selected text",
-      exact: true,
-    })
-    .click();
+  // The note is kept beside the reading at once. Its name can be changed where it is opened.
+  const beside = page.getByRole("dialog", { name: "Write about these words" });
+  await beside.getByRole("textbox").fill("My explanation is preserved.");
+  await beside.getByRole("button", { name: /Keep note/ }).click();
+  await page.locator(".source-note-entry").getByRole("button", { name: "Open note", exact: true }).click();
   await page.getByLabel("Note title").fill("Page two note");
-  await page.getByLabel("Your note").fill("My explanation is preserved.");
+  await expect(page.getByLabel("Your note")).toHaveValue("My explanation is preserved.");
   // Note edits autosave; the save bar below confirms it.
   await saved();
   const note = (await data()).notes.at(-1);

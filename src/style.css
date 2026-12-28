@@ -2743,7 +2743,7 @@ kbd {
   padding: 0;
   border: 0;
   border-radius: 3px;
-  background: var(--soft);
+  background: color-mix(in srgb, var(--mark-bg) 62%, transparent);
   color: inherit;
   font: inherit;
   text-decoration: underline dotted var(--accent);
@@ -3347,6 +3347,8 @@ kbd {
 .source-notes-heading {
   margin-bottom: .7rem;
 }
+.source-hidden { display: flex; align-items: center; justify-content: space-between; margin: 0 0 .7rem; color: var(--muted); font-size: 13px; }
+.source-actions { margin-block: 14px; }
 #source-context-notes h3 {
   margin: 0 0 .35rem;
   font-size: .9rem;
@@ -3463,38 +3465,32 @@ kbd {
   margin: 2px 0 0;
 }
 
-.selection-toolbar {
+.passage-box {
   position: fixed;
   z-index: 30;
-  transform: translate(-50%, -100%);
-  display: inline-flex;
-  gap: 2px;
-  padding: 4px;
-  border-radius: var(--r-m);
-  background: #1f1f1f;
-  border: 0.5px solid #494949;
-  box-shadow: 0 6px 18px #0000003d;
+  display: grid;
+  gap: 8px;
+  width: 400px;
+  max-width: calc(100vw - 24px);
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-l);
+  background: var(--surface);
+  box-shadow: 0 12px 36px rgb(0 0 0 / 20%);
+  animation: passage-in var(--fast) var(--ease);
 }
-.selection-toolbar button {
-  border: 0;
-  background: transparent;
-  color: #fff;
-  padding: 7px 10px;
-  border-radius: var(--r-s);
-  font-size: 13px;
-  white-space: nowrap;
-}
-@media (hover: hover) {
-.selection-toolbar button:hover {
-  background: #ffffff1f;
-}
-}
-.selection-toolbar button.primary {
-  background: var(--accent);
-  font-weight: 600;
-}
+@keyframes passage-in { from { opacity: 0; } }
+.passage-box textarea { width: 100%; min-height: 0; padding: 8px 10px; resize: none; font-size: 15px; line-height: 1.5; }
+.passage-box > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.passage-box button { padding: 5px 10px; font-size: 13px; border-radius: var(--r-s); }
+.passage-box kbd { margin-left: 2px; padding: 0; border: 0; background: none; font: inherit; font-size: 11px; opacity: .6; }
+/* Words you are writing about, and words you marked. */
+::highlight(picked-words) { background-color: color-mix(in srgb, var(--accent) 28%, transparent); }
+::highlight(own-notes) { background-color: color-mix(in srgb, var(--mark-bg) 62%, transparent); }
+.pdf-original .textLayer span::highlight(picked-words) { background-color: var(--paper-point); color: transparent; }
+.pdf-original .textLayer span::highlight(own-notes) { background-color: var(--paper-mark); color: transparent; }
 @media print {
-  .selection-toolbar {
+  .passage-box {
     display: none;
   }
 }
@@ -3660,8 +3656,8 @@ kbd {
   --display: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --reading: ui-serif, "New York", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
   --hover: color-mix(in srgb, var(--accent) 9%, var(--surface));
-  --lift: 0 1px 2px color-mix(in srgb, var(--text) 8%, transparent),
-    0 6px 18px color-mix(in srgb, var(--text) 7%, transparent);
+  --lift: 0 1px 2px rgb(0 0 0 / 8%),
+    0 6px 18px rgb(0 0 0 / 7%);
 }
 h1,
 h2 {
@@ -3753,8 +3749,7 @@ summary {
 }
 /* Results arrive from below, where the Check button is. Rare enough to earn motion. */
 .quiz-result,
-.notice,
-.selection-toolbar {
+.notice {
   animation: rise var(--base) var(--ease);
 }
 @keyframes rise {
@@ -3865,6 +3860,10 @@ summary {
   padding: .5rem; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--surface);
   box-shadow: 0 8px 24px #0002;
 }
+.reader-boards { display: grid; min-width: 220px; max-height: 320px; overflow: auto; }
+.reader-boards button { justify-content: flex-start; gap: 8px; text-align: left; }
+.reader-boards button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reader-boards small { margin-left: auto; padding-left: 12px; color: var(--muted); font-size: 12px; font-weight: 450; }
 .pdf-original .pdf-scroll-tools { align-items: center; }
 
 /* Focus view for a saved source: only the reader bar, the page and optional notes. */

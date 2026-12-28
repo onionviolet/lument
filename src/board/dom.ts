@@ -6,14 +6,14 @@ const SKIP = ".katex-mathml, button, input, textarea, svg, [data-not-text]";
 const BLOCKS = new Set(["P", "DIV", "LI", "UL", "OL", "H1", "H2", "H3", "H4", "H5", "H6", "BLOCKQUOTE", "TR", "PRE", "TABLE", "HR", "SECTION"]);
 export interface Drawn { text: string; pieces: { node: Text; start: number }[] }
 
-export function drawn(root: Element): Drawn {
+export function drawn(root: Element, skip = SKIP): Drawn {
   let text = "";
   const pieces: Drawn["pieces"] = [];
   const line = () => { if (text && !text.endsWith("\n")) text += "\n"; };
   (function visit(el: Node) {
     for (const child of el.childNodes) {
       if (child.nodeType === Node.TEXT_NODE) { pieces.push({ node: child as Text, start: text.length }); text += (child as Text).data; continue; }
-      if (child.nodeType !== Node.ELEMENT_NODE || (child as Element).matches(SKIP)) continue;
+      if (child.nodeType !== Node.ELEMENT_NODE || (child as Element).matches(skip)) continue;
       const tag = (child as Element).tagName;
       if (tag === "BR") { line(); continue; }
       if (tag === "TD" || tag === "TH") { if (text && !/\s$/.test(text)) text += "\t"; visit(child); continue; }

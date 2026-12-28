@@ -8,6 +8,7 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { madePdfs } from "./pdf-made.mjs";
 
 const port = Number(process.env.LUMEN_PROOF_PORT || 5194), origin = `http://127.0.0.1:${port}`, OUT = process.env.LUMEN_PROOF_OUT || "work/proof-output/frame";
 if (port === 5173) throw new Error("Refusing to use the real-data origin port 5173.");
@@ -39,6 +40,19 @@ const go = (page, hash) => page.evaluate((h) => { location.hash = h; }, hash);
 
 /** The sample course that holds a reading and a set under one name. */
 const samples = (page) => page.evaluate(async () => { const { load } = await import("/src/db.ts"), w = await load(), t = "Claims, evidence and interpretation", by = (all) => all.find((x) => x.title === t); return { title: t, c: by(w.courses).id, s: by(w.sources).id, set: by(w.sets).id }; });
+const library = async (page) => (await saved(page), page.evaluate(async () => { const { load } = await import("/src/db.ts"), w = await load(); return { notes: w.notes, boards: w.boards ?? [], hidden: (w.questionCollections ?? []).filter((c) => c.id.startsWith("reading:")).flatMap((c) => c.items), sources: w.sources.map((s) => ({ id: s.id, title: s.title })) }; }));
+/** Picks words the way a person does: press, drag, let go. */
+async function drag(page, inside, words) {
+  await expect(page.locator(inside)).toBeVisible();
+  const at = await page.evaluate(([inside, words]) => {
+    const walk = document.createTreeWalker(document.querySelector(inside), NodeFilter.SHOW_TEXT); let n;
+    while ((n = walk.nextNode())) { const i = n.data.indexOf(words); if (i < 0) continue; n.parentElement.scrollIntoView({ block: "center" }); const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + words.length); const all = [...r.getClientRects()], a = all[0], b = all.at(-1); return [a.left + 1, a.top + a.height / 2, b.right - 1, b.top + b.height / 2]; }
+  }, [inside, words]);
+  if (!at) throw new Error(`“${words}” is not on the page`);
+  await page.mouse.move(at[0], at[1]); await page.mouse.down(); await page.mouse.move(at[2], at[3], { steps: 6 }); await expect(box(page)).toHaveCount(0).catch(async (e) => { await page.screenshot({ path: `${OUT}/drag.png` }); throw e; }); await page.mouse.up(); await expect(box(page)).toBeVisible();
+}
+const box = (page) => page.getByRole("dialog", { name: "Write about these words" });
+const marked = (page, name) => page.evaluate((name) => [...(CSS.highlights.get(name) ?? [])].map((r) => r.toString()), name);
 /** Opens a set from Today and starts its Learn session. */
 async function learn(page) {
   await page.getByRole("button", { name: /^Practice / }).first().click(); await page.getByRole("button", { name: "Set up Learn" }).click(); await page.getByRole("button", { name: "Start learn" }).click();
@@ -179,6 +193,50 @@ const parts = {
     const phone = await open(390, 844); await expect(one(phone.page)).toHaveCount(0); await phone.page.getByRole("button", { name: "Toggle navigation" }).click(); await phone.page.waitForTimeout(350);
     await expect(one(phone.page)).toHaveCount(1); await phone.page.screenshot({ path: `${OUT}/switch-phone.png` }); const box = await one(phone.page).boundingBox(); expect(box.height).toBeGreaterThanOrEqual(40); const lefts = await phone.page.evaluate(() => [document.querySelector(".rail .look-switch > i"), [...document.querySelectorAll(".rail nav button svg")].at(-1)].map((x) => Math.round(x.getBoundingClientRect().left))); expect(Math.abs(lefts[0] - lefts[1])).toBeLessThanOrEqual(1);
     await one(phone.page).click(); expect((await now(phone.page))[0]).toBe("light"); await phone.done();
+  },
+  async marks() {
+    // Words on a reading are marked the way a board does it, and the reading opens on a board with what was written.
+    const { page, done } = await open(), it = await samples(page); await go(page, "#page=sources&source=" + it.s); await expect(page.locator(".source-reader")).toBeVisible();
+    await drag(page, ".source-reader", "strangers to meet"); expect(await page.getByRole("button", { name: "Annotate selected text" }).count()).toBe(0);
+    await page.keyboard.type("Is this about planners, or about cities?"); expect(await marked(page, "picked-words")).toEqual(["strangers to meet"]); await page.screenshot({ path: `${OUT}/marks-note.png` }); await page.keyboard.press("Enter"); await expect(box(page)).toHaveCount(0);
+    await expect(page.locator("#source-context-notes")).toContainText("Is this about planners, or about cities?"); await expect(page.locator(".reading-mark > button")).toHaveText("strangers to meet");
+    // “square” is there three times. The one that was picked is the one that is marked.
+    const nth = await page.evaluate(() => { const p = [...document.querySelectorAll(".source-reader p")].find((p) => p.textContent.includes("quiet square")); const n = document.createTreeWalker(p, 4).nextNode(), i = n.data.indexOf("square"), r = document.createRange(), s = getSelection(); r.setStart(n, i); r.setEnd(n, i + 6); s.removeAllRanges(); s.addRange(r); return p.textContent; });
+    await expect(box(page)).toBeVisible(); await box(page).getByRole("button", { name: "Highlight" }).click(); await expect.poll(() => marked(page, "own-notes")).toEqual(["square"]);
+    expect(await page.evaluate(() => [...CSS.highlights.get("own-notes")][0].startContainer.parentElement.closest("p").textContent)).toBe(nth);
+    await expect(page.locator(".tree-item", { hasText: "square" })).toHaveCount(0); await expect(page.locator(".tree-item", { hasText: "strangers to meet" })).toHaveCount(1); await expect(page.locator('.tree-item[aria-current="page"]')).toHaveCount(1);
+    await drag(page, ".source-reader", "daily life and jobs"); await box(page).getByRole("button", { name: "Hide it" }).click(); await expect(page.getByText("1 hidden phrase")).toBeVisible();
+    let w = await library(page); expect(w.hidden[0].prompt).toContain("Shops bring ____."); expect(w.hidden[0].source.excerpt).toBe("Shops bring daily life and jobs."); expect(w.notes.length).toBe(2);
+    // Escape gives up without a trace, and words already typed survive a click elsewhere.
+    await drag(page, ".source-reader", "civic life"); await page.keyboard.type("half a thou"); await page.mouse.click(600, 95); await expect(box(page).locator("textarea")).toHaveValue("half a thou"); await box(page).locator("textarea").focus(); await page.keyboard.press("Escape"); await page.keyboard.press("Escape"); await expect(box(page)).toHaveCount(0);
+    await page.getByRole("button", { name: "Go over" }).click(); await expect(page.locator("main")).toContainText("Shops bring"); await page.goBack(); await expect(here(page)).toContainText(it.title);
+    await page.getByRole("button", { name: "Open on a board" }).click(); await expect(page.locator(".react-flow__node")).toHaveCount(2); await expect.poll(() => marked(page, "bd-you")).toEqual(["strangers to meet"]); await page.screenshot({ path: `${OUT}/marks-board.png` });
+    // Asking again goes to the same board and adds nothing.
+    await tabs(page).nth(1).click(); await page.locator(".reader-more > summary", { hasText: "Open on a board" }).click(); await page.screenshot({ path: `${OUT}/marks-boards.png` }); await page.locator(".reader-boards button", { hasText: "It's on this one" }).click(); await expect(page.locator(".react-flow__node")).toHaveCount(2);
+    w = await library(page); expect(w.boards.filter((b) => !b.gone).length).toBe(1);
+    await page.reload(); await saved(page); await tabs(page).nth(1).click(); await expect.poll(() => marked(page, "own-notes")).toEqual(["square"]); await page.getByRole("button", { name: "Remove", exact: true }).click(); await expect.poll(() => marked(page, "own-notes")).toEqual([]);
+    const found = await new AxeBuilder({ page }).include("main").analyze(); expect(found.violations.map((v) => v.id + " " + v.nodes[0].html.slice(0, 200))).toEqual([]);
+    await done();
+  },
+  async marksPdf() {
+    const { columns } = await madePdfs(), { page, done } = await open(), layer = '.page[data-page-number="1"] .textLayer';
+    await go(page, "#page=sources"); await page.getByRole("button", { name: "Add source", exact: true }).click(); await page.locator(".modal input[type=file]").first().setInputFiles({ name: "Ledgers.pdf", mimeType: "application/pdf", buffer: Buffer.from(columns) }); await page.getByRole("button", { name: "Preserve document source" }).click();
+    await page.getByRole("button", { name: "Original page", exact: true }).click(); await expect(page.locator(layer)).toContainText("The harbor board");
+    await drag(page, layer, "nobody asked why the totals disagreed"); await page.keyboard.type("Somebody did."); await page.screenshot({ path: `${OUT}/marks-page.png` }); await page.keyboard.press("Enter"); await expect.poll(() => marked(page, "own-notes")).toEqual(["nobody asked why the totals disagreed"]);
+    await drag(page, layer, "the empty shed"); await box(page).getByRole("button", { name: "Hide it" }).click();
+    let w = await library(page); expect(w.notes[0].sourcePage).toBe(1); expect(w.hidden[0].source.page).toBe(1); expect(w.hidden[0].source.excerpt).toMatch(/^The clerk who .*had seen the empty shed\.$/); await page.screenshot({ path: `${OUT}/marks-page-kept.png` });
+    // The same note is on the text, and on a board it sits on the printed page.
+    await page.getByRole("button", { name: "Reading text", exact: true }).click(); await expect(page.locator(".reading-mark > button")).toHaveText("nobody asked why the totals disagreed");
+    await page.getByRole("button", { name: "Open on a board" }).click(); await expect(page.locator("[data-card-pages]")).toBeVisible(); await expect.poll(() => marked(page, "bd-you")).toEqual(["nobody asked why the totals disagreed"]); await page.waitForTimeout(500); await page.screenshot({ path: `${OUT}/marks-page-board.png` }); await done();
+  },
+  async marksPhone() {
+    const { page, done } = await open(390, 844), it = await samples(page); await go(page, "#page=sources&source=" + it.s); await expect(page.locator(".source-reader")).toBeVisible();
+    await drag(page, ".source-reader", "strangers"); const at = await box(page).boundingBox(); expect(at.x).toBeGreaterThanOrEqual(0); expect(at.x + at.width).toBeLessThanOrEqual(390); await page.screenshot({ path: `${OUT}/marks-phone.png` });
+    await box(page).locator("textarea").fill("Who counts?"); await box(page).getByRole("button", { name: /Keep note/ }).click(); expect((await library(page)).notes[0].body).toContain("Who counts?");
+    // With the Chinese reading aid on, every word is a button with a card of its own, and the words are still words.
+    const cn = (await library(page)).sources.find((s) => s.title === "Everyday Chinese"); await go(page, "#page=sources&source=" + cn.id); await expect(here(page)).toContainText("Everyday Chinese"); const aid = page.getByRole("button", { name: "Chinese reading aid" }); if (await aid.count()) await aid.click(); await page.waitForTimeout(600);
+    const words = await page.evaluate(() => { const [a, b] = document.querySelectorAll(".source-reader .chinese-word"), r = document.createRange(), s = getSelection(); r.setStart(a.firstChild, 0); r.setEnd(b.firstChild, b.firstChild.length); s.removeAllRanges(); s.addRange(r); return r.toString().replace(/\s/g, ""); });
+    await box(page).getByRole("button", { name: "Highlight" }).click(); await expect.poll(async () => (await library(page)).notes.at(-1).excerpt.replace(/\s/g, "")).toBe(words); await expect.poll(async () => (await marked(page, "own-notes")).length).toBe(1); await done();
   },
   async locked() {
     // During a test nothing else opens, and the tabs come back when it ends.

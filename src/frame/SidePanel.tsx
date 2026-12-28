@@ -4,7 +4,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { FolderClosed, Plus } from "lucide-react";
 import type { Course, Folder, Workspace } from "../model";
 import type { Navigation } from "../course-workspace";
-import { alphabeticalCourses, courseResources } from "../course-workspace";
+import { alphabeticalCourses, courseResources, noteText } from "../course-workspace";
 import type { CourseIndex } from "../course-index";
 import type { CourseTab } from "../course-tabs";
 import { boardsInOrder } from "../board/Tiles";
@@ -39,20 +39,24 @@ export function SidePanel({ w, index, here, section, courseId, pins, enabled, me
   }, [w.courses, w.sets, w.sources, w.notes, w.questionCollections, w.guides, w.artifacts, course, loose, index]);
   const hasLoose = w.sets.some((s) => !s.archived && !index.ofSet.has(s.id)) || w.sources.some((s) => !index.ofSource.has(s.id));
   const inside = (id: string) => (course ? { courseId: course.id } : {}), guide = course && w.guides?.find((g) => g.courseId === course.id);
+  // A bare highlight is only in its reading.
+  const written = things?.notes.filter((n) => !n.excerpt || noteText(n)) ?? [];
   const groups: Group[] = things ? [
     ...(guide ? [{ name: "Guide", section: "Guide" as const, items: [] }] : []),
     { name: "Readings", section: "Readings", page: () => openLoose("sources"), count: things.sources.length, items: things.sources.map((s) => ({ title: s.title, at: { page: "sources", sourceId: s.id, ...inside(s.id) }, open: () => open({ page: "sources", sourceId: s.id, ...inside(s.id) }) })) },
-    ...(things.notes.length ? [{ name: "Notes", section: "Readings" as const, page: () => openLoose("sources"), count: things.notes.length, items: [...things.notes].sort((a, b) => b.updated - a.updated).map((n) => ({ title: n.title, at: { page: "sources", noteId: n.id, sourceId: n.sourceId }, drag: n.id, open: () => open({ page: "sources", noteId: n.id, sourceId: n.sourceId, sourceRevision: n.sourceRevision, sourcePage: n.sourcePage, ...inside(n.id) }) })) }] : []),
+    ...(written.length ? [{ name: "Notes", section: "Readings" as const, page: () => openLoose("sources"), count: written.length, items: written.sort((a, b) => b.updated - a.updated).map((n) => ({ title: n.title, at: { page: "sources", noteId: n.id, sourceId: n.sourceId }, drag: n.id, open: () => open({ page: "sources", noteId: n.id, sourceId: n.sourceId, sourceRevision: n.sourceRevision, sourcePage: n.sourcePage, ...inside(n.id) }) })) }] : []),
     { name: "Cards", section: "Cards", page: () => openLoose("sets"), count: things.sets.length, items: things.sets.map((s) => ({ title: s.title, at: { page: "set", selected: s.id }, open: () => open({ page: "set", selected: s.id, ...inside(s.id) }) })) },
     { name: "Questions", section: "Quizzes", page: () => openLoose("quiz"), count: things.collections.reduce((n, c) => n + c.items.length, 0), items: runs.filter((r) => things.collections.some((c) => c.id === r.collectionId)).map((r) => ({ title: r.title, at: { page: "quiz", quizRunId: r.id }, open: () => open({ page: "quiz", quizRunId: r.id }) })) },
     ...(course ? [{ name: "Boards", items: boards.filter((b) => courseOf(w, index, { page: "board", boardId: b.id })?.id === course.id).map(boardItem) }].filter((g) => g.items.length) : []),
   ] : [];
+  // A note on a reading shares its tab, and only the reading is the open one then.
+  const isOpen = ({ at }: Item) => tabKey(at) === key && (!at.noteId || at.noteId === here.noteId);
   const line = (item: Item) => {
-    const Icon = kindIcon[kindOf(item.at)], now = tabKey(item.at) === key;
+    const Icon = kindIcon[kindOf(item.at)], now = isOpen(item);
     return <li key={tabKey(item.at) + item.title}><button className="tree-item" aria-current={now ? "page" : undefined} disabled={!enabled} onClick={item.open}><Icon size={14} aria-hidden /><span>{item.title}</span></button></li>;
   };
   const list = (name: string, items: Item[]) => items.length > 0 && <ul role="list" aria-label={name}>
-    {items.filter((x, i) => more.has(name) || i < FEW || tabKey(x.at) === key).map(line)}
+    {items.filter((x, i) => more.has(name) || i < FEW || isOpen(x)).map(line)}
     {items.length > FEW && <li><button className="tree-more" aria-expanded={more.has(name)} onClick={() => setMore((m) => { const next = new Set(m); if (!next.delete(name)) next.add(name); return next; })}>{more.has(name) ? "Show fewer" : `${items.length - FEW} more`}</button></li>}
   </ul>;
   const courseItems = (c: Course): MenuItem[] => [

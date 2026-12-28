@@ -2,7 +2,10 @@ import { holdsQuit } from "./slow-jobs";
 import { assignmentKey, readingRanges, type OpenSource } from "./reading-intake";
 import { peeks } from "./today";
 import { dismissOnOutside } from "./dismiss-details";
-import SelectionToolbar from "./SelectionToolbar";
+import PassageBox from "./PassageBox";
+import { noteOn, pick, titleFor, useMarks, type Passage } from "./reading-passage";
+import { hiddenIn, hideInReading } from "./board/questions";
+import { boardsFor } from "./board/send";
 import { askConfirm } from "./confirm";
 import { NoteLibrary } from "./NoteLibrary";
 import { TRASH_DAYS, trashNotes } from "./trash";
@@ -26,6 +29,7 @@ import {
   unlinkNoteFromCourse,
   organizedNotes,
   noteSummary,
+  noteText,
   type NoteFilter,
 } from "./course-workspace";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
@@ -75,6 +79,8 @@ export function Sources({
   createCards,
   assist,
   createQuestions,
+  sendToBoard,
+  goOver,
 }: {
   w: Workspace;
   selected?: string;
@@ -93,10 +99,14 @@ export function Sources({
   /** Hands over one action, applied to the newest library. Gives back its Undo step, or nothing when it didn't fit. */
   act: Act;
   open: OpenSource;
-  notify: (s: string) => void;
+  notify: (s: string, undoes?: number) => void;
   createCards: (n: Note) => void;
   createQuestions: (source: import("./assessment").QuestionSource) => void;
   assist: (context: ContextItem[], action?: AIAction, then?: () => void) => void;
+  /** Opens a reading on a board: the one named, or a new one. */
+  sendToBoard: (source: string, revision: string, board?: string) => void;
+  /** Starts on the questions made by hiding words in a reading. */
+  goOver: (collection: string) => void;
 }) {
   const [adding, sa] = useState(false),
     [title, st] = useState(""),
@@ -189,7 +199,7 @@ export function Sources({
   useMemo(() => { noteSeen.current = w.notes.find((n) => n.id === noteOpen); }, [noteOpen]);
   useEffect(() => () => importController.current?.abort(), []);
   useEffect(() => setPageNumber(initialPage || 1), [initialPage]);
-  const container = useRef<HTMLDivElement>(null);
+  const container = useRef<HTMLDivElement>(null), originalPages = useRef<HTMLDivElement>(null);
   const s = w.sources.find((s) => s.id === selected),
     r = s?.revisions.find((r) => r.id === (revision || s.current));
   const pdfPages = r?.extraction?.pages;
@@ -285,26 +295,42 @@ export function Sources({
     setPageNumber(page);
     onPageChange?.(page);
   }
-  function selectedPassage() {
-    const selection = window.getSelection();
-    return selection?.anchorNode &&
-      selection.focusNode &&
-      container.current?.contains(selection.anchorNode) &&
-      container.current.contains(selection.focusNode)
-      ? selection.toString()
-      : "";
+  /** What a selection covers, on the text or on the printed page under it. */
+  function readPassage(range: Range): Passage | undefined {
+    if (!r) return undefined;
+    if (!showOriginal) return container.current ? pick(container.current, range, sourceText, !!r.extraction, pdfPages ? pageNumber : undefined) : undefined;
+    const start = range.startContainer, page = (start instanceof Element ? start : start.parentElement)?.closest<HTMLElement>(".page"), number = Number(page?.dataset.pageNumber);
+    const layer = page?.querySelector(".textLayer"), saved = pdfPages?.find((p) => p.number === number)?.text;
+    return layer && saved ? pick(layer, range, saved, true, number) : undefined;
   }
-  function openSourceAssistance(action?: AIAction) {
+  function keepWords(text: string, passage: Passage) {
+    if (!s || !r) return false;
+    const made = noteOn(s, r.id, passage, text, activeCourse), step = act(saveNote(made, undefined), { undo: "separate" });
+    if (step !== undefined) notify(text ? "Note kept beside the reading." : "Highlighted.", step);
+    return step !== undefined;
+  }
+  function hidePassage({ hide, page }: Passage) {
+    if (!s || !r || !hide) return;
+    const step = act((lib) => hideInReading(lib, lib.sources.find((x) => x.id === s.id)!, r.id, hide, page), { undo: "separate" });
+    if (step !== undefined) notify("Hidden. You'll be asked for these words when you go over this reading.", step);
+  }
+  const passageActions = (passage: Passage) => [
+    { label: "Highlight", run: () => void keepWords("", passage) },
+    ...(passage.hide ? [{ label: "Hide it", tip: "Makes a question: the sentence with these words left out", run: () => hidePassage(passage) }] : []),
+    { label: "Make questions", tip: "Write your own questions about these words", run: () => createQuestions({ id: s!.id, revision: r!.id, title: s!.title, excerpt: passage.excerpt, ...(passage.page ? { page: passage.page } : {}) }) },
+    ...(w.preferences.aiEnabled ? [{ label: "Ask AI", run: () => openSourceAssistance(undefined, passage.quote, passage.page) }] : []),
+  ];
+  function openSourceAssistance(action?: AIAction, words = "", page = pageNumber) {
     if (!s || !r) return;
     assist(
       [
         {
           kind: "source",
           id: s.id,
-          title: s.title + (pdfPages ? ` · page ${pageNumber}` : ""),
-          text: (selectedPassage() || sourceText).slice(0, 6000),
+          title: s.title + (pdfPages ? ` · page ${page}` : ""),
+          text: (words || sourceText).slice(0, 6000),
           revision: r.id,
-          ...(pdfPages ? { sourcePage: pageNumber } : {}),
+          ...(pdfPages ? { sourcePage: page } : {}),
         },
       ],
       action,
@@ -425,6 +451,9 @@ export function Sources({
   const documentNotes = pdfPages
     ? currentNotes.filter((n) => !n.sourcePage)
     : [];
+  const onBoards = s ? boardsFor(w, s.id) : [];
+  const hiddenHere = (s && w.questionCollections?.find((c) => c.id === hiddenIn(s.id))?.items) || [];
+  useMarks(showOriginal ? originalPages : container, notes.filter((n) => n.reviewed && n.excerpt && r && n.sourceRevision === r.id && (showOriginal ? n.sourcePage : !pdfPages || !n.sourcePage || n.sourcePage === pageNumber)), showOriginal, [r?.id, showOriginal, pageNumber, chineseReading].join());
   const inlineAnnotations = currentNotes.flatMap((n) => {
     if (
       !n.reviewed ||
@@ -441,7 +470,7 @@ export function Sources({
     : []);
   function sourceNoteCard(n: Note) {
     return (
-      <details className="source-note-entry" key={n.id}>
+      <details className="source-note-entry" key={n.id} open>
         <summary>
           <span>{n.title}</span>
           {n.sourcePage && <small>PDF p. {n.sourcePage}</small>}
@@ -455,11 +484,12 @@ export function Sources({
           {n.sourceRevision && n.sourceRevision !== r?.id && (
             <p className="muted small">Saved on another revision</p>
           )}
-          {n.excerpt && <blockquote>{n.excerpt}</blockquote>}
+          {n.excerpt && (n.title !== titleFor(n.excerpt) || n.title.endsWith("…”")) && <blockquote>{n.excerpt}</blockquote>}
           {n.body && <Rich text={n.body} />}
           <button className="quiet" onClick={() => sn(n)}>
             Open note
           </button>
+          {n.excerpt && !noteText(n) && <button className="quiet" onClick={() => { const step = act((lib) => trashNotes(lib, [n.id]), { undo: "separate" }); if (step !== undefined) notify("Highlight removed.", step); }}>Remove</button>}
         </div>
       </details>
     );
@@ -864,14 +894,14 @@ export function Sources({
             {!showOriginal && (
               <>
                 <button
-                  aria-label="Decrease source text size"
+                  aria-label="A− Smaller text"
                   disabled={readingSize <= 14}
                   onClick={() => adjustReadingSize(-2)}
                 >
                   A−
                 </button>
                 <button
-                  aria-label="Increase source text size"
+                  aria-label="A+ Larger text"
                   disabled={readingSize >= 30}
                   onClick={() => adjustReadingSize(2)}
                 >
@@ -905,6 +935,15 @@ export function Sources({
             <button aria-pressed={focus} onClick={() => setFocus(!focus)}>
               {focus ? "Exit focus" : "Focus view"}
             </button>
+            {r && !!r.text.trim() && (onBoards.length ? (
+              <details className="reader-more" ref={dismissOnOutside}>
+                <summary>Open on a board</summary>
+                <div className="reader-boards">
+                  {onBoards.map((b) => <button key={b.id} className="quiet" onClick={() => sendToBoard(s.id, r.id, b.id)}><span>{b.title}</span>{b.card && <small>It's on this one</small>}</button>)}
+                  <button className="quiet" onClick={() => sendToBoard(s.id, r.id)}><Plus size={14} aria-hidden /> New board</button>
+                </div>
+              </details>
+            ) : <button data-tip="Puts it on a canvas with room for notes, questions and pictures around it" onClick={() => sendToBoard(s.id, r.id)}>Open on a board</button>)}
             {r?.extraction && (
               <details className="reader-more" ref={dismissOnOutside}>
                 <summary>More</summary>
@@ -952,7 +991,7 @@ export function Sources({
                   </p>
                 ))}
               {showOriginal && r ? (
-                <PdfOriginal
+                <div ref={originalPages}><PdfOriginal
                   key={r.id}
                   original={r.original}
                   page={pageNumber}
@@ -960,7 +999,7 @@ export function Sources({
                   passage={citationFound && citationPage ? { page: citationPage.number, quote: citationQuote } : undefined}
                   hasText={!!pdfPages?.some((p) => p.text.trim())}
                   onReadText={() => setPdfView("text")}
-                />
+                /></div>
               ) : (
                 <article
                   ref={container}
@@ -1007,75 +1046,13 @@ export function Sources({
                   )}
                 </article>
               )}
-              {!showOriginal && r && (
-                <SelectionToolbar
-                  container={container}
-                  actions={[
-                    { label: "Highlight", primary: true, run: (passage) => newNote(passage) },
-                    ...(r.text
-                      ? [
-                          {
-                            label: "Make questions",
-                            run: (passage: string) =>
-                              createQuestions({
-                                id: s.id,
-                                revision: r.id,
-                                title: s.title,
-                                excerpt: passage,
-                                ...(r.extraction?.pages ? { page: pageNumber } : {}),
-                              }),
-                          },
-                        ]
-                      : []),
-                    { label: "Ask", run: () => openSourceAssistance() },
-                  ]}
-                />
-              )}
-              <div className="row wrap">
-                {!showOriginal && (
-                  <button
-                    onClick={() => {
-                      const excerpt = selectedPassage();
-                      if (!excerpt.trim()) {
-                        notify(
-                          "Select a passage in the source first, then save it as a highlight.",
-                        );
-                        return;
-                      }
-                      newNote(excerpt);
-                    }}
-                  >
-                    Annotate selected text
-                  </button>
-                )}
+              {r && <PassageBox area={showOriginal ? originalPages : container} read={readPassage} note={keepWords} actions={passageActions} key={showOriginal ? "page" : "text"} />}
+              <div className="row wrap source-actions">
                 <button
-                  disabled={!r?.text}
-                  onClick={() => {
-                    const selection = window.getSelection();
-                    const passage = container.current?.contains(
-                      selection?.anchorNode || null,
-                    )
-                      ? selection?.toString()
-                      : "";
-                    const text =
-                      passage ||
-                      (r?.extraction?.pages?.find(
-                        (p) => p.number === pageNumber,
-                      )?.text ??
-                        r!.text);
-                    createQuestions({
-                      id: s.id,
-                      revision: r!.id,
-                      title: s.title,
-                      excerpt: text,
-                      ...(r?.extraction?.pages ? { page: pageNumber } : {}),
-                    });
-                  }}
+                  disabled={!sourceText}
+                  onClick={() => createQuestions({ id: s.id, revision: r!.id, title: s.title, excerpt: sourceText, ...(pdfPages ? { page: pageNumber } : {}) })}
                 >
-                  Create questions from passage
-                </button>
-                <button onClick={() => newNote()}>
-                  Take a source-linked note
+                  {pdfPages ? "Make questions from this page" : "Make questions"}
                 </button>
                 <button
                   disabled={!sourceText}
@@ -1246,13 +1223,16 @@ export function Sources({
                   {pdfPages ? "Add page note" : "Add note"}
                 </button>
               </div>
+              {hiddenHere.length > 0 && s && (
+                <p className="source-hidden"><span>{hiddenHere.length} hidden {hiddenHere.length === 1 ? "phrase" : "phrases"}</span><button className="quiet" onClick={() => goOver(hiddenIn(s.id))}>Go over</button></p>
+              )}
               {pdfPages && <h3>PDF page {pageNumber}</h3>}
               {pageNotes.map(sourceNoteCard)}
               {!pageNotes.length && (
                 <p className="muted small">
                   {pdfPages
-                    ? "No notes on this page."
-                    : "No notes for this source."}
+                    ? "No notes on this page. Select some words to write one."
+                    : "No notes yet. Select some words to write one."}
                 </p>
               )}
               {documentNotes.length > 0 && (

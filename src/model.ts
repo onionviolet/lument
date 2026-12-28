@@ -169,6 +169,9 @@ export interface Note {
   sourceRevision?: string;
   sourcePage?: number;
   excerpt?: string;
+  /** A little of the text on each side, to tell equal phrases apart. */
+  before?: string;
+  after?: string;
   created: number;
   updated: number;
   authorship: "learner" | "AI draft";
