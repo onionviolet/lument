@@ -17,7 +17,7 @@ it("the source screen has no way to hand one over", () => {
 });
 it("pictures on cards and draft questions land through a slow job", () => {
   for (const [f, text] of files) for (const m of text.matchAll(/await storeMedia\(/g)) {
-    const known = ["Library.tsx", "Capture.tsx", "DiagramEditor.tsx", "agent-reading.ts", "QuestionFields.tsx"];
+    const known = ["Library.tsx", "Capture.tsx", "DiagramEditor.tsx", "agent-reading.ts", "QuestionFields.tsx", "board/Board.tsx"];
     expect(known, `${f} stores a file: ${text.slice(m.index - 40, m.index + 20)}`).toContain(f);
   }
 });

@@ -30,6 +30,10 @@ interface Window {
       receipt: (id: string, receipt: import("./agent-requests").Receipt | import("./agent-reading").ReadingReceipt | import("./agent-sources").SourceReceipt | import("./agent-question-corrections").QuestionDraftReadReceipt | import("./agent-backup-import").BackupImportReceipt | { ok: true; kind: "collections"; collections: import("./agent-backup-import").CollectionSummary[] }) => Promise<void>;
       onRequest: (callback: () => void) => () => void;
     };
+    board?: {
+      /** Finds the words in a picture on this device. */
+      readPicture?: (picture: Blob) => Promise<NonNullable<import("./board/model").PictureData["lines"]>>;
+    };
     ready: () => Promise<void>;
     info: () => Promise<{ globalCapture: boolean; shortcutAvailable: boolean }>;
     setGlobalCapture: (

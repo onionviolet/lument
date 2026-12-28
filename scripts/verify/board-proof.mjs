@@ -1,0 +1,253 @@
+// Browser proof of the study board, on made-up boards in isolated in-memory Chrome contexts.
+// Serves the source on its own port with a stand-in for the AI helpers, so nothing is sent anywhere.
+// Run: node scripts/verify/board-proof.mjs [part ...]   Parts run side by side.
+import { chromium } from "playwright";
+import { expect } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { spawn } from "node:child_process";
+import { mkdir } from "node:fs/promises";
+import { setTimeout as sleep } from "node:timers/promises";
+
+const port = Number(process.env.LUMEN_PROOF_PORT || 5193), origin = `http://127.0.0.1:${port}`, OUT = process.env.LUMEN_PROOF_OUT || "work/proof-output/board";
+if (port === 5173) throw new Error("Refusing to use the real-data origin port 5173.");
+await mkdir(OUT, { recursive: true });
+const server = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], { stdio: "ignore", env: { ...process.env, VITE_FRONT: "board" } });
+for (let i = 0; i < 60; i++) { try { if ((await fetch(origin)).ok) break; } catch { /* not up yet */ } await sleep(200); }
+const browser = await chromium.launch({ headless: true, channel: "chrome" });
+
+/** Stand-ins that answer at once. `lumenAsked` keeps exactly what each was sent. */
+const helpers = () => {
+  globalThis.lumenAsked = [];
+  const quote = "小文怕迟到，六点就起床了，七点就到了车站。";
+  const answers = {
+    test: () => "Sure.\n" + JSON.stringify({ questions: [
+      { quote, ask: "Was six o'clock early or late for Xiaowen?", options: ["Early", "Late"], answer: "Early", why: "就 says it happened sooner than you'd expect." },
+      { quote: "大明才到", ask: "Which word says Daming was late?", answer: "才", why: "才 marks it as late." },
+      { quote: "这句话不在课文里。", ask: "Made up?", options: ["Yes", "No"], answer: "Yes", why: "" }] }),
+    comment: () => JSON.stringify({ comments: [{ quote: "I thought we had made a mistake.", comment: "What kind of mistake did you suspect?" }] }),
+  };
+  globalThis.lumenTestHelpers = {
+    find: async () => [{ helper: "claude", found: true }, { helper: "chatgpt", found: true }, { helper: "gemini", found: false }],
+    ask: async (r, onText) => {
+      globalThis.lumenAsked.push(r);
+      if (globalThis.lumenFail) throw new Error("You are not signed in. Open Terminal, run claude and sign in there.");
+      const kind = r.rules.includes('"questions"') ? "test" : r.rules.includes('"comments"') ? "comment" : "";
+      onText("Think about"); await new Promise((done) => setTimeout(done, 150));
+      return kind ? answers[kind]() : `**${r.helper}** says: 才 looks back at a later time than expected.`;
+    },
+    stop: async () => {},
+  };
+};
+async function open(width = 1440, height = 900) {
+  const context = await browser.newContext({ viewport: { width, height } }), page = await context.newPage(), problems = [];
+  page.setDefaultTimeout(6000);
+  page.on("pageerror", (e) => problems.push(e.message));
+  page.on("console", (m) => { if (m.type() === "error") problems.push(m.text()); });
+  await page.addInitScript(helpers);
+  await page.goto(origin);
+  await expect(page.locator(".react-flow__node")).toHaveCount(4);
+  await page.waitForTimeout(400);
+  return { page, problems, done: async () => { expect(problems).toEqual([]); await context.close(); } };
+}
+const node = (page, id) => page.locator(`.react-flow__node[data-id="${id}"]`);
+/** The box of some words in a card, as drawn. */
+const boxOf = (page, id, words, nth = 0) => page.evaluate(([id, words, nth]) => {
+  const walk = document.createTreeWalker(document.querySelector(`[data-card-text="${id}"]`), NodeFilter.SHOW_TEXT), nodes = [];
+  let text = "";
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) { nodes.push([n, text.length]); text += n.data; }
+  let at = text.indexOf(words);
+  while (nth--) at = text.indexOf(words, at + 1);
+  if (at < 0) throw new Error("Not on the card: " + words);
+  const put = (i) => { const [n, from] = nodes.filter(([, from]) => from <= i).at(-1); return [n, i - from]; }, r = document.createRange();
+  r.setStart(...put(at)); const [last, off] = put(at + words.length - 1); r.setEnd(last, off + 1);
+  const b = r.getClientRects(), a = b[0], z = b[b.length - 1];
+  return { x1: a.left, y1: a.top + a.height / 2, x2: z.right, y2: z.top + z.height / 2 };
+}, [id, words, nth]);
+async function pointAt(page, id, words, nth = 0, key) {
+  const b = await boxOf(page, id, words, nth);
+  if (key) await page.keyboard.down(key);
+  await page.mouse.move(b.x1 + 1, b.y1); await page.mouse.down(); await page.mouse.move((b.x1 + b.x2) / 2, b.y2, { steps: 3 }); await page.mouse.move(b.x2 - 1, b.y2, { steps: 3 }); await page.mouse.up();
+  if (key) await page.keyboard.up(key);
+  await expect(page.locator(".bd-composer")).toBeVisible();
+}
+const saved = async (page) => { await page.waitForTimeout(500); await expect(page.locator(".bd-saved")).toHaveText(""); };
+const turnOnAI = async (page) => { await page.locator(".bd-ai").click(); await page.getByRole("button", { name: "Turn on AI" }).click(); await page.keyboard.press("Escape"); await expect(page.locator(".bd-ai")).toHaveText("AI: full"); };
+
+const parts = {
+  async withoutAI() {
+    const { page, done } = await open();
+    // Point, hide, answer, go over, take back: the whole loop with AI off.
+    await pointAt(page, "train", "就", 0);
+    await expect(page.locator(".bd-composer")).not.toContainText("Explain");
+    await page.screenshot({ path: `${OUT}/1-point.png` });
+    await page.getByRole("button", { name: "Hide it" }).click();
+    await expect(page.locator(".react-flow__node")).toHaveCount(5);
+    const card = page.locator('.bd-card[data-kind="question"]').last();
+    await expect(card).toContainText("小文怕迟到，六点");
+    await card.locator("input").fill("才"); await page.keyboard.press("Enter");
+    await expect(card).toContainText("Not yet");
+    await expect(card).not.toContainText("It says");
+    await card.getByRole("button", { name: "Try again" }).click();
+    await card.locator("input").fill("就"); await page.keyboard.press("Enter");
+    await expect(card).toContainText("Right");
+    await page.mouse.click(720, 780);
+    await page.keyboard.press("Meta+z");
+    await expect(page.locator(".react-flow__node")).toHaveCount(4);
+    await page.keyboard.press("Meta+Shift+z");
+    await expect(page.locator(".react-flow__node")).toHaveCount(5);
+    // Typing right after pointing writes a note about those words.
+    await pointAt(page, "train", "七点四十才醒");
+    await page.keyboard.type("woke up later than planned");
+    await expect(page.locator(".bd-composer textarea")).toHaveValue("woke up later than planned");
+    await page.keyboard.press("Enter");
+    await expect(page.locator('.bd-card[data-kind="note"]').last()).toContainText("woke up later than planned");
+    // One round over what is due. The answer's sentence is covered until it is answered.
+    await page.keyboard.press("g");
+    await expect(page.locator(".bd-round")).toContainText("1 of 1");
+    expect(await page.evaluate(() => CSS.highlights.has("bd-hide"))).toBe(true);
+    await page.waitForTimeout(350);
+    await page.screenshot({ path: `${OUT}/2-round.png` });
+    await page.keyboard.type("才"); await page.keyboard.press("Enter");
+    expect(await page.evaluate(() => CSS.highlights.has("bd-hide"))).toBe(false);
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".bd-round")).toContainText("1 right, 0 missed");
+    await page.getByRole("button", { name: "Done" }).click();
+    await saved(page); await page.reload();
+    await expect(page.locator(".react-flow__node")).toHaveCount(6);
+    await expect(page.locator('.react-flow__node[data-id="q1"]')).toContainText("Right last time");
+    await done();
+  },
+  async words() {
+    const { page, done } = await open();
+    const b = await boxOf(page, "train", "火车站");
+    await page.mouse.move(b.x1 + 4, b.y1); await page.mouse.move(b.x1 + 6, b.y1);
+    const hover = page.locator(".bd-hover-card");
+    await expect(hover).toContainText("火车站"); await expect(hover).toContainText("station");
+    await page.screenshot({ path: `${OUT}/3-word.png` });
+    await page.keyboard.press("s");
+    await expect(hover).toContainText("Starred");
+    await page.keyboard.press("b");
+    await expect(page.locator('.bd-card[data-kind="word"]')).toHaveCount(2);
+    await expect(hover).toHaveCount(0);
+    // A starred word asks first.
+    await page.mouse.move(720, 700); await page.mouse.move(b.x1 + 4, b.y1); await page.mouse.move(b.x1 + 6, b.y1);
+    await expect(hover).toContainText("You starred this one"); await expect(hover).not.toContainText("station");
+    await page.keyboard.press("Space"); await expect(hover).toContainText("station"); await expect(hover).toContainText("On the board");
+    // A click holds the card, so the pointer can go into it.
+    const c = await boxOf(page, "train", "迟到"); await page.mouse.click(c.x1 + 5, c.y1); await expect(hover).toHaveAttribute("data-pinned", "true");
+    await page.mouse.move(700, 760); await page.waitForTimeout(400); await expect(hover).toBeVisible();
+    await page.keyboard.press("Escape"); await expect(hover).toHaveCount(0);
+    await page.mouse.move(c.x1 + 5, c.y1); await page.mouse.move(c.x1 + 7, c.y1); await page.waitForTimeout(1100);
+    await page.getByRole("button", { name: /Words/ }).click();
+    await expect(page.locator(".bd-panel")).toContainText("迟到");
+    await page.getByRole("button", { name: "Make 1 card" }).click();
+    await expect(page.locator('.bd-card[data-kind="word"]')).toHaveCount(3);
+    await saved(page);
+    await page.goto(origin + "/#page=sets"); await page.reload();
+    await expect(page.getByText("Words from 才 and 就").first()).toBeVisible();
+    await done();
+  },
+  async helpers() {
+    const { page, done } = await open();
+    await turnOnAI(page);
+    await pointAt(page, "train", "大明才到");
+    await expect(page.getByRole("button", { name: "Claude" })).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "ChatGPT" }).click();
+    await page.keyboard.press("w"); await expect(page.locator(".bd-composer textarea")).toHaveValue("w");
+    await page.locator(".bd-composer textarea").fill("why 才 here?");
+    await page.getByRole("button", { name: "What gets sent" }).click();
+    const shown = await page.locator(".bd-sent pre").first().textContent();
+    await page.screenshot({ path: `${OUT}/4-ask.png` });
+    await page.locator(".bd-composer textarea").press("Enter");
+    const answers = page.locator('.bd-card[data-kind="answer"][data-proposed]');
+    await expect(answers).toHaveCount(2); await expect(answers.first()).toContainText("才 looks back"); await expect(answers.last()).toContainText("才 looks back");
+    const asked = await page.evaluate(() => globalThis.lumenAsked);
+    expect(asked.map((a) => a.helper)).toEqual(["claude", "chatgpt"]); expect(asked[0].words).toBe(shown); expect(shown).toContain("why 才 here?");
+    await answers.first().getByRole("button", { name: "Keep" }).click(); await expect(answers).toHaveCount(1);
+    await answers.first().getByRole("button", { name: "Throw away" }).click(); await expect(answers).toHaveCount(0);
+    // Questions must quote the text, and must be tried before they can be kept.
+    await pointAt(page, "train", "六点就起床了");
+    await page.getByRole("button", { name: "Test me on it" }).click();
+    const asks = page.locator('.bd-card[data-kind="question"][data-proposed]');
+    await expect(asks).toHaveCount(4); await expect(page.locator(".bd-said")).toContainText("left out");
+    await expect(asks.first().getByRole("button", { name: "Keep" })).toHaveCount(0);
+    await asks.first().getByRole("button", { name: "Late" }).click();
+    await expect(asks.first()).toContainText("It says: Early");
+    await page.waitForTimeout(300); await page.screenshot({ path: `${OUT}/5-proposed.png` });
+    await asks.first().getByRole("button", { name: "Keep" }).click();
+    await expect(asks).toHaveCount(3);
+    await expect(page.locator(".bd-bar .bd-go b")).toHaveText("2");
+    // A failure stays on the board with the reason.
+    await page.evaluate(() => { globalThis.lumenFail = true; });
+    await pointAt(page, "train", "窗外"); await page.getByRole("button", { name: "Explain it" }).click();
+    await expect(page.locator(".bd-card").filter({ hasText: "not signed in" }).first()).toContainText("Ask again");
+    await page.evaluate(() => { globalThis.lumenFail = false; });
+    await page.getByRole("button", { name: "Ask again" }).first().click();
+    await expect(page.locator(".bd-card").filter({ hasText: "Explain it" }).first()).toContainText("才 looks back");
+    await done();
+  },
+  async drafts() {
+    const { page, done } = await open();
+    await turnOnAI(page);
+    await page.locator(".bd-name").click(); await page.getByRole("button", { name: /Application/ }).click();
+    await expect(page.locator(".bd-ai")).toHaveText("AI: feedback only");
+    await page.waitForTimeout(400); await page.screenshot({ path: `${OUT}/6-draft.png` });
+    await page.getByRole("button", { name: "Comment on it" }).click();
+    await expect(page.locator('.bd-card[data-kind="answer"]')).toContainText("What kind of mistake");
+    const sent = await page.evaluate(() => globalThis.lumenAsked[0]);
+    expect(sent.rules).toContain("feedback only"); expect(sent.words).not.toContain("bike pump");
+    // On this board the box offers no way to have an answer written.
+    await pointAt(page, "draft", "count insects"); await page.locator(".bd-composer textarea").fill("is this a good start");
+    await expect(page.locator(".bd-composer").getByRole("button", { name: "Ask", exact: false }).filter({ hasText: /^Ask/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Check my thinking" })).toBeVisible();
+    await page.keyboard.press("Escape"); await page.keyboard.press("Escape");
+    const text = page.locator('[data-card-text="draft"]');
+    await text.click(); await page.keyboard.press("Meta+ArrowDown"); await page.keyboard.type(" It changed the count.");
+    await expect(page.locator(".bd-count")).toContainText("86 of");
+    await page.getByRole("button", { name: "New version" }).click();
+    await expect(page.locator('.bd-card[data-kind="draft"]')).toHaveCount(2); await expect(page.locator('.bd-card[data-kind="draft"]').last()).toContainText("It changed the count.");
+    await saved(page); await page.reload(); await expect(page.locator('.bd-card[data-kind="draft"]')).toHaveCount(2);
+    await done();
+  },
+  async canvas() {
+    const { page, done } = await open();
+    const at = (id) => node(page, id).evaluate((e) => new DOMMatrix(getComputedStyle(e).transform)).then((m) => [m.e, m.f]);
+    const view = () => page.locator(".react-flow__viewport").evaluate((e) => { const m = new DOMMatrix(getComputedStyle(e).transform); return { x: m.e, y: m.f, zoom: m.a }; });
+    const before = await at("note"), box = await node(page, "note").boundingBox();
+    await page.mouse.move(box.x + 30, box.y + 20); await page.mouse.down(); await page.mouse.move(box.x + 90, box.y + 120, { steps: 6 }); await page.mouse.up();
+    expect((await at("note"))[1] - before[1]).toBeGreaterThan(80);
+    await saved(page); const moved = await at("note"); await page.reload(); await expect(page.locator(".react-flow__node")).toHaveCount(4); await page.waitForTimeout(300); expect(await at("note")).toEqual(moved);
+    // Scrolling over a reading moves the board. A pinch keeps the place under the pointer.
+    const a = await view(); await page.mouse.move(600, 400); await page.mouse.wheel(30, 120); await page.waitForTimeout(80);
+    const b = await view(); expect([Math.round(a.x - b.x), Math.round(a.y - b.y)]).toEqual([30, 120]);
+    await page.keyboard.down("Control"); await page.mouse.wheel(0, 100); await page.keyboard.up("Control"); await page.waitForTimeout(80);
+    const c = await view(); expect(c.zoom).toBeLessThan(b.zoom); expect((600 - c.x) / c.zoom).toBeCloseTo((600 - b.x) / b.zoom, 0);
+    await page.locator(".bd-name").click(); await page.getByRole("button", { name: "How Lumen works" }).click(); await page.waitForTimeout(500);
+    await page.keyboard.press("Meta+1"); await page.waitForTimeout(400); await page.screenshot({ path: `${OUT}/7-lumen.png` });
+    // Paste a long text and a picture.
+    await page.evaluate(() => { const d = new DataTransfer(); d.setData("text/plain", "A pasted text.\n\n" + "It has some length. ".repeat(20)); window.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d })); });
+    await expect(page.locator('.bd-card[data-kind="reading"]').last()).toContainText("A pasted text.");
+    await page.evaluate(async () => { const c = new OffscreenCanvas(400, 200); c.getContext("2d").fillRect(0, 0, 200, 200); const f = new File([await c.convertToBlob()], "page.png", { type: "image/png" }), d = new DataTransfer(); d.items.add(f); window.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d })); });
+    await expect(page.locator(".bd-picture img")).toBeVisible();
+    await saved(page); await page.reload(); await expect(page.locator(".bd-picture img")).toBeVisible();
+    // Taking a board away can be undone from the same list.
+    await page.locator(".bd-name").click(); await page.getByRole("button", { name: "Remove", exact: true }).click(); await expect(page.locator(".bd-name")).not.toHaveText("How Lumen works");
+    await page.locator(".bd-name").click(); await page.getByRole("button", { name: /How Lumen works/ }).click(); await expect(page.locator(".bd-name")).toHaveText("How Lumen works");
+    await done();
+  },
+  async access() {
+    const { page, done } = await open();
+    const scan = async (name) => { const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze(); expect(r.violations.map((v) => `${name}: ${v.id} ${v.nodes.map((n) => n.target.join(" ")).slice(0, 3).join(" | ")}`)).toEqual([]); };
+    await scan("board");
+    await pointAt(page, "train", "睡着"); await scan("composer"); await page.keyboard.press("Escape");
+    await page.locator(".bd-ai").click(); await scan("AI panel"); await page.keyboard.press("Escape");
+    await page.locator(".bd-name").click(); await scan("boards");
+    await done();
+    const small = await open(390, 800); await small.page.screenshot({ path: `${OUT}/8-phone.png` }); await small.done();
+  },
+};
+const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts);
+const results = await Promise.allSettled(wanted.map((name) => parts[name]()));
+results.forEach((r, i) => console.log(`${r.status === "fulfilled" ? "PASS" : "FAIL"} ${wanted[i]}${r.status === "rejected" ? "\n" + String(r.reason?.message ?? r.reason).slice(0, 1200) : ""}`));
+await browser.close(); server.kill();
+process.exit(results.some((r) => r.status === "rejected") ? 1 : 0);

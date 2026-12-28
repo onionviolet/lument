@@ -8,7 +8,7 @@ import { blank } from "../model";
 import { merge } from "../storage";
 import { findLoosely, findQuote, quoteAt, sentenceAt } from "./anchor";
 import { cardsOf, changeBoard, changeCards, mergeBoards, newBoard, takeBackStep, validBoard, type Board, type CardChange } from "./model";
-import { beside, freePlace } from "./place";
+import { beside, freePlace, pushDown } from "./place";
 
 const place = { x: 0, y: 0, w: 200, h: 100 };
 const note = (id: string, text: string): CardChange => ({ id, kind: "note", set: { place, text, by: "you" } });
@@ -144,6 +144,7 @@ describe("room for a new card", () => {
       for (const t of taken) expect(at.x < t.x + t.w && t.x < at.x + at.w && at.y < t.y + t.h && t.y < at.y + at.h).toBe(false);
       taken.push(at);
     }
+    expect(pushDown(new Map([["a", { x: 0, y: 0, w: 100, h: 200 }], ["b", { x: 50, y: 120, w: 100, h: 50 }], ["c", { x: 60, y: 190, w: 100, h: 50 }], ["d", { x: 500, y: 120, w: 10, h: 10 }]]), "a", 100, 10)).toEqual(new Map([["b", 210], ["c", 270]]));
     expect(freePlace([], { x: 1, y: 2, w: 3, h: 4 })).toEqual({ x: 1, y: 2, w: 3, h: 4 });
   });
 });

@@ -20,6 +20,7 @@
   "dependencies": {
     "@modelcontextprotocol/server": "2.4.0",
     "@tauri-apps/api": "^2.12.4",
+    "@xyflow/react": "12.11.2",
     "lucide-react": "^0.468.0",
     "mammoth": "^1.13.0",
     "pdfjs-dist": "^6.4.299",

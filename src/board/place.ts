@@ -3,23 +3,40 @@ import type { Place } from "./model";
 
 export const GAP = 28;
 const meets = (a: Place, b: Place, gap: number) => a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap;
-/** The nearest free place at or below `want`. After `reach` it starts a new column to the right. */
-export function freePlace(taken: readonly Place[], want: Place, { gap = GAP, reach = 1400 }: { gap?: number; reach?: number } = {}): Place {
-  let at = { ...want };
-  for (let column = 0; column < 12; column++) {
+export type Side = "right" | "left";
+/** The nearest free place at or below `want`, in its column or in one further out. A column further out counts as `step` down. */
+export function freePlace(taken: readonly Place[], want: Place, { gap = GAP, step = 240, side = "right" }: { gap?: number; step?: number; side?: Side } = {}): Place {
+  let best: Place | undefined, cost = Infinity;
+  for (let column = 0; column < 8 && column * step < cost; column++) {
+    const at = { ...want, x: want.x + column * (want.w + gap) * (side === "right" ? 1 : -1) };
     for (let tries = 0; tries <= taken.length; tries++) {
       const hit = taken.filter((t) => meets(at, t, gap - 0.5));
-      if (!hit.length) return at;
-      at = { ...at, y: Math.max(...hit.map((t) => t.y + t.h)) + gap };
-      if (at.y > want.y + reach) break;
+      if (!hit.length) break;
+      at.y = Math.max(...hit.map((t) => t.y + t.h)) + gap;
     }
-    at = { ...want, x: want.x + (column + 1) * (want.w + gap) };
+    if (at.y - want.y + column * step < cost) { best = at; cost = at.y - want.y + column * step; }
   }
-  return at;
+  return best!;
 }
-/** Beside a card: to its right, `level` down from its top. */
-export const beside = (from: Place, level: number, size: { w: number; h: number }, taken: readonly Place[]) =>
-  freePlace(taken, { x: from.x + from.w + GAP * 2, y: from.y + Math.max(0, level), ...size });
+/** Beside a card, `level` down from its top. */
+export const beside = (from: Place, level: number, size: { w: number; h: number }, taken: readonly Place[], side: Side = "right") =>
+  freePlace(taken, { x: side === "right" ? from.x + from.w + GAP * 2 : from.x - GAP * 2 - size.w, y: from.y + Math.max(0, level), ...size }, { side });
+/** The cards to move down when one has grown over them, and how far. */
+export function pushDown(places: ReadonlyMap<string, Place>, grown: string, was: number, gap = GAP / 2): Map<string, number> {
+  const moved = new Map<string, number>(), now = new Map(places), queue: [string, number][] = [[grown, was]];
+  for (let n = 0; queue.length && n < 200; n++) {
+    const [id, before] = queue.shift()!, a = now.get(id)!;
+    for (const [other, b] of now) {
+      if (other === id || b.x >= a.x + a.w || b.x + b.w <= a.x || b.y < a.y + before - 1 || b.y >= a.y + a.h + gap) continue;
+      const y = a.y + a.h + gap;
+      now.set(other, { ...b, y });
+      moved.set(other, y);
+      // What was below the moved card may now be under it.
+      queue.push([other, b.h - (y - b.y)]);
+    }
+  }
+  return moved;
+}
 
 export function around(places: readonly Place[]): Place | undefined {
   if (!places.length) return undefined;
