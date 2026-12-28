@@ -63,6 +63,12 @@ describe("closing and moving", () => {
     expect(close(t, "source:r1").show).toBeUndefined();
     expect(close(t, "today").tabs).toBe(t);
   });
+  it("opens a list when asked for one, not the page last seen in that tab", () => {
+    for (const page of ["guides", "sources", "quiz", "sets", "questions", "board", "courses"] as Navigation["page"][]) {
+      const t = walk({ page: "settings" }, { page: "home" }), r = arrive(t, { page });
+      expect(r.back, page).toBeUndefined(); expect(r.tabs.list.find((x) => x.key === r.tabs.open)?.at).toEqual({ page });
+    }
+  });
   it("moves a tab but keeps Today first", () => {
     const t = walk(reading, board);
     expect(keys(move(t, "board:b1", 0))).toEqual(["today", "board:b1", "source:r1"]);
@@ -100,6 +106,11 @@ describe("where a place sits", () => {
       }
       expect(steps, start.page).toBeLessThan(6);
     }
+  });
+  it("still has a step to stand on when the open thing was just deleted", () => {
+    const empty = blank(), none = courseIndex(empty);
+    for (const n of [reading, board, { page: "courses", courseId: "c1" }, { page: "set", selected: "s1" }, { page: "study", selected: "s1", sessionId: "x" }, { page: "sources", noteId: "n" }, { page: "guides", guideId: "g" }, { page: "quiz", quizRunId: "q" }] as Navigation[])
+      expect(pathTo(empty, courseOf(empty, none, n), n).length, JSON.stringify(n)).toBeGreaterThan(0);
   });
   it("falls back to a plain name when the thing is gone", () => expect(nameOf(w, { page: "sources", sourceId: "no" })).toBe("Sources & notes"));
 });

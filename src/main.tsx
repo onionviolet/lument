@@ -3,6 +3,7 @@ import { readLook, wear } from "./frame/look";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import { Broken } from "./Broken";
 import { twoCopies } from "./db";
 import { claimLibrary } from "./owner";
 import { TwoCopiesFound } from "./TwoCopiesFound";
@@ -22,7 +23,7 @@ claimLibrary().then(async (right) => {
   if (copies) return createRoot(document.getElementById("root")!).render(<React.StrictMode><TwoCopiesFound {...copies} /></React.StrictMode>);
   if (location.hash === "#rehearsal") history.replaceState(history.state, "", "#page=file-study");
   if (location.hash.startsWith("#desk")) return import("./desk/Desk").then(({ default: Desk }) => createRoot(document.getElementById("root")!).render(<React.StrictMode><Desk /></React.StrictMode>));
-  createRoot(document.getElementById("root")!).render(<React.StrictMode><App /></React.StrictMode>);
+  createRoot(document.getElementById("root")!).render(<React.StrictMode><Broken><App /></Broken></React.StrictMode>);
 }).catch(error => {
   const root = document.getElementById("root")!;
   const heading = document.createElement("h1"); heading.textContent = "Workspace transfer paused";

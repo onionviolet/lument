@@ -45,7 +45,7 @@ async function fresh() {
 const item = (page, id) => page.locator(`#guide-item-${id}`);
 async function openGuide(page) {
   await openSidebarPage(page, "Study guides");
-  await page.getByRole("button", { name: /Unit 4 review, worked and checkable/ }).click();
+  await page.locator("main").getByRole("button", { name: /Unit 4 review, worked and checkable/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Unit 4 review, worked and checkable" })).toBeVisible();
 }
 async function importFiles(page, sheet, review) {

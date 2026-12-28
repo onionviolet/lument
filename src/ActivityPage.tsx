@@ -1,4 +1,4 @@
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, GraduationCap, Layers, LayoutGrid, ListChecks, NotebookPen, NotebookText } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { Workspace, Attempt, Review, Card, Page, Session } from "./model";
 import type { StudyGuide } from "./guide";
@@ -10,6 +10,7 @@ import { leechCards, LEECH_MISSES } from "./leech-cards";
 import { guideRows } from "./guide-progress";
 import { MATURE_DAYS, retentionTable, type RetentionCell } from "./retention";
 import type { OpenSource } from "./reading-intake";
+import { DONE_DAYS, weekLine, workDone, type DoneTarget } from "./work-done";
 import "./ActivityPage.css";
 
 type QuizPeriod = 7 | 30 | "all";
@@ -20,6 +21,8 @@ function savedPeriod(): QuizPeriod {
     return value === "30" ? 30 : value === "all" ? "all" : 7;
   } catch { return 7; }
 }
+const doneIcon = { cards: Layers, quiz: ListChecks, guide: NotebookText, notes: NotebookPen, board: LayoutGrid, course: GraduationCap };
+const DAYS_SHOWN = 4;
 export default function ActivityPage({
   w,
   allAttempts,
@@ -36,6 +39,7 @@ export default function ActivityPage({
   openCard,
   openSource,
   openGuide,
+  openDone,
 }: {
   w: Workspace;
   allAttempts: Attempt[];
@@ -53,6 +57,8 @@ export default function ActivityPage({
   openSource?: OpenSource;
   /** Opens a study guide, at one item when given. */
   openGuide?: (guide: StudyGuide, block?: string) => void;
+  /** Goes back to something in the list of work done. */
+  openDone?: (at: DoneTarget) => void;
 }) {
   const [period, setPeriod] = useState<QuizPeriod>(savedPeriod);
   const now = useClock(60_000);
@@ -68,16 +74,20 @@ export default function ActivityPage({
   const retention = useMemo(() => retentionTable(allAttempts, now), [allAttempts, now]);
   const forecast = useMemo(() => dueForecast(w, now), [w, now]);
   const hasCardActivity = !!(allAttempts.length || reviews.length || due.length || w.sessions.length);
+  const done = useMemo(() => workDone(w, now), [w, now]);
+  const [allDays, setAllDays] = useState(false), [allSessions, setAllSessions] = useState(false);
+  const sessions = useMemo(() => [...w.sessions].reverse(), [w.sessions]);
+  const fresh = !allAttempts.length && !hasQuizHistory && !w.sessions.length && !guides.length && !done.days.length;
   const localDay = (n: number) => new Date(n).toLocaleDateString();
   return (
     <>
       <div className="page-top">
         <h1>Progress</h1>
         <p className="muted">
-          Quiz responses, card practice and cards due for review on this device.
+          {weekLine(done) || "What you've done, and what is due for review on this device."}
         </p>
       </div>
-      {!allAttempts.length && !hasQuizHistory && !w.sessions.length && !guides.length && <section className="panel">
+      {fresh && <section className="panel">
         <h2>Your first session starts here</h2>
         <p>Answer a quiz question or study a card to begin your activity history.</p>
         <div className="row wrap">
@@ -85,7 +95,99 @@ export default function ActivityPage({
           <button onClick={() => go("sets")}>Find a study set</button>
         </div>
       </section>}
-      <section className="panel quiz-activity" aria-label="Quiz activity">
+      {done.days.length > 0 && <section className="work-done" aria-labelledby="work-done">
+        <h2 id="work-done">What you've done</h2>
+        {(allDays ? done.days : done.days.slice(0, DAYS_SHOWN)).map((day) => (
+          <div key={day.start} className="work-day">
+            <h3>{dayName(day.start, now)}</h3>
+            <ul role="list">{day.items.map((item) => {
+              const Icon = doneIcon[item.at.kind];
+              return <li key={item.key}>
+                <Icon size={16} aria-hidden="true" />
+                <div>{openDone ? <button className="quiet" onClick={() => openDone(item.at)} aria-describedby={"done-" + item.key}>{item.title}</button> : <strong>{item.title}</strong>}
+                  <small id={"done-" + item.key}>{item.detail}</small></div>
+                <time dateTime={new Date(item.time).toISOString()}>{new Date(item.time).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}</time>
+              </li>;
+            })}</ul>
+          </div>
+        ))}
+        {done.days.length > DAYS_SHOWN && <button className="quiet small" aria-expanded={allDays} onClick={() => setAllDays((x) => !x)}>
+          {allDays ? "Show fewer days" : `Show the last ${DONE_DAYS} days`}
+        </button>}
+      </section>}
+      {hasCardActivity && <>
+      <h2>Card review queue</h2>
+      <p className="muted">
+        {due.length} due now · {reviews.filter((r) => r.streak >= 3).length}{" "}
+        answered right three or more times in a row.
+      </p>
+      {review && due.length > 0 && (
+        <button className="primary" onClick={review}>
+          Review due cards
+        </button>
+      )}
+      {due.length > 0 && <details className="due-cards"><summary>Which cards</summary>{due.slice(0, 50).map((r) => {
+        const card = activeCards.find((c) => c.id === r.cardId)!;
+        return (
+          <div className="panel row between" key={r.cardId}>
+            <Rich text={card.term} />
+            <span>
+              {r.wrong && r.streak === 0
+                ? "Missed: repeat after 10 minutes"
+                : "Scheduled after " + r.interval + " day(s)"}{" "}
+              · due {new Date(r.due).toLocaleString()}
+            </span>
+          </div>
+        );
+      })}</details>}
+      {forecast.total > 0 && (
+        <section aria-label="Coming up">
+          <h2>Coming up</h2>
+          <p className="muted">
+            {`${forecast.total} card ${forecast.total === 1 ? "review" : "reviews"} scheduled in the next 7 days.`} Today includes anything overdue.
+          </p>
+          <table className="forecast-table">
+            <caption className="sr-only">Card reviews due each day</caption>
+            <thead><tr><th scope="col">Day</th><th scope="col">Reviews due</th></tr></thead>
+            <tbody>
+              {forecast.days.map((d, i) => (
+                <tr key={d.start}>
+                  <th scope="row">{i === 0 ? "Today" : i === 1 ? "Tomorrow" : new Date(d.start).toLocaleDateString(undefined, { weekday: "short", month: "numeric", day: "numeric" })}</th>
+                  <td>
+                    <span className="forecast-count">{d.count}</span>
+                    <span className="forecast-bar" aria-hidden="true" style={{ width: Math.max(d.count ? 4 : 0, d.count / Math.max(1, ...forecast.days.map((x) => x.count)) * 100) + "%" }} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+      {leeches.length > 0 && (
+        <section aria-label="Cards that keep slipping">
+          <h2>Cards that keep slipping</h2>
+          <p className="muted">
+            Missed {LEECH_MISSES} or more times and not yet answered right three times in a row. Rewrite the card or re-read its source instead of drilling it again.
+          </p>
+          {leeches.slice(0, 20).map((l) => (
+            <div className="panel row between leech-row" key={l.card.id}>
+              <div>
+                <Rich text={l.card.term} />
+                <small className="muted">{l.setTitle} · missed {l.misses} times</small>
+              </div>
+              <div className="row">
+                {openCard && <button aria-label={`Edit set ${l.setTitle}`} onClick={() => openCard(l.setId)}>Edit set</button>}
+                {openSource && l.card.sourceId && (
+                  <button onClick={() => openSource(l.card.sourceId, l.card.sourceRevision, l.card.sourcePage)}>Open source</button>
+                )}
+              </div>
+            </div>
+          ))}
+          {leeches.length > 20 && <p className="muted">{leeches.length - 20} more not shown.</p>}
+        </section>
+      )}
+      </>}
+      {hasQuizHistory && <section className="panel quiz-activity" aria-label="Quiz activity">
         <h2>Quiz activity</h2>
         <fieldset className="quiz-activity-controls">
           <legend>Quiz activity period</legend>
@@ -135,7 +237,7 @@ export default function ActivityPage({
           </ul>
           {quizzes.sessions > 10 && <p className="muted small">Showing the 10 most recent of {quizzes.sessions} quiz sessions in this period.</p>}
         </>}
-      </section>
+      </section>}
       {guides.length > 0 && (
         <section aria-label="Study guides">
           <h2>Study guides</h2>
@@ -163,8 +265,8 @@ export default function ActivityPage({
           </table>
         </section>
       )}
-      <h2>Card activity</h2>
-      {!hasCardActivity ? <p className="muted">No card practice recorded yet.</p> : <>
+      {!fresh && <h2>Card activity</h2>}
+      {fresh ? null : !hasCardActivity ? <p className="muted">No card practice recorded yet.</p> : <>
       <p className="muted small">All recorded card history. The quiz period above does not filter these card totals.</p>
       <div className="dashboard-stats">
         <div className="stat">
@@ -241,80 +343,9 @@ export default function ActivityPage({
           </table>
         </section>
       )}
-      <h2>Card review queue</h2>
-      <p className="muted">
-        {due.length} due now · {reviews.filter((r) => r.streak >= 3).length}{" "}
-        cards with at least 3 checked successes in a row. Mastery can weaken
-        after a miss.
-      </p>
-      {review && due.length > 0 && (
-        <button className="primary" onClick={review}>
-          Review due cards
-        </button>
-      )}
-      {due.slice(0, 50).map((r) => {
-        const card = activeCards.find((c) => c.id === r.cardId)!;
-        return (
-          <div className="panel row between" key={r.cardId}>
-            <Rich text={card.term} />
-            <span>
-              {r.wrong && r.streak === 0
-                ? "Missed: repeat after 10 minutes"
-                : "Scheduled after " + r.interval + " day(s)"}{" "}
-              · due {new Date(r.due).toLocaleString()}
-            </span>
-          </div>
-        );
-      })}
-      {forecast.total > 0 && (
-        <section aria-label="Coming up">
-          <h2>Coming up</h2>
-          <p className="muted">
-            {`${forecast.total} card ${forecast.total === 1 ? "review" : "reviews"} scheduled in the next 7 days.`} Today includes anything overdue.
-          </p>
-          <table className="forecast-table">
-            <caption className="sr-only">Card reviews due each day</caption>
-            <thead><tr><th scope="col">Day</th><th scope="col">Reviews due</th></tr></thead>
-            <tbody>
-              {forecast.days.map((d, i) => (
-                <tr key={d.start}>
-                  <th scope="row">{i === 0 ? "Today" : i === 1 ? "Tomorrow" : new Date(d.start).toLocaleDateString(undefined, { weekday: "short", month: "numeric", day: "numeric" })}</th>
-                  <td>
-                    <span className="forecast-count">{d.count}</span>
-                    <span className="forecast-bar" aria-hidden="true" style={{ width: Math.max(d.count ? 4 : 0, d.count / Math.max(1, ...forecast.days.map((x) => x.count)) * 100) + "%" }} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-      )}
-      {leeches.length > 0 && (
-        <section aria-label="Cards that keep slipping">
-          <h2>Cards that keep slipping</h2>
-          <p className="muted">
-            Missed {LEECH_MISSES} or more times and not yet answered right three times in a row. Rewrite the card or re-read its source instead of drilling it again.
-          </p>
-          {leeches.slice(0, 20).map((l) => (
-            <div className="panel row between leech-row" key={l.card.id}>
-              <div>
-                <Rich text={l.card.term} />
-                <small className="muted">{l.setTitle} · missed {l.misses} times</small>
-              </div>
-              <div className="row">
-                {openCard && <button aria-label={`Edit set ${l.setTitle}`} onClick={() => openCard(l.setId)}>Edit set</button>}
-                {openSource && l.card.sourceId && (
-                  <button onClick={() => openSource(l.card.sourceId, l.card.sourceRevision, l.card.sourcePage)}>Open source</button>
-                )}
-              </div>
-            </div>
-          ))}
-          {leeches.length > 20 && <p className="muted">{leeches.length - 20} more not shown.</p>}
-        </section>
-      )}
       <h2>Saved card sessions</h2>
       {!w.sessions.length && <p className="muted">No saved card sessions.</p>}
-      {[...w.sessions].reverse().map((s) => (
+      {(allSessions ? sessions : sessions.slice(0, 10)).map((s) => (
         <button
           className="resume-bar"
           key={s.id}
@@ -331,6 +362,7 @@ export default function ActivityPage({
           <ArrowRight size={18} />
         </button>
       ))}
+      {sessions.length > 10 && <button className="quiet small" aria-expanded={allSessions} onClick={() => setAllSessions((x) => !x)}>{allSessions ? "Show fewer" : `Show all ${sessions.length}`}</button>}
       </>}
     </>
   );
@@ -339,4 +371,9 @@ export default function ActivityPage({
 /** "86% (19 of 22)", or a dash when nothing came back in that period. */
 function pct(c: RetentionCell) {
   return c.total ? `${Math.round((c.right / c.total) * 100)}% (${c.right} of ${c.total})` : "–";
+}
+
+function dayName(start: number, now: number) {
+  const days = Math.round((new Date(now).setHours(0, 0, 0, 0) - start) / 86_400_000);
+  return days === 0 ? "Today" : days === 1 ? "Yesterday" : new Date(start).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
 }

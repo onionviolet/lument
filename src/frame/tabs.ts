@@ -26,6 +26,8 @@ export function tabKey(n: Navigation): string {
 
 /** Asks for the thing itself rather than a spot in it, so an open tab should come back as it was left. */
 export function asksForThing(n: Navigation): boolean {
+  // A list is not a thing. It shares its tab with the other pages for finding things.
+  if (tabKey(n) === BROWSE) return false;
   if (n.page === "set" || (n.page === "board" && n.boardId)) return true;
   if (n.page === "sources") return !!tabKey(n).match(/^(source|note|file):/) && !n.sourcePage && !n.sourceRevision && !n.assignmentId && !n.quizRunId && !n.studyFileRevisionId && !(n.sourceId && n.noteId);
   return n.page === "guides" && !n.guideBlock;

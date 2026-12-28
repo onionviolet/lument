@@ -1,3 +1,4 @@
+import { jumpTo } from "./frame/scroll";
 import type { Refusable } from "./useWorkspace";
 import { studyableCard } from "./engine";
 import { useEffect, useState } from "react";
@@ -30,7 +31,7 @@ export default function StudyDecks({ w, change, start, resumeSession, openSource
     if (runId || !browse.anchor) return;
     const frame = requestAnimationFrame(() => {
       const el = document.getElementById(browse.anchor);
-      el?.focus({ preventScroll: true }); el?.scrollIntoView({ block: "center" });
+      el?.focus({ preventScroll: true }); jumpTo(el, "center");
     });
     return () => cancelAnimationFrame(frame);
   }, [runId]);
@@ -58,7 +59,7 @@ export default function StudyDecks({ w, change, start, resumeSession, openSource
   }
   function collapse(key: string) {
     const el = document.getElementById("group-" + key);
-    el?.focus({ preventScroll: true }); el?.scrollIntoView({ block: "start" });
+    el?.focus({ preventScroll: true }); jumpTo(el);
     update({ ...browse, expanded: { ...browse.expanded, [key]: false } });
   }
   const card = (d: typeof decks[number]) => <button id={d.id} key={d.id} className="panel deck-card" disabled={d.disabled} onClick={() => launch(d)}>

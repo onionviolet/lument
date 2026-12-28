@@ -46,3 +46,22 @@
 .retention-table th, .retention-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
 .retention-table thead th { font-weight: 600; font-size: 13px; }
 .retention-table tbody th { font-weight: 500; }
+
+.work-done { display: grid; gap: 18px; margin-bottom: 28px; }
+.work-done h2, .work-day h3 { margin: 0; }
+.work-day { display: grid; gap: 8px; }
+.work-day h3 { font-size: 13px; font-weight: 500; color: var(--muted); }
+.work-day ul { margin: 0; padding: 0; list-style: none; border: var(--hair); border-radius: var(--r-l); background: var(--surface); overflow: clip; }
+.work-day li { position: relative; display: flex; align-items: center; gap: 12px; padding: 10px 14px; transition: background-color var(--fast) var(--ease); }
+.work-day li + li { border-top: var(--hair); }
+.work-day li > svg { flex: none; color: var(--muted); }
+.work-day li > div { flex: 1; display: grid; justify-items: start; gap: 2px; min-width: 0; }
+.work-day li button { min-height: 0; padding: 0; border: 0; background: none; color: var(--text); font-size: 14px; font-weight: 500; text-align: left; overflow-wrap: anywhere; }
+.work-day li button::after { content: ""; position: absolute; inset: 0; }
+.work-day li button:active { scale: none; }
+.work-day li button:focus-visible { outline: none; }
+.work-day li button:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -3px; }
+.work-day li :is(small, time) { color: var(--muted); font-size: 12px; }
+.work-day time { flex: none; font-variant-numeric: tabular-nums; }
+.due-cards > summary { cursor: pointer; padding: 6px 0; font-size: 13px; color: var(--muted); }
+@media (hover: hover) { .work-day li:has(button:not(:disabled)):hover { background: color-mix(in srgb, var(--text) 5%, var(--surface)); } }

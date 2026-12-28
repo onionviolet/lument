@@ -136,7 +136,7 @@ try {
   // Graph path: arrange a planning objective, preserve its exact source revision,
   // reject a cycle without changing the prior graph, then reject malformed JSON.
   const courseTitle = "Derivatives, from first principles";
-  await page.locator(".course-rail").getByRole("button", { name: courseTitle, exact: true }).click();
+  await page.getByRole("region", { name: "Your courses" }).getByRole("button", { name: courseTitle, exact: true }).click();
   await page.getByRole("button", { name: "More", exact: true }).click();
   { const d = page.locator("details", { has: page.locator(":scope > summary", { hasText: "Edit course structure" }) }); await d.waitFor(); if (!await d.evaluate((e) => e.open)) await d.locator(":scope > summary").click(); }
   const structure = page.getByRole("region", { name: "Course structure" });
@@ -194,7 +194,7 @@ try {
 
   await page.reload();
   await saved(page);
-  await page.locator(".course-rail").getByRole("button", { name: courseTitle, exact: true }).click();
+  await page.getByRole("region", { name: "Your courses" }).getByRole("button", { name: courseTitle, exact: true }).click();
   await page.getByRole("button", { name: "More", exact: true }).click();
   { const d = page.locator("details", { has: page.locator(":scope > summary", { hasText: "Edit course structure" }) }); await d.waitFor(); if (!await d.evaluate((e) => e.open)) await d.locator(":scope > summary").click(); }
   const reloadedStructure = page.getByRole("region", { name: "Course structure" });
@@ -223,7 +223,7 @@ try {
   }, { graphNoteKey });
   await page.reload();
   await saved(page);
-  await page.locator(".course-rail").getByRole("button", { name: courseTitle, exact: true }).click();
+  await page.getByRole("region", { name: "Your courses" }).getByRole("button", { name: courseTitle, exact: true }).click();
   await page.getByRole("button", { name: "More", exact: true }).click();
   { const d = page.locator("details", { has: page.locator(":scope > summary", { hasText: "Edit course structure" }) }); await d.waitFor(); if (!await d.evaluate((e) => e.open)) await d.locator(":scope > summary").click(); }
   await expect(page.getByRole("alert")).toContainText("invalid JSON");

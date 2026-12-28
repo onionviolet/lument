@@ -65,6 +65,8 @@ export function pathTo(w: Workspace, course: Course | undefined, n: Navigation, 
   }
   if (!["page", "course"].includes(kind)) steps.push({ label: item, ...(doing ? { go: { page: "set", selected: n.selected } as Goal } : {}) });
   if (doing) steps.push({ label: doing });
+  // A course that was just deleted is still open for a moment.
+  if (!steps.length) steps.push({ label: item });
   delete steps[steps.length - 1].go;
   return steps;
 }

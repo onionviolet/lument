@@ -1,14 +1,13 @@
 import { openReviews } from "./lesson-recall";
 import { toHash } from "./routes";
 import { fileStudyResume } from "./rehearsal/course-file";
-import { assignmentKey, readingStart, type OpenSource } from "./reading-intake";
+import type { OpenSource } from "./reading-intake";
 import type { Navigation } from "./course-workspace";
 import type { Course, Note, Session, Workspace } from "./model";
-import { readPdfResume } from "./pdf-resume";
-import { ReadingProgress } from "./ReadingProgress";
-import { classDayLabel, todayOf, type TodayReading } from "./today";
-import { useMemo, useState, type ReactNode } from "react";
-import { ArrowRight, BookOpenText, Layers, ListChecks, NotebookText, Plus, type LucideIcon } from "lucide-react";
+import { classDayLabel, todayOf } from "./today";
+import { NextList, ReadingRow, readingKey, type NextRow } from "./NextList";
+import { useMemo } from "react";
+import { BookOpenText, Layers, ListChecks, NotebookText, Plus } from "lucide-react";
 import { courseCode, courseIndex } from "./course-index";
 import { scheduledQuestions } from "./weak-spots";
 import { guideReturns } from "./guide-progress";
@@ -86,10 +85,9 @@ export default function Today({
   ].sort((a, b) => b.started - a.started);
   const hasDueCards = today.due.length > 0;
   const index = useMemo(() => hasDueCards ? courseIndex(w) : undefined, [hasDueCards, w.courses, w.sets, w.sources, w.notes]);
-  const [expanded, setExpanded] = useState(false);
   // One ranked list: unfinished work first, then today's readings, then due
   // review. Each row says why it is here; the first is the suggested start.
-  const rows: Row[] = [
+  const rows: NextRow[] = [
     ...(resumeLesson ? [{ key: "lesson", kind: "continue" as const, icon: BookOpenText, label: "Resume lesson", detail: resumeLesson.title, run: resumeLesson.open }] : []),
     ...(fileResume && openFileStudy ? [{ key: "file", kind: "continue" as const, icon: BookOpenText, label: "Resume file study", detail: [fileResume.title, fileResume.place].filter(Boolean).join(" · "), run: openFileStudy }] : []),
     ...resumable.map((entry) => ({
@@ -136,76 +134,7 @@ export default function Today({
     if (set) rows.push({ key: "start-set", kind: "continue", icon: Layers, label: `Practice ${set.title}`, detail: `${set.cards.length} ${set.cards.length === 1 ? "card" : "cards"}`, run: practice ? () => practice(set.id) : place({ page: "set", selected: set.id }) });
     rows.push({ key: "start-add", kind: "continue", icon: Plus, label: "Add something to study", detail: "Paste a reading, bring in a file or write cards", run: add });
   }
-  const LIMIT = 5;
-  const shown = expanded ? rows : rows.slice(0, LIMIT);
-  function row(entry: Row, i: number) {
-    if (entry.kind === "read") return reading(entry.reading, i === 0);
-    return (
-      <li key={entry.key} aria-label={entry.question ? "Question review" : undefined}>
-        <entry.icon size={16} aria-hidden />
-        <div>
-          <button className={i === 0 ? "primary" : "quiet"} disabled={!enabled || !entry.run} onClick={entry.run}
-            aria-describedby={`next-${entry.key}`}>{entry.label}</button>
-          <small id={`next-${entry.key}`}>{entry.detail}</small>
-        </div>
-        {i === 0 && go}
-      </li>
-    );
-  }
-  function reading(r: TodayReading, first = false) {
-    const { item, course, day } = r;
-    const selection = { courseId: course.id, assignmentId: assignmentKey(day, item) };
-    const source =
-      item.kind === "source" ? w.sources.find((s) => s.id === item.target) : undefined;
-    const note = item.kind === "note" ? w.notes.find((n) => n.id === item.target) : undefined;
-    const revision = source?.revisions.find((rev) => rev.id === (item.revision ?? source.current));
-    const pages = revision?.extraction
-      ?.pages?.length;
-    const resume =
-      source && revision && pages ? readPdfResume(course.id, source.id, revision.id, pages, selection.assignmentId) : undefined;
-    const detail = [
-      courseCode(course),
-      r.overdue ? "from " + classDayLabel(r.day.date) : item.done ? "read" : "due today",
-      item.scope,
-      resume && !item.done ? "resume at p. " + resume.page : "",
-    ]
-      .filter(Boolean)
-      .join(" · ");
-    return (
-      <li key={course.id + selection.assignmentId} data-done={item.done || undefined} className="today-reading">
-        <input
-          type="checkbox"
-          checked={!!item.done}
-          aria-label={`Mark ${item.title} as read`}
-          disabled={!enabled}
-          onChange={(e) => markRead(course.id, selection.assignmentId, e.target.checked)}
-        />
-        <div>
-          {item.kind === "link" ? (
-            <a href={item.target} target="_blank" rel="noreferrer">
-              Read {item.title} ↗
-            </a>
-          ) : (
-            <button
-              className={first ? "primary" : "quiet"}
-              disabled={!enabled || (!revision && !note)}
-              onClick={() => {
-                if (source && revision) read(source.id, revision.id, resume?.page ?? readingStart(item, pages ?? 0), selection);
-                if (note) openNote(note);
-              }}
-            >
-              Read {item.title}
-            </button>
-          )}
-          <small>{detail}</small>
-          {source && !item.done && (
-            <ReadingProgress scope={item.scope} pages={pages} resume={resume?.page} />
-          )}
-        </div>
-        {first && go}
-      </li>
-    );
-  }
+  const reads = { w, enabled, read, openNote, markRead };
   const nextCard = today.nextDue ? "Next card review " + whenDue(today.nextDue, now) + "." : "";
   const nextQuestion = schedule.length && !dueQuestions.length ? "Next question review " + whenDue(schedule[0].due, now) + "." : "";
   return (
@@ -233,16 +162,11 @@ export default function Today({
         {!queued && <p className="muted">
           {["Nothing is due now.", nextCard, nextQuestion].filter(Boolean).join(" ")}
         </p>}
-        <ol className="today-next-list" role="list">{shown.map(row)}</ol>
-        {rows.length > LIMIT && (
-          <button className="quiet small" aria-expanded={expanded} onClick={() => setExpanded((x) => !x)}>
-            {expanded ? "Show fewer" : `Show ${rows.length - LIMIT} more`}
-          </button>
-        )}
+        <NextList rows={rows} {...reads} />
         {doneReadings.length > 0 && (
           <details className="today-done">
             <summary>Read today ({doneReadings.length})</summary>
-            <ul className="today-next-list" role="list">{doneReadings.map((r) => reading(r))}</ul>
+            <ul className="today-next-list" role="list">{doneReadings.map((r) => <ReadingRow key={readingKey(r)} reading={r} {...reads} />)}</ul>
           </details>
         )}
       </section>
@@ -331,13 +255,6 @@ export default function Today({
     </div>
   );
 }
-
-/** Marks the row to start with. The whole row is the button. */
-const go: ReactNode = <i className="today-go" aria-hidden><ArrowRight size={16} /></i>;
-type Row =
-  | { key: string; kind: "continue" | "review"; icon: LucideIcon; label: string; detail: string; run?: () => void; question?: boolean }
-  | { key: string; kind: "read"; reading: TodayReading };
-const readingKey = (r: TodayReading) => r.course.id + assignmentKey(r.day, r.item);
 
 // "later today at 4:05 PM", "tomorrow", "Tue, Nov 24".
 function whenDue(due: number, now: Date) {

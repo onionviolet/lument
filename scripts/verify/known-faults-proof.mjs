@@ -62,7 +62,7 @@ await proof("known-faults", Number(process.env.LUMEN_FAULTS_PORT || 5254), async
   });
   await check("F14 forced: a draft that saves itself as its guide is undone leaves a valid library", async (page) => {
     await addGuide(page, "g.sheet.json", answerGuide); await settled(page); await page.locator("main textarea").first().fill("SYNTHETIC typed answer");
-    await page.evaluate(() => { const b = [...document.querySelectorAll("button")].find((x) => x.textContent.trim() === "Undo last change"); b?.click(); }); await settled(page); await orphan(page); await kept(page);
+    await page.evaluate(() => { const b = [...document.querySelectorAll("button")].find((x) => x.getAttribute("aria-label") === "Undo last change"); b?.click(); }); await settled(page); await orphan(page); await kept(page);
   });
   await check("F19 after Undo takes back a typed guide answer, the box doesn't show words that aren't saved", async (page) => {
     await addGuide(page, "g.sheet.json", answerGuide); await settled(page); await delay(1700); const box = page.locator("main textarea").first(); await box.fill("SYNTHETIC typed answer"); await box.blur(); await settled(page);

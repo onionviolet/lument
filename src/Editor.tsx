@@ -1,3 +1,4 @@
+import { jumpTo } from "./frame/scroll";
 import { studyableCard, untouchedCard } from "./engine";
 import { useRef, useState } from "react";
 import {
@@ -318,7 +319,7 @@ export default function Editor({
           setPage(Math.floor(at / 30));
           requestAnimationFrame(() => {
             const el = document.getElementById("edit-card-" + cardId);
-            el?.scrollIntoView({ block: "center" });
+            jumpTo(el, "center");
             el?.querySelector("textarea")?.focus({ preventScroll: true });
           });
         }}

@@ -32,7 +32,7 @@ import { keepablePage } from "./library-actions";
 import { buildDueQuestions } from "./weak-spots";
 import { arrive, close as closeTab, move as moveTab, prune, readTabs, scrolled, tabKey, TODAY, writeTabs, type Tabs } from "./frame/tabs";
 import { courseOf, nameOf, pathTo, up, type Goal } from "./frame/places";
-import { settleAt } from "./frame/scroll";
+import { justJumped, settleAt } from "./frame/scroll";
 import { keepLook, readLook, wear, type Look } from "./frame/look";
 import { LookSwitch } from "./frame/LookSwitch";
 import { TabStrip, StripEnd } from "./frame/TabStrip";
@@ -492,6 +492,7 @@ export default function App() {
   function settle(key: string, y = 0) {
     settling.current?.();
     reached.current = { key, y };
+    if (justJumped()) return;
     if (y) settling.current = settleAt(y, () => { settling.current = undefined; });
     else window.scrollTo(0, 0);
   }
@@ -1055,15 +1056,15 @@ export default function App() {
     }
   }
 
-  function startReview(from: "home" | "stats", setId?: string) {
+  function startReview(from: "home" | "stats" | undefined, setId?: string) {
     if (!w || !allowed()) return;
     const next = dueReviewSession(w, setId ? [setId] : undefined);
     const saved = [...w.sessions].reverse().find((s) =>
-      !s.done && s.questions.length && s.options.filter === "due" && s.reviewFrom &&
+      !s.done && s.questions.length && s.options.filter === "due" && (s.reviewFrom || !from) &&
       (setId ? s.setIds.length === 1 && s.setIds[0] === setId :
         s.setIds.length > 1 || next?.setIds.length === 1 && s.setIds[0] === next.setIds[0]));
     if (saved) resumeStudy(saved);
-    else if (next) start({ ...next, reviewFrom: from });
+    else if (next) start({ ...next, ...(from && { reviewFrom: from }) });
     else sNotice("There are no cards due to review.");
   }
   function startQuestionReview() {
@@ -1163,7 +1164,7 @@ export default function App() {
       notify(`Added ${named(ids)} to favorites.`);
     } else if (target === "archived") {
       const step = changeSets(ids, () => ({ archived: true }));
-      notify(`Archived ${named(ids)}.`, step, "Undo is available in the save bar.");
+      notify(`Archived ${named(ids)}.`, step, "Undo is in the top bar.");
     }
   }
   // Your own order is one ranking across all sets. Placing sets next to another also
@@ -1226,7 +1227,7 @@ export default function App() {
       sCourse(undefined);
       go("courses");
     }
-    notify("Course deleted.", step, "Undo is available in the save bar.");
+    notify("Course deleted.", step, "Undo is in the top bar.");
   }
   async function storageStatus() {
     try {
@@ -1643,6 +1644,7 @@ export default function App() {
               setAIBatch={setAIBatch} setAIFormat={setAIFormat} setAITarget={setAITarget}
               setAIArtifact={setAIArtifact}
               go={go} practice={practice} ss={ss} resumeStudy={resumeStudy}
+              allowed={allowed} markReading={markReading} openQuizRun={openQuizRun} startReview={startReview} openGuideAt={openGuideAt}
               setCollectionId={setCollectionId} setQuestionSeed={setQuestionSeed}
               openStudyFile={openStudyFile} openCourse={openCourse} assist={assist} withAI={withAI}
             />
@@ -1706,7 +1708,7 @@ export default function App() {
               allAttempts={allAttempts} checked={checked} correct={correct} known={known}
               due={due} reviews={reviews} activeCards={activeCards}
               resumeStudy={resumeStudy} go={go} startReview={startReview} allowed={allowed}
-              ss={ss} openSource={openSource} openGuideAt={openGuideAt}
+              ss={ss} openSource={openSource} openGuideAt={openGuideAt} openNote={openNote} openBoard={openBoard} openCourse={openCourse}
             />
       );
     case "settings":

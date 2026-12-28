@@ -58,7 +58,11 @@ export const stored = (page) => page.evaluate(async () => {
 export const has = async (page, ...texts) => { const all = await stored(page); for (const text of texts) expect(all.includes(text), `stored: ${text.slice(0, 60)}`).toBe(true); return all; };
 export const lacks = async (page, text) => expect((await stored(page)).includes(text), `not stored: ${text}`).toBe(false);
 
+/** LUMEN_ONLY runs the checks whose name has these words. LUMEN_PART=2/3 runs every third one from the second, so parts can run side by side on their own ports. */
+let nth = 0;
+const mine = (label) => { const [part, of] = (process.env.LUMEN_PART || "1/1").split("/").map(Number); return (nth++ % of) + 1 === part && label.includes(process.env.LUMEN_ONLY || ""); };
 export async function check(label, run) {
+  if (!mine(label)) return;
   // The offline cache would otherwise answer for a page the test wants blank, and Lumen would start there.
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
   // A file whose name starts with "slow" is read only when the test says so.

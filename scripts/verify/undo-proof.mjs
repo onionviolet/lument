@@ -150,15 +150,15 @@ await proof("undo", Number(process.env.LUMEN_UNDO_PORT || 5248), async () => {
     await page.getByRole("button", { name: "Add a card", exact: true }).click(); await page.getByRole("button", { name: "Import", exact: true }).click(); const d = page.getByRole("dialog"); await d.locator("textarea").first().fill("SYNTHETIC a\tSYNTHETIC b"); await d.getByRole("button", { name: "Preview import", exact: true }).click(); await d.getByRole("button", { name: "Add 1 cards", exact: true }).click(); await settled(page);
     await expect(cards.locator("img"), "the picture card stays").toHaveCount(1); await expect(cards, "the empty card is still replaced").toHaveCount(n + 2);
   });
-  await check("the save bar Undo pressed just as an import lands keeps the import", async (page) => {
+  await check("the top bar Undo pressed just as an import lands keeps the import", async (page) => {
     await trashSet(page); await slowGuide(page); await purge(page); await settled(page); await expect(undo(page)).toBeVisible();
-    await page.evaluate(async () => { const old = [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Undo last change"); window.__release("slow-g.sheet.json"); for (let i = 0; i < 60; i++) await null; old.click(); }); await settled(page); expect(await guides(page)).toContain(titleB);
+    await page.evaluate(async () => { const old = [...document.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === "Undo last change"); window.__release("slow-g.sheet.json"); for (let i = 0; i < 60; i++) await null; old.click(); }); await settled(page); expect(await guides(page)).toContain(titleB);
   });
   await check("flipping a flashcard does not end the Undo of a star", async (page) => {
     await firstSet(page); await go(page, "#page=set&set=" + await page.evaluate(() => window.__set)); await page.getByRole("button", { name: /Flashcards/ }).first().click();    await page.getByRole("button", { name: "Star this card", exact: true }).click(); await page.locator("button.flashcard").click(); await settled(page); await undo(page).click(); await settled(page); await expect(page.getByRole("button", { name: "Star this card", exact: true })).toBeVisible();
   });
   await check("a notice stops promising Undo once a later import has replaced it", async (page) => {
-    await questions(page); await addDraft(page, file("slow-q.json", draft("qqq"))); await held(page, "slow-q.json"); await deleteCourse(page); await expect(page.getByText("Undo is available in the save bar.")).toBeVisible();
-    await release(page, "slow-q.json"); await settled(page); await expect(page.getByText(/^Course deleted\./)).toBeVisible(); await expect(page.getByText("Undo is available in the save bar.")).toHaveCount(0);
+    await questions(page); await addDraft(page, file("slow-q.json", draft("qqq"))); await held(page, "slow-q.json"); await deleteCourse(page); await expect(page.getByText("Undo is in the top bar.")).toBeVisible();
+    await release(page, "slow-q.json"); await settled(page); await expect(page.getByText(/^Course deleted\./)).toBeVisible(); await expect(page.getByText("Undo is in the top bar.")).toHaveCount(0);
   });
 });

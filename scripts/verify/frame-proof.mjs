@@ -194,6 +194,26 @@ const parts = {
     await expect(one(phone.page)).toHaveCount(1); await phone.page.screenshot({ path: `${OUT}/switch-phone.png` }); const box = await one(phone.page).boundingBox(); expect(box.height).toBeGreaterThanOrEqual(40); const lefts = await phone.page.evaluate(() => [document.querySelector(".rail .look-switch > i"), [...document.querySelectorAll(".rail nav button svg")].at(-1)].map((x) => Math.round(x.getBoundingClientRect().left))); expect(Math.abs(lefts[0] - lefts[1])).toBeLessThanOrEqual(1);
     await one(phone.page).click(); expect((await now(phone.page))[0]).toBe("light"); await phone.done();
   },
+  async course() {
+    // A course leads with what to read or practice next, and Progress with what was really done.
+    const { page, done } = await open(), it = await samples(page), course = "#page=courses&course=" + it.c, first = page.locator(".course-overview .today-next-list > li").first();
+    await go(page, course); await expect(page.getByRole("heading", { name: "Start here" })).toBeVisible(); await first.getByRole("button", { name: /^Read / }).click(); await expect(here(page)).toHaveText(it.title); await expect(page.locator(".source-reader")).toBeVisible();
+    await go(page, "#page=stats"); await expect(page.getByRole("heading", { name: "Your first session starts here" })).toBeVisible(); await expect(page.locator(".quiz-activity, .work-done")).toHaveCount(0);
+    await go(page, course); await page.locator(".course-overview").getByRole("button", { name: /^Practice / }).click(); await expect(page.locator(".study-workspace")).toBeVisible();
+    // Opened and left alone is not work done. One answer is.
+    await go(page, "#page=stats"); await expect(page.locator(".work-done")).toHaveCount(0);
+    await go(page, course); await expect(page.getByRole("heading", { name: "Next up" })).toBeVisible(); await first.getByRole("button", { name: /^Continue / }).click(); await answer(page);
+    await go(page, "#page=stats"); const row = page.locator(".work-done li"); await expect(row).toHaveCount(1); await expect(row).toContainText(/Learn · [01] of 1 answer right/); await expect(page.locator(".quiz-activity")).toHaveCount(0);
+    expect((await new AxeBuilder({ page }).include("main").analyze()).violations.map((v) => v.id), "progress").toEqual([]); await page.screenshot({ path: `${OUT}/progress.png` }); await row.getByRole("button").click(); await expect(page.locator(".study-workspace")).toBeVisible();
+    await go(page, course); expect((await new AxeBuilder({ page }).include("main").analyze()).violations.map((v) => v.id), "course").toEqual([]); await page.screenshot({ path: `${OUT}/course.png` }); await done();
+  },
+  async gone() {
+    // Deleting the very thing that is open leaves a page to stand on, and Undo brings it back.
+    const { page, done } = await open(), it = await samples(page), undo = page.getByRole("button", { name: "Undo last change" });
+    await go(page, "#page=courses&course=" + it.c); await page.getByText("Course options").click(); await page.getByRole("button", { name: "Delete course", exact: true }).click(); await page.getByRole("dialog").getByRole("button", { name: "Delete course", exact: true }).click();
+    await expect(page.getByText(/^Course deleted\. Undo is in the top bar\./)).toBeVisible(); await expect(page.getByRole("heading", { level: 1, name: "Courses" })).toBeVisible(); await expect(page.locator("#workspace-sidebar").getByRole("button", { name: it.title })).toHaveCount(0);
+    await undo.click(); await expect(page.getByRole("region", { name: "Your courses" }).getByRole("button", { name: it.title, exact: true }).first()).toBeVisible(); await done();
+  },
   async start() {
     // One press starts, here and from Today. What you chose for a set is how it starts next time.
     const { page, done } = await open(), sessions = async () => (await saved(page), page.evaluate(async () => { const { load } = await import("/src/db.ts"); return (await load()).sessions; }));

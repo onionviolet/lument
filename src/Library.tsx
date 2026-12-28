@@ -33,7 +33,7 @@ import {
   type NoteFilter,
 } from "./course-workspace";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { frameTop } from "./frame/scroll";
+import { frameTop, jumpTo } from "./frame/scroll";
 import { Plus, ArrowLeft, BookOpen, FileText, Save } from "lucide-react";
 import {
   type Workspace,
@@ -255,7 +255,7 @@ export function Sources({
   useEffect(() => {
     if (!citation) return;
     // Turning the Chinese reading aid on or off, or coming back from the original page, draws the text again. The passage is marked again and stays on screen.
-    if (citationSeen.current !== citation) citationRegion.current?.scrollIntoView?.({ block: "center" });
+    if (citationSeen.current !== citation) jumpTo(citationRegion.current, "center");
     citationSeen.current = citation;
     // In a long reading the passage itself is further down. The text can take a moment to draw; moving the page yourself ends the wait.
     let frame = 0, tries = 0;

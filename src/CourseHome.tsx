@@ -21,6 +21,7 @@ import {
 } from "./InteractiveExample";
 import { Rich } from "./ui";
 import { tagsOf } from "./note-links";
+import { CourseOverview, type CourseNextProps } from "./CourseOverview";
 import { CourseGraphEditor } from "./CourseGraphEditor";
 import { CoursePractice } from "./CoursePractice";
 import { CourseIntake } from "./CourseIntake";
@@ -43,7 +44,7 @@ export function CourseHome({
   note,
   study,
   openSet,
-  resume,
+  next,
   questions,
   artifact,
   studyFile,
@@ -74,7 +75,8 @@ export function CourseHome({
   study: (s: SetData) => void;
   // Opens the set's own page, inside this course.
   openSet?: (s: SetData) => void;
-  resume: (s: Session) => void;
+  /** What its first page can start or open. */
+  next: CourseNextProps;
   questions: (id: string) => void;
   artifact: (id: string) => void;
   studyFile?: (file: SavedStudyFile) => void;
@@ -119,21 +121,6 @@ export function CourseHome({
     [description, setDescription] = useState(course.description);
   const find = (text: string) =>
     text.toLowerCase().includes(filter.toLowerCase());
-  const due = course.objectives.filter(
-    (o) =>
-      (objectiveReview(w.evidence, o.id)?.reviewDue || Infinity) <= Date.now(),
-  );
-  const firstSet =
-    r.sets.find((s) =>
-      s.cards.some((c) =>
-        w.reviews.some(
-          (r) =>
-            r.cardId === c.id &&
-            r.revision === c.revision &&
-            r.due <= Date.now(),
-        ),
-      ),
-    ) || r.sets[0];
   const courseNotes = organizedNotes(w, {
     courseId: course.id,
     query: filter,
@@ -211,64 +198,13 @@ export function CourseHome({
         </label>
       )}
       {(current === "Overview" || (hasGuide && current === "More")) && (
-        <>
-          <div className="study-entry-grid">
-            <section className="panel study-entry" aria-labelledby="course-study">
-              <h2 id="course-study">Study material</h2>
-              <div className="study-entry-actions">
-                {lessonFolder?.linked && <button className="primary" onClick={() => lessonFolder.open(lessonFolder.linked)}>Open course lessons</button>}
-                {hasGuide && <button onClick={() => onTab("Guide")}>Open study guide</button>}
-                <button onClick={() => onTab("Readings")}>Browse course readings</button>
-              </div>
-            </section>
-            <section className="panel study-entry" aria-labelledby="course-practice">
-              <h2 id="course-practice">{r.sessions.length ? "Continue practice" : "Start practice"}</h2>
-              <div className="study-entry-actions">
-                {r.sessions[0] ? (
-                  <button className="primary" onClick={() => resume(r.sessions[0])}>Resume {r.sessions[0].title}</button>
-                ) : firstSet && <button className="primary" onClick={() => study(firstSet)}>Study {firstSet.title}</button>}
-                <button onClick={() => onTab("Cards")}>Browse study sets</button>
-                <button onClick={() => onTab("Quizzes")}>Explore question types</button>
-                {due.length > 0 && <button className="quiet" onClick={() => onTab("More")}>Open due objectives ({due.length})</button>}
-              </div>
-            </section>
-          </div>
-          <div className="course-summary">
-            {[
-              [r.sources.length, "sources"],
-              [r.notes.length, "notes"],
-              [r.sets.length, "study sets"],
-              [r.collections.length, "question collections"],
-            ].map(([n, label]) => (
-              <div className="panel" key={label}>
-                <strong>{n}</strong>
-                <span>{label}</span>
-              </div>
-            ))}
-          </div>
-          <h2>Recent notes</h2>
-          {!r.notes.length && <p>No notes yet. <button onClick={capture}>Add a course note</button></p>}
-          <div className="source-grid">
-            {r.notes
-              .slice()
-              .sort((a, b) => b.updated - a.updated)
-              .slice(0, 4)
-              .map((n) => (
-                <button
-                  className="panel"
-                  key={n.id}
-                  onClick={() => {
-                    onTab("Readings");
-                    note(n);
-                  }}
-                >
-                  <span className="eyebrow">Note</span>
-                  <h3>{n.title}</h3>
-                  <p>{noteSummary(n)}</p>
-                </button>
-              ))}
-          </div>
-        </>
+        <CourseOverview w={w} course={course} next={next} read={read} note={note} onTab={onTab} capture={capture} addReading={addReading ?? capture}
+          more={(lessonFolder?.linked || hasGuide) && (
+            <div className="row wrap">
+              {lessonFolder?.linked && <button onClick={() => lessonFolder.open(lessonFolder.linked)}>Open course lessons</button>}
+              {hasGuide && <button onClick={() => onTab("Guide")}>Open study guide</button>}
+            </div>
+          )} />
       )}
       {current === "Readings" && (
         <>

@@ -194,11 +194,11 @@ try {
   await run(`const input = document.querySelector('input.title-input');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, ${JSON.stringify(undoTitle)});
     input.dispatchEvent(new Event("input", { bubbles: true })); return true;`);
-  await waitFor("the edit offers Undo", `[...document.querySelectorAll("button")].some(b => b.textContent.trim() === "Undo last change")`);
+  await waitFor("the edit offers Undo", `[...document.querySelectorAll("button")].some(b => b.getAttribute("aria-label") === "Undo last change")`);
   const late = await mcp.call("create_study_set", { title: "Arrives after an edit", cards: [{ term: "后", definition: "after" }] });
   assert.equal(late.isError, false, late.content[0].text);
   const lateId = JSON.parse(late.content[0].text).setId;
-  await waitFor("an agent set clears the older Undo", `![...document.querySelectorAll("button")].some(b => b.textContent.trim() === "Undo last change")`);
+  await waitFor("an agent set clears the older Undo", `![...document.querySelectorAll("button")].some(b => b.getAttribute("aria-label") === "Undo last change")`);
   await delay(1000);
   assert.equal(JSON.parse((await mcp.call("list_sets", {})).content[0].text).sets.some((s) => s.id === lateId), true);
   pass("the agent set is still there after the Undo window closes");

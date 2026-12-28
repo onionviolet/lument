@@ -1738,27 +1738,6 @@ summary {
 .course-hero .rich > :last-child {
   margin-bottom: 0;
 }
-.course-summary {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 18px;
-}
-.course-summary > div {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin: 0;
-  padding: 14px 16px;
-}
-.course-summary strong {
-  font-size: 20px;
-  font-weight: 600;
-}
-.course-summary span {
-  font-size: 12px;
-  color: var(--muted);
-}
 .course-filter {
   max-width: 420px;
   margin-bottom: 24px;
@@ -1887,23 +1866,12 @@ summary {
       border-color 0.13s ease;
   }
 }
-@media (max-width: 1150px) {
-  .course-summary {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
 @media (max-width: 800px) {
   .example-grid {
     grid-template-columns: 1fr;
   }
   .capture-targets {
     grid-template-columns: 1fr;
-  }
-}
-@media (max-width: 480px) {
-  .course-summary > div {
-    padding: 13px;
-    gap: 7px;
   }
 }
 
@@ -3677,7 +3645,7 @@ summary,
 .quiz-option,
 .quiz-match li,
 .set-tile,
-.today li {
+:is(.today, .course-overview) li {
   transition:
     background-color var(--fast) var(--ease),
     border-color var(--fast) var(--ease),
@@ -3734,7 +3702,7 @@ summary {
     box-shadow: var(--lift);
   }
   .quiz-table tbody tr:hover > *,
-  .today li:hover,
+  :is(.today, .course-overview) li:hover,
   table.data tbody tr:hover > * {
     background: var(--hover);
   }
@@ -3742,7 +3710,7 @@ summary {
     color: var(--accent);
   }
 }
-.today li {
+:is(.today, .course-overview) li {
   border-radius: var(--r-s);
   margin-inline: -8px;
   padding-inline: 8px;
@@ -4489,12 +4457,14 @@ button.diagram-marker {
 /* Today: what is next comes first, as rows that are buttons from edge to edge. */
 .today { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; max-width: 880px; margin: 0 auto; }
 .today > .page-top { margin: 0 0 -10px; }
-.today section > h2, .today-boards > header h2 { margin: 0; }
-.today section { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
-.today section > p { margin: 0; }
-.today :is(.today-next-list, .today-upcoming, .today-plans-skipped) { margin: 0; padding: 0; list-style: none; }
+.course-overview { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; }
+.course-overview header > h2 { margin: 0; }
+:is(.today, .course-overview) section > h2, .today-boards > header h2 { margin: 0; }
+:is(.today, .course-overview) section { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+:is(.today, .course-overview) section > p { margin: 0; }
+:is(.today, .course-overview) :is(.today-next-list, .today-upcoming, .today-plans-skipped) { margin: 0; padding: 0; list-style: none; }
 .today-next-list { border: var(--hair); border-radius: var(--r-l); background: var(--surface); overflow: clip; }
-.today-next-list > li { position: relative; display: flex; align-items: center; gap: 12px; min-width: 0; padding: 12px 14px; }
+.today-next-list > li { position: relative; margin-inline: 0; border-radius: 0; display: flex; align-items: center; gap: 12px; min-width: 0; padding: 12px 14px; }
 .today-next-list > li + li { border-top: var(--hair); }
 .today-next-list > li > svg { flex: none; color: var(--muted); }
 .today-next-list > li > div:first-of-type { flex: 1; display: grid; justify-items: start; gap: 2px; min-width: 0; }
@@ -4511,10 +4481,12 @@ button.diagram-marker {
 .today-done > summary { cursor: pointer; padding: 4px 0; font-size: 13px; color: var(--muted); }
 .today-done > ul { margin-top: 8px; }
 .today-more .row { gap: 6px; }
-.today-upcoming li { display: flex; align-items: baseline; gap: 10px; padding: 3px 0; }
+.today-upcoming li { display: flex; align-items: baseline; gap: 10px; }
 .today-upcoming li > button { flex: none; padding: 4px 0; }
+:is(.today, .course-overview) .today-upcoming { margin-inline: 0; }
+:is(.today, .course-overview) .today-upcoming li { margin-inline: -8px; padding: 3px 8px; }
 .today-upcoming li small { color: var(--muted); }
-@media (max-width: 600px) { .today-upcoming li { display: grid; gap: 0; } }
+@media (max-width: 600px) { .today-upcoming li { display: grid; justify-items: start; gap: 0; } }
 
 /* Your boards on Today, each as a small map of its cards. */
 .today-boards > header { display: flex; align-items: center; justify-content: space-between; }
@@ -4727,35 +4699,8 @@ button.diagram-marker {
 .today-plans-skipped { list-style: none; margin: 10px 0 0; padding: 0; }
 .today-plans-skipped li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 2px 0; }
 
-.study-entry-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  margin: 0 0 16px;
-}
-.study-entry-grid > .study-entry {
-  display: grid;
-  margin: 0;
-  align-content: start;
-  gap: 12px;
-}
-.study-entry h2,
-.study-entry p {
-  margin: 0;
-}
 .today-lesson-name {
   overflow-wrap: anywhere;
-}
-.study-entry-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-@media (max-width: 900px) {
-  .study-entry-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 .course-actions {
@@ -4974,3 +4919,5 @@ input[type="file"]::file-selector-button { margin-right: 10px; padding: 5px 10px
 .study-files > h2 { font-size: 13px; }
 .study-files > label { display: flex; flex-direction: row; align-items: center; gap: 8px; }
 .study-files > label > input[type="file"] { width: 230px; border: 0; background: none; }
+.broken { display: grid; align-content: center; justify-items: start; gap: 12px; min-height: 100vh; max-width: 560px; margin: 0 auto; padding: 24px; }
+.broken :is(h1, p) { margin: 0; }

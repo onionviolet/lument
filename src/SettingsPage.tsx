@@ -346,7 +346,7 @@ export default function SettingsPage({
             const cleanup = optionalJblCleanup(w);
             const step = mutate(cleanup.workspace, true);
             if (step === false) return;
-            notify(`Removed ${cleanup.courses} optional written course entries; removed ${cleanup.decks} rubric decks. History preserved.`, step, "Undo is available.");
+            notify(`Removed ${cleanup.courses} optional written course entries; removed ${cleanup.decks} rubric decks. History preserved.`, step, "Undo is in the top bar.");
           }}>Remove optional JBL written practice</button>
         </section>}
         {csRubrics.cards > 0 && <section className="panel">
@@ -356,7 +356,7 @@ export default function SettingsPage({
             const cleanup = csRubricCleanup(w);
             const step = mutate(cleanup.workspace, true);
             if (step === false) return;
-            notify(`Moved ${cleanup.cards} CS rubric cards to a reference note. Coding exercises and history preserved.`, step, "Undo is available.");
+            notify(`Moved ${cleanup.cards} CS rubric cards to a reference note. Coding exercises and history preserved.`, step, "Undo is in the top bar.");
           }}>Move CS rubrics to reference note</button>
         </section>}
         <section className="panel">

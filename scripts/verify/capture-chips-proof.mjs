@@ -72,7 +72,7 @@ try {
     await course.selectOption({ label: "Everyday Chinese" });
     await dialog.getByRole("button", { name: "Save capture" }).click();
     await dialog.waitFor({ state: "detached" });
-    await page.locator(".save-bar").getByText("Saved on this device").waitFor();
+    await page.locator(".save-bar").getByText("Saved on this device").waitFor({ state: "attached" });
     pass(`${name}: capture saved`);
 
     // The note landed in that course: its course home lists the capture, a different course does not.

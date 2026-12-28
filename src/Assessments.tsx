@@ -1,3 +1,4 @@
+import { jumpTo } from "./frame/scroll";
 import type { Refusable } from "./useWorkspace";
 import { responseLines } from "./QuizRunner";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -112,7 +113,7 @@ export default function Assessments({
   useEffect(() => {
     if (!seed) return;
     const summary = passageSummary.current;
-    summary?.scrollIntoView?.({ block: "start" });
+    jumpTo(summary);
     summary?.focus?.();
   }, [seed]);
   const [showAdvisories, setShowAdvisories] = useState(false);

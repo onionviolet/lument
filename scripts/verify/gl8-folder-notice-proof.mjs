@@ -27,7 +27,7 @@ let code = 1;
 async function openCourse(page) {
   const toggle = page.getByRole("button", { name: "Toggle navigation" });
   if (await toggle.isVisible() && await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
-  await page.locator(".course-rail").getByRole("button", { name: COURSE, exact: true }).click();
+  await page.getByRole("region", { name: "Your courses" }).getByRole("button", { name: COURSE, exact: true }).click();
   await page.locator(".course-home h1").waitFor();
 }
 const openToday = async (page) => {
@@ -42,7 +42,7 @@ async function scenario(tag, viewport) {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(origin);
-  await page.locator(".save-bar").waitFor();
+  await page.locator(".save-bar").waitFor({ state: "attached" });
 
   await step(`${tag}: no linked folder and no bridge shows no notice`, async () => {
     await openCourse(page);

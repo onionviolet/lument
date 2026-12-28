@@ -1,3 +1,4 @@
+import { jumpTo } from "./frame/scroll";
 import { holdsQuit } from "./slow-jobs";
 import { useFollowSaved, useKeptText } from "./typing";
 import type { Refusable } from "./useWorkspace";
@@ -332,7 +333,7 @@ function GuideView({
       return;
     }
     setMissing("");
-    item.scrollIntoView?.({ block: "start" });
+    jumpTo(item);
     item.focus?.({ preventScroll: true });
   }, [block, rev.id, !!lock]);
 

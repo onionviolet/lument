@@ -39,7 +39,7 @@ export type HomePageProps = {
   markReading: (course: string, assignment: string, done: boolean) => void;
   resumeStudy: (s: Session) => void;
   openQuizRun: (runId?: string, itemId?: string, origin?: "stats") => void;
-  startReview: (from: "home" | "stats", setId?: string) => void;
+  startReview: (from: "home" | "stats" | undefined, setId?: string) => void;
   startQuestionReview: () => void;
   startMixedQuestions: () => void;
   resumeLesson?: ComponentProps<typeof Today>["resumeLesson"];
@@ -180,6 +180,11 @@ export type CoursesPageProps = {
   practice: (m: Mode, setId?: string) => void;
   ss: Setter<string>;
   resumeStudy: (s: Session) => void;
+  allowed: () => boolean;
+  markReading: (course: string, assignment: string, done: boolean) => void;
+  openQuizRun: (runId?: string, itemId?: string, origin?: "stats") => void;
+  startReview: (from: "home" | "stats" | undefined, setId?: string) => void;
+  openGuideAt: (guide: { id: string; courseId?: string }, block?: string) => void;
   setCollectionId: Setter<string>;
   setQuestionSeed: Setter<QuestionSource | undefined>;
   openStudyFile: (file: SavedStudyFile) => void;
@@ -200,10 +205,13 @@ export type StatsPageProps = {
   activeCards: ActivityProps["activeCards"];
   resumeStudy: (s: Session) => void;
   go: (p: Page) => void;
-  startReview: (from: "home" | "stats", setId?: string) => void;
+  startReview: (from: "home" | "stats" | undefined, setId?: string) => void;
   allowed: () => boolean;
   ss: Setter<string>;
   openSource: OpenSource;
+  openNote: (note: Note) => void;
+  openBoard: (id?: string) => void;
+  openCourse: (course?: string) => void;
   openGuideAt: (guide: { id: string; courseId?: string }, block?: string) => void;
 };
 
@@ -372,6 +380,11 @@ export function CoursesPage(p: CoursesPageProps) {
     practice,
     ss,
     resumeStudy,
+    allowed,
+    markReading,
+    openQuizRun,
+    startReview,
+    openGuideAt,
     setCollectionId,
     setQuestionSeed,
     openStudyFile,
@@ -458,7 +471,7 @@ export function CoursesPage(p: CoursesPageProps) {
         })}
         study={(s) => practice(readSetMode(s.id), s.id)}
         openSet={(s) => { ss(s.id); go("set"); }}
-        resume={resumeStudy}
+        next={{ enabled: allowed(), markRead: markReading, resumeStudy, resumeQuiz: openQuizRun, read: openSource, practice: (id) => practice(readSetMode(id), id), review: (id) => startReview(undefined, id), openGuide: openGuideAt }}
         questions={(id) => {
           setCollectionId(id);
           setQuestionSeed(undefined);
@@ -523,6 +536,9 @@ export function StatsPage(p: StatsPageProps) {
     ss,
     openSource,
     openGuideAt,
+    openNote,
+    openBoard,
+    openCourse,
   } = p;
   return (
     <ActivityPage
@@ -545,6 +561,15 @@ export function StatsPage(p: StatsPageProps) {
       }}
       openSource={openSource}
       openGuide={openGuideAt}
+      openDone={(at) => {
+        if (!allowed()) return;
+        if (at.kind === "cards") resumeStudy(w.sessions.find((s) => s.id === at.sessionId)!);
+        if (at.kind === "quiz") openQuizRun(at.runId, undefined, "stats");
+        if (at.kind === "guide") openGuideAt(at.guide);
+        if (at.kind === "notes") openNote(w.notes.find((n) => n.id === at.noteId)!);
+        if (at.kind === "board") openBoard(at.boardId);
+        if (at.kind === "course") openCourse(at.courseId);
+      }}
     />
   );
 }

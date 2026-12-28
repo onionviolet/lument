@@ -16,6 +16,8 @@ export interface TodayReading {
   item: ReadingItem;
   // Assigned on an earlier class day and still unread.
   overdue: boolean;
+  // For a class day that hasn't come yet.
+  later?: boolean;
 }
 export interface Today {
   date: string;
