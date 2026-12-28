@@ -114,8 +114,6 @@ try {
   await p.keyboard.press("Enter");
   await tabTo((a) => isMode(a, "Write"));
   await p.keyboard.press("Enter");
-  await tabTo((a) => /^Start write/i.test(a.text));
-  await p.keyboard.press("Enter");
   await tabTo((a) => a.tag === "INPUT" && a.id !== "workspace-search");
   await p.keyboard.type("not it");
   await p.keyboard.press("Enter");
@@ -126,8 +124,6 @@ try {
   await tabTo((a) => a.text === "Back to set");
   await p.keyboard.press("Enter");
   await tabTo((a) => isMode(a, "Flashcards"));
-  await p.keyboard.press("Enter");
-  await tabTo((a) => /^Start flashcards/i.test(a.text));
   await p.keyboard.press("Enter");
   await tabTo((a) => a.text === "Autoplay");
   await p.keyboard.press("Space");

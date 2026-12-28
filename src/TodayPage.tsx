@@ -20,7 +20,7 @@ import { HOME_MIXED_COUNT, HOME_MIXED_ID, matchingPractice } from "./quiz-practi
 export default function Today({
   w, now: time, enabled, read, openNote, openSchedule, markRead,
   resumeStudy, resumeQuiz, review, reviewQuestions, browse, add, openGuide, rehearse, editProfile, folderNotices, openFolderCourse,
-  resumeLesson, openLibrary, openPracticeQuestions, startMixedQuestions, openFileStudy, openBoard,
+  resumeLesson, openLibrary, openPracticeQuestions, startMixedQuestions, openFileStudy, openBoard, practice,
 }: {
   w: Workspace;
   now: number;
@@ -48,6 +48,8 @@ export default function Today({
   openBoard?: (where?: string) => void;
   /** Opens Practice › Questions with this exam profile chosen and its editor open. */
   editProfile?: (profileId: string) => void;
+  /** Starts on a set at once. */
+  practice?: (setId: string) => void;
   /** Courses with new files in a linked folder. Shown as one count line. */
   folderNotices?: { course: Course; count: number }[];
   openFolderCourse?: (course: Course) => void;
@@ -131,7 +133,7 @@ export default function Today({
     const first = <T,>(list: T[], fresh: (x: T) => boolean) => list.find(fresh) ?? list[0];
     const source = first(w.sources, (x) => !noted.has(x.id)), set = first(w.sets.filter((x) => !x.archived && x.cards.length), (x) => !done.has(x.id));
     if (source) rows.push({ key: "start-reading", kind: "continue", icon: BookOpenText, label: `Read ${source.title}`, detail: "From your library", run: place({ page: "sources", sourceId: source.id }) });
-    if (set) rows.push({ key: "start-set", kind: "continue", icon: Layers, label: `Practice ${set.title}`, detail: `${set.cards.length} ${set.cards.length === 1 ? "card" : "cards"}`, run: place({ page: "set", selected: set.id }) });
+    if (set) rows.push({ key: "start-set", kind: "continue", icon: Layers, label: `Practice ${set.title}`, detail: `${set.cards.length} ${set.cards.length === 1 ? "card" : "cards"}`, run: practice ? () => practice(set.id) : place({ page: "set", selected: set.id }) });
     rows.push({ key: "start-add", kind: "continue", icon: Plus, label: "Add something to study", detail: "Paste a reading, bring in a file or write cards", run: add });
   }
   const LIMIT = 5;

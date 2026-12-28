@@ -48,7 +48,6 @@ try{
  await page.goto(`${origin}/#page=set&set=${encodeURIComponent(set.id)}`);
  await page.getByRole('group',{name:'Study mode',exact:true}).getByRole('button',{name:/Flashcards/}).click();
  await page.getByRole('checkbox',{name:'Shuffle cards',exact:true}).uncheck();
- await page.getByRole('button',{name:'Start flashcards',exact:true}).click();
  await expect(page.locator('.katex').first()).toBeVisible();
  await expect(page.locator('math').first()).toBeAttached();
  pass('normal study setup and first legacy math card render synchronously after their route modules load');

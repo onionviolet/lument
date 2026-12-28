@@ -103,7 +103,6 @@ try {
   pass("folder selection routes a Markdown lesson through the same preview and into a revision-linked retrieval set");
 
   await page.getByRole("button", { name: /^Write/ }).click();
-  await page.getByRole("button", { name: "Start write" }).click();
   await page.getByLabel("Your answer").fill("alpha");
   await page.getByRole("button", { name: "Check answer" }).click();
   await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeVisible();

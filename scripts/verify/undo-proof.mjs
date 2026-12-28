@@ -96,8 +96,8 @@ await proof("undo", Number(process.env.LUMEN_UNDO_PORT || 5248), async () => {
     await firstSet(page); await addGuide(page, "a.sheet.json"); await settled(page); await delay(1000); const title = await editTitle(page); await title.fill("SYNTHETIC edited"); await settled(page); await capture(page);
     if (await undo(page).count()) { await undo(page).click(); await settled(page); } expect(await titles(page, "note")).toContain("SYNTHETIC capture");
   });
-  await check("a title edit and a theme change made quickly are two actions: Undo takes back only the theme", async (page) => {
-    await firstSet(page); const title = await editTitle(page); await title.fill("SYNTHETIC quick"); await theme(page); await settled(page); await undo(page).click(); await settled(page); expect(await titles(page, "set")).toContain("SYNTHETIC quick");
+  await check("changing the look is not an action: Undo right after it takes back the title edit", async (page) => {
+    await firstSet(page); const title = await editTitle(page), before = await title.inputValue(); await title.fill("SYNTHETIC quick"); await theme(page); await settled(page); await undo(page).click(); await settled(page); expect(await titles(page, "set")).toContain(before);
   });
   await check("typing in one burst is still one Undo", async (page) => {
     await firstSet(page); const title = await editTitle(page), before = await title.inputValue(); await title.fill("SYNTHETIC one"); await delay(200); await title.fill("SYNTHETIC two"); await settled(page); await undo(page).click(); await settled(page); expect(await titles(page, "set")).toContain(before);
@@ -155,8 +155,7 @@ await proof("undo", Number(process.env.LUMEN_UNDO_PORT || 5248), async () => {
     await page.evaluate(async () => { const old = [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Undo last change"); window.__release("slow-g.sheet.json"); for (let i = 0; i < 60; i++) await null; old.click(); }); await settled(page); expect(await guides(page)).toContain(titleB);
   });
   await check("flipping a flashcard does not end the Undo of a star", async (page) => {
-    await firstSet(page); await go(page, "#page=set&set=" + await page.evaluate(() => window.__set)); await page.getByRole("button", { name: /Flashcards/ }).first().click(); await page.getByRole("button", { name: "Start flashcards", exact: true }).click();
-    await page.getByRole("button", { name: "Star this card", exact: true }).click(); await page.locator("button.flashcard").click(); await settled(page); await undo(page).click(); await settled(page); await expect(page.getByRole("button", { name: "Star this card", exact: true })).toBeVisible();
+    await firstSet(page); await go(page, "#page=set&set=" + await page.evaluate(() => window.__set)); await page.getByRole("button", { name: /Flashcards/ }).first().click();    await page.getByRole("button", { name: "Star this card", exact: true }).click(); await page.locator("button.flashcard").click(); await settled(page); await undo(page).click(); await settled(page); await expect(page.getByRole("button", { name: "Star this card", exact: true })).toBeVisible();
   });
   await check("a notice stops promising Undo once a later import has replaced it", async (page) => {
     await questions(page); await addDraft(page, file("slow-q.json", draft("qqq"))); await held(page, "slow-q.json"); await deleteCourse(page); await expect(page.getByText("Undo is available in the save bar.")).toBeVisible();

@@ -9,6 +9,7 @@ import {
   RefreshCw,
   ArrowRight,
   Download,
+  SlidersHorizontal,
 } from "lucide-react";
 import type { Workspace, SetData, Session, Mode, Page } from "./model";
 import { ankiExport, ankiFileName } from "./anki-export";
@@ -22,6 +23,7 @@ export default function SetPage({
   w,
   unfinished,
   setup,
+  practice,
   go,
   resumeStudy,
   updateSet,
@@ -33,6 +35,8 @@ export default function SetPage({
   w: Workspace;
   unfinished: Session[];
   setup: (m: Mode) => void;
+  /** Starts at once, the way it was done last time. */
+  practice: (m: Mode) => void;
   go: (p: Page) => void;
   resumeStudy: (session: Session) => void;
   updateSet: (s: SetData) => void;
@@ -40,7 +44,7 @@ export default function SetPage({
   deleteSet: (s: SetData) => void;
   notify: (message: string) => void;
 }) {
-  const ready = set.cards.some(studyableCard);
+  const ready = set.cards.some(studyableCard), mode = readSetMode(set.id);
   const ankiJob = useExportJob({ cancelledMessage: "Anki file save cancelled. Nothing was saved." });
   const ankiBusy = useExportBusy(ankiJob);
   useEffect(() => ankiJob.dismiss(), [ankiJob, set.id]);
@@ -76,7 +80,7 @@ export default function SetPage({
           <h1>{set.title}</h1>
           <p className="muted">{set.description}</p>
         </div>
-        <button className="primary" onClick={() => go("editor")}>
+        <button className={ready ? undefined : "primary"} onClick={() => go("editor")}>
           {ready ? "Edit set" : "Finish set"}
         </button>
       </div>
@@ -100,18 +104,18 @@ export default function SetPage({
         ))}
       {ready ? <section className="panel">
         <h2>Study this set</h2>
-        <p>
-          Learn mixes recall and checked answers. Flashcards lets you review at your own pace.
-        </p>
-        <button className="primary" onClick={() => setup(readSetMode(set.id))}>
-          Set up {readSetMode(set.id)}
-        </button>
+        <div className="row wrap set-start">
+          <button className="primary" onClick={() => practice(mode)}>
+            {mode === "Test" ? "Set up a test" : `Start ${mode.toLowerCase()}`}
+          </button>
+          <button className="quiet" data-tip="How many cards, which ones, and how they are asked" onClick={() => setup(mode)}><SlidersHorizontal size={16} aria-hidden /> Options</button>
+        </div>
         <div className="mode-grid mode-row" role="group" aria-label="Study mode">
           {modes.map((m, i) => (
-            <button key={m} aria-pressed={hasSetMode(set.id) && readSetMode(set.id) === m} onClick={() => setup(m)}>
+            <button key={m} aria-pressed={hasSetMode(set.id) && mode === m} onClick={() => practice(m)}>
               <span aria-hidden="true">{["▣", "✦", "✓", "✎", "♫", "⋈"][i]}</span>
               <b>{m}</b>
-              <small>{({ Flashcards: "Flip and self-check", Learn: "Mixed recall practice", Test: "Feedback after submission", Write: "Type your answer", Spell: "Listen and type", Match: "Pair terms and answers" })[m]}</small>
+              <small>{({ Flashcards: "Flip and self-check", Learn: "Mixed recall practice", Test: "Choose it first, feedback at the end", Write: "Type your answer", Spell: "Listen and type", Match: "Pair terms and answers" })[m]}</small>
               <ChevronRight size={18} />
             </button>
           ))}

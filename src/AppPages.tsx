@@ -21,6 +21,7 @@ import { Sources, CourseHome, Courses, ActivityPage, QuizHub, AIWorkspace } from
 import Today from "./TodayPage";
 import { requestProfileEdit } from "./ExamProfiles";
 import { readQuizHubSetup, writeQuizHubSetup } from "./quiz-hub-setup";
+import { readSetMode } from "./study-mode";
 
 const StudyFiles = lazy(() => import("./StudyFiles").then((module) => ({ default: module.StudyFiles })));
 const SavedStudyFileView = lazy(() => import("./StudyFiles").then((module) => ({ default: module.SavedStudyFileView })));
@@ -49,6 +50,7 @@ export type HomePageProps = {
   openCourse: (course?: string) => void;
   go: (p: Page) => void;
   openBoard: (id?: string) => void;
+  practice: (m: Mode, setId?: string) => void;
 };
 
 export type QuizPageProps = {
@@ -175,7 +177,7 @@ export type CoursesPageProps = {
   setAIArtifact: Setter<string>;
   withAI: (run: () => void) => void;
   go: (p: Page) => void;
-  setup: (m: Mode, setId?: string) => void;
+  practice: (m: Mode, setId?: string) => void;
   ss: Setter<string>;
   resumeStudy: (s: Session) => void;
   setCollectionId: Setter<string>;
@@ -367,7 +369,7 @@ export function CoursesPage(p: CoursesPageProps) {
     setAIArtifact,
     withAI,
     go,
-    setup,
+    practice,
     ss,
     resumeStudy,
     setCollectionId,
@@ -454,7 +456,7 @@ export function CoursesPage(p: CoursesPageProps) {
           setAIBatch(request); setAIFormat(format); setAITarget(target);
           setAIArtifact(""); go("ai");
         })}
-        study={(s) => setup("Learn", s.id)}
+        study={(s) => practice(readSetMode(s.id), s.id)}
         openSet={(s) => { ss(s.id); go("set"); }}
         resume={resumeStudy}
         questions={(id) => {
@@ -482,7 +484,7 @@ export function CoursesPage(p: CoursesPageProps) {
           }}
           open={openCourse}
           read={openSource}
-          study={(setId) => setup("Learn", setId)}
+          study={(setId) => practice(readSetMode(setId), setId)}
         />
       </CourseHome>
     ) : (
@@ -497,7 +499,7 @@ export function CoursesPage(p: CoursesPageProps) {
         }}
         open={openCourse}
         read={openSource}
-        study={(setId) => setup("Learn", setId)}
+        study={(setId) => practice(readSetMode(setId), setId)}
       />
     )
   );
@@ -579,7 +581,7 @@ export function HomePage(p: HomePageProps) {
       reviewQuestions={startQuestionReview}
       resumeLesson={resumeLesson} openLibrary={() => openPage("sources")} openFileStudy={() => openPage("file-study")}
       openPracticeQuestions={() => openPage("quiz")} startMixedQuestions={startMixedQuestions}
-      browse={() => openPage("sets")} add={() => beginCapture()} openGuide={openGuideAt}
+      browse={() => openPage("sets")} add={() => beginCapture()} openGuide={openGuideAt} practice={(setId) => p.practice(readSetMode(setId), setId)}
       folderNotices={w.courses.filter((c) => folderNotices[c.id]).map((course) => ({ course, count: folderNotices[course.id].length }))}
       openFolderCourse={(course) => openCourse(course.id)}
       rehearse={(profileId) => {

@@ -53,9 +53,9 @@ async function drag(page, inside, words) {
 }
 const box = (page) => page.getByRole("dialog", { name: "Write about these words" });
 const marked = (page, name) => page.evaluate((name) => [...(CSS.highlights.get(name) ?? [])].map((r) => r.toString()), name);
-/** Opens a set from Today and starts its Learn session. */
+/** Starts on a set from Today, with one press. */
 async function learn(page) {
-  await page.getByRole("button", { name: /^Practice / }).first().click(); await page.getByRole("button", { name: "Set up Learn" }).click(); await page.getByRole("button", { name: "Start learn" }).click();
+  await page.getByRole("button", { name: /^Practice / }).first().click();
   await expect(page.locator(".practice-card, .flashcard").first()).toBeVisible();
 }
 /** Answers the card on the screen the way it asks for, then moves on. */
@@ -194,6 +194,22 @@ const parts = {
     await expect(one(phone.page)).toHaveCount(1); await phone.page.screenshot({ path: `${OUT}/switch-phone.png` }); const box = await one(phone.page).boundingBox(); expect(box.height).toBeGreaterThanOrEqual(40); const lefts = await phone.page.evaluate(() => [document.querySelector(".rail .look-switch > i"), [...document.querySelectorAll(".rail nav button svg")].at(-1)].map((x) => Math.round(x.getBoundingClientRect().left))); expect(Math.abs(lefts[0] - lefts[1])).toBeLessThanOrEqual(1);
     await one(phone.page).click(); expect((await now(phone.page))[0]).toBe("light"); await phone.done();
   },
+  async start() {
+    // One press starts, here and from Today. What you chose for a set is how it starts next time.
+    const { page, done } = await open(), sessions = async () => (await saved(page), page.evaluate(async () => { const { load } = await import("/src/db.ts"); return (await load()).sessions; }));
+    const start = page.getByRole("button", { name: "Start learn", exact: true }), card = page.locator(".practice-card, .flashcard").first();
+    await learn(page); expect((await sessions()).map((s) => s.mode)).toEqual(["Learn"]); const set = "#page=set&set=" + (await sessions())[0].setIds[0];
+    // Starting again before doing anything leaves nothing behind.
+    await go(page, set); await start.click(); await expect(card).toBeVisible(); expect((await sessions()).length).toBe(1); await answer(page); await go(page, set); await expect(page.locator(".resume-bar")).toHaveCount(1);
+    await page.screenshot({ path: `${OUT}/start-set.png` });
+    await page.getByRole("button", { name: "Options", exact: true }).click(); await expect(here(page)).toHaveText("Choose how"); await page.getByLabel("Answer side").selectOption("definition"); await page.getByLabel("Session length").fill("2"); await page.screenshot({ path: `${OUT}/start-options.png` }); await start.click(); await expect(card).toBeVisible();
+    await go(page, set); await start.click(); await expect(card).toBeVisible(); const last = (await sessions()).at(-1); expect([last.options.direction, last.questions.length, (await sessions()).length]).toEqual(["definition", 2, 2]);
+    // Another way to practice is one press too, and it is the one offered next time.
+    await go(page, set); await page.locator(".mode-grid button").filter({ hasText: "Flashcards" }).click(); await expect(page.locator(".flashcard")).toBeVisible(); await go(page, set); await expect(page.getByRole("button", { name: "Start flashcards", exact: true })).toBeVisible();
+    // In the options the way can be changed without going back. A test always shows them first.
+    await page.getByRole("button", { name: "Options", exact: true }).click(); await page.getByLabel("Way to practice").selectOption("Write"); await expect(page.getByRole("button", { name: "Start write" })).toBeVisible();
+    await go(page, set); await page.locator(".mode-grid button").filter({ hasText: "Test" }).click(); await expect(page.getByRole("button", { name: "Start test" })).toBeVisible(); await done();
+  },
   async marks() {
     // Words on a reading are marked the way a board does it, and the reading opens on a board with what was written.
     const { page, done } = await open(), it = await samples(page); await go(page, "#page=sources&source=" + it.s); await expect(page.locator(".source-reader")).toBeVisible();
@@ -240,7 +256,7 @@ const parts = {
   },
   async locked() {
     // During a test nothing else opens, and the tabs come back when it ends.
-    const { page, done } = await open(); await page.getByRole("button", { name: /^Practice / }).first().click(); await page.locator(".mode-grid button").filter({ hasText: "Test" }).click(); await page.getByRole("button", { name: /^Start test/ }).click();
+    const { page, done } = await open(); await go(page, "#page=set&set=" + (await samples(page)).set); await page.locator(".mode-grid button").filter({ hasText: "Test" }).click(); await page.getByRole("button", { name: /^Start test/ }).click();
     await expect(page.getByRole("button", { name: "Leave test" })).toBeVisible(); await expect(tabs(page).first()).toBeDisabled(); await rail(page, "Today"); await expect(page.getByRole("button", { name: "Leave test" })).toBeVisible();
     await page.getByRole("button", { name: "Leave test" }).click();
     // The dialog is over everything, with nothing of it covered.

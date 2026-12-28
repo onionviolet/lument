@@ -393,9 +393,6 @@ try {
   await page.getByRole("button", { name: "Back to set", exact: true }).click();
   await page.locator(".mode-grid").getByRole("button", { name: /^Flashcards/ }).click();
   const study = performance.now();
-  await page
-    .getByRole("button", { name: "Start flashcards", exact: true })
-    .click();
   await saved();
   const studyMs = Math.round(performance.now() - study);
   expect((await db()).sessions.at(-1).questions).toHaveLength(10000);

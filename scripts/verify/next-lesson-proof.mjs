@@ -96,7 +96,7 @@ try {
   await check("a mistaken miss on an imported card, corrected: its marks and its earned gap come back, and stay after reopening", async () => {
     await go(page, "#page=set&set=sent");
     await page.getByRole("button", { name: /^Write/ }).first().click(); await delay(500);
-    await page.getByRole("button", { name: /^Start write/i }).click(); const box = page.locator("main form input, main textarea, main input[type=text]").first(); await box.fill("not it"); await page.getByRole("button", { name: /^(Check|Submit)/ }).first().click(); await expect(page.getByText("Try this again.")).toBeVisible(); await saved(page); const missed = await review(page);
+ const box = page.locator("main form input, main textarea, main input[type=text]").first(); await box.fill("not it"); await page.getByRole("button", { name: /^(Check|Submit)/ }).first().click(); await expect(page.getByText("Try this again.")).toBeVisible(); await saved(page); const missed = await review(page);
     await button(page, "I was correct").click(); await expect(page.getByText("Manually accepted")).toBeVisible(); await saved(page); const fixed = await review(page); await p.close(); page = await p.open(NEW); const after = await review(page);
     console.log("  sent  ", JSON.stringify(sent)); console.log("  missed", JSON.stringify(missed)); console.log("  fixed ", JSON.stringify(fixed));
     expect(after).toEqual(fixed); expect([after.known, after.correct, after.wrong]).toEqual([7, 3, 1]); expect([missed.streak, missed.interval, missed.due - missed.last]).toEqual([0, 0, 600000]); expect([after.streak, after.interval, after.due - after.last], "as if graded right the first time").toEqual([5, 16, 16 * day]);

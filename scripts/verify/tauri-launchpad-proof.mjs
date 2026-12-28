@@ -212,11 +212,11 @@ try {
     await click('Grouped decks', '.beside button'); await go('decks'); await visible('.study-toolbar');
     await click('Study sets', '.beside button'); await go('sets');
     const diagrams = [...document.querySelectorAll('.set-title-button')].find((el) => el.innerText.includes('Diagrams'));
-    diagrams.click(); await go('set'); await click('Set up Learn'); await go('setup');
+    diagrams.click(); await go('set'); await click('Options'); await go('setup');
     await click('Back to set'); await go('set');
-    const test = [...document.querySelectorAll('.mode-row button')].find((el) => el.innerText.includes('Feedback after submission'));
+    const test = [...document.querySelectorAll('.mode-row button')].find((el) => el.innerText.includes('feedback at the end'));
     test.click(); await go('setup'); await click('Back to set'); await go('set');
-    await until(() => button('Set up Learn'), 'Canceled setup preserved Learn');
+    await until(() => button('Start learn'), 'Canceled setup preserved Learn');
     await nav('Practice'); await click('Study sets', '.beside button'); await go('sets'); await click('Create set', 'main button'); await go('editor');
     if (!button('Study set')?.disabled) throw Error('Blank set offered study');
     await click('Back to set'); await go('set'); await click('Finish set'); await go('editor');

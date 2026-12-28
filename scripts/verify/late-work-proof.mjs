@@ -37,7 +37,7 @@ await proof("late-work", Number(process.env.LUMEN_LATE_PORT || 5260), async () =
   });
   await check("a window that only reads starts nothing and claims nothing", async (page, context) => {
     const other = await open(context), before = await stored(page); await expect(other.getByText(/Lumen is open in another window/)).toBeVisible(); await firstSet(other);
-    await other.evaluate(() => { location.hash = "#page=set&set=" + window.__set; }); await other.getByRole("button", { name: /Flashcards/ }).first().click(); await other.getByRole("button", { name: "Start flashcards", exact: true }).click(); await delay(800);
-    await expect(other.locator("button.flashcard")).toHaveCount(0); expect(await stored(page)).toBe(before);
+    await other.evaluate(() => { location.hash = "#page=set&set=" + window.__set; }); await other.getByRole("button", { name: /Flashcards/ }).first().click(); await delay(800);
+    await expect(other.locator(".study-workspace")).toHaveCount(0); expect(await stored(page)).toBe(before);
   });
 });

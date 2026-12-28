@@ -99,7 +99,7 @@ import { AINoticeDialog, aiNoticeSeen, markAINoticeSeen } from "./ai-notice";
 import { HomePage, SourcesPage, CoursesPage, QuizPage, AIPage, StatsPage } from "./AppPages";
 import { courseIndex } from "./course-index";
 import { copySet, filterSets, searchWorkspace } from "./set-library-data";
-import { readSetMode, writeSetMode, dueCountIn, dueReviewSession } from "./study-mode";
+import { readSetMode, startNow, untouched, writeSetMode, writeSetOptions, dueCountIn, dueReviewSession } from "./study-mode";
 
 export default function App() {
   const [page, sp] = useState<Page>("home"),
@@ -993,6 +993,16 @@ export default function App() {
     sm(m);
     go("setup");
   }
+  /** Starts at once, the way this set was last practiced. A test locks the other tabs, so it shows its choices first. */
+  function practice(m: Mode, setId = selected) {
+    const set = w?.sets.find((entry) => entry.id === setId);
+    if (!w || !set || m === "Test" || !set.cards.some(studyableCard)) return setup(m, setId);
+    if (!allowed()) return;
+    const next = startNow(w, setId, m), idle = (s: Session) => s.mode === m && s.setIds.length === 1 && s.setIds[0] === setId && !s.reviewFrom && untouched(s);
+    if (!next.questions.length) return setup(m, setId);
+    writeSetMode(setId, m);
+    if (mutate({ ...w, sessions: [...w.sessions.filter((s) => !idle(s)), next] }) !== false) resumeStudy(next);
+  }
   function resumeStudy(s: Session) {
     if (!allowed() && s.id !== openSetTest?.id) return;
     ss(s.setIds[0] || "");
@@ -1002,7 +1012,6 @@ export default function App() {
   }
   function start(s: Session) {
     if (!w || !allowed() || !s.questions.length) return;
-    if (s.setIds.length === 1 && !s.reviewFrom) writeSetMode(s.setIds[0], s.mode);
     if (mutate({ ...w, sessions: [...w.sessions, s] }) === false) return;
     resumeStudy(s);
   }
@@ -1406,7 +1415,7 @@ export default function App() {
           open: resumeLesson,
         } : undefined}
         openPage={openPage} beginCapture={beginCapture} openGuideAt={openGuideAt}
-        folderNotices={folderNotices} openCourse={openCourse} go={go} openBoard={openBoard}
+        folderNotices={folderNotices} openCourse={openCourse} go={go} openBoard={openBoard} practice={practice}
       />
       );
     case "decks":
@@ -1435,7 +1444,7 @@ export default function App() {
           deleteFolder={(folderId) => void deleteFolder(folderId)}
           actions={{
             open: openSet,
-            study: (s) => setup(readSetMode(s.id), s.id),
+            study: (s) => practice(readSetMode(s.id), s.id),
             edit: (s) => {
               ss(s.id);
               go("editor");
@@ -1461,6 +1470,7 @@ export default function App() {
           w={w}
           unfinished={unfinished}
           setup={setup}
+          practice={practice}
           go={go}
           resumeStudy={resumeStudy}
           updateSet={updateSet}
@@ -1482,7 +1492,7 @@ export default function App() {
             }), { undo: separateUndo ? "separate" : "join", now })
           }
           back={() => go("set")}
-          study={() => setup(readSetMode(set.id))}
+          study={() => practice(readSetMode(set.id))}
           notify={notify}
         />
       );
@@ -1494,7 +1504,12 @@ export default function App() {
           w={w}
           setIds={[selected]}
           mode={mode}
-          start={start}
+          pick={sm}
+          start={(s) => {
+            // How it was set up here is how it starts next time.
+            if (s.setIds.length === 1) { writeSetMode(s.setIds[0], s.mode); writeSetOptions(s.setIds[0], s.mode, s.options); }
+            start(s);
+          }}
           back={() => go(set ? "set" : "sets")}
         />
       );
@@ -1627,7 +1642,7 @@ export default function App() {
               setAISeed={setAISeed} setAIChapter={setAIChapter} setAIObjective={setAIObjective}
               setAIBatch={setAIBatch} setAIFormat={setAIFormat} setAITarget={setAITarget}
               setAIArtifact={setAIArtifact}
-              go={go} setup={setup} ss={ss} resumeStudy={resumeStudy}
+              go={go} practice={practice} ss={ss} resumeStudy={resumeStudy}
               setCollectionId={setCollectionId} setQuestionSeed={setQuestionSeed}
               openStudyFile={openStudyFile} openCourse={openCourse} assist={assist} withAI={withAI}
             />
@@ -1843,7 +1858,7 @@ export default function App() {
               clear={() => sq("")}
               openSet={openSet}
               favoriteSet={(s) => updateSet({ ...s, favorite: !s.favorite })}
-              studySet={(s) => setup(readSetMode(s.id), s.id)}
+              studySet={(s) => practice(readSetMode(s.id), s.id)}
               openSource={openSource}
               openNote={openNote}
               openArtifact={openArtifactById}

@@ -1,31 +1,13 @@
-import { useEffect, useRef, useState } from "react";
-import {
-  ArrowLeft,
-  Volume2,
-  Maximize,
-  RotateCcw,
-  Star,
-  ChevronLeft,
-  ChevronRight,
-  Shuffle,
-} from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowLeft } from "lucide-react";
 import {
   type Workspace,
   type Session,
   type Options,
   type Mode,
-  defaults,
-  id,
-  type Attempt,
 } from "./model";
-import {
-  filtered,
-  createSession,
-  attempt,
-  matchAllowed,
-  makeQuestion,
-} from "./engine";
-import { Empty } from "./ui-core";
+import { filtered } from "./engine";
+import { readSetOptions, sessionWith } from "./study-mode";
 export const modes: Mode[] = [
   "Flashcards",
   "Learn",
@@ -38,19 +20,18 @@ export function StudySetup({
   w,
   setIds,
   mode,
+  pick,
   start,
   back,
 }: {
   w: Workspace;
   setIds: string[];
   mode: Mode;
+  pick: (m: Mode) => void;
   start: (s: Session) => void;
   back: () => void;
 }) {
-  const [o, so] = useState<Options>({
-    ...defaults,
-    types: mode === "Learn" ? ["flash", "choice", "typed"] : defaults.types,
-  });
+  const [o, so] = useState<Options>(() => readSetOptions(setIds[0], mode));
   const [ids, si] = useState(setIds);
   const [voices, sv] = useState<SpeechSynthesisVoice[]>([]);
   useEffect(() => {
@@ -79,6 +60,12 @@ export function StudySetup({
               : "A little focused practice goes a long way."}
       </p>
       <div className="panel setup-grid">
+        <label>
+          Way to practice
+          <select value={mode} onChange={(e) => pick(e.target.value as Mode)}>
+            {modes.map((m) => <option key={m}>{m}</option>)}
+          </select>
+        </label>
         <label>
           Answer side
           <select
@@ -292,14 +279,7 @@ export function StudySetup({
             !cards.length ||
             ((mode === "Learn" || mode === "Test") && !o.types.length)
           }
-          onClick={() => {
-            const s = createSession(w, ids, mode, o);
-            if (mode === "Learn")
-              s.questions = s.questions.map((q, i) =>
-                makeQuestion(q.card, cards, o, o.types[i % o.types.length]),
-              );
-            start(s);
-          }}
+          onClick={() => start(sessionWith(w, ids, mode, o))}
         >
           Start {mode.toLowerCase()}
         </button>

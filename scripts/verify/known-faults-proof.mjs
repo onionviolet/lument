@@ -22,7 +22,7 @@ const finish = (page, i) => page.evaluate((n) => { window.__holdMedia = false; w
 
 const answerGuide = JSON.stringify({ schema: "lumen-study-sheet-2", id: "synthetic-short-answer", title: "SYNTHETIC short answer guide", source: { label: "SYNTHETIC source" }, styles: [{ id: "s1", name: "Short answers", lesson: { idea: "i", spot: "s", move: "m", why: "w", trap: "t" } }],
   questions: [{ id: "M1", style: "s1", prompt: "SYNTHETIC explain.", steps: ["Define it.", "Name the case."], teach: "Say what it is.", ref: { label: "M1" }, modelAnswer: { text: "SYNTHETIC model answer.", checklist: ["Names it", "Cites a case"] } }] });
-const flashcards = async (page) => { await firstSet(page); await go(page, "#page=set&set=" + await page.evaluate(() => window.__set)); await page.getByRole("button", { name: /Flashcards/ }).first().click(); await page.getByRole("button", { name: "Start flashcards", exact: true }).click(); await page.locator("button.flashcard").waitFor(); };
+const flashcards = async (page) => { await firstSet(page); await go(page, "#page=set&set=" + await page.evaluate(() => window.__set)); await page.getByRole("button", { name: /Flashcards/ }).first().click(); await page.locator(".study-workspace button.flashcard").waitFor(); };
 const answers = async (page) => (await objects(page, "session", "history")).flatMap((x) => x.attempts).length;
 
 await proof("known-faults", Number(process.env.LUMEN_FAULTS_PORT || 5254), async () => {

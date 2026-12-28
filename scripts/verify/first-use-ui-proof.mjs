@@ -22,7 +22,6 @@ try {
   // Home offers direct set browsing before there is a question bank.
   await button('Browse study sets').click();
   await page.getByRole('heading',{name:'Derivatives, from first principles',exact:true}).click();
-  await button('Set up Learn').click();
   await button('Start learn').click();
   await expect(page.locator('.study-workspace')).toBeVisible();
   await saved();
@@ -98,11 +97,12 @@ try {
 
   await nav('Study sets');
   await page.getByRole('heading',{name:'Derivatives, from first principles',exact:true}).click();
-  // The set page leads with the recommended mode's setup and lists all six modes in view.
-  await expect(button('Set up Learn')).toBeVisible();
+  // Its tab was left in the session. The set page leads with one press to start and lists all six modes in view.
+  await button('Back to set').click();
+  await expect(button('Start learn')).toBeVisible();
   const modes = page.locator('.mode-grid');
   for (const mode of ['Flashcards','Learn','Test','Write','Spell','Match']) await expect(modes.getByRole('button',{name:new RegExp('\\b'+mode+'\\b')}).first()).toBeVisible();
-  await modes.getByRole('button',{name:/Learn.*Mixed/}).click();
+  await button('Options').click();
   await expect(page.getByLabel('Strict answers (exact characters)')).not.toBeVisible();
   await page.getByText('Answer checking options',{exact:true}).click();
   await expect(page.getByLabel('Strict answers (exact characters)')).toBeVisible();

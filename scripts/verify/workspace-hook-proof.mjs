@@ -55,7 +55,6 @@ try {
   await expect(undo()).toBeVisible();
   await openSet(title);
   await p.locator(".mode-grid").getByRole("button", { name: "Write" }).click();
-  await p.getByRole("button", { name: "Start write", exact: true }).click();
   await p.getByLabel("Your answer", { exact: true }).fill("not it");
   await p.getByRole("button", { name: "Check answer", exact: true }).click();
   await saved();

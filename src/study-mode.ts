@@ -1,5 +1,5 @@
-import { defaults, type Mode, type Session, type Workspace } from "./model";
-import { createSession } from "./engine";
+import { defaults, type Mode, type Options, type Session, type Workspace } from "./model";
+import { createSession, filtered, makeQuestion } from "./engine";
 import { todayOf } from "./today";
 
 const modeNames: Mode[] = ["Flashcards", "Learn", "Test", "Write", "Spell", "Match"];
@@ -19,6 +19,37 @@ export function hasSetMode(setId: string): boolean {
 export function writeSetMode(setId: string, mode: Mode) {
   try { localStorage.setItem(key(setId), mode); } catch { /* Optional preference. */ }
 }
+
+const optionsKey = (setId: string, mode: Mode) => `lumen.set-options.${setId}.${mode}`;
+const usual = (mode: Mode): Options => ({ ...defaults, types: mode === "Learn" ? ["flash", "choice", "typed"] : defaults.types });
+/** How this set was last practiced in this mode, on this device. The usual choices when nothing was changed. */
+export function readSetOptions(setId: string, mode: Mode): Options {
+  const base = usual(mode);
+  try {
+    const v = JSON.parse(localStorage.getItem(optionsKey(setId, mode)) ?? "null");
+    if (!v || typeof v !== "object") return base;
+    const next = Object.fromEntries(Object.entries(base).map(([k, was]) => [k, typeof v[k] === typeof was && Array.isArray(v[k]) === Array.isArray(was) ? v[k] : was])) as unknown as Options;
+    return next.types.length ? next : base;
+  } catch { return base; }
+}
+export function writeSetOptions(setId: string, mode: Mode, o: Options) {
+  try {
+    if (JSON.stringify({ ...usual(mode), ...o }) === JSON.stringify(usual(mode))) localStorage.removeItem(optionsKey(setId, mode));
+    else localStorage.setItem(optionsKey(setId, mode), JSON.stringify(o));
+  } catch { /* Optional preference. */ }
+}
+/** Learn asks each card in the ways that were picked, in turn. */
+export function sessionWith(w: Workspace, setIds: string[], mode: Mode, o: Options): Session {
+  const s = createSession(w, setIds, mode, o), cards = filtered(w, setIds, o);
+  return mode === "Learn" ? { ...s, questions: s.questions.map((q, i) => makeQuestion(q.card, cards, o, o.types[i % o.types.length])) } : s;
+}
+/** One press: this set, this mode, the way it was done last time. Choices that leave no cards today, such as only missed ones, give way to all cards. */
+export function startNow(w: Workspace, setId: string, mode: Mode): Session {
+  const o = readSetOptions(setId, mode), s = sessionWith(w, [setId], mode, o);
+  return s.questions.length ? s : sessionWith(w, [setId], mode, { ...o, filter: "all" });
+}
+/** Started and never answered or moved on in, so nothing is lost by starting anew. */
+export const untouched = (s: Session) => !s.done && !s.index && !s.flipped && !s.attempts.length && !s.matched.length && !Object.keys(s.responses).length;
 
 // A short session in the remembered mode (Today deck cards).
 export function quickSession(w: Workspace, setId: string, count = 10): Session {

@@ -233,12 +233,11 @@ try {
       has: page.getByRole("heading", { name: "Page two note", exact: true }),
     })
     .click();
+  // The set opens where its tab was left, here in the editor.
+  await page.getByRole("button", { name: "Back to set", exact: true }).click();
   await page
     .locator(".mode-grid")
     .getByRole("button", { name: /^Flashcards/ })
-    .click();
-  await page
-    .getByRole("button", { name: "Start flashcards", exact: true })
     .click();
   await page
     .getByRole("button", { name: "Return to source · page 2", exact: true })
@@ -255,11 +254,11 @@ try {
       has: page.getByRole("heading", { name: "Page two note", exact: true }),
     })
     .click();
+  await page.getByRole("button", { name: "Back to set", exact: true }).click();
   await page
     .locator(".mode-grid")
     .getByRole("button", { name: /^Write/ })
     .click();
-  await page.getByRole("button", { name: "Start write", exact: true }).click();
   const writeSession = (await data()).sessions.at(-1);
   await page
     .getByLabel("Your answer", { exact: true })
