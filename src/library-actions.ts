@@ -1,7 +1,8 @@
 // Actions of the converted screens: sources, notes, and pictures on cards and draft questions. Each takes the newest
 // library and gives back the next one, finding its items by ID. One that no longer fits throws, and nothing changes.
 import type { ChoiceItem, QuestionCollection, QuestionDraft } from "./assessment";
-import { blank, type Card, type Note, type Source, type Workspace } from "./model";
+import type { ImportedDocument } from "./documents";
+import { blank, id, type Card, type Note, type Source, type Workspace } from "./model";
 import { isRef, refHash } from "./media";
 import { same } from "./saving";
 import type { Place } from "./slow-jobs";
@@ -34,6 +35,12 @@ export const addSource = (source: Source): Action => (w) => {
   keepable("sources", source);
   return { ...w, sources: [...w.sources, source] };
 };
+/** A file that was read, as a source to keep. `original` is where its exact bytes are. */
+export function sourceFrom(file: Omit<ImportedDocument, "original">, original: string, location = ""): Source {
+  const revision = { id: id(), text: file.text, original, name: file.name, modified: file.modified, created: Date.now(), ...(file.extraction ? { extraction: file.extraction } : {}) };
+  const kind = file.extraction?.adapter === "pdfjs" ? "PDF" : file.extraction?.adapter === "mammoth" ? "Word" : /\.(md|markdown)$/i.test(file.name) ? "Markdown" : "Plain text";
+  return { id: id(), title: file.title?.trim() || file.name.replace(/\.(md|txt|markdown|pdf|docx)$/i, ""), location: location || file.name, author: file.author || "", kind, current: revision.id, missing: false, revisions: [revision] };
+}
 /** Changes the source as it is by now. */
 export const editSource = (id: string, edit: (s: Source) => Partial<Source>): Action => (w) => {
   const source = w.sources.find((s) => s.id === id);

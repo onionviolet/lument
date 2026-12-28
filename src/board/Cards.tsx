@@ -1,10 +1,12 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NodeResizeControl, type Node, type NodeProps } from "@xyflow/react";
 import { ArrowRight, Check, Copy, RotateCcw, ScanText, Square, Trash2, X } from "lucide-react";
 import { MediaImage, Rich, RichInline } from "../ui";
 import { gradeChoice } from "../assessment";
 import { nameOfHelper, VERBS } from "./agents";
 import { useActions, useLive, type Waiting } from "./context";
+import { pageView, keepPageView } from "./device";
+import { inText } from "./dom";
 import { InkLayer } from "./Ink";
 import { same, type Card } from "./model";
 import { BLANK, standing, type Standing } from "./questions";
@@ -15,12 +17,26 @@ const isHan = (text: string) => { const n = text.match(/\p{Script=Han}/gu)?.leng
 const author = { you: "You", claude: "Claude", chatgpt: "ChatGPT", gemini: "Gemini" };
 const standingText: Record<Standing, string> = { new: "Not tried", missed: "Missed last time", due: "Time to try again", helped: "Right, just after help", right: "Right last time" };
 
-// A click in text points into it. Only a card's edge and its name pick up the card. Links still get their click.
-const inText = (e: MouseEvent) => { if (!(e.target as Element).closest("a")) e.stopPropagation(); };
 /** Text that can be pointed at. Drawn once per text, so coloured marks and selections in it stay put. */
 const PointText = memo(function PointText({ id, text }: { id: string; text: string }) {
   return <div className="bd-text nodrag" data-card-text={id} data-han={isHan(text) || undefined} onClick={inText}><Rich text={text} /></div>;
 });
+
+const Pages = lazy(() => import("./Pages"));
+/** A reading as text, or as the printed pages it came from when its PDF is kept here. The text stays in the page either
+ *  way: it is what notes, questions and helpers go by, and words picked on a page are looked up in it. */
+function ReadingBody({ card }: { card: Card }) {
+  const { w } = useLive(), [printed, setPrinted] = useState(() => pageView(card.id)), [why, setWhy] = useState("");
+  const kept = card.source && w.sources.find((s) => s.id === card.source!.id)?.revisions.find((r) => r.id === card.source!.revision), original = kept?.extraction?.adapter === "pdfjs" ? kept.original : "";
+  const pick = (page: boolean) => { setWhy(""); setPrinted(page); keepPageView(card.id, page); }, failed = useCallback((text: string) => { setWhy(text); setPrinted(false); }, []);
+  const pages = printed && !!original;
+  return <>
+    {original && <div className="bd-views nodrag" role="group" aria-label="Show as"><button aria-pressed={pages} onClick={() => pick(true)}>Page</button><button aria-pressed={!pages} onClick={() => pick(false)}>Text</button></div>}
+    {why && <p className="bd-quiet" role="status">{why}</p>}
+    {pages && <Suspense fallback={<p className="bd-quiet bd-pulse">Opening the PDF</p>}><Pages id={card.id} original={original} failed={failed} /></Suspense>}
+    <div className="bd-words" data-behind={pages || undefined} aria-hidden={pages || undefined}><PointText id={card.id} text={card.text ?? ""} /></div>
+  </>;
+}
 
 /** A box that grows with its text and hands it in shortly after typing stops, when it is left, and when it goes away. */
 function GrowingText({ value, save, placeholder, label, autoFocus, onDone, className }: { value: string; save: (text: string) => void; placeholder: string; label: string; autoFocus?: boolean; onDone?: (text: string) => void; className?: string }) {
@@ -164,7 +180,7 @@ export const CardView = memo(function CardView({ data: { card, ink, off }, selec
   return <><div className="bd-card" data-kind={kind} data-by={by} data-proposed={card.proposed || undefined} data-picked={selected || undefined} data-dragging={dragging || undefined}>
     {titled.has(kind) && <Title card={card} />}
     {by !== "you" && <p className="bd-by">{author[by]}{card.ask && kind === "answer" ? ` · ${(VERBS as Record<string, { label: string }>)[card.ask.kind]?.label ?? ""}` : kind === "question" ? " · question" : ""}</p>}
-    {kind === "reading" && <PointText id={card.id} text={card.text ?? ""} />}
+    {kind === "reading" && <ReadingBody card={card} />}
     {kind === "note" && <NoteBody card={card} />}
     {kind === "question" && card.question && <QuestionBody card={card} />}
     {kind === "word" && card.word && <WordBody card={card} />}

@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { PDFViewer } from "pdfjs-dist/web/pdf_viewer.mjs";
-import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { getBlob } from "./db";
-import { dataUrlBytes, isDataUrl, isRef, refHash } from "./media";
+import { isRef } from "./media";
+import { originalBytes } from "./pdf-original";
 import { bindPdfGestures, PDF_MAX_ZOOM, PDF_MIN_ZOOM } from "./pdf-gestures";
 import { readPdfZoom, writePdfZoom } from "./pdf-resume";
 import { nextZoom, useReaderZoom } from "./reader-zoom";
@@ -31,16 +30,6 @@ const zoomLevels = Array.from(
   { length: (PDF_MAX_ZOOM - PDF_MIN_ZOOM) / 0.25 + 1 },
   (_, index) => PDF_MIN_ZOOM + index * 0.25,
 );
-
-async function originalBytes(original: string) {
-  if (isRef(original)) {
-    const stored = await getBlob(refHash(original));
-    if (stored) return new Uint8Array(await stored.blob.arrayBuffer());
-  } else if (isDataUrl(original)) {
-    return dataUrlBytes(original).bytes;
-  }
-  throw new Error("The saved PDF could not be found.");
-}
 
 export function PdfOriginal({
   original,
@@ -106,17 +95,14 @@ export function PdfOriginal({
       try {
         // The viewer module reads the PDF.js API from the global set by this import.
         const pdfjs = await import("pdfjs-dist");
+        const { openPdf } = await import("./pdf-open");
         const { EventBus, PDFLinkService, PDFViewer, ScrollMode } =
           await import("pdfjs-dist/web/pdf_viewer.mjs");
         const data = await originalBytes(original);
         if (signal.aborted || !container.current || !viewerElement.current)
           return;
-        pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
-        const task = pdfjs.getDocument({ data, useSystemFonts: true });
+        const task = openPdf(data);
         destroy = () => task.destroy();
-        task.onPassword = () => {
-          void task.destroy();
-        };
         const doc = await task.promise;
         if (signal.aborted) return;
         const eventBus = new EventBus();

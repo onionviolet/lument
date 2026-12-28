@@ -44,6 +44,12 @@ The full course graph, general artifact workbench, Anki import and scheduling br
 
 On December 28, 2026, Weibao sent pictures of [Onlook](https://github.com/onlook-dev/onlook) and [Gui](https://github.com/brijr/gui): "adapt their looks butr for our goals". He wants "tabs for different pages" and "Everything lives under something else so that its easy to know where the user is?" Lumen now has tabs, a path, a rail and a panel around every page (`src/frame/`), dark first with a light look. [DESIGN.md](DESIGN.md) has the rules and the credits, and [the frame check](scripts/verify/frame-proof.mjs) walks tabs, a study session, the path, keys and fit. On branch `claude/lumen-board-1227`, not merged. The colors and what earns a tab are Claude's proposal until he has tried it. The look before is at the local tag `look-before-1228`. The Study shelf trial in Settings was retired with the old shell.
 
+## The list of December 28
+
+On December 28, 2026, Weibao asked "Other areas for improvement? we can do each?", got a list of seven and answered "work on all of those". He said "Keep it dark, add toggle" about the look the same day. Each part is its own commit on `claude/lumen-board-1227`. How each was done is Claude's proposal until he has tried it.
+
+1. **PDF readings.** New imports keep whole paragraphs, headings and table rows (`src/pdf-layout.ts` from the 1222 branch, `src/pdf-text.ts`). Older imports keep their text, because quotes point into it. A PDF put on a board is kept in the library too, and its card switches between the printed page and its text. Notes, hidden words, pen marks and the Chinese word card work on both. A scan comes onto a board as pictures of its pages. Lumen now carries PDF.js's code tables and picture decoders, so Chinese files and scans that need them can open. Which view a card shows is kept per computer, and a computer without the PDF shows the text. Tables whose columns aren't clear say so and point at the page.
+
 ## The board's direction
 
 On December 27, 2026, Weibao asked to "Change lumen to be a onlook style learning tool with their canvas and more". The same day he decided where it opens: "lumen should open at today, since it would be for me". Everything below is a proposal (Claude, December 27) until he has tried it.
@@ -51,6 +57,6 @@ On December 27, 2026, Weibao asked to "Change lumen to be a onlook style learnin
 - Boards sit on Today as small maps that say what is due, with the one used last first. The rail, the side panel and the command search open them too, each in its own tab.
 - A pen for writing on readings and pictures and for sketching on the board. What is drawn on words stays with those words when the text wraps differently.
 - The canvas is React Flow (MIT). tldraw needs a license key in production.
-- The unmerged redesign on `claude/lumen-whole-app-1222` stays unmerged. The canvas replaces its layout trials, and merging it conflicts in 39 files. Its PDF layout reader and quote finder may be worth bringing over.
+- The unmerged redesign on `claude/lumen-whole-app-1222` stays unmerged. The canvas replaces its layout trials, and merging it conflicts in 39 files. Its PDF layout reader came over on December 28 (below).
 - Open: a real study session, a second real computer, iPad and phone, a real stylus, Claude and Gemini answering from inside the app, trackpad pinch.
 - Before anyone else gets a build that runs Claude Code, Anthropic's [terms for products](https://code.claude.com/docs/en/legal-and-compliance) need a yes from Weibao. They ask for the Commercial Terms and don't allow blocking a sign-in method. Lumen leaves API keys out today so that a key can't run up a bill.

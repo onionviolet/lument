@@ -16,6 +16,9 @@ export function deviceId(): string {
 export interface View { x: number; y: number; zoom: number }
 export const lastView = (board: string) => { const v = read<View | null>("lumen.board.view." + board, null); return v && [v.x, v.y, v.zoom].every(Number.isFinite) && v.zoom > 0 ? v : undefined; };
 export const keepView = (board: string, view: View) => write("lumen.board.view." + board, view);
+/** Which readings show their printed pages here instead of their text. */
+export const pageView = (card: string) => read<string[]>("lumen.board.pages", []).includes(card);
+export const keepPageView = (card: string, on: boolean) => write("lumen.board.pages", [...read<string[]>("lumen.board.pages", []).filter((c) => c !== card), ...(on ? [card] : [])].slice(-500));
 export const lastBoard = () => read<string>("lumen.board.last", "");
 export const keepLastBoard = (id: string) => write("lumen.board.last", id);
 export const pickedHelpers = () => read<Helper[]>("lumen.board.helpers", []);

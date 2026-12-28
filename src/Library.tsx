@@ -48,7 +48,7 @@ import { passageRange } from "./passage-range";
 import { numeric } from "./engine";
 import { download } from "./storage";
 import { getBlob, storeMedia } from "./db";
-import { addRevision, addSource, editSource, saveNote } from "./library-actions";
+import { addRevision, addSource, editSource, saveNote, sourceFrom } from "./library-actions";
 import type { Act } from "./useWorkspace";
 import { isRef, refHash } from "./media";
 import { readSourceFile, type ImportedDocument } from "./documents";
@@ -326,38 +326,9 @@ export function Sources({
     documentTitle?: string,
     documentAuthor?: string,
   ) {
-    const rid = id();
-    const kind =
-      extraction?.adapter === "pdfjs"
-        ? "PDF"
-        : extraction?.adapter === "mammoth"
-          ? "Word"
-          : /\.(md|markdown)$/i.test(name)
-            ? "Markdown"
-            : "Plain text";
-    const nextRevision = {
-      id: rid,
-      text: t,
-      original,
-      name,
-      modified,
-      created: Date.now(),
-      ...(extraction ? { extraction } : {}),
-    };
-    const source: Source = {
-          id: id(),
-          title:
-            documentTitle?.trim() ||
-            name.replace(/\.(md|txt|markdown|pdf|docx)$/i, ""),
-          location: selectedPath || location || name,
-          author: documentAuthor || "",
-          kind,
-          current: rid,
-          missing: false,
-          revisions: [nextRevision],
-        };
+    const source = sourceFrom({ text: t, name, modified, extraction, title: documentTitle, author: documentAuthor }, original, selectedPath || location);
     // The file took time to read, so this joins the newest library, at once.
-    if (act(existing ? addRevision(existing.id, kind, nextRevision) : addSource(source), { undo: "separate", now: true }) === undefined) return;
+    if (act(existing ? addRevision(existing.id, source.kind, source.revisions[0]) : addSource(source), { undo: "separate", now: true }) === undefined) return;
     // Someone who started on another source meanwhile keeps their place and their words.
     if (selectedPath !== undefined && addingNow.current) { notify(`“${existing?.title ?? source.title}” was added.`); return; }
     sa(false);

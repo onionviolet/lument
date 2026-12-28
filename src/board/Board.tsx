@@ -10,11 +10,14 @@ import type { Workspace } from "../model";
 import { holdsQuit } from "../slow-jobs";
 import { helperBridge, HELPERS, nameOfHelper, readComments, readQuestions, request, VERBS, type Helper, type HelperBridge, type Pointed, type Verb } from "./agents";
 import { quoteAt, sentenceAt, findQuote } from "./anchor";
+import { addSource, sourceFrom } from "../library-actions";
+import { SCAN } from "../document-contract";
+import { readingOf } from "../pdf-text";
 import { nodeTypes } from "./Cards";
 import { Composer } from "./Composer";
 import { ActionsContext, LiveContext, type Actions, type Live, type Point, type Round, type Waiting } from "./context";
-import { deviceId, keepLastBoard, keepLookedUp, keepPicked, keepView, lastView, lookedUp, pickedHelpers } from "./device";
-import { coveredBy, drawn } from "./dom";
+import { deviceId, keepLastBoard, keepLookedUp, keepPageView, keepPicked, keepView, lastView, lookedUp, pickedHelpers } from "./device";
+import { drawn } from "./dom";
 import { BoardTiles } from "./Tiles";
 import { apart, boxOf, packed, touches } from "./strokes";
 import { PenBar, PENS, PenSheet, roomOf, tie, type Pen, type Sheet } from "./Ink";
@@ -24,7 +27,7 @@ import { around, beside, freePlace, pushDown, SIZE, type Side } from "./place";
 import { answer, askedItem, checkedByLearner, collectionOf, hideWords, rawExcerpt, round as dueCards, sourceFor, withQuestions } from "./questions";
 import { sampleBoards } from "./samples";
 import { SharedPart, useShared, type SharedState } from "./Shared";
-import { rangeOf, textOnScreen, Threads, type Thread } from "./Threads";
+import { rangeOf, textOnScreen, Threads, wordsPicked, type Thread } from "./Threads";
 import { WordHover } from "./WordHover";
 import { asWord, withWords, wordAt } from "./words";
 import "@xyflow/react/dist/base.css";
@@ -68,6 +71,7 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
   const [nodes, setNodes] = useState<Node[]>([]), [zoom, setZoom] = useState(1), [reading, setReading] = useState<ReadonlySet<string>>(new Set());
   const [bridge, setBridge] = useState<HelperBridge>(), [found, setFound] = useState<Helper[]>([]), [looking, setLooking] = useState(true), [picked, setPicked] = useState<Helper[]>(pickedHelpers);
   const [looked, setLooked] = useState<WordData[]>(() => lookedUp(board.id)), [history, setHistory] = useState<{ undo: Step[]; redo: Step[] }>({ undo: [], redo: [] });
+  const [pagesDrawn, setDrew] = useState(0);
   const inkWas = useRef<Map<string, Card[]>>(undefined), { cards, ink } = useMemo(() => withInk(board, inkWas.current), [board]), texts = useMemo(() => cards.map((c) => c.text ?? "").join("\u0000"), [cards]);
   const dictionary = useChineseDictionary(/\p{Script=Han}/u.test(texts) || cards.some((c) => c.picture?.lines?.length));
   const taken = useMemo(() => new Set(cards.flatMap((c) => (c.word ? [c.word.text] : []))), [cards]);
@@ -169,8 +173,10 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
     reachInto(place);
     return id;
   };
-  const addReading = (text: string, title: string, near?: Card, source?: { id: string; revision: string }) => {
-    const id = crypto.randomUUID(), all = [...places().values()], area_ = around(all), size = SIZE.reading;
+  const addReading = (text: string, title: string, near?: Card, source?: { id: string; revision: string }, printed = false) => {
+    // A printed page needs more room than its text. On a phone it would be too small to read, so there the text comes first.
+    const id = crypto.randomUUID(), all = [...places().values()], area_ = around(all), size = printed ? { ...SIZE.reading, w: 820 } : SIZE.reading;
+    if (printed && area.current!.clientWidth >= 720) keepPageView(id, true);
     const place = rounded(near ? beside(places().get(near.id)!, 0, size, all) : freePlace(all, area_ ? { x: area_.x + area_.w + 90, y: area_.y, ...size } : { x: 0, y: 0, ...size }));
     change("Add a reading", [{ id, kind: "reading", set: { place, text, by: "you", ...(title ? { title } : {}), ...(source ? { source } : {}), ...(near ? { from: [{ card: near.id }] } : {}) } }]);
     setTimeout(() => void (area.current && flow.setCenter(place.x + place.w / 2, place.y + (area.current.clientHeight / 2 - 48), { zoom: 1, duration: 200 })), 60);
@@ -183,12 +189,30 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
       reachInto(place, 300);
     } catch (e) { say(`That picture could not be added. ${(e as Error).message}`); }
   })());
+  /** A scan has no text to read in, so its pages come as pictures, one under the other. */
+  const addScan = async (file: File) => {
+    const { pdfPictures, MOST_PAGES } = await import("../pdf-pictures"), name = file.name.replace(/\.[^.]+$/, ""), made = await pdfPictures(await file.arrayBuffer(), say), home = rounded(spot(undefined, "picture")), w = 640;
+    let y = home.y;
+    const changes: CardChange[] = [];
+    for (const { blob, number, width, height } of made.pictures) {
+      const src = await storeMedia(blob), title = `${name}, page ${number}`;
+      changes.push({ id: crypto.randomUUID(), kind: "picture", set: { place: { x: home.x, y, w, h: 0 }, by: "you", title, picture: { src, width, height, alt: title } } });
+      y += Math.round((w * height) / width) + 90;
+    }
+    change("Add a scan", changes);
+    reachInto(home, 300);
+    say(`This PDF is a scan, so its pages are here as pictures.${made.of > MOST_PAGES ? ` Only the first ${MOST_PAGES} of ${made.of} fit.` : ""}`);
+  };
   const addFile = (file: File) => file.type.startsWith("image/") ? addPicture(file, file.name.replace(/\.[^.]+$/, "")) : holdsQuit((async () => {
     try {
-      const { readSourceFile } = await import("../documents"), doc = await readSourceFile(file, new AbortController().signal, say);
-      addReading(doc.text, doc.title || file.name.replace(/\.[^.]+$/, ""));
+      const { readSourceFile } = await import("../documents"), doc = await readSourceFile(file, new AbortController().signal, say), original = await storeMedia(doc.original);
+      // The file itself is kept in the library. One that is there already isn't added twice.
+      const old = now.current.w.sources.flatMap((s) => s.revisions.map((r) => ({ s, r }))).find(({ r }) => r.original === original && r.text === doc.text), made = old ? undefined : sourceFrom(doc, original);
+      if (made) update(addSource(made));
+      const source = old?.s ?? made!, revision = old?.r ?? made!.revisions[0];
+      addReading(readingOf(revision), source.title, undefined, { id: source.id, revision: revision.id }, doc.extraction?.adapter === "pdfjs");
       say("");
-    } catch (e) { say((e as Error).message); }
+    } catch (e) { const why = (e as Error).message; if (why === SCAN) await addScan(file); else say(why); }
   })());
   const chooseFile = () => { const i = document.createElement("input"); i.type = "file"; i.accept = "image/*,.pdf,.docx,.md,.markdown,.txt,.csv,.tsv"; i.onchange = () => { if (i.files?.[0]) void addFile(i.files[0]); }; i.click(); };
 
@@ -304,6 +328,7 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
       } catch (e) { say(`The picture could not be read. ${String((e as Error)?.message ?? e)}`); }
       setReading((s) => { const n = new Set(s); n.delete(card.id); return n; });
     },
+    drew: () => setDrew((n) => n + 1),
     next: () => setRound((r) => r && { ...r, at: r.at + 1, answered: false }),
   };
   const stable = useMemo(() => new Proxy({} as Actions, { get: (_, name: string) => (...args: unknown[]) => (actions.current as unknown as Record<string, (...a: unknown[]) => unknown>)[name](...args) }), []);
@@ -396,13 +421,8 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
 
   // ---- Pointing ----
   const takeSelection = (more: boolean) => {
-    const s = getSelection(), range = s && !s.isCollapsed && s.rangeCount ? s.getRangeAt(0) : null;
-    const close = (n: globalThis.Node | null) => (n instanceof Element ? n : n?.parentElement)?.closest<HTMLElement>("[data-card-text]");
-    const el = range && (close(range.startContainer) ?? close(range.endContainer));
-    if (!el || !area.current?.contains(el)) return false;
-    const d = drawn(el), at = coveredBy(d, range!);
-    if (!at) return false;
-    const p: Point = { card: el.dataset.cardText!, ...quoteAt(d.text, at.start, at.end) };
+    const s = getSelection(), range = s && !s.isCollapsed && s.rangeCount ? s.getRangeAt(0) : null, p: Point | undefined = range && area.current?.contains(range.commonAncestorContainer) ? wordsPicked(range) : undefined;
+    if (!p) return false;
     // After you start typing, what you point at next is added instead of starting over.
     setPoints((old) => (more || typed.current) && old.length ? [...old.filter((o) => o.card !== p.card || o.quote !== p.quote || o.before !== p.before), p].slice(-6) : [p]);
     return true;
@@ -567,13 +587,13 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
         panOnDrag zoomOnScroll={false} zoomOnPinch={false} zoomOnDoubleClick={false} selectionKeyCode="Shift" multiSelectionKeyCode={["Meta", "Control", "Shift"]} deleteKeyCode={null} disableKeyboardA11y nodesConnectable={false} nodesDraggable={!readOnly} nodeDragThreshold={3} elevateNodesOnSelect
         proOptions={{ hideAttribution: false }} onMove={(_, v) => setZoom(v.zoom)} onMoveEnd={(_, v) => keepView(board.id, v)}
         onNodeMouseEnter={(_, n) => setHovered(n.id)} onNodeMouseLeave={() => setHovered(null)}
-        onNodeClick={(e, n) => { const t = e.target as Element; if (round || !cards.some((c) => c.id === n.id && c.kind !== "sketch") || t.closest("button, input, textarea, [data-card-text], .bd-word") || !getSelection()?.isCollapsed || e.shiftKey || e.metaKey) return; setPoints((old) => typed.current && old.length ? [...old.filter((p) => p.card !== n.id), { card: n.id }] : [{ card: n.id }]); }}
+        onNodeClick={(e, n) => { const t = e.target as Element; if (round || !cards.some((c) => c.id === n.id && c.kind !== "sketch") || t.closest("button, input, textarea, [data-card-text], [data-card-pages], .bd-word") || !getSelection()?.isCollapsed || e.shiftKey || e.metaKey) return; setPoints((old) => typed.current && old.length ? [...old.filter((p) => p.card !== n.id), { card: n.id }] : [{ card: n.id }]); }}
         onNodeDragStart={() => setPoints([])} onNodeDragStop={(_, __, moved) => change(moved.length === 1 ? "Move a card" : `Move ${moved.length} cards`, moved.map((n) => ({ id: n.id, set: { place: placeOf(n) } })))}
         onSelectionDragStop={(_, moved) => change(`Move ${moved.length} cards`, moved.map((n) => ({ id: n.id, set: { place: placeOf(n) } })))}
         onPaneClick={() => { clear(); setPanel(null); }}
         onDoubleClick={(e) => { if (!(e.target as Element).classList.contains("react-flow__pane")) return; const p = flow.screenToFlowPosition({ x: e.clientX, y: e.clientY }), id = crypto.randomUUID(); heights.current.set(id, 60); change("Add a note", [{ id, kind: "note", set: { by: "you", text: "", place: rounded({ x: p.x - 20, y: p.y - 20, w: SIZE.note.w, h: 0 }) } }]); setEditing(id); }}>
         <Background variant={BackgroundVariant.Dots} gap={28} size={1.4} />
-        <Threads threads={threads} nodes={nodes} lit={lit} points={points} hide={mask} texts={texts} />
+        <Threads threads={threads} nodes={nodes} lit={lit} points={points} hide={mask} texts={texts + pagesDrawn} />
       </ReactFlow>
 
       <InBar><div className="bd-bar bd-top">
@@ -606,7 +626,7 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
       {panel === "boards" && <BoardsPanel folder={shared && <SharedPart shared={shared} />} w={w} board={board} open={open} add={add} close={() => setPanel(null)} addSamples={sampleBoards().some((s) => !w.boards?.some((b) => b.id === s.id && !b.gone)) ? () => update(withSamples) : undefined}
         rename={(title) => change("Rename the board", (b) => changeBoard(b, { title }, device))} remove={() => { if (commit((b) => changeBoard(b, { gone: true }, device))) open(); }} restore={(id) => { update((lib) => { const b = lib.boards!.find((x) => x.id === id)!; return put(lib, changeBoard(b, { gone: undefined }, device)); }); open(id); }} />}
       {panel === "ai" && <AIPanel on={w.preferences.aiEnabled} turn={(on) => update((lib) => ({ ...lib, preferences: { ...lib.preferences, aiEnabled: on } }))} level={board.ai} setLevel={(ai) => change("Change what AI may do", (b) => changeBoard(b, { ai }, device))} found={helpers} looking={looking} look={look} close={() => setPanel(null)} />}
-      {panel === "reading" && <ReadingPanel w={w} add={(text, title, source) => addReading(text, title, undefined, source)} file={chooseFile} close={() => setPanel(null)} />}
+      {panel === "reading" && <ReadingPanel w={w} add={(text, title, source, printed) => addReading(text, title, undefined, source, printed)} file={chooseFile} close={() => setPanel(null)} />}
       {panel === "words" && <WordsPanel words={looked} taken={taken} close={() => setPanel(null)} clear={() => { setLooked([]); keepLookedUp(board.id, []); }} add={(words) => words.forEach((x) => { const card = cards.find((c) => c.kind === "reading" && drawnText(c.id).includes(x.sentence || x.text)); if (!card) return actions.current.addWord(x); const text = drawnText(card.id), i = text.indexOf(x.text, Math.max(0, text.indexOf(x.sentence ?? ""))); actions.current.addWord(x, i < 0 ? { card: card.id } : { card: card.id, ...quoteAt(text, i, i + x.text.length) }); })} />}
       {said && <p className="bd-said" role="status">{said}{undo.length > 0 && said.startsWith("Removed") && <button className="bd-small" onClick={() => step("undo")}>Undo</button>}</p>}
     </div>

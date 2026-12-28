@@ -45,6 +45,14 @@ self.addEventListener('fetch', event => {
   if (event.request.mode === 'navigate') {
     event.respondWith(fetch(event.request).catch(async () =>
       (await caches.match('/index.html', { cacheName: CACHE })) || Response.error()));
+  } else if (url.pathname.startsWith('/pdfjs/')) {
+    // Kept once a PDF has needed it, so that file still opens offline.
+    event.respondWith((async () => {
+      const kept = await asset(event.request, url.pathname);
+      const copy = kept.clone();
+      if (kept.ok) void caches.open(CACHE).then(cache => cache.put(event.request, copy)).catch(() => {});
+      return kept;
+    })());
   } else if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icons/') || url.pathname === '/index.html' || url.pathname === '/') {
     event.respondWith(asset(event.request, url.pathname));
   }

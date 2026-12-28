@@ -1,4 +1,7 @@
 // Text as it is drawn on a card, and the ways to point into it: a selection, the character under the pointer, coloured marks.
+import type { MouseEvent } from "react";
+// A click in text points into it. Only a card's edge and its name pick up the card. Links still get their click.
+export const inText = (e: MouseEvent) => { if (!(e.target as Element).closest("a")) e.stopPropagation(); };
 const SKIP = ".katex-mathml, button, input, textarea, svg, [data-not-text]";
 const BLOCKS = new Set(["P", "DIV", "LI", "UL", "OL", "H1", "H2", "H3", "H4", "H5", "H6", "BLOCKQUOTE", "TR", "PRE", "TABLE", "HR", "SECTION"]);
 export interface Drawn { text: string; pieces: { node: Text; start: number }[] }

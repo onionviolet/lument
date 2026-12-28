@@ -5,7 +5,7 @@ import { quoteAt } from "./anchor";
 import { characterAt, drawn } from "./dom";
 import { pathOf } from "./strokes";
 import type { Card, From, InkData, Place } from "./model";
-import { rangeOf, textOnScreen } from "./Threads";
+import { inOwnText, pagesOnScreen, rangeOf, textOnScreen } from "./Threads";
 
 export type Pen = InkData["color"] | "eraser";
 export const PENS: { pen: Pen; name: string; key: string; size: number }[] = [
@@ -25,7 +25,7 @@ function anchorNow(node: Element, card: Card, from: From): Spot | undefined {
 export function tie(node: Element, card: Card, x: number, y: number): { from: From; at: InkData["at"] } {
   const plain = { from: { card: card.id }, at: [0, 0, 0] as InkData["at"] };
   if (card.kind === "picture") { const a = anchorNow(node, card, plain.from); return a ? { ...plain, at: [...a] } : plain; }
-  const el = textOnScreen(card.id);
+  const el = pagesOnScreen(card.id) ?? textOnScreen(card.id);
   if (!el) return plain;
   const d = drawn(el);
   for (const dy of [0, -10, 10, -22, 22, -40, 40]) for (const dx of [0, -14, 14, -40, 40, -100, 100, -240, 240]) {
@@ -35,7 +35,7 @@ export function tie(node: Element, card: Card, x: number, y: number): { from: Fr
     while (/[^\S\n]/.test(d.text[i] ?? "")) i++;
     const line = d.text.indexOf("\n", i), end = Math.min(i + 8, line < 0 ? d.text.length : line);
     if (end <= i) continue;
-    const from = { card: card.id, ...quoteAt(d.text, i, end) }, a = anchorNow(node, card, from);
+    const from = { card: card.id, ...inOwnText(card.id, quoteAt(d.text, i, end)) }, a = anchorNow(node, card, from);
     if (a) return { from, at: [...a] };
   }
   return plain;

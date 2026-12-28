@@ -1,5 +1,6 @@
 // Points at exact words inside a card and finds them again. The words are kept with a little of what stands on each
 // side, so the right one of two equal phrases is found, and a card still finds its sentence after the text around it changes.
+import { asCharacters } from "../radicals";
 export interface Quote { quote: string; before?: string; after?: string }
 const SIDE = 32;
 
@@ -23,13 +24,25 @@ export function findQuote(text: string, { quote, before = "", after = "" }: Quot
 }
 
 const letter = /[\p{L}\p{N}]/u;
+/** Letters a PDF may write as one sign, such as "fi", and Chinese characters it may write as the radical that looks the same. */
+const oddly = /[\ufb00-\ufb06\u2e80-\u2fdf]/;
 /** Letters and digits only, each with its place in the text, so spacing, quote marks and Markdown signs don't matter. */
+const known = new Map<string, { kept: string; at: number[] }>();
 function letters(text: string) {
+  const old = known.get(text);
+  if (old) return old;
+  const made = lettersOf(text);
+  // The text of a whole reading is asked for again and again while the pointer moves over it.
+  if (text.length > 2000) { if (known.size > 7) known.delete(known.keys().next().value!); known.set(text, made); }
+  return made;
+}
+function lettersOf(text: string) {
   let kept = "";
   const at: number[] = [];
   for (let i = 0; i < text.length;) {
     const c = String.fromCodePoint(text.codePointAt(i)!);
-    if (letter.test(c)) { const low = c.toLowerCase().length === c.length ? c.toLowerCase() : c; for (let k = 0; k < c.length; k++) at.push(i + k); kept += low; }
+    if (oddly.test(c)) { for (const l of asCharacters(c).normalize("NFKC")) { at.push(i); kept += l; } }
+    else if (letter.test(c)) { const low = c.toLowerCase().length === c.length ? c.toLowerCase() : c; for (let k = 0; k < c.length; k++) at.push(i + k); kept += low; }
     i += c.length;
   }
   return { kept, at };
@@ -47,6 +60,23 @@ export function findLoosely(text: string, quote: string): { start: number; end: 
   // The full stop that closes a sentence belongs to it.
   if (/[.。!！?？”"’』」]$/.test(quote.trim())) while (/[.。!！?？”"’』」]/.test(text[end] ?? "")) end++;
   return { start: page.at[i], end };
+}
+
+/** The same words in another copy of the text, such as a printed page and the text taken from it, where lines break and
+ *  words are divided differently. Of several places, the one whose surroundings fit best. */
+export function findLike(text: string, q: Quote): { start: number; end: number } | undefined {
+  const page = letters(text), want = letters(q.quote).kept, before = letters(q.before ?? "").kept, after = letters(q.after ?? "").kept;
+  if (!want) return findQuote(text, q);
+  let best = -1, score = -1;
+  for (let i = page.kept.indexOf(want); i >= 0; i = page.kept.indexOf(want, i + 1)) {
+    const fit = shared(page.kept.slice(Math.max(0, i - SIDE), i), before, true) + shared(page.kept.slice(i + want.length, i + want.length + SIDE), after, false);
+    if (fit > score) { best = i; score = fit; }
+  }
+  if (best < 0) return undefined;
+  const last = page.at[best + want.length - 1];
+  let end = last + String.fromCodePoint(text.codePointAt(last)!).length;
+  if (/[.。!！?？”"’』」]$/.test(q.quote.trim())) while (/[.。!！?？”"’』」]/.test(text[end] ?? "")) end++;
+  return { start: page.at[best], end };
 }
 
 const STOP = /[。！？!?；;\n]|\.(?=\s|$)/;

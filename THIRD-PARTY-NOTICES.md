@@ -10641,6 +10641,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 
+## Files that come with pdfjs-dist
+
+The app also carries PDF.js's code tables for Chinese, Japanese and Korean fonts (Adobe), stand-in fonts (Foxit, Liberation) and picture decoders (OpenJPEG, the JBIG2 decoder of PDFium, qcms). Each folder under `pdfjs/` in the built app holds its own license files: `cmaps/LICENSE`, `standard_fonts/LICENSE_*` and `wasm/LICENSE_*`.
+
 ## pdfjs-dist
 
 

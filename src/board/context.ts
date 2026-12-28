@@ -26,6 +26,8 @@ export interface Actions {
   addReading(text: string, title: string, near?: Card): void;
   newVersion(card: Card): void;
   readPicture(card: Card): void;
+  /** A printed page has its words now, so marks on them can be drawn. */
+  drew(): void;
   next(): void;
 }
 /** Things a card shows that change often. Kept apart from the actions, so a long reading is not drawn again for them. */

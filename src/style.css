@@ -2370,6 +2370,11 @@ body.quiz-focus .notice {
 
 /* Notes, highlights, stars, case stems, image stems, numeric answers. */
 :root {
+  /* Marks on the pages of a PDF. Those are white in every look, so these stay the same too. */
+  --paper-mark: rgb(255 214 64 / 0.42);
+  --paper-ai: rgb(46 160 110 / 0.24);
+  --paper-point: rgb(76 102 214 / 0.3);
+  --paper-cover: #c9ccd6;
   --mark-bg: #fff0a8;
   --mark-fg: #3a2f00;
 }

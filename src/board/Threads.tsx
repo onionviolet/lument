@@ -1,17 +1,30 @@
 // Lines from a card to the exact words it came from, and the coloured marks on those words.
 import { useLayoutEffect, useMemo, useState } from "react";
 import { useReactFlow, useStore, ViewportPortal, type Node } from "@xyflow/react";
-import { findQuote } from "./anchor";
+import { findLike, findQuote, quoteAt, type Quote } from "./anchor";
 import type { Point } from "./context";
-import { drawn, mark, rangeAt } from "./dom";
+import { coveredBy, drawn, mark, rangeAt } from "./dom";
 import type { By, Card, From, Place } from "./model";
 
 export const textOnScreen = (id: string) => document.querySelector<HTMLElement>(`[data-card-text="${CSS.escape(id)}"]`);
+/** The printed pages of a reading, while it shows them. */
+export const pagesOnScreen = (id: string) => document.querySelector<HTMLElement>(`[data-card-pages="${CSS.escape(id)}"]`);
 export function rangeOf(from: Point | From): Range | undefined {
-  const el = from.quote ? textOnScreen(from.card) : null;
+  const pages = from.quote ? pagesOnScreen(from.card) : null, el = pages ?? (from.quote ? textOnScreen(from.card) : null);
   if (!el) return undefined;
-  const d = drawn(el), at = findQuote(d.text, { quote: from.quote!, before: from.before, after: from.after });
+  const d = drawn(el), at = (pages ? findLike : findQuote)(d.text, { quote: from.quote!, before: from.before, after: from.after });
   return at && rangeAt(d, at.start, at.end);
+}
+/** Words picked on a printed page, as the card's own text has them, so they are found again in either view. */
+export function inOwnText(id: string, q: Quote): Quote {
+  const el = pagesOnScreen(id) && textOnScreen(id), text = el ? drawn(el).text : "", at = el ? findLike(text, q) : undefined;
+  return at ? quoteAt(text, at.start, at.end) : q;
+}
+/** The card and the words in it that a selection covers. */
+export function wordsPicked(range: Range): ({ card: string } & Quote) | undefined {
+  const near = (n: globalThis.Node) => (n instanceof Element ? n : n.parentElement)?.closest<HTMLElement>("[data-card-text], [data-card-pages]"), el = near(range.startContainer) ?? near(range.endContainer);
+  const d = el && drawn(el), at = d && coveredBy(d, range), card = el?.dataset.cardText ?? el?.dataset.cardPages;
+  return card && at ? { card, ...inOwnText(card, quoteAt(d.text, at.start, at.end)) } : undefined;
 }
 export interface Thread { id: string; from: From[]; by: By; proposed: boolean; word: boolean }
 interface Level { top: number; height: number }

@@ -104,6 +104,7 @@ Small text is for controls. A reading has its own size.
 - Every study session ends with a way on: practice what you missed, go back to the set, go back to Today.
 - Notes beside a reading are a panel of the frame, not a card on the page.
 - Boards fill the whole work area. Their tools float at the bottom, and undo, AI and options sit in the path line. With less room the tools lose their words, then the zoom goes.
+- A PDF on a board opens as its printed page, 820 px wide, with "Page" and "Text" beside its name. The page is white in both looks, so marks on it have their own colors (`--paper-*`). On a phone it opens as text.
 
 ## Corners, depth and motion
 

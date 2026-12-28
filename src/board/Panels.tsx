@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, FileText, Plus, Trash2, X } from "lucide-react";
 import type { Workspace } from "../model";
+import { readingOf } from "../pdf-text";
 import { nameOfHelper, type Helper } from "./agents";
 import type { AIHelp, Board, WordData } from "./model";
 import { round } from "./questions";
@@ -54,11 +55,11 @@ export function AIPanel({ on, turn, level, setLevel, found, looking, look, close
   </Panel>;
 }
 
-export function ReadingPanel({ w, add, file, close }: { w: Workspace; add: (text: string, title: string, source?: { id: string; revision: string }) => void; file: () => void; close: () => void }) {
+export function ReadingPanel({ w, add, file, close }: { w: Workspace; add: (text: string, title: string, source?: { id: string; revision: string }, printed?: boolean) => void; file: () => void; close: () => void }) {
   const [text, setText] = useState(""), [title, setTitle] = useState(""), [search, setSearch] = useState("");
   const items = useMemo(() => [
-    ...w.sources.filter((s) => !s.missing && !s.id.startsWith("board:")).flatMap((s) => { const r = s.revisions.find((x) => x.id === s.current); return r?.text.trim() ? [{ key: s.id, title: s.title, text: r.text, source: { id: s.id, revision: r.id }, at: r.created }] : []; }),
-    ...w.notes.filter((n) => n.body.trim()).map((n) => ({ key: n.id, title: n.title, text: n.body, source: undefined, at: n.updated })),
+    ...w.sources.filter((s) => !s.missing && !s.id.startsWith("board:")).flatMap((s) => { const r = s.revisions.find((x) => x.id === s.current); return r?.text.trim() ? [{ key: s.id, title: s.title, revision: r, source: { id: s.id, revision: r.id }, at: r.created }] : []; }),
+    ...w.notes.filter((n) => n.body.trim()).map((n) => ({ key: n.id, title: n.title, revision: { text: n.body, extraction: undefined }, source: undefined, at: n.updated })),
   ].sort((a, b) => b.at - a.at), [w.sources, w.notes]);
   const shown = items.filter((i) => i.title.toLowerCase().includes(search.trim().toLowerCase())).slice(0, 40);
   return <Panel title="Add a reading" close={close}>
@@ -66,7 +67,7 @@ export function ReadingPanel({ w, add, file, close }: { w: Workspace; add: (text
     <textarea data-first value={text} onChange={(e) => setText(e.target.value)} aria-label="Text" placeholder="Paste text here" rows={5} />
     <div className="bd-row"><button className="bd-small bd-go" disabled={!text.trim()} onClick={() => { add(text.trim(), title.trim()); close(); }}>Put it on the board</button><button className="bd-small" onClick={file}><FileText size={14} aria-hidden /> Choose a file</button></div>
     {items.length > 0 && <><h3>Already in Lumen</h3>{items.length > 6 && <input value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search your sources and notes" placeholder="Search" />}
-      <ul className="bd-list">{shown.map((i) => <li key={i.key}><button onClick={() => { add(i.text, i.title, i.source); close(); }}><span>{i.title}</span></button></li>)}</ul></>}
+      <ul className="bd-list">{shown.map((i) => <li key={i.key}><button onClick={() => { add(readingOf(i.revision), i.title, i.source, i.revision.extraction?.adapter === "pdfjs"); close(); }}><span>{i.title}</span></button></li>)}</ul></>}
   </Panel>;
 }
 

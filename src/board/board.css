@@ -17,10 +17,28 @@
 .bd-card[data-dragging] { box-shadow: 0 10px 30px color-mix(in srgb, var(--text) 18%, transparent); }
 .bd-canvas .react-flow__node { container-type: inline-size; }
 .bd-card[data-kind="reading"] { border-radius: var(--r-s); }
-.bd-card[data-kind="reading"] > .bd-text { padding: 44px 52px 48px; }
+.bd-words > .bd-text { max-width: 760px; margin-inline: auto; padding: 44px 52px 48px; }
+/* With its pages shown, a reading's text stays in the page but takes no room: marks and questions go by it. */
+.bd-words[data-behind] { position: absolute; width: 100%; height: 0; overflow: hidden; visibility: hidden; }
+.bd-pages { display: grid; gap: 10px; padding: 12px; cursor: text; }
+.bd-pages > p { padding: 60px 0; text-align: center; }
+.bd-page { position: relative; overflow: hidden; border-radius: var(--r-s); box-shadow: 0 0 0 1px var(--line); --scale-round-x: 1px; --scale-round-y: 1px; }
+.bd-page canvas { display: block; width: 100%; height: 100%; }
+.bd-page .textLayer:focus { outline: none; }
+/* The words lie over the picture of the page unseen, so a mark on them lets the page show through. */
+.bd-page span::highlight(bd-you), .bd-page span::highlight(bd-lit) { background-color: var(--paper-mark); color: transparent; }
+.bd-page span::highlight(bd-ai), .bd-page span::highlight(bd-hover) { background-color: var(--paper-ai); color: transparent; }
+.bd-page span::highlight(bd-point) { background-color: var(--paper-point); color: transparent; }
+.bd-page span::highlight(bd-hide) { background-color: var(--paper-cover); color: transparent; }
+.bd-views { position: absolute; right: 0; bottom: calc(100% + 5px / var(--z)); display: flex; transform: scale(calc(1 / var(--z))); transform-origin: right bottom; border: 1px solid var(--line); border-radius: var(--r-s); overflow: hidden; background: var(--surface); }
+.bd-views button { min-height: 0; padding: 2px 9px; border: 0; border-radius: 0; background: none; color: var(--muted); font-size: 12px; font-weight: 600; }
+.bd-views button[aria-pressed="true"] { background: var(--soft); color: var(--text); }
+@media (hover: hover) { .bd-views button:hover { color: var(--text); background: var(--soft); } }
+.bd-canvas[data-far] .bd-views { display: none; }
+.bd-card:has(.bd-views) > .bd-title { width: calc(100% * var(--z) - 110px); }
 @container (max-width: 520px) {
-  .bd-card[data-kind="reading"] > .bd-text { padding: 24px 28px 26px; font-size: 16px; line-height: 1.6; }
-  .bd-card[data-kind="reading"] > .bd-text h1 { font-size: 24px; margin-bottom: 12px; }
+  .bd-words > .bd-text { padding: 24px 28px 26px; font-size: 16px; line-height: 1.6; }
+  .bd-words > .bd-text h1 { font-size: 24px; margin-bottom: 12px; }
 }
 .bd-card[data-kind="note"] { background: var(--mine); border-color: color-mix(in srgb, var(--mark-bg) 60%, var(--line)); padding: 12px 14px; }
 .bd-card[data-kind="question"], .bd-card[data-kind="answer"] { padding: 14px 16px; }

@@ -4,10 +4,11 @@ import { Plus, Star, Volume2 } from "lucide-react";
 import { useOnViewportChange } from "@xyflow/react";
 import type { ChineseDictionary } from "../chinese-dictionary";
 import { speakChinese, toggleUnsure, useUnsureWords } from "../reader-marks";
-import { quoteAt } from "./anchor";
+import { findLike, quoteAt } from "./anchor";
 import { useActions } from "./context";
 import { characterAt, drawn, mark, rangeAt } from "./dom";
 import type { Card, From, WordData } from "./model";
+import { textOnScreen } from "./Threads";
 import { asWord, notesIn, shortMeaning, wordAt, type FoundWord } from "./words";
 
 interface Seen { word: FoundWord; box: { left: number; top: number; right: number; bottom: number }; from?: From; range?: Range; key: string }
@@ -39,10 +40,18 @@ export function WordHover({ area, cards, dictionary, onLooked, taken, quiet }: {
       }
       return undefined;
     }
-    const el = target.closest<HTMLElement>("[data-card-text]"), at = el && characterAt(x, y);
-    if (!el || !at || !el.contains(at.node) || !/\p{Script=Han}/u.test(at.node.data[at.offset] ?? "")) return undefined;
+    const page = target.closest<HTMLElement>(".bd-page"), el = page ?? target.closest<HTMLElement>("[data-card-text]"), at = el && characterAt(x, y);
+    if (!el || !at || !el.contains(at.node) || !/[\p{Script=Han}\u2e80-\u2fdf]/u.test(at.node.data[at.offset] ?? "")) return undefined;
     const d = drawn(el), piece = d.pieces.find((p) => p.node === at.node);
     if (!piece) return undefined;
+    if (page) {
+      // On a printed page a sentence is cut into lines, so the word is looked up in the reading's own text.
+      const id = page.closest<HTMLElement>("[data-card-pages]")!.dataset.cardPages!, own = textOnScreen(id), text = own ? drawn(own).text : "", i = piece.start + at.offset;
+      const spot = findLike(text, quoteAt(d.text, i, i + 1)), word = spot && wordAt(text, spot.start, dictionary);
+      if (!word) return undefined;
+      const from = i - (spot.start - word.start), whole = findLike(d.text.slice(from, from + word.text.length), { quote: word.text }), range = whole ? rangeAt(d, from, from + word.text.length) : rangeAt(d, i, i + 1), r = range?.getClientRects()[0];
+      return r && { word, range, key: `${id} ${word.start}`, from: { card: id, ...quoteAt(text, word.start, word.end) }, box: { left: r.left, top: r.top, right: r.right, bottom: r.bottom } };
+    }
     const id = el.dataset.cardText!, word = wordAt(d.text, piece.start + at.offset, dictionary, notesIn(cards.find((c) => c.id === id)?.text ?? ""));
     const range = word && rangeAt(d, word.start, word.end), r = range?.getClientRects()[0];
     if (!word || !r) return undefined;
@@ -71,7 +80,7 @@ export function WordHover({ area, cards, dictionary, onLooked, taken, quiet }: {
       // Dragging over words selects them. A plain click holds the word's card open.
       if (!getSelection()?.isCollapsed) return close();
       const next = root.contains(e.target as Node) ? find(e.clientX, e.clientY, e.target as Element) : undefined;
-      if (next && (e.target as Element).closest("[data-card-text], [data-card-picture]") && !typing()) { setSeen(next); setPinned(true); }
+      if (next && (e.target as Element).closest("[data-card-text], [data-card-pages], [data-card-picture]") && !typing()) { setSeen(next); setPinned(true); }
     };
     const key = (e: KeyboardEvent) => {
       const { seen, unsure, recalled } = latest.current;

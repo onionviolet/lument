@@ -8,6 +8,7 @@ import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join as path } from "node:path";
+import { madePdfs } from "./pdf-made.mjs";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const port = Number(process.env.LUMEN_PROOF_PORT || 5193), origin = `http://127.0.0.1:${port}`, OUT = process.env.LUMEN_PROOF_OUT || "work/proof-output/board";
@@ -85,7 +86,7 @@ async function join(page, files) {
 const node = (page, id) => page.locator(`.react-flow__node[data-id="${id}"]`);
 /** The box of some words in a card, as drawn. */
 const boxOf = (page, id, words, nth = 0) => page.evaluate(([id, words, nth]) => {
-  const walk = document.createTreeWalker(document.querySelector(`[data-card-text="${id}"]`), NodeFilter.SHOW_TEXT), nodes = [];
+  const walk = document.createTreeWalker(document.querySelector(`[data-card-pages="${id}"]`) ?? document.querySelector(`[data-card-text="${id}"]`), NodeFilter.SHOW_TEXT), nodes = [];
   let text = "";
   for (let n = walk.nextNode(); n; n = walk.nextNode()) { nodes.push([n, text.length]); text += n.data; }
   let at = text.indexOf(words);
@@ -117,6 +118,16 @@ const named = (page) => page.locator(".trail [data-last]");
 const options = (page) => page.getByRole("button", { name: "Board options" }).click();
 const rail = (page, name) => page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name, exact: true }).click();
 const turnOnAI = async (page) => { await page.locator(".bd-ai").click(); await page.getByRole("button", { name: "Turn on AI" }).click(); await page.keyboard.press("Escape"); await expect(page.locator(".bd-ai")).toHaveText("AI: full"); };
+
+let made;
+/** Starts empty boards and puts made-up PDFs on them. */
+async function withPdfs(page) {
+  const files = await (made ??= madePdfs());
+  return {
+    start: async (name) => { await page.goto(origin + "/#board&id=new"); await page.getByPlaceholder("What are you studying?").fill(name); await page.keyboard.press("Enter"); await expect(page.locator(".bd-empty")).toBeVisible(); },
+    add: async (name) => { const [c] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Picture", exact: true }).click()]); await c.setFiles({ name: name + ".pdf", mimeType: "application/pdf", buffer: files[name] }); },
+  };
+}
 
 const parts = {
   async withoutAI() {
@@ -402,6 +413,51 @@ const parts = {
     const b = await view(); expect([b[0] - a[0], b[1] - a[1]].map(Math.round)).toEqual([20, 40]); expect(b[2]).toBeCloseTo(a[2], 2); await expect(page.locator("[data-ink]")).toHaveCount(count);
     for (const s of [["pointerdown", 5, "pen", 300, 800], ["pointermove", 5, "pen", 340, 790], ["pointerup", 5, "pen", 340, 790]]) await press(...s); await expect(page.locator("[data-ink]")).toHaveCount(count + 1);
     for (const s of [["pointerdown", 1, "touch", 500, 700], ["pointermove", 1, "touch", 510, 690], ["pointerup", 1, "touch", 510, 690]]) await press(...s); await expect(page.locator("[data-ink]")).toHaveCount(count + 1); expect(Math.round((await view())[0] - b[0])).toBe(10);
+    await done();
+  },
+  async pdf() {
+    const { page, done } = await open(1440, 900, undefined, false), { start, add } = await withPdfs(page);
+    const marked = (name) => page.evaluate((n) => [...(CSS.highlights.get(n) ?? [])].map((r) => ({ text: r.toString(), printed: !!r.startContainer.parentElement?.closest(".bd-page") })), name), view = (name) => page.getByRole("group", { name: "Show as" }).getByRole("button", { name, exact: true });
+    const inked = () => page.locator(".bd-page canvas").first().evaluate((c) => { const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let blue = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 2] > d[i] + 80) blue++; return blue; });
+    await start("Harbor"); await add("columns");
+    // The page is there as printed, figure and all, and its text has whole paragraphs.
+    await expect(page.locator(".bd-page .textLayer")).toHaveCount(1); await expect.poll(inked).toBeGreaterThan(2000);
+    const id = await page.locator("[data-card-pages]").getAttribute("data-card-pages"), own = await page.locator(`[data-card-text="${id}"]`).evaluate((e) => [...e.querySelectorAll("p")].map((p) => p.textContent));
+    expect(own).toContain("The harbor board kept two ledgers all winter, and nobody asked why the totals disagreed. The clerk who kept the second book was never asked to explain the missing barrels, although every member of the board had seen the empty shed.");
+    // Words picked on the page, across a line's end, are the same words in the text.
+    const from = await boxOf(page, id, "nobody asked why"), to = await boxOf(page, id, "kept the second book");
+    await page.mouse.move(from.x1 + 1, from.y1); await page.mouse.down(); await page.mouse.move(to.x1 + 30, to.y1, { steps: 4 }); await page.mouse.move(to.x2 - 1, to.y2, { steps: 4 }); await page.mouse.up();
+    await page.locator(".bd-composer textarea").fill("Why did nobody ask?"); await page.keyboard.press("Enter"); await expect(page.locator('.bd-card[data-kind="note"]')).toContainText("Why did nobody ask?");
+    expect((await marked("bd-you"))[0]).toMatchObject({ printed: true }); await page.screenshot({ path: `${OUT}/16-pdf-page.png` });
+    await view("Text").click(); await expect(page.locator(".bd-page")).toHaveCount(0); await page.waitForTimeout(150);
+    expect(await marked("bd-you")).toEqual([{ text: "nobody asked why the totals disagreed. The clerk who kept the second book", printed: false }]);
+    await view("Page").click(); await expect.poll(async () => (await marked("bd-you"))[0]?.printed).toBe(true);
+    // Hiding words makes a question, and the page covers them while it is asked.
+    await pointAt(page, id, "seen the empty shed"); await page.getByRole("button", { name: "Hide it" }).click(); const asks = page.locator('.bd-card[data-kind="question"]');
+    await expect(asks).toContainText("although every member of the board had"); await page.locator(".react-flow__pane").click({ position: { x: 40, y: 700 } }); await page.keyboard.press("g");
+    await expect.poll(async () => (await marked("bd-hide"))[0]).toEqual({ text: "seen the empty shed", printed: true }); await page.waitForTimeout(300); await page.screenshot({ path: `${OUT}/17-pdf-asked.png` });
+    // The words lie exactly over their picture: around a cover there is no ink of them left to read.
+    const b = await page.evaluate(() => { const r = [...CSS.highlights.get("bd-hide")][0].getClientRects()[0], c = document.querySelector(".bd-page canvas"), p = c.getBoundingClientRect(), k = c.width / p.width, x = c.getContext("2d");
+      const dark = (l, t, w, h) => { const d = x.getImageData((l - p.left) * k, (t - p.top) * k, w * k, h * k).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 120) n++; return n; };
+      return { under: dark(r.left, r.top, r.width, r.height), below: dark(r.left, r.bottom, r.width, 2), above: dark(r.left, r.top - 2, r.width, 2) }; });
+    expect(b.under).toBeGreaterThan(300); expect(b.above + b.below).toBeLessThan(b.under / 25);
+    await page.keyboard.type("seen the empty shed"); await page.keyboard.press("Enter"); await expect(asks).toContainText("Right"); await page.keyboard.press("Enter"); await page.getByRole("button", { name: "Done" }).click(); await saved(page);
+    // The pen holds on to the words of the page, in either view.
+    await page.keyboard.press("p"); const w = await boxOf(page, id, "north steps"); await page.mouse.move(w.x1, w.y1 + 11); await page.mouse.down(); await page.mouse.move(w.x2, w.y2 + 11, { steps: 5 }); await page.mouse.up(); await page.getByRole("button", { name: "Done" }).click();
+    const near = async () => { const [b, i] = await Promise.all([boxOf(page, id, "north steps"), page.locator("[data-ink]").boundingBox()]); return Math.hypot(b.x1 - i.x, b.y1 + 11 - i.y); }; expect(await near()).toBeLessThan(14); await view("Text").click(); await page.waitForTimeout(250); expect(await near()).toBeLessThan(22); await view("Page").click();
+    // The file is in the library once, however often it is added, and the board comes back the way it was left.
+    await add("columns"); await expect(page.locator("[data-card-pages]")).toHaveCount(2); await saved(page); await page.getByRole("button", { name: /^Take back: add a reading/ }).click(); await saved(page); await page.reload(); await page.locator(".bd-canvas").waitFor(); await page.waitForTimeout(400); await page.keyboard.press("Shift+Digit1"); await expect(page.locator(".bd-page .textLayer")).toHaveCount(1); await expect.poll(async () => (await marked("bd-you")).length).toBe(2);
+    await rail(page, "Library"); await page.getByRole("button", { name: /^Sources · / }).click(); await expect(page.locator(".source-card", { hasText: "columns" })).toHaveCount(1); await expect(page.locator(".source-card", { hasText: "columns" })).toContainText("PDF");
+    await done();
+  },
+  async pdfOthers() {
+    const { page, done } = await open(1440, 900, undefined, false), { start, add } = await withPdfs(page);
+    // Chinese: the word under the pointer, read in its whole sentence though the page breaks it into lines.
+    await start("Zhongwen"); await add("chinese"); await expect(page.locator(".bd-page .textLayer")).toHaveCount(1); await expect(page.locator(".bd-title")).toHaveText("两本账本"); const zh = await page.locator("[data-card-pages]").getAttribute("data-card-pages");
+    const word = await boxOf(page, zh, "仓库"); await expect(async () => { await page.mouse.move(word.x1 - 40, word.y1 + 200); await page.mouse.move(word.x1 + 4, word.y1); await expect(page.locator(".bd-hover-card")).toContainText("cāng kù", { timeout: 700 }); }).toPass({ timeout: 9000 });
+    await page.screenshot({ path: `${OUT}/18-pdf-chinese.png` }); await page.keyboard.press("b"); await expect(page.locator('.bd-card[data-kind="word"]')).toContainText("仓库"); await page.locator('.bd-card[data-kind="word"] button').first().click(); await expect(page.locator('.bd-card[data-kind="word"]')).toContainText("没有人问过为什么两本的数字不一样，虽然大家都看见仓库是空的。");
+    // A scan has no words, so its pages come as pictures, and one step takes them back.
+    await start("Scan"); await add("scan"); await expect(page.locator('.bd-card[data-kind="picture"]')).toHaveCount(2); await expect(page.locator(".bd-said")).toContainText("This PDF is a scan"); await page.getByRole("button", { name: /^Take back: add a scan/ }).click(); await expect(page.locator(".bd-card")).toHaveCount(0);
     await done();
   },
   async access() {
