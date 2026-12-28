@@ -181,3 +181,13 @@ html:has(.app-shell) { scroll-padding-top: calc(var(--frame-top) + 14px); }
   .main-shell { margin: 0; padding: 0; }
   #main-content { max-width: none; padding: 0; }
 }
+
+/* The Mac app has no title bar. The window's buttons lie over the strip, at 9 to 69 px from the left. */
+.drag-bar { display: none; }
+[data-titlebar="over"] .drag-bar { display: block; position: fixed; z-index: 29; inset: 0 0 auto; height: 32px; }
+[data-titlebar="over"] .strip { padding-left: 74px; }
+/* Views without the strip leave that line free. */
+[data-titlebar="over"] .app-shell[data-reading-focus], [data-titlebar="over"] body[data-source-focus] .app-shell { --chrome-top: 32px; }
+[data-titlebar="over"] body:not(:has(.app-shell)) { padding-top: 32px; }
+@media (max-width: 800px) { [data-titlebar="over"] .side { padding-top: 34px; } }
+@media print { .drag-bar { display: none !important; } }

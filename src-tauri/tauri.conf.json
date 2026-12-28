@@ -18,6 +18,9 @@
         "minWidth": 380,
         "minHeight": 540,
         "dragDropEnabled": false,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "backgroundColor": "#1a1a1a",
         "create": false
       }
     ],

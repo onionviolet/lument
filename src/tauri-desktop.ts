@@ -77,6 +77,16 @@ if (isTauri()) {
         callback({ name: f.name, bytes: new Uint8Array(f.bytes) }),
       ),
   };
+  // On a Mac the window's own buttons sit in the tab strip, and the strip moves the window. In full screen they are away.
+  if (/Mac/.test(navigator.userAgent)) {
+    const grip = document.createElement("div");
+    grip.className = "drag-bar"; grip.dataset.tauriDragRegion = "";
+    document.body.append(grip);
+    const place = async () => { document.documentElement.dataset.titlebar = (await getCurrentWindow().isFullscreen()) ? "away" : "over"; };
+    document.documentElement.dataset.titlebar = "over";
+    void place();
+    void getCurrentWindow().onResized(() => void place());
+  }
   let quitting = false;
   // Both the window's close button and Cmd+Q come here.
   const requestQuit = async () => {

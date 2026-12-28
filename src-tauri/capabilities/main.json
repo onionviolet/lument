@@ -3,5 +3,5 @@
   "identifier": "main-window",
   "description": "Local Lumen window; remote content receives no native capabilities.",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": ["core:default", "core:window:allow-start-dragging"]
 }

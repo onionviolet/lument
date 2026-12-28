@@ -1703,7 +1703,7 @@ export default function App() {
       }}>
         Skip to learning content
       </a>
-      <header className="strip">
+      <header className="strip" data-tauri-drag-region="deep">
         <StripEnd side="left">
           <button className="strip-button drawer-button" data-stale={backup.stale || undefined} aria-label="Toggle navigation" aria-controls="workspace-side" aria-expanded={menu} onClick={() => { sMenu(!menu); if (!menu) requestAnimationFrame(() => document.querySelector<HTMLElement>(".rail [aria-current], .rail button")?.focus()); }}><Menu size={17} aria-hidden /></button>
           <button className="strip-button fold-button" aria-label={folded ? "Show the side panel" : "Hide the side panel"} aria-controls="workspace-sidebar" aria-expanded={!folded} onClick={fold}><PanelLeft size={16} aria-hidden /></button>

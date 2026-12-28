@@ -23,6 +23,11 @@ async function start(first = false) {
   // Lumen opens at Today. The first time there is no board yet, and after that the one last used comes first.
   await when("return !!document.querySelector('.today-boards button:not(:disabled)') && !location.hash.includes('board')", "Today");
   if (first) pass("Lumen opens at Today");
+  if (first) {
+    const strip = await run(`const w = (c) => window.__TAURI_INTERNALS__.invoke("plugin:window|" + c, { label: "main" }), a = await w("inner_size"), b = await w("outer_size"), s = document.querySelector(".strip").getBoundingClientRect(), first = document.querySelector(".fold-button").getBoundingClientRect(); return { same: a.height === b.height, top: s.top, first: first.left, grip: document.elementFromPoint(innerWidth / 2, 18).closest("[data-tauri-drag-region]")?.className }`);
+    assert.ok(strip.same && strip.top === 0 && strip.first > 72 && strip.grip === "strip", "The strip is not the title bar: " + JSON.stringify(strip));
+    pass("The tabs sit in the title bar, clear of the window's own buttons", `the first control starts at ${Math.round(strip.first)} px`);
+  }
   await press(first ? "[data-warm-page=board], .rail nav button:nth-child(3)" : ".board-tile");
   if (first) { await when("return [...document.querySelectorAll('button')].some((b) => b.textContent.includes('Look at the sample boards'))", "the start page"); await run("[...document.querySelectorAll('button')].find((b) => b.textContent.includes('Look at the sample boards')).click(); return true"); }
   await when("return document.querySelectorAll('.react-flow__node').length > 0", "the board"); await run(clock);
