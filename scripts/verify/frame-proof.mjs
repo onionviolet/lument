@@ -129,10 +129,11 @@ const parts = {
   async fit() {
     // Nothing is cut off and nothing scrolls sideways, at every size and in both looks.
     const found = [];
-    await Promise.all([[1440, 900, "dark"], [1100, 720, "light"], [820, 1000, "dark"], [390, 844, "light"], [320, 640, "dark"]].map(async ([width, height, look]) => {
+    await Promise.all([[1440, 900, "dark"], [1100, 720, "light"], [1100, 800, "dark"], [820, 1000, "dark"], [390, 844, "light"], [320, 640, "dark"]].map(async ([width, height, look]) => {
       const { page, done } = await open(width, height, look), ids = await samples(page);
       for (const [name, hash] of Object.entries({ today: "#page=home", courses: "#page=courses", course: `#page=courses&course=${ids.c}`, reading: `#page=sources&course=${ids.c}&source=${ids.s}`, set: `#page=set&set=${ids.set}`, setup: `#page=setup&set=${ids.set}&mode=Learn`, edit: `#page=editor&set=${ids.set}`, questions: "#page=quiz", library: "#page=sources", cards: "#page=sets", decks: "#page=decks", make: "#page=questions", guides: "#page=guides", progress: "#page=stats", trash: "#page=trash", settings: "#page=settings", filestudy: "#page=file-study", board: "#board" })) {
-        await go(page, hash); await page.waitForTimeout(500);
+        if (name === "board") { await go(page, "#board"); const samples = page.getByRole("button", { name: "Look at the sample boards" }); await page.waitForTimeout(500); if (await samples.count()) await samples.click(); }
+        else         await go(page, hash); await page.waitForTimeout(500);
         for (const p of await page.evaluate(() => {
           const out = []; if (document.documentElement.scrollWidth > innerWidth + 1) out.push("scrolls sideways by " + (document.documentElement.scrollWidth - innerWidth));
           for (const b of document.querySelectorAll("button, a, h1, h2, h3, select, input:not([type=file], [type=range], [type=checkbox], [type=radio])")) {
@@ -144,6 +145,9 @@ const parts = {
           }
           return out;
         })) found.push(`${width} ${name}: ${p}`);
+        if (name === "board") for (const [a, b] of await page.locator(".bd-canvas").evaluate((c) => { const [a, b] = [...c.querySelectorAll('.bd-bar[data-at="bottom"], .bd-bar[data-at="bottom-right"]')].map((x) => x.getBoundingClientRect()); return [[Math.round(a.right), Math.round(b.width ? b.left : innerWidth)]]; })) if (a > b) found.push(`${width} board: the tools and the zoom cover each other`);
+        // Every word can be read against what it lies on, in both looks.
+        if (width > 1000) for (const v of (await new AxeBuilder({ page }).withRules(["color-contrast"]).analyze()).violations) found.push(`${look} ${name}: ${v.nodes.map((n) => n.target.join(" ") + " " + (n.any[0]?.data?.contrastRatio ?? "")).slice(0, 3).join(" | ")}`);
       }
       // A reading has its own size, well above the controls.
       await go(page, `#page=sources&course=${ids.c}&source=${ids.s}`); await page.waitForTimeout(500);

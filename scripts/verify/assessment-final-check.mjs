@@ -205,7 +205,7 @@ try {
   );
   await restored.goto(`${LUMEN_ORIGIN}/`);
   await restored
-    .locator(".sidebar")
+    .locator("#workspace-side")
     .getByRole("button", { name: "Settings & backup", exact: true })
     .click();
   await restored
@@ -213,7 +213,7 @@ try {
     .click();
   await restored.waitForTimeout(400);
   await restored
-    .locator(".sidebar")
+    .locator("#workspace-side")
     .getByRole("button", { name: "Settings & backup", exact: true })
     .click();
   await restored

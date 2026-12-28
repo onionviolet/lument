@@ -233,7 +233,7 @@ try {
   pass("malformed graph note blocks editor and remains byte-preserved");
 
   // Configure only the local HTTP fixture as an on-device provider.
-  await page.locator(".sidebar").getByRole("button", { name: "Settings & backup", exact: true }).click();
+  await page.locator("#workspace-side").getByRole("button", { name: "Settings & backup", exact: true }).click();
   const aiSettings = page.locator(".ai-settings");
   await useAI(page);
   await aiSettings.getByRole("button", { name: "Add a model", exact: true }).click();

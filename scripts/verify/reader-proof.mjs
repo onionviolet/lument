@@ -41,7 +41,7 @@ try {
   const page = await ctx.newPage();
   page.setDefaultTimeout(10000);
   await page.goto(origin);
-  const sidebar = page.locator(".sidebar");
+  const sidebar = page.locator("#workspace-side");
   const openSources = () => openSidebarPage(page, "Sources & notes");
 
   // Synthetic sources: a four-page PDF and a short Chinese text.

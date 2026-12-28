@@ -91,7 +91,7 @@ try {
   await d.getByRole("button", { name: "Save capture", exact: true }).click();
   await saved(page);
   await page
-    .locator(".sidebar")
+    .locator("#workspace-side")
     .getByRole("button", { name: "Settings & backup", exact: true })
     .click();
   const preference = page.getByRole("checkbox", {
@@ -123,7 +123,7 @@ try {
   );
   await saved(page);
   await page
-    .locator(".sidebar")
+    .locator("#workspace-side")
     .getByRole("button", { name: "Settings & backup", exact: true })
     .click();
   await expect(
@@ -159,7 +159,7 @@ try {
     "native file handoff reaches reviewable capture and preserves selected bytes",
   );
   await page
-    .locator(".sidebar")
+    .locator("#workspace-side")
     .getByRole("button", { name: "Settings & backup", exact: true })
     .click();
   await page
@@ -172,7 +172,7 @@ try {
   await expect(page.locator(".course-rail button")).toHaveCount(0);
   await saved(page);
   await page
-    .locator(".sidebar")
+    .locator("#workspace-side")
     .getByRole("button", { name: "Settings & backup", exact: true })
     .click();
   await page

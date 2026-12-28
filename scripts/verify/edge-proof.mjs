@@ -57,7 +57,7 @@ async function nav(name, p = page) {
   if (await p.getByRole("button", { name: "Toggle navigation" }).isVisible())
     await p.getByRole("button", { name: "Toggle navigation" }).click();
   await p
-    .locator(".sidebar")
+    .locator("#workspace-side")
     .getByRole("button", { name, exact: true })
     .click();
 }

@@ -75,6 +75,7 @@ rail     panel
 - During a test the tabs, the panel and the search are off until it is handed in or left.
 - On a phone the rail and the panel come in from the side, the tabs scroll and the path shows the course and the thing.
 - Dialogs lie over everything, the frame included.
+- In the Mac app the tabs are the title bar. The window's own buttons lie at its left end, an empty part of the strip moves the window, ⌘W closes a tab and ⇧⌘W the window.
 
 ## Color
 
@@ -102,7 +103,7 @@ Small text is for controls. A reading has its own size.
 - Today is in this order: what's next, boards, pick for yourself. The first row of what's next is the way to start. With nothing due it suggests a reading and a set.
 - Every study session ends with a way on: practice what you missed, go back to the set, go back to Today.
 - Notes beside a reading are a panel of the frame, not a card on the page.
-- Boards fill the whole work area. Their tools float at the bottom, and undo, AI and options sit in the path line.
+- Boards fill the whole work area. Their tools float at the bottom, and undo, AI and options sit in the path line. With less room the tools lose their words, then the zoom goes.
 
 ## Corners, depth and motion
 

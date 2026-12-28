@@ -67,8 +67,8 @@ try {
     "the folder is visible in the sidebar, not collapsed away",
     `(() => { const b = ${byText(".folder-link", "Proof folder")}.getBoundingClientRect(); return b.height > 10 && !!document.elementFromPoint(b.left + 20, b.top + b.height / 2)?.closest(".folder-link"); })()`,
   );
-  await act(`if (!${byText(".hub-tabs button", "Study sets")}) ${byText(".sidebar-nav button", "Practice")}.click();`);
-  await act(`${byText(".hub-tabs button", "Study sets")}.click();`);
+  await act(`if (!${byText(".beside button", "Study sets")}) ${byText(".rail button", "Practice")}.click();`);
+  await act(`${byText(".beside button", "Study sets")}.click();`);
   await expect("Study sets shows grouped sections with sample sets under Samples", `!!${byText(".library-group-heading span", "Samples")}`);
   const tile = `document.querySelector(".set-tile")`;
   const setId = await run(`return ${tile}.dataset.setId;`);
@@ -103,21 +103,21 @@ try {
   await act(`document.querySelector('[data-set-id=${JSON.stringify(setId)}] [data-drag-handle]').click();`);
   await expect("a plain click still opens the set", `location.hash.includes("page=set&")`);
 
-  await act(`if (!${byText(".hub-tabs button", "Study sets")}) ${byText(".sidebar-nav button", "Practice")}.click();`);
-  await act(`${byText(".hub-tabs button", "Study sets")}.click();`);
+  await act(`if (!${byText(".beside button", "Study sets")}) ${byText(".rail button", "Practice")}.click();`);
+  await act(`${byText(".beside button", "Study sets")}.click();`);
   await act(`${byText(".segmented button", "Rows")}.click();`);
   await act(`[...document.querySelectorAll(".library-group-heading button")].find((b) => b.textContent.includes("Samples")).click();`);
   await expect("Rows layout and a collapsed Samples section", `!!document.querySelector(".set-rows") && [...document.querySelectorAll(".library-group-heading button")].find((b) => b.textContent.includes("Samples")).getAttribute("aria-expanded") === "false"`);
   // The reload can drop the driver's reply; the next check waits for the app.
   await act(`window.__beforeReload = true; setTimeout(() => location.reload(), 50);`).catch(() => {});
-  await expect("the app reloads", `!window.__beforeReload && !!${byText(".sidebar-nav button", "Practice")}`);
-  await act(`if (!${byText(".hub-tabs button", "Study sets")}) ${byText(".sidebar-nav button", "Practice")}.click();`);
-  await act(`${byText(".hub-tabs button", "Study sets")}.click();`);
+  await expect("the app reloads", `!window.__beforeReload && !!${byText(".rail button", "Practice")}`);
+  await act(`if (!${byText(".beside button", "Study sets")}) ${byText(".rail button", "Practice")}.click();`);
+  await act(`${byText(".beside button", "Study sets")}.click();`);
   await expect("layout and collapsed section survive a reload", `!!document.querySelector(".set-rows") && [...document.querySelectorAll(".library-group-heading button")].find((b) => b.textContent.includes("Samples")).getAttribute("aria-expanded") === "false"`);
 
   // Notes.
-  await act(`${byText(".sidebar-nav button", "Library")}.click();`);
-  await act(`${byText(".hub-tabs button", "Sources & notes")}.click();`);
+  await act(`${byText(".rail button", "Library")}.click();`);
+  await act(`${byText(".beside button", "Sources & notes")}.click();`);
   await act(`[...document.querySelectorAll("button")].find((b) => b.textContent.trim().startsWith("Notes ·")).click();`);
   const courseTitle = await run(`return (await ${stored("course:")})[0].title;`);
   for (const title of ["Proof note A", "Proof note B"]) {

@@ -383,7 +383,7 @@ try {
   restored.on("dialog", (d) => d.accept());
   await restored.goto(`${LUMEN_ORIGIN}/`);
   await restored
-    .locator(".sidebar")
+    .locator("#workspace-side")
     .getByRole("button", { name: "Settings & backup", exact: true })
     .click();
   await restored.getByRole("button", { name: "Clear local data", exact: true }).click();
@@ -394,7 +394,7 @@ try {
   );
   await restored.waitForTimeout(600);
   await restored
-    .locator(".sidebar")
+    .locator("#workspace-side")
     .getByRole("button", { name: "Settings & backup", exact: true })
     .click();
   await restored.locator("input[type=file]").setInputFiles(backupFile);

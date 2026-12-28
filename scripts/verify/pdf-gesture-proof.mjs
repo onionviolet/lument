@@ -149,7 +149,7 @@ async function native() {
   try {
     for (let attempt = 0; attempt < 5; attempt++) {
       const loaded = await run(
-        "return !!document.querySelector('.sidebar');",
+        "return !!document.querySelector('#workspace-side');",
         2500,
       ).catch(() => false);
       if (loaded) break;
@@ -167,7 +167,7 @@ async function native() {
         throw Error("Timed out opening fixture: " + document.title);
       };
       const button = (text, root = document) => [...root.querySelectorAll("button")].find(e => e.textContent.trim() === text);
-      (await wait(() => button("Sources & notes", document.querySelector(".sidebar") || document))).click();
+      (await wait(() => button("Sources & notes", document.querySelector("#workspace-side") || document))).click();
       button("All workspace")?.click();
       const sources = [...document.querySelectorAll("button")].find(e => e.textContent.trim().startsWith("Sources ·"));
       sources?.click();

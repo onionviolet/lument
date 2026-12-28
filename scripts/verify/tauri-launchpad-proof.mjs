@@ -102,7 +102,7 @@ const helpers = `
     await until(() => button(name, selector) && !button(name, selector).disabled, 'Missing button ' + name);
     button(name, selector).click();
   };
-  const nav = (name) => click(name, '.sidebar button');
+  const nav = (name) => click(name, '#workspace-side button');
   const saved = () => until(() => find('.save-bar')?.innerText.includes('Saved on this device'), 'Workspace save');
   const go = (page) => until(() => route('page') === page && !find('.page-loading'), 'Expected route ' + page);
   const route = (key) => new URLSearchParams(location.hash.slice(1)).get(key);
@@ -209,22 +209,22 @@ try {
     await click('Close dialog');
     await until(() => !find('[role=dialog]'), 'Close capture');
     await click('Browse study sets'); await go('sets');
-    await click('Grouped decks', '.hub-tabs button'); await go('decks'); await visible('.study-toolbar');
-    await click('Study sets', '.hub-tabs button'); await go('sets');
+    await click('Grouped decks', '.beside button'); await go('decks'); await visible('.study-toolbar');
+    await click('Study sets', '.beside button'); await go('sets');
     const diagrams = [...document.querySelectorAll('.set-title-button')].find((el) => el.innerText.includes('Diagrams'));
     diagrams.click(); await go('set'); await click('Set up Learn'); await go('setup');
     await click('Back to set'); await go('set');
     const test = [...document.querySelectorAll('.mode-row button')].find((el) => el.innerText.includes('Feedback after submission'));
     test.click(); await go('setup'); await click('Back to set'); await go('set');
     await until(() => button('Set up Learn'), 'Canceled setup preserved Learn');
-    await nav('Practice'); await click('Study sets', '.hub-tabs button'); await go('sets'); await click('Create set', 'main button'); await go('editor');
+    await nav('Practice'); await click('Study sets', '.beside button'); await go('sets'); await click('Create set', 'main button'); await go('editor');
     if (!button('Study set')?.disabled) throw Error('Blank set offered study');
     await click('Back to set'); await go('set'); await click('Finish set'); await go('editor');
   `);
   pass("F4 · Blank sets lead to editing, canceled setup preserves Learn, and grouped browse remains reachable");
 
   await native(`
-    await nav('Practice'); await click('Practice quizzes', '.hub-tabs button'); await go('quiz');
+    await nav('Practice'); await click('Practice quizzes', '.beside button'); await go('quiz');
     await click('Start practice');
     await text('.quiz-count', 'Question 1 of 2');
     await visible('.quiz-options input'); find('.quiz-options input').click(); await click('Check answer');

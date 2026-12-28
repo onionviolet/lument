@@ -102,7 +102,7 @@
   background: var(--studio-lime);
 }
 .ticket-grid span[data-active="true"] {
-  outline: 2px solid white;
+  outline: 2px solid var(--text);
   outline-offset: 1px;
 }
 .choice-lab fieldset {

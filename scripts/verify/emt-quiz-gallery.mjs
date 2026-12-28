@@ -16,7 +16,7 @@ async function run(theme, viewport, label) {
   page.on("dialog", (d) => d.accept());
   await page.goto(base);
   await page.waitForTimeout(500);
-  const nav = async (n) => { const t = page.getByRole("button", { name: "Toggle navigation" }); if (await t.isVisible()) await t.click(); await page.locator(".sidebar").getByRole("button", { name: n, exact: true }).click(); };
+  const nav = async (n) => { const t = page.getByRole("button", { name: "Toggle navigation" }); if (await t.isVisible()) await t.click(); await page.locator("#workspace-side").getByRole("button", { name: n, exact: true }).click(); };
   await nav("Settings & backup");
   await page.locator("input[type=file]").setInputFiles(`${FIX}/emt-synthetic.lumen.zip`);
   const also = page.getByRole("checkbox", { name: /Also use this backup/ }); if (await also.count()) await also.check();
@@ -66,7 +66,7 @@ async function extras(theme, viewport, label) {
   page.on("dialog", (d) => d.accept());
   await page.goto(base);
   await page.waitForTimeout(500);
-  const nav = async (n) => { const t = page.getByRole("button", { name: "Toggle navigation" }); if (await t.isVisible()) await t.click(); await page.locator(".sidebar").getByRole("button", { name: n, exact: true }).click(); };
+  const nav = async (n) => { const t = page.getByRole("button", { name: "Toggle navigation" }); if (await t.isVisible()) await t.click(); await page.locator("#workspace-side").getByRole("button", { name: n, exact: true }).click(); };
   await nav("Settings & backup");
   await page.locator("input[type=file]").setInputFiles(`${FIX}/extras-synthetic.lumen.zip`);
   const also = page.getByRole("checkbox", { name: /Also use this backup/ }); if (await also.count()) await also.check();

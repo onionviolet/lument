@@ -113,7 +113,7 @@ try {
   await pick("Blue case tag", "north");
   await until("First response is recorded without locking the sort",
     'placed("North bin")?.includes("Blue case tag") && button("Check placements")?.disabled');
-  assert.equal(await evalPage(`const today = document.querySelector('.sidebar [data-warm-verb="study"]') || button("Today");
+  assert.equal(await evalPage(`const today = document.querySelector('#workspace-side [data-warm-verb="study"]') || button("Today");
     if (!today) return false; today.click(); return true;`), true);
   await until("Today names the pending lesson and one saved placement",
     'document.querySelector("#today-file-position")?.textContent.includes("Sort a dispatch handoff") && document.querySelector("#today-file-position")?.textContent.includes("1 of 3 placed")');

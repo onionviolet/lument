@@ -53,7 +53,7 @@ async function journey(type, touch = false) {
       const toggle = page.getByRole("button", { name: "Toggle navigation" });
       if (await toggle.isVisible()) await toggle.click();
       await page
-        .locator(".sidebar")
+        .locator("#workspace-side")
         .getByRole("button", { name: "Practice quizzes", exact: true })
         .click();
     };

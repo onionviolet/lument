@@ -74,18 +74,18 @@ try {
     await act(`document.querySelector('[role="dialog"] form').requestSubmit();`);
     await expect(`folder ${i} appears`, `!!${byText(".folder-link", `Folder ${String(i).padStart(2, "0")}`)}`);
   }
-  await act(`if (!${byText(".hub-tabs button", "Study sets")}) ${byText(".sidebar-nav button", "Practice")}.click();`);
-  await act(`${byText(".hub-tabs button", "Study sets")}.click();`);
+  await act(`if (!${byText(".beside button", "Study sets")}) ${byText(".rail button", "Practice")}.click();`);
+  await act(`${byText(".beside button", "Study sets")}.click();`);
   await expect("Study sets lists the sample sets", `document.querySelectorAll(".set-tile").length >= 2`);
 
   // Auto-scroll: hold a dragged set at the bottom edge of the folder list.
   const list = `document.querySelector(".folder-list")`;
-  await act(`${list}.scrollTop = 0; document.querySelector(".sidebar").scrollTop = 0;`);
+  await act(`${list}.scrollTop = 0; document.querySelector("#workspace-side").scrollTop = 0;`);
   const listTop = await run(`return ${list}.getBoundingClientRect().top;`);
   const lastFolder = byText(".folder-link", "Folder 14");
   await expect("the last folder starts out of view", `${lastFolder}.getBoundingClientRect().top > innerHeight`);
   // Hold the dragged set at the window's bottom edge over the sidebar.
-  await drag(`document.querySelector(".set-tile")`, `document.querySelector(".sidebar")`, { at: "bottom-edge", hold: 3000, release: false });
+  await drag(`document.querySelector(".set-tile")`, `document.querySelector("#workspace-side")`, { at: "bottom-edge", hold: 3000, release: false });
   await expect(
     "holding a drag at the bottom edge scrolls the sidebar toward lower folders",
     `${list}.getBoundingClientRect().top < ${listTop} - 20 || ${list}.scrollTop > 20`,
@@ -117,8 +117,8 @@ try {
   await expect("a plain click still opens the set", `location.hash.includes("page=set&")`);
 
   // Your own order.
-  await act(`if (!${byText(".hub-tabs button", "Study sets")}) ${byText(".sidebar-nav button", "Practice")}.click();`);
-  await act(`${byText(".hub-tabs button", "Study sets")}.click();`);
+  await act(`if (!${byText(".beside button", "Study sets")}) ${byText(".rail button", "Practice")}.click();`);
+  await act(`${byText(".beside button", "Study sets")}.click();`);
   await setSelect(`document.querySelector('[aria-label="Sort sets"]')`, "manual");
   await expect("Sort: Your order makes set tiles drop targets", `document.querySelectorAll('.set-tile[data-drop-sides="x"]').length >= 2`);
   const group = `[...document.querySelectorAll(".library-group")].find((g) => g.textContent.includes("Folder 01"))`;
@@ -133,9 +133,9 @@ try {
   );
   // The reload can drop the driver's reply; the next check waits for the app.
   await act(`window.__beforeReload = true; setTimeout(() => location.reload(), 50);`).catch(() => {});
-  await expect("the app reloads", `!window.__beforeReload && !!${byText(".sidebar-nav button", "Practice")}`, 30000);
-  await act(`if (!${byText(".hub-tabs button", "Study sets")}) ${byText(".sidebar-nav button", "Practice")}.click();`);
-  await act(`${byText(".hub-tabs button", "Study sets")}.click();`);
+  await expect("the app reloads", `!window.__beforeReload && !!${byText(".rail button", "Practice")}`, 30000);
+  await act(`if (!${byText(".beside button", "Study sets")}) ${byText(".rail button", "Practice")}.click();`);
+  await act(`${byText(".beside button", "Study sets")}.click();`);
   await expect(
     "your order and the sort choice survive a reload",
     `document.querySelector('[aria-label="Sort sets"]').value === "manual" && JSON.stringify(${orderIn}) === ${JSON.stringify(JSON.stringify([start[1], start[0]]))}`,
@@ -164,7 +164,7 @@ try {
     `(async () => { const live = await ${record(`"set:${setId}"`)}; const t = await ${record(`"trash:${setId}"`)};
       return !live && t?.kind === "set" && t.item.cards.some((c) => (c.termImage || c.definitionImage) === ${JSON.stringify(ref)}); })()`,
   );
-  await expect("the sidebar counts it", `/Recently deleted\\s*1/.test(${byText(".sidebar-bottom button", "Recently deleted1")}?.textContent || [...document.querySelectorAll(".sidebar-bottom button")].map((b) => b.textContent).join(" "))`);
+  await expect("the sidebar counts it", `/Recently deleted\\s*1/.test(${byText(".rail-foot button", "Recently deleted1")}?.textContent || [...document.querySelectorAll(".rail-foot button")].map((b) => b.textContent).join(" "))`);
   await act(`location.hash = "#page=settings";`);
   await act(`${byText("button", "Find unused media")}.click();`);
   await expect("Find unused media does not offer the deleted set's image", `!!${byText("p", "No unused media.")}`);
@@ -202,8 +202,8 @@ try {
   await expect("after a reload its image counts as unused", `/1 unused files/.test(document.body.textContent)`);
 
   // Notes: select two and delete them together, then restore all.
-  await act(`${byText(".sidebar-nav button", "Library")}.click();`);
-  await act(`${byText(".hub-tabs button", "Sources & notes")}.click();`);
+  await act(`${byText(".rail button", "Library")}.click();`);
+  await act(`${byText(".beside button", "Sources & notes")}.click();`);
   await act(`[...document.querySelectorAll("button")].find((b) => b.textContent.trim().startsWith("Notes ·")).click();`);
   for (const name of ["Proof note A", "Proof note B"]) {
     await act(`[...document.querySelectorAll("button")].find((b) => b.textContent.trim().startsWith("New note")).click();`);

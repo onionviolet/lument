@@ -133,7 +133,7 @@ try {
   const final=await snapshot();assert.deepEqual(final.workspace.assessmentRuns,initial.workspace.assessmentRuns);assert.deepEqual(final.workspace.questionAttempts,initial.workspace.questionAttempts);
   pass('real CSV downloads include every filtered page, objective/source scopes, incorrect/blank/pending/unchecked distinctions, escaped text and frozen revised-source binding without changing scores');
   await page.getByRole('button',{name:'Back to quizzes',exact:true}).click();
-  await openSidebarPage(page,'Question collections');await page.getByRole('button',{name:/SYNTHETIC exported test/}).last().click();
+  await openSidebarPage(page,'Question collections');await page.locator('#main-content').getByRole('button',{name:/SYNTHETIC exported test/}).last().click();
   await page.getByRole('spinbutton',{name:'Question count',exact:true}).fill('15');
   await page.getByRole('button',{name:'Start test (15)',exact:true}).click();await expect(exporter).toHaveCount(0);assert.deepEqual(errors,[]);
   pass('CSV export exists only in expanded submitted review, disables empty matches and stays absent from an active test');

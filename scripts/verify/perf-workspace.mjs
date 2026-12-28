@@ -109,7 +109,7 @@ try {
     };
   };
   const nav = (name) =>
-    p.locator(".sidebar").getByRole("button", { name, exact: true }).click();
+    p.locator("#workspace-side").getByRole("button", { name, exact: true }).click();
   await nav("Study sets");
   await p
     .locator(".set-title-button")

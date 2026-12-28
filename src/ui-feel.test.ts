@@ -108,6 +108,12 @@ describe("UI feel rules", () => {
       return [...text.matchAll(/^.*#[0-9a-f]{3,8}\b.*$/gim)].filter((m) => !/--ink-/.test(m[0]) && m[0].replace(/#0{6}[0-9a-f]{2}\b/gi, "").match(/#[0-9a-f]{3,8}\b/i)).map((m) => `${f}:${where(text, m.index!)} ${m[0].trim()}`);
     });
     expect(stray).toEqual([]);
+    const named = ["style.css", "frame/frame.css", "board/board.css", "rehearsal/rehearsal.css", "rehearsal/choice.css"].flatMap((f) => {
+      // A color by name misses the dark look the same way. Paper is white, printed or in a PDF.
+      const text = readFileSync("src/" + f, "utf8").replace(/@media print \{[\s\S]*?\n\}|\/\*[\s\S]*?\*\/|\.pdf-original canvas[^}]*\}/g, (m) => m.replace(/[^\n]/g, " "));
+      return [...text.matchAll(/^.*:[^;]*\b(?:white|black)\b(?!-).*$/gim)].filter((m) => !/--ink-|mask-image/.test(m[0])).map((m) => `${f}:${where(text, m.index!)} ${m[0].trim()}`);
+    });
+    expect(named).toEqual([]);
   });
   it("R5: words can be read on everything they lie on, in both looks", () => {
     const block = (start: string) => Object.fromEntries([...css.slice(css.indexOf(start), css.indexOf("}", css.indexOf(start))).matchAll(/(--[\w-]+):\s*(#[0-9a-f]{6})\b/gi)].map((m) => [m[1], m[2]]));

@@ -122,14 +122,14 @@ try {
   );
   await expect(
     "focus view clears workspace chrome",
-    'getComputedStyle(document.querySelector(".sidebar")).display === "none"',
+    'getComputedStyle(document.querySelector("#workspace-side")).display === "none"',
   );
   await run(
     `window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); return true;`,
   );
   await expect(
     "Escape restores workspace navigation",
-    'getComputedStyle(document.querySelector(".sidebar")).display !== "none"',
+    'getComputedStyle(document.querySelector("#workspace-side")).display !== "none"',
   );
   await handoff("link", folder);
   await expect(

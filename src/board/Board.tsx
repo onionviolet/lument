@@ -532,7 +532,10 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
   useLayoutEffect(() => {
     const el = area.current!;
     let left = el.getBoundingClientRect().left;
-    const watch = new ResizeObserver(() => { const now = el.getBoundingClientRect().left; if (now === left) return; const v = flow.getViewport(); void flow.setViewport({ ...v, x: v.x + left - now }); left = now; });
+    // How much room the tools at the bottom have. They lose their words first, then the zoom goes.
+    const room = () => { el.dataset.room = el.clientWidth < 700 ? "little" : el.clientWidth < 1000 ? "some" : "plenty"; };
+    room();
+    const watch = new ResizeObserver(() => { room(); const now = el.getBoundingClientRect().left; if (now === left) return; const v = flow.getViewport(); void flow.setViewport({ ...v, x: v.x + left - now }); left = now; });
     watch.observe(el);
     return () => watch.disconnect();
   }, []);
@@ -582,11 +585,11 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
       {pen && <><PenSheet pen={pen} zoom={zoom} sheet={sheet} /><PenBar pen={pen} pick={setPen} done={() => setPen(null)} /></>}
       {!round && !pen && <div className="bd-bar" data-at="bottom" role="toolbar" aria-label="Add to the board">
         <button data-keys="N" data-tip="Write a note" onClick={() => newNote()}><StickyNote size={16} aria-hidden /> <span>Note</span></button>
-        <button data-opens-panel aria-expanded={panel === "reading"} onClick={() => setPanel(panel === "reading" ? null : "reading")}><BookOpenText size={16} aria-hidden /> <span>Reading</span></button>
-        <button data-tip="Or paste a screenshot anywhere" onClick={chooseFile}><FileImage size={16} aria-hidden /> <span>Picture</span></button>
-        <button onClick={() => { const id = make("Add a draft", "draft", { text: "", draft: { ask: "", unit: "words", version: 1 } }); setTimeout(() => show([id]), 60); }}><PenLine size={16} aria-hidden /> <span>Draft</span></button>
-        <button data-keys="P" data-tip="Draw on anything" onClick={startPen}><Pencil size={16} aria-hidden /> <span>Pen</span></button>
-        {(looked.length > 0 || taken.size > 0) && <button data-opens-panel aria-expanded={panel === "words"} data-tip="Words you stopped on" onClick={() => setPanel(panel === "words" ? null : "words")}><i lang="zh" aria-hidden>词</i> <span>Words</span>{looked.some((x) => !taken.has(x.text)) && <b>{looked.filter((x) => !taken.has(x.text)).length}</b>}</button>}
+        <button data-opens-panel data-tip="Reading: paste a text or bring one from the library" aria-expanded={panel === "reading"} onClick={() => setPanel(panel === "reading" ? null : "reading")}><BookOpenText size={16} aria-hidden /> <span>Reading</span></button>
+        <button data-tip="Picture: or paste a screenshot anywhere" onClick={chooseFile}><FileImage size={16} aria-hidden /> <span>Picture</span></button>
+        <button data-tip="Draft: something longer you are writing" onClick={() => { const id = make("Add a draft", "draft", { text: "", draft: { ask: "", unit: "words", version: 1 } }); setTimeout(() => show([id]), 60); }}><PenLine size={16} aria-hidden /> <span>Draft</span></button>
+        <button data-keys="P" data-tip="Pen: draw on anything" onClick={startPen}><Pencil size={16} aria-hidden /> <span>Pen</span></button>
+        {(looked.length > 0 || taken.size > 0) && <button data-opens-panel aria-expanded={panel === "words"} data-tip="Words: the ones you stopped on" onClick={() => setPanel(panel === "words" ? null : "words")}><i lang="zh" aria-hidden>词</i> <span>Words</span>{looked.some((x) => !taken.has(x.text)) && <b>{looked.filter((x) => !taken.has(x.text)).length}</b>}</button>}
         <button className="bd-go" data-keys="G" disabled={!due.length} data-tip={due.length ? "Answer your questions one by one" : "Hide some words or keep a question first"} onClick={startRound}><Play size={15} aria-hidden /> Go over{due.length > 0 && <b>{due.length}</b>}</button>
       </div>}
       {round && <div className="bd-bar bd-round" data-at="bottom" role="status">{finished

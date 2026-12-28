@@ -74,7 +74,7 @@ try {
 
     const searchButton = page.locator("button.sidebar-search, button[data-tip='Search or run a command']").first();
     // Keyboard shortcuts: the dialog with only a Close button.
-    const anchor = page.locator("main button, .sidebar button").first();
+    const anchor = page.locator("main button, #workspace-side button").first();
     await cycle("Keyboard shortcuts", anchor, () => page.keyboard.press("?"));
 
     // Quick capture, opened with its keyboard shortcut from the sidebar's own button.

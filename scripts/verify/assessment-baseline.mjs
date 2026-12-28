@@ -45,7 +45,7 @@ try {
   await saved();
   await p.reload();
   await p
-    .locator(".sidebar")
+    .locator("#workspace-side")
     .getByRole("button", { name: "Settings & backup", exact: true })
     .click();
   const download = p.waitForEvent("download");

@@ -261,12 +261,11 @@
 }
 @keyframes bd-in { from { opacity: 0; } }
 @keyframes bd-pulse { 50% { opacity: 0.45; } }
+.bd-canvas:not([data-room="plenty"]) .bd-bar[data-at="bottom"][role="toolbar"] > button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.bd-canvas[data-room="little"] .bd-bar[data-at="bottom-right"] { display: none; }
+.bd-canvas[data-room="little"] .bd-bar[data-at="bottom"] { left: 8px; right: 8px; width: fit-content; margin-inline: auto; transform: none; gap: 0; overflow-x: auto; }
+.bd-canvas[data-room="little"] .bd-bar[data-at="bottom"] > button { flex: none; padding-inline: 10px; }
+.bd-canvas[data-room="little"] .react-flow__attribution { bottom: 66px; }
 @media (max-width: 720px) {
-  .bd-bar[data-at="bottom-right"] { display: none; }
-  .bd-bar[data-at="bottom"] { left: 8px; right: 8px; width: fit-content; margin-inline: auto; transform: none; gap: 0; overflow-x: auto; }
-  .bd-bar[data-at="bottom"] > button { flex: none; }
-  .bd-bar[data-at="bottom"] > button { padding-inline: 10px; }
-  .bd-bar[data-at="bottom"] > button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .bd-wide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .bd-canvas .react-flow__attribution { bottom: 66px; }
 }

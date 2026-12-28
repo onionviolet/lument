@@ -37,7 +37,7 @@ const nav = async (label, p = page) => {
   if (await p.getByRole("button", { name: "Toggle navigation" }).isVisible())
     await p.getByRole("button", { name: "Toggle navigation" }).click();
   await p
-    .locator(".sidebar")
+    .locator("#workspace-side")
     .getByRole("button", { name: label === "Courses" ? "All courses" : label, exact: true })
     .click();
 };
@@ -56,7 +56,7 @@ async function openCourseCapture() {
     console.log("KNOWN BUG: 'Capture for this course' opened 'Add reading' instead of 'Quick capture'");
     knownBugs.push("Capture for this course opens Add reading");
     await page.getByRole("button", { name: "Close dialog" }).click();
-    await page.locator(".sidebar").getByRole("button", { name: "Quick capture", exact: true }).click();
+    await page.locator("#workspace-side").getByRole("button", { name: "Quick capture", exact: true }).click();
     d = page.getByRole("dialog", { name: "Quick capture" });
   }
   await expect(d).toBeVisible();
@@ -278,7 +278,7 @@ try {
     path: "outputs/course-workspace-dark.png",
     fullPage: true,
   });
-  await page.locator(".sidebar").getByRole("button", { name: /Search or do/ }).click();
+  await page.locator("#workspace-side").getByRole("button", { name: /Search or do/ }).click();
   dialog = page.getByRole("dialog", { name: "Go to saved work" });
   await dialog
     .getByLabel("Search commands and titles")
@@ -489,7 +489,7 @@ try {
     page.getByRole("button", { name: "Quick capture", exact: true }),
   ).toBeDisabled();
   await expect(
-    page.locator(".sidebar").getByRole("button", { name: /Search or do/ }),
+    page.locator("#workspace-side").getByRole("button", { name: /Search or do/ }),
   ).toBeDisabled();
   await page.keyboard.press("Control+k");
   await expect(page.getByRole("dialog")).toHaveCount(0);

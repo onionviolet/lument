@@ -171,7 +171,7 @@
   padding: 15px;
   border: 1px solid var(--studio-line);
   border-radius: var(--r-l);
-  background: white;
+  background: var(--surface);
 }
 .rehearsal-list h2 { font-size: 16px; margin: 0; }
 .rehearsal-list ol { padding: 0; margin: 12px 0 0; list-style: none; max-height: 374px; overflow: auto; }
@@ -275,7 +275,7 @@
 }
 .rehearsal-selector { max-width: 24rem; margin-bottom: 10px; }
 .rehearsal-sort {
-  background: white;
+  background: var(--surface);
   border: 1px solid var(--studio-line);
   border-radius: var(--r-l);
   padding: clamp(15px, 3vw, 30px);
@@ -299,7 +299,7 @@
 .rehearsal-bins h3 { margin-bottom: 8px; color: var(--studio-ink); }
 .rehearsal-bins ul { display: flex; flex-wrap: wrap; list-style: none; padding: 0; gap: 7px; }
 .rehearsal-bins li {
-  background: white;
+  background: var(--surface);
   border-radius: var(--r-s);
   border: 1px solid transparent;
   font-size: 14px;

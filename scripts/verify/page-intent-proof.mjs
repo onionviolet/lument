@@ -94,16 +94,16 @@ try {
     pass("Today becomes interactive without requesting or parsing quiz, authoring, library, course or settings screen modules");
     const urlBefore = page.url();
     const focusBefore = await page.evaluate(() => ({ tag: document.activeElement.tagName, id: document.activeElement.id }));
-    await page.locator(".sidebar").getByRole("button", { name: "Library", exact: true }).hover();
+    await page.locator("#workspace-side").getByRole("button", { name: "Library", exact: true }).hover();
     await expect.poll(async () => loaded(await resources(session), "Library")).toBe(true);
     await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
     assert.equal(page.url(), urlBefore);
     assert.deepEqual(await page.evaluate(() => ({ tag: document.activeElement.tagName, id: document.activeElement.id })), focusBefore);
     pass("pointer intent warms the Library route without navigating, mounting it or stealing focus");
 
-    await page.locator(".sidebar").getByRole("button", { name: "Practice", exact: true }).click();
+    await page.locator("#workspace-side").getByRole("button", { name: "Practice", exact: true }).click();
     await expect(page).toHaveURL(/page=sets/);
-    const quizTab = page.locator(".hub-tabs").getByRole("button", { name: "Questions", exact: true });
+    const quizTab = page.locator(".beside").getByRole("button", { name: "Questions", exact: true });
     await tabTo(page, quizTab);
     await expect.poll(async () => loaded(await resources(session), "QuizHub")).toBe(true);
     await expect(quizTab).toBeFocused();

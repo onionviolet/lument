@@ -144,8 +144,8 @@ try {
   assert.deepEqual(seeded.workspace.questionCollections.map(c => c.id), ["mac-quiz"]);
   assert.equal(Object.keys(seeded.media).length, 1);
   await verify(`
-    await p.click("Practice", ".sidebar button");
-    await p.click("Question collections", ".hub-tabs button");
+    await p.click("Practice", "#workspace-side button");
+    await p.click("Question collections", ".beside button");
     const collection = await p.until(() => [...document.querySelectorAll("button")].findLast(button =>
       button.getClientRects().length && button.textContent.trim().startsWith("Synthetic Mac formats")), "Missing synthetic collection");
     collection.click();
@@ -234,7 +234,7 @@ try {
   await stop();
   await launch();
   await verify(`
-    await p.click("Practice quizzes", ".hub-tabs button");
+    await p.click("Practice quizzes", ".beside button");
     await p.summary("Past quizzes and results");
     await p.click("Review results: Synthetic Mac formats");
     await p.score("4 of 5 correct");

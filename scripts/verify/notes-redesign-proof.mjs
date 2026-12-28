@@ -90,7 +90,7 @@ try {
   await expect(page.getByRole("heading", { name: "Your notes" })).toBeVisible();
   await expect(page.locator(".note-row-title")).toContainText("Synthetic Mandarin note");
 
-  await page.locator(".sidebar").getByRole("button", { name: "Everyday Chinese", exact: true }).click();
+  await page.locator("#workspace-side").getByRole("button", { name: "Everyday Chinese", exact: true }).click();
   await expect(page.locator(".course-home h1")).toHaveText("Everyday Chinese");
   await expect(page.locator(".course-home").getByRole("heading", { name: "Recent notes" })).toBeVisible();
   await expect(page.locator(".course-home").getByRole("heading", { name: "Synthetic Mandarin note" })).toBeVisible();
