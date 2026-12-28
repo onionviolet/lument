@@ -91,6 +91,8 @@ try {
   let auto;
   for (let i = 0; i < 90 && !auto; i++) {
     await sleep(1000);
+    // With the screen locked, macOS puts the page to sleep and its timers stop. Asking it something wakes it.
+    await run("return true", 1500).catch(() => {});
     auto = (await readdir(backups)).find((f) => f.startsWith("lumen-auto-"));
   }
   assert.ok(auto, "no automatic backup appeared within 90 seconds");
