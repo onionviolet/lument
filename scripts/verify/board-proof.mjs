@@ -282,6 +282,14 @@ const parts = {
     await page.evaluate(async () => { const c = new OffscreenCanvas(400, 200); c.getContext("2d").fillRect(0, 0, 200, 200); const f = new File([await c.convertToBlob()], "page.png", { type: "image/png" }), d = new DataTransfer(); d.items.add(f); window.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d })); });
     await expect(page.locator(".bd-picture img")).toBeVisible();
     await saved(page); await page.reload(); await expect(page.locator(".bd-picture img")).toBeVisible();
+    // A new note takes typing at once, also words with an n in them, and one left empty goes away without a trace.
+    const notes = page.locator('.bd-card[data-kind="note"]'), had = await notes.count(), undo = page.getByRole("button", { name: /take back/i }), last = await undo.getAttribute("aria-label");
+    await page.keyboard.press("n"); await expect(notes).toHaveCount(had + 1); await page.keyboard.press("Escape"); await expect(notes).toHaveCount(had); await expect(undo).toHaveAttribute("aria-label", last);
+    await page.keyboard.press("n"); await page.keyboard.type("Nine new nouns."); await page.keyboard.press("Escape"); await expect(notes).toHaveCount(had + 1); await expect(notes.last()).toContainText("Nine new nouns.");
+    // Out to the rest of Lumen right after a change, and back. Nothing is lost on the way.
+    await page.keyboard.press("n"); await page.keyboard.type("Written just before leaving."); await page.locator(".bd-bar").getByRole("button", { name: "Lumen", exact: true }).click();
+    await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Boards" }).click();
+    await expect(page.getByText("Written just before leaving.")).toBeVisible();
     // Taking a board away can be undone from the same list.
     await page.locator(".bd-name").click(); await page.getByRole("button", { name: "Remove", exact: true }).click(); await expect(page.locator(".bd-name")).not.toHaveText("How Lumen works");
     await page.locator(".bd-name").click(); await page.getByRole("button", { name: /How Lumen works/ }).click(); await expect(page.locator(".bd-name")).toHaveText("How Lumen works");

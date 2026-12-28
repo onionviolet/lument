@@ -19,6 +19,7 @@ import { Composer } from "./Composer";
 import { ActionsContext, LiveContext, type Actions, type Live, type Point, type Round, type Waiting } from "./context";
 import { deviceId, keepLastBoard, keepLookedUp, keepPicked, keepView, lastBoard, lastView, lookedUp, pickedHelpers } from "./device";
 import { coveredBy, drawn } from "./dom";
+import { openLumen } from "./door";
 import { cardsOf, changeBoard, changeCards, newBoard, takeBackStep, type Board as BoardData, type Card, type CardChange, type CardKind, type From, type Place, type Step, type WordData } from "./model";
 import { AIPanel, BoardsPanel, ReadingPanel, WordsPanel } from "./Panels";
 import { around, beside, freePlace, pushDown, type Side } from "./place";
@@ -48,7 +49,7 @@ export default function BoardPage() {
   useEffect(() => { document.title = "Lumen board"; }, []);
   const shared = useShared(w, update, put, readOnly || stopped);
   if (!w) return <div className="bd-loading" role="status">{status}</div>;
-  if (activeTest(w) || w.sessions.some(lockedSetTest)) return <div className="bd-loading"><p>Finish your open test to return to your boards.</p><a href={location.pathname + "#page=home"} onClick={() => setTimeout(() => location.reload())}>Go to the test</a></div>;
+  if (activeTest(w) || w.sessions.some(lockedSetTest)) return <div className="bd-loading"><p>Finish your open test to return to your boards.</p><a href={location.pathname + "#page=home"} onClick={(e) => { e.preventDefault(); openLumen(); }}>Go to the test</a></div>;
   const boards = (w.boards ?? []).filter((b) => !b.gone), board = boards.find((b) => b.id === chosen) ?? boards[0];
   const open = (id: string) => { setChosen(id); keepLastBoard(id); };
   const add = (title: string) => { const b = newBoard(title, deviceId()); update((now) => put(now, b)); open(b.id); };
@@ -58,19 +59,19 @@ export default function BoardPage() {
   </>;
   if (!board) return <div className="bd-start">{notices}<h1>Start a board</h1><p>A board holds what you read, and everything you think about it, in one place.</p>
     <form className="bd-row" onSubmit={(e) => { e.preventDefault(); const t = new FormData(e.currentTarget).get("title")?.toString().trim(); if (t) add(t); }}><input name="title" aria-label="Name" placeholder="What are you studying?" autoFocus maxLength={200} /><button className="bd-small bd-go">Start</button></form>
-    <button className="bd-link" onClick={() => update(withSamples)}>Look at the sample boards</button><LeaveLink persist={persist} /></div>;
-  return <>{notices}<ReactFlowProvider key={board.id}><Canvas w={w} board={board} update={update} open={open} add={add} said={said} say={setSaid} saveState={status} persist={persist} readOnly={readOnly} shared={shared} /></ReactFlowProvider></>;
+    <button className="bd-link" onClick={() => update(withSamples)}>Look at the sample boards</button><LeaveLink /></div>;
+  return <>{notices}<ReactFlowProvider key={board.id}><Canvas w={w} board={board} update={update} open={open} add={add} said={said} say={setSaid} saveState={status} readOnly={readOnly} shared={shared} /></ReactFlowProvider></>;
 }
-function LeaveLink({ persist }: { persist: () => void }) {
-  return <a className="bd-link" href={location.pathname + "#page=home"} data-tip="Practice, sets, courses and settings" onClick={() => { persist(); setTimeout(() => location.reload()); }}><Home size={14} aria-hidden /> Lumen</a>;
+function LeaveLink() {
+  return <button className="bd-link" data-tip="Practice, sets, courses and settings" onClick={openLumen}><Home size={14} aria-hidden /> Lumen</button>;
 }
 
 const SIZE: Record<CardKind, { w: number; h: number }> = { reading: { w: 640, h: 500 }, note: { w: 260, h: 80 }, question: { w: 300, h: 150 }, word: { w: 190, h: 110 }, picture: { w: 480, h: 360 }, draft: { w: 560, h: 420 }, answer: { w: 320, h: 180 }, label: { w: 420, h: 60 } };
 const typingNow = () => !!(document.activeElement as HTMLElement | null)?.closest("input, textarea, select, [contenteditable]");
 type PanelName = "boards" | "reading" | "words" | "ai" | null;
-interface CanvasProps { w: Workspace; board: BoardData; update: (fn: (w: Workspace) => Workspace) => void; open: (id: string) => void; add: (title: string) => void; said: string; say: (text: string) => void; saveState: string; persist: () => void; readOnly: boolean; shared?: SharedState }
+interface CanvasProps { w: Workspace; board: BoardData; update: (fn: (w: Workspace) => Workspace) => void; open: (id: string) => void; add: (title: string) => void; said: string; say: (text: string) => void; saveState: string; readOnly: boolean; shared?: SharedState }
 
-function Canvas({ w, board, update, open, add, said, say, saveState, persist, readOnly, shared }: CanvasProps) {
+function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, shared }: CanvasProps) {
   const flow = useReactFlow(), area = useRef<HTMLDivElement>(null), device = deviceId();
   const [points, setPoints] = useState<Point[]>([]), [waiting, setWaiting] = useState<Waiting[]>([]), [editing, setEditing] = useState<string | null>(null);
   const [round, setRound] = useState<Round | null>(null), [panel, setPanel] = useState<PanelName>(null), [hovered, setHovered] = useState<string | null>(null);
@@ -250,6 +251,14 @@ function Canvas({ w, board, update, open, add, said, say, saveState, persist, re
   const actions = useRef<Actions>(null!);
   actions.current = {
     change, send, point: setPoints, edit: setEditing,
+    leaveNote: (id, text) => {
+      setEditing(null);
+      if (text.trim()) return;
+      // A note left empty goes away. One that was only just added leaves no step to undo either.
+      const last = now.current.history.undo.at(-1), fresh = !!last && !last.before.cards.some((c) => c.id === id) && last.after.cards.some((c) => c.id === id);
+      if (!fresh) return change("Remove an empty note", [{ id, set: { gone: true } }]);
+      if (commit((b) => changeCards(b, [{ id, set: { gone: true } }], device))) setHistory((h) => ({ ...h, undo: h.undo.slice(0, -1) }));
+    },
     answer: (card, response) => {
       let right = false, runId = round?.runId;
       try { update((lib) => { const b = lib.boards!.find((x) => x.id === board.id)!, r = answer(lib, b, card.question!.item, response, round?.cards.includes(card.id) ? runId : undefined); right = r.correct; return r.w; }); } catch (e) { say((e as Error).message); }
@@ -321,7 +330,9 @@ function Canvas({ w, board, update, open, add, said, say, saveState, persist, re
     return [...cards.map((card): Node => {
       const prior = was.get(card.id), position = prior?.dragging ? prior.position : { x: card.place.x, y: card.place.y };
       if (prior && prior.data.card === card && !prior.dragging) return prior;
-      return { ...prior, id: card.id, type: "card", position, width: card.place.w, data: { card }, zIndex: card.kind === "label" ? -1 : 0 };
+      return { ...prior, id: card.id, type: "card", position, width: card.place.w,
+        // A guess at its height, so it shows at once and can be typed in. The real one follows.
+        initialHeight: heights.current.get(card.id) ?? SIZE[card.kind].h, data: { card }, zIndex: card.kind === "label" ? -1 : 0 };
     }), ...waiting.map((x): Node => { const prior = was.get(x.id); return prior?.data.waiting === x ? prior : { ...prior, id: x.id, type: "waiting", position: prior?.position ?? { x: x.place.x, y: x.place.y }, width: x.place.w, data: { waiting: x } }; })];
   }), [cards, waiting]);
   const onNodesChange = (changes: NodeChange[]) => {
@@ -486,7 +497,7 @@ function Canvas({ w, board, update, open, add, said, say, saveState, persist, re
         <Threads threads={threads} nodes={nodes} lit={lit} points={points} hide={mask} texts={texts} />
       </ReactFlow>
 
-      <header className="bd-bar" data-at="top-left"><button className="bd-name" data-opens-panel aria-expanded={panel === "boards"} onClick={() => setPanel(panel === "boards" ? null : "boards")}>{board.title}<ChevronDown size={14} aria-hidden /></button><LeaveLink persist={persist} /></header>
+      <header className="bd-bar" data-at="top-left"><button className="bd-name" data-opens-panel aria-expanded={panel === "boards"} onClick={() => setPanel(panel === "boards" ? null : "boards")}>{board.title}<ChevronDown size={14} aria-hidden /></button><LeaveLink /></header>
       <div className="bd-bar" data-at="top-right">
         <span className="bd-saved" role="status">{saveState === "Saved on this device" ? "" : saveState}</span>
         <button className="bd-icon" aria-label={undo.length ? `Take back: ${undo[undo.length - 1].says.toLowerCase()}` : "Nothing to take back"} data-keys="⌘Z" disabled={!undo.length} onClick={() => step("undo")}><Undo2 size={16} aria-hidden /></button>

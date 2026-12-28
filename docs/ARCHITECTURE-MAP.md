@@ -82,7 +82,18 @@ Questions use a separate path. `weak-spots.ts` `scheduledQuestions` asks `quiz-h
 - `go(p)` blocks navigation during an active test or locked set test, then changes page. Which page shows is chosen in one place: `renderPage()` in `App.tsx`, a `switch (page)` with one case per page id. A case whose data is missing (`set` without a set, `study` without a session, `reader` outside the desktop app) falls out of the switch to the "This item is no longer available" screen. The six biggest bodies (home, sources, courses, quiz, ai, stats) are small components in `AppPages.tsx` (`HomePage`, `SourcesPage`, `CoursesPage`, `QuizPage`, `AIPage`, `StatsPage`). They hold no state: App passes each one exactly the state, setters and handlers it uses, under the same names. The other cases stay inline in `renderPage()`. Page components load lazily (`preloadPage`).
 - `routes.ts` is one table (`routes`) of labels, `courseScoped` and `duringTest` per page. `verbs` groups them into four sidebar entries: Today (`home`), Practice (`sets`, `quiz`), Library (`sources`, `reader`, `questions`, `guides`) and Progress (`stats`). `Sidebar.tsx` renders them. `routes.ts` also builds and parses URL hashes like `#page=sources&course=c1`.
 
-## 5. Start reading here
+## 5. How the study board fits in
+
+`src/board/` is a second screen over the same `Workspace`. `main.tsx` opens it at `#board`, or first when built with `VITE_FRONT=board`.
+
+- **Data.** `model.ts`: a `Board` has cards, and every field of a card has its own time stamp. `changeCards` writes, `takeBackStep` undoes one step, `mergeBoards` joins two copies. The later stamp wins for each field.
+- **One owner.** The board owns its questions and words. After every change `put` (`Board.tsx`) writes them again as a normal question collection (`questions.ts`) and word set (`words.ts`), so undo and edits from another computer reach practice without extra code.
+- **Pointing.** `dom.ts` turns a selection or the pointer into a place in a card's text. `anchor.ts` keeps the place as the words plus a little on each side, so it survives edits nearby. `Threads.tsx` draws the marks and lines.
+- **AI.** `agents.ts` builds the two texts that are sent and checks what comes back. A question whose quote isn't in the text is dropped. `src-tauri/src/agents.rs` runs the learner's own signed-in app with its tools off, in an empty folder.
+- **Other computers.** `sync.ts` writes one file for each device and reads the others'. When both wrote in one note or draft apart from each other, `join` keeps both texts.
+- **Pictures.** `src-tauri/src/ocr.rs` finds the words with macOS Vision, on the Mac itself.
+
+## 6. Start reading here
 
 1. `model.ts`: every type, `Workspace` first. Everything else is a function over these.
 2. `engine.ts`: `createSession`, `grade`, `schedule`, `withSession`. It is small and pure, so it reads well.

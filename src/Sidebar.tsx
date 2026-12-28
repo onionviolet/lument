@@ -12,6 +12,7 @@ import {
   BookOpenText,
   ChartColumn,
   LibraryBig,
+  LayoutDashboard,
 } from "lucide-react";
 import type { Course, Folder, Page, Workspace } from "./model";
 import type { NavigationPreferences } from "./course-workspace";
@@ -19,6 +20,7 @@ import { verbs, type Verb } from "./routes";
 import { CourseRail } from "./CourseRail";
 import { dropTarget, type MenuItem, type useContextMenu } from "./organize";
 import { peeks } from "./today";
+import { openBoards } from "./board/door";
 import type { backupStatus } from "./backup-reminder";
 
 const verbIcons: Record<Verb["id"], typeof Home> = {
@@ -103,6 +105,10 @@ export function Sidebar({
         </button>
       </div>
       <nav className="sidebar-nav" aria-label="Workspace">
+        <button data-tip={rail ? "Boards" : undefined} disabled={!enabled} onClick={openBoards}>
+          <LayoutDashboard size={18} />
+          <span className="rail-label">Boards</span>
+        </button>
         {verbs.map((v) => {
           const Icon = verbIcons[v.id];
           const active = activeVerb?.id === v.id;

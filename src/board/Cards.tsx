@@ -22,7 +22,7 @@ const PointText = memo(function PointText({ id, text }: { id: string; text: stri
 });
 
 /** A box that grows with its text and hands it in shortly after typing stops, when it is left, and when it goes away. */
-function GrowingText({ value, save, placeholder, label, autoFocus, onDone, className }: { value: string; save: (text: string) => void; placeholder: string; label: string; autoFocus?: boolean; onDone?: () => void; className?: string }) {
+function GrowingText({ value, save, placeholder, label, autoFocus, onDone, className }: { value: string; save: (text: string) => void; placeholder: string; label: string; autoFocus?: boolean; onDone?: (text: string) => void; className?: string }) {
   const [text, setText] = useState(value), box = useRef<HTMLTextAreaElement>(null), latest = useRef({ text, value, save });
   latest.current = { text, value, save };
   // Only what was typed here is handed in, so a text that came from another computer meanwhile isn't written over.
@@ -34,14 +34,14 @@ function GrowingText({ value, save, placeholder, label, autoFocus, onDone, class
   useLayoutEffect(() => { const el = box.current; if (el) { el.style.height = "0"; el.style.height = el.scrollHeight + "px"; } }, [text]);
   useEffect(() => { if (autoFocus) { box.current?.focus({ preventScroll: true }); box.current?.setSelectionRange(value.length, value.length); } }, []);
   return <textarea ref={box} className={"nodrag " + (className ?? "")} value={text} placeholder={placeholder} aria-label={label} rows={1}
-    onChange={(e) => { typed.current = true; setText(e.target.value); }} onBlur={() => { if (typed.current) hand(); else setText(latest.current.value); onDone?.(); }}
+    onChange={(e) => { typed.current = true; setText(e.target.value); }} onBlur={() => { if (typed.current) hand(); else setText(latest.current.value); if (document.activeElement !== box.current) onDone?.(latest.current.text); }}
     onKeyDown={(e) => { if (e.key === "Escape" || (e.key === "Enter" && (e.metaKey || e.ctrlKey))) { e.stopPropagation(); e.currentTarget.blur(); } }} />;
 }
 
 function NoteBody({ card }: { card: Card }) {
-  const { change, edit } = useActions(), { editing } = useLive(), open = editing === card.id;
+  const { change, edit, leaveNote } = useActions(), { editing } = useLive(), open = editing === card.id;
   if (!open) return <div className="bd-note" onDoubleClick={() => edit(card.id)}>{card.text ? <Rich text={card.text} /> : <p className="bd-quiet">Double-click to write</p>}</div>;
-  return <GrowingText className="bd-write" autoFocus value={card.text ?? ""} label="Note" placeholder="What do you think?" save={(text) => change("Write", [{ id: card.id, set: { text } }], "write:" + card.id)} onDone={() => edit(null)} />;
+  return <GrowingText className="bd-write" autoFocus value={card.text ?? ""} label="Note" placeholder="What do you think?" save={(text) => change("Write", [{ id: card.id, set: { text } }], "write:" + card.id)} onDone={(text) => leaveNote(card.id, text)} />;
 }
 
 /** The question with its blank as a box to type in, or its choices. */

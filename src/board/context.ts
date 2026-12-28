@@ -20,6 +20,8 @@ export interface Actions {
   dismiss(id: string): void;
   point(points: Point[]): void;
   edit(id: string | null): void;
+  /** Done writing in a note. An empty one goes away. */
+  leaveNote(id: string, text: string): void;
   addWord(word: WordData, from?: From): void;
   addReading(text: string, title: string, near?: Card): void;
   newVersion(card: Card): void;

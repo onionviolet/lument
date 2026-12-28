@@ -30,6 +30,7 @@ Push, publication, paid providers, global installation and real learner-data mig
 | File intake | Preview a study sheet or Markdown lesson, save it alone or in a course, then reopen the accepted revision. Receipts and accepted files travel in backups. | [Study files](src/study-files.ts), [file proposal contract](docs/BACKGROUND-MCP.md#proposing-a-study-file) |
 | Desktop MCP | A matching server and app can queue set edits, question drafts and guarded corrections. A separate import accepts collections with matching agent source-review records. Job receipts identify what was saved. | [Bridge, review rules and native checks](docs/BACKGROUND-MCP.md) |
 | Storage and recovery | Browser and desktop keep separate profiles. A validated backup transfers records and media. Desktop can save a new backup in a chosen folder at most once a day while open. | [Backup](src/backup.ts), [automatic backup](src/AutoBackup.tsx) |
+| Study board (branch `claude/lumen-board-1227`, not merged) | One canvas holds readings, notes, questions, words, pictures and drafts. Point at words to write a note, hide them as a question or ask an AI app you are signed in to. AI cards wait until you keep them, and each board can turn AI off or limit it to feedback. Kept questions use the same grading and review dates as other questions. Boards travel in backups (envelope version 13) and can be kept in step through a chosen folder. Answers and review dates stay on each computer. | [Page](src/board/Board.tsx), [browser check](scripts/verify/board-proof.mjs), [Mac window check](scripts/verify/board-native-proof.mjs) |
 
 ## Checks and open work
 
@@ -38,3 +39,12 @@ Run `npm test`. For a production build use `npm run build`. For the browser flow
 The coverage map's F2 records 1,296 tests passed, 9 skipped, 58/58 EMT browser checks and zero axe violations on `a266338`, before the reader-practice source landed. The Mac Pinyin Return check, a screen-reader pass, learner usability feedback and independent clinical review of EMT content remain open. [Dated evidence](docs/ROADMAP-COVERAGE-2026-12-11.md#where-it-stands)
 
 The full course graph, general artifact workbench, Anki import and scheduling bridge, and voice teach-back remain open. The exam-window default for take-homes, review authority for imported draft keys and the default quiz's blueprint-tag requirement remain owner questions. The [roadmap](ROADMAP.md) keeps the product constraints and proposals.
+
+## The board's direction
+
+On December 27, 2026, Weibao asked to "Change lumen to be a onlook style learning tool with their canvas and more". Everything below is a proposal (Claude, December 27) until he has tried it.
+
+- The board becomes the way in and today's pages stay behind it. The board build opens on it (`VITE_FRONT=board`). The normal build still opens on Today, with the board at `#board`.
+- The canvas is React Flow (MIT). tldraw needs a license key in production.
+- The unmerged redesign on `claude/lumen-whole-app-1222` stays unmerged. The canvas replaces its layout trials, and merging it conflicts in 39 files. Its PDF layout reader and quote finder may be worth bringing over.
+- Open: a real study session, a second real computer, iPad and phone, Claude and Gemini answering from inside the app, trackpad pinch.
