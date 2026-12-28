@@ -205,6 +205,9 @@ const parts = {
     await asks.first().getByRole("button", { name: "Late" }).click();
     await expect(asks.first()).toContainText("It says: Early");
     await page.waitForTimeout(300); await page.screenshot({ path: `${OUT}/5-proposed.png` });
+    // The bar and the message above it take the last 112 pixels, and a message must not take a press meant for a card.
+    const keep = await asks.first().getByRole("button", { name: "Keep" }).boundingBox(); expect(keep.y + keep.height).toBeLessThanOrEqual(900 - 112);
+    if (await page.locator(".bd-said").count()) expect(await page.locator(".bd-said").evaluate((e) => getComputedStyle(e).pointerEvents)).toBe("none");
     await asks.first().getByRole("button", { name: "Keep" }).click();
     await expect(asks).toHaveCount(3);
     await expect(page.locator(".bd-bar .bd-go b")).toHaveText("2");

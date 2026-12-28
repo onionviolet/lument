@@ -219,7 +219,8 @@
 .bd-levels span { color: var(--muted); font-size: 13px; }
 @media (hover: hover) { .bd-list button:hover:not(:disabled) { background: var(--soft); } }
 
-.bd-said { position: absolute; z-index: 24; bottom: 74px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; margin: 0; padding: 8px 14px; background: var(--text); color: var(--surface); border-radius: var(--r-m); font-size: 13px; max-width: calc(100vw - 32px); }
+.bd-said { position: absolute; z-index: 24; bottom: 74px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; margin: 0; padding: 8px 14px; background: var(--text); color: var(--surface); border-radius: var(--r-m); font-size: 13px; max-width: calc(100vw - 32px); pointer-events: none; }
+.bd-said button { pointer-events: auto; }
 .bd-notice { position: fixed; z-index: 60; top: 10px; left: 50%; transform: translateX(-50%); margin: 0; padding: 10px 14px; background: var(--bad-bg); border: 1px solid var(--bad); border-radius: var(--r-m); }
 .bd-empty { position: absolute; inset: 0; display: grid; place-content: center; gap: 6px; text-align: center; pointer-events: none; }
 .bd-empty p { margin: 0; }

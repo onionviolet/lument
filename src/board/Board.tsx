@@ -148,10 +148,10 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
   };
   // While the board glides, the next move starts from where it is going, so two quick moves add up.
   const aim = useRef({ v: { x: 0, y: 0, zoom: 1 }, until: 0 });
-  /** Moves the board only when the new card would be out of sight. */
+  /** Moves the board only when the new card would be out of sight, or under the bar and the message above it. */
   const reachInto = (p: Place, h = 160) => {
     const r = area.current!.getBoundingClientRect(), v = Date.now() < aim.current.until ? aim.current.v : flow.getViewport(), z = v.zoom, a = { x: r.left + v.x + p.x * z, y: r.top + v.y + p.y * z }, right = a.x + p.w * z, low = a.y + h * z;
-    const dx = right > r.right - 24 ? r.right - 24 - right : a.x < r.left + 24 ? r.left + 24 - a.x : 0, dy = low > r.bottom - 90 ? r.bottom - 90 - low : a.y < r.top + 70 ? r.top + 70 - a.y : 0;
+    const dx = right > r.right - 24 ? r.right - 24 - right : a.x < r.left + 24 ? r.left + 24 - a.x : 0, dy = low > r.bottom - 116 ? r.bottom - 116 - low : a.y < r.top + 70 ? r.top + 70 - a.y : 0;
     if (!dx && !dy) return;
     aim.current = { v: { x: v.x + dx, y: v.y + dy, zoom: z }, until: Date.now() + 200 };
     void flow.setViewport(aim.current.v, { duration: 200, interpolate: "linear" });
@@ -362,7 +362,7 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
       if (!h || n.dragging) continue;
       const was = heights.current.get(n.id);
       heights.current.set(n.id, h);
-      if (was !== undefined && h > was + 2 && inUse(n.id)) reachInto(all.get(n.id)!, Math.min(h, (area.current!.clientHeight - 180) / flow.getZoom()));
+      if (was !== undefined && h > was + 2 && inUse(n.id)) reachInto(all.get(n.id)!, Math.min(h, (area.current!.clientHeight - 190) / flow.getZoom()));
       if (was !== undefined && h > was + 2) for (const [id, y] of pushDown(all, n.id, was)) if (cards.some((c) => c.id === id)) moves.set(id, Math.max(y, moves.get(id) ?? -1e9));
     }
     if (moves.size) commit((b) => changeCards(b, [...moves].map(([id, y]) => ({ id, set: { place: { ...b.cards.find((c) => c.id === id)!.place, y: Math.round(y) } } })), device));
