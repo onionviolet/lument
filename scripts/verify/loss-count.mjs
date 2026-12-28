@@ -75,7 +75,7 @@ await proof("loss-count", Number(process.env.LUMEN_COUNT_PORT || 5256), async ()
     await trashSet(page); await purge(page); await settled(page); await capture(page); await undoIfOffered(page); await noteKept(page);
   });
   await way(S, "A draft question's new wording, typed while its picture is being stored", async (page) => {
-    await openDraft(page); await page.locator("article.panel textarea").first().fill("SYNTHETIC newer prompt"); await settled(page); await releaseMedia(page); await settled(page); keep((await text(page)).includes("SYNTHETIC newer prompt"), "the new wording");
+    await openDraft(page); await page.getByLabel("Question prompt").first().fill("SYNTHETIC newer prompt"); await settled(page); await releaseMedia(page); await settled(page); keep((await text(page)).includes("SYNTHETIC newer prompt"), "the new wording");
   });
   await way(S, "The second of two pictures picked for a draft question", async (page) => {
     await questions(page); await addDraft(page, file("q.json", draft("qqq"))); await settled(page); await page.getByRole("button", { name: /^Review SYNTHETIC qqq/ }).click(); await holdMedia(page); const input = page.getByLabel("Question image file").first();

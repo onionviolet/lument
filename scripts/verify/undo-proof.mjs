@@ -139,7 +139,7 @@ await proof("undo", Number(process.env.LUMEN_UNDO_PORT || 5248), async () => {
   const png = { name: "p.png", mimeType: "image/png", buffer: Buffer.from(PNG, "base64") };
   const openDraft = async (page) => { await questions(page); await addDraft(page, file("q.json", draft("qqq"))); await settled(page); await page.getByRole("button", { name: /^Review SYNTHETIC qqq/ }).click(); await holdMedia(page); await page.getByLabel("Question image file").first().setInputFiles(png); await mediaHeld(page); };
   await check("a prompt edited while its picture is saved keeps the edit and gets the picture", async (page) => {
-    await openDraft(page); const box = page.locator("article.panel textarea").first(), old = await box.inputValue(); expect(old).toContain("SYNTHETIC qqq prompt"); await box.fill("SYNTHETIC newer prompt"); await settled(page); await has(page, "SYNTHETIC newer prompt");
+    await openDraft(page); const box = page.getByLabel("Question prompt").first(), old = await box.inputValue(); expect(old).toContain("SYNTHETIC qqq prompt"); await box.fill("SYNTHETIC newer prompt"); await settled(page); await has(page, "SYNTHETIC newer prompt");
     await releaseMedia(page); await settled(page); const all = await has(page, "SYNTHETIC newer prompt"); expect(/\\"image\\":/.test(all), "the picture is on the question").toBe(true);
   });
   await check("leaving a draft while its picture is saved never erases a later note", async (page) => {

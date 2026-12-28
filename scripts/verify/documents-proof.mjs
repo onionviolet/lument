@@ -281,9 +281,10 @@ try {
     path: "outputs/lumen-document-reader.png",
     fullPage: true,
   });
-  await page
-    .getByPlaceholder("Search your workspace")
-    .fill("Changed second page.");
+  // The search box finds names. "Look for" searches the words inside things.
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.locator(".palette input").fill("Changed second page.");
+  await page.locator(".palette-inside").click();
   await page
     .locator(".source-grid")
     .getByRole("button")

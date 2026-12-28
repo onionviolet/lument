@@ -82,7 +82,7 @@ try {
     p.getByText("Submit the set test, or choose Leave test"),
   ).toBeVisible();
   await expect(p.getByText("Submit test")).toBeVisible();
-  await expect(p.locator("#workspace-search")).toBeDisabled();
+  await expect(p.getByRole("button", { name: "Search", exact: true })).toBeDisabled();
   note("sidebar navigation blocked and search disabled during set test");
   // Answer every question from the keyboard.
   const count = await p.locator(".test-question").count();
