@@ -303,7 +303,9 @@ const parts = {
     await page.locator(".bd-ai").click(); await scan("AI panel"); await page.keyboard.press("Escape");
     await page.locator(".bd-name").click(); await scan("boards");
     await done();
-    const small = await open(390, 800); await small.page.screenshot({ path: `${OUT}/8-phone.png` }); await small.done();
+    const small = await open(390, 800); await small.page.screenshot({ path: `${OUT}/8-phone.png` });
+    // Nothing in the bottom bar is cut off.
+    expect(await small.page.locator('.bd-bar[data-at="bottom"]').evaluate((bar) => { const r = bar.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && bar.scrollWidth <= bar.clientWidth && [...bar.querySelectorAll("button, b")].every((x) => x.getBoundingClientRect().right <= r.right); })).toBe(true); await small.done();
   },
 };
 const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts);

@@ -237,8 +237,9 @@
 @keyframes bd-pulse { 50% { opacity: 0.45; } }
 @media (max-width: 720px) {
   .bd-bar[data-at="bottom-right"] { display: none; }
-  .bd-bar[data-at="bottom"] { max-width: calc(100vw - 16px); overflow-x: auto; }
+  .bd-bar[data-at="bottom"] { left: 8px; right: 8px; width: fit-content; margin-inline: auto; transform: none; gap: 0; overflow-x: auto; }
   .bd-bar[data-at="bottom"] > button { flex: none; }
+  .bd-bar[data-at="bottom"] > button { padding-inline: 10px; }
   .bd-bar[data-at="bottom"] > button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .bd-canvas .bd-bar > button.bd-name { max-width: 130px; padding-right: 4px; overflow: hidden; white-space: nowrap; }
   .bd-canvas .react-flow__attribution { bottom: 66px; }

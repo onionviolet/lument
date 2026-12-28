@@ -234,6 +234,13 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
     for (const c of changes) heights.current.set(c.id, SIZE[c.kind!].h);
     settle(job.id, null);
     change(`${VERBS[job.verb].label}: ${nameOfHelper[by]}`, changes);
+    // Once its real height is known, a card that landed half under the bar is brought up. If you are writing or looked away, the board stays put.
+    setTimeout(() => {
+      const p = places().get(changes[0].id), r = area.current?.getBoundingClientRect();
+      if (!p || !r || typingNow()) return;
+      const a = flow.flowToScreenPosition({ x: p.x, y: p.y });
+      if (a.x < r.right && a.x + p.w * flow.getZoom() > r.left && a.y > r.top && a.y < r.bottom) reachInto(p, Math.min(p.h, (r.height - 180) / flow.getZoom()));
+    }, 260);
   };
   const nodes_ = places;
   const send = (verb: Verb, said: string, points: Point[], to: Helper[] = now.current.chosen) => {
