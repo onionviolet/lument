@@ -88,8 +88,17 @@ fn arguments(helper: Helper, rules: &str, folder: &Path) -> Vec<String> {
             all.push("-".into());
             all
         }
-        Helper::Gemini => words(&["--prompt", "Answer the request above.", "--output-format", "json", "--approval-mode", "plan", "--skip-trust", "--extensions", "none"]),
+        Helper::Gemini => {
+            let mut all = words(&["--prompt", "Answer the request above.", "--output-format", "json", "--approval-mode", "plan", "--skip-trust", "--extensions", "none", "--admin-policy"]);
+            all.push(no_tools(folder).to_string_lossy().into_owned());
+            all
+        }
     }
+}
+/// Gemini takes its rules about tools from a file. It stands beside the empty folder, and outranks rules the learner saved for other work.
+const NO_TOOLS: &str = "[[rule]]\ntoolName = \"*\"\ndecision = \"deny\"\npriority = 999\n";
+fn no_tools(folder: &Path) -> PathBuf {
+    folder.with_extension("toml")
 }
 /// What is typed to the helper. Claude takes the rules apart from the text; the others get both in one.
 fn typed(helper: Helper, rules: &str, words: &str) -> String {
@@ -201,9 +210,11 @@ pub async fn helper_ask(app: tauri::AppHandle, id: String, helper: Helper, rules
         let helpers = app.state::<Helpers>();
         let folder = std::env::temp_dir().join(format!("lumen-helper-{id}"));
         std::fs::create_dir(&folder).map_err(|e| e.to_string())?;
+        if helper == Helper::Gemini { std::fs::write(no_tools(&folder), NO_TOOLS).map_err(|e| e.to_string())?; }
         let result = run(&program, helper, &rules, &words, &folder, &id, &helpers, |text| { let _ = on_event.send(text.to_string()); });
         helpers.0.lock().unwrap().remove(&id);
         let _ = std::fs::remove_dir_all(&folder);
+        let _ = std::fs::remove_file(no_tools(&folder));
         result
     })
     .await
@@ -279,6 +290,9 @@ mod tests {
         let tools = claude.iter().position(|a| a == "--tools").unwrap();
         assert_eq!(claude[tools + 1], "");
         assert!(arguments(Helper::Chatgpt, "", Path::new("/tmp/x")).windows(2).any(|w| w == ["--disable", "shell_tool"]));
+        let gemini = arguments(Helper::Gemini, "", Path::new("/tmp/lumen-helper-x"));
+        assert_eq!(gemini[gemini.len() - 2..], ["--admin-policy", "/tmp/lumen-helper-x.toml"]);
+        assert!(NO_TOOLS.contains("toolName = \"*\"") && NO_TOOLS.contains("deny"));
         assert!(private("ANTHROPIC_API_KEY") && private("CLAUDECODE") && private("OPENAI_API_KEY") && !private("HOME") && !private("PATH"));
     }
     #[cfg(unix)]

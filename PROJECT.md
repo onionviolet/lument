@@ -48,3 +48,4 @@ On December 27, 2026, Weibao asked to "Change lumen to be a onlook style learnin
 - The canvas is React Flow (MIT). tldraw needs a license key in production.
 - The unmerged redesign on `claude/lumen-whole-app-1222` stays unmerged. The canvas replaces its layout trials, and merging it conflicts in 39 files. Its PDF layout reader and quote finder may be worth bringing over.
 - Open: a real study session, a second real computer, iPad and phone, Claude and Gemini answering from inside the app, trackpad pinch.
+- Before anyone else gets a build that runs Claude Code, Anthropic's [terms for products](https://code.claude.com/docs/en/legal-and-compliance) need a yes from Weibao. They ask for the Commercial Terms and don't allow blocking a sign-in method. Lumen leaves API keys out today so that a key can't run up a bill.

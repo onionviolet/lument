@@ -61,6 +61,16 @@ try {
   pass("Words in a picture are read on this Mac", `${read.ms} ms; 火 found at ${middle.map(Math.round)}, drawn at 284,92`);
   assert.ok(Math.abs(middle[0] - 284) < 32 && Math.abs(middle[1] - 92) < 32, "The place of 火 is off");
 
+  // The same picture pasted onto the board, read with its button, and a word in it looked up.
+  await run(`const c = document.createElement("canvas"); c.width = 900; c.height = 240; const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, 900, 240); g.fillStyle = "#111"; g.font = "64px PingFang SC"; g.textBaseline = "top"; g.fillText("我们在火车站见面", 60, 60);
+    const b = await new Promise((d) => c.toBlob(d, "image/png")), d = new DataTransfer(); d.items.add(new File([b], "page.png", { type: "image/png" })); document.activeElement?.blur(); window.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d }));`);
+  await until(`return document.querySelector(".bd-picture img")?.naturalWidth === 900`, "the pasted picture");
+  await run(helpersJs + `button("Read the words in it").click()`);
+  await until(`return [...document.querySelectorAll(".bd-picture button")].some((b) => b.textContent.includes("Make it a reading"))`, "the words of the picture");
+  await run(helpersJs + `const f = document.querySelector("[data-card-picture]"), r = f.getBoundingClientRect(), x = r.left + r.width * 284 / 900, y = r.top + r.height * 100 / 240; f.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: x, clientY: y, pointerType: "mouse" })); await wait(100);`);
+  assert.match(await until(`return document.querySelector(".bd-hover-card")?.textContent`, "the word card over the picture"), /火车站.*train station/);
+  pass("A pasted picture lands on the board, and resting on a word in it shows its meaning");
+
   // The shared folder, with this script as the other computer.
   assert.equal(await run("return await window.lumenDesktop.board.shared.get()"), null);
   await run(helpersJs + `document.querySelector(".bd-name").click(); await wait(200); button("Choose a folder").click(); await wait(200);`);
@@ -89,7 +99,9 @@ try {
   await until(`return document.querySelector(".bd-saved")?.textContent === ""`, "saving");
   await stop(); await start();
   assert.deepEqual(await run(helpersJs + `return [document.querySelector(".bd-name").textContent, text("draft").innerText.includes("Written natively."), await window.lumenDesktop.board.shared.get()]`), ["Application: river project", true, folder]);
-  pass("After closing and opening again, the board, the draft and the folder are still there");
+  await run(helpersJs + `document.querySelector(".bd-name").click(); await wait(200); button("才 and 就").click();`);
+  await until(`return document.querySelector(".bd-picture img")?.naturalWidth === 900`, "the picture after a restart");
+  pass("After closing and opening again, the board, the draft, the picture and the folder are still there");
 
   const found = await run(`return (await window.__TAURI_INTERNALS__.invoke("helpers_find")).filter((h) => h.found).map((h) => h.helper)`);
   pass("AI apps found here:", found.join(", ") || "none");

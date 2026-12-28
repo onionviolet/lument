@@ -146,11 +146,15 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
     const r = area.current!.getBoundingClientRect(), wide = r.width - 80, high = r.height - 190, z = Math.min(1.1, Math.max(0.08, Math.min(wide / area_.w, high / area_.h)));
     void flow.setViewport({ x: (r.width - area_.w * z) / 2 - area_.x * z, y: 104 + (high - area_.h * z) / 2 - area_.y * z, zoom: z }, { duration });
   };
+  // While the board glides, the next move starts from where it is going, so two quick moves add up.
+  const aim = useRef({ v: { x: 0, y: 0, zoom: 1 }, until: 0 });
   /** Moves the board only when the new card would be out of sight. */
   const reachInto = (p: Place, h = 160) => {
-    const r = area.current!.getBoundingClientRect(), a = flow.flowToScreenPosition({ x: p.x, y: p.y }), z = flow.getZoom(), v = flow.getViewport(), right = a.x + p.w * z, low = a.y + h * z;
+    const r = area.current!.getBoundingClientRect(), v = Date.now() < aim.current.until ? aim.current.v : flow.getViewport(), z = v.zoom, a = { x: r.left + v.x + p.x * z, y: r.top + v.y + p.y * z }, right = a.x + p.w * z, low = a.y + h * z;
     const dx = right > r.right - 24 ? r.right - 24 - right : a.x < r.left + 24 ? r.left + 24 - a.x : 0, dy = low > r.bottom - 90 ? r.bottom - 90 - low : a.y < r.top + 70 ? r.top + 70 - a.y : 0;
-    if (dx || dy) void flow.setViewport({ x: v.x + dx, y: v.y + dy, zoom: z }, { duration: 200 });
+    if (!dx && !dy) return;
+    aim.current = { v: { x: v.x + dx, y: v.y + dy, zoom: z }, until: Date.now() + 200 };
+    void flow.setViewport(aim.current.v, { duration: 200, interpolate: "linear" });
   };
   const drawnText = (id: string) => { const el = textOnScreen(id); return el ? drawn(el).text : cards.find((c) => c.id === id)?.text ?? ""; };
   const nameOfCard = (c: Card) => c.title || (c.kind === "draft" ? c.draft!.ask.slice(0, 200) || "Draft" : c.kind === "word" ? c.word!.text : c.kind === "note" ? "Note" : c.kind === "answer" ? `Answer from ${nameOfHelper[c.by as Helper] ?? "a helper"}` : "Reading");
@@ -348,6 +352,9 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
     if (ends.length) setTimeout(() => change("Resize", now.current.nodes.filter((n) => ends.some((c) => "id" in c && c.id === n.id)).map((n) => ({ id: n.id, set: { place: rounded({ ...n.position, w: n.measured?.width ?? 200, h: 0 }) } }))));
   };
   // A card that grew, such as a question that now shows its answer, moves the ones it would cover.
+  // When it is the one in use, the board follows, so its new buttons are never out of sight.
+  const pressed = useRef({ id: "", at: 0 });
+  const inUse = (id: string) => (pressed.current.id === id && Date.now() - pressed.current.at < 1500) || document.activeElement?.closest<HTMLElement>(".react-flow__node")?.dataset.id === id;
   useEffect(() => {
     const all = places(), moves = new Map<string, number>();
     for (const n of nodes) {
@@ -355,6 +362,7 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
       if (!h || n.dragging) continue;
       const was = heights.current.get(n.id);
       heights.current.set(n.id, h);
+      if (was !== undefined && h > was + 2 && inUse(n.id)) reachInto(all.get(n.id)!, Math.min(h, (area.current!.clientHeight - 180) / flow.getZoom()));
       if (was !== undefined && h > was + 2) for (const [id, y] of pushDown(all, n.id, was)) if (cards.some((c) => c.id === id)) moves.set(id, Math.max(y, moves.get(id) ?? -1e9));
     }
     if (moves.size) commit((b) => changeCards(b, [...moves].map(([id, y]) => ({ id, set: { place: { ...b.cards.find((c) => c.id === id)!.place, y: Math.round(y) } } })), device));
@@ -365,6 +373,7 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
     const el = area.current!;
     const zoomTo = (x: number, y: number, z: number) => { const v = flow.getViewport(), next = Math.min(2.5, Math.max(0.08, z)), r = el.getBoundingClientRect(), px = x - r.left, py = y - r.top; void flow.setViewport({ x: px - ((px - v.x) / v.zoom) * next, y: py - ((py - v.y) / v.zoom) * next, zoom: next }); };
     const wheel = (e: WheelEvent) => {
+      aim.current.until = 0;
       if ((e.target as Element).closest(".bd-panel, .bd-sent, .bd-hover-card")) return;
       e.preventDefault(); e.stopPropagation();
       const unit = e.deltaMode === 1 ? 18 : 1;
@@ -489,6 +498,7 @@ function Canvas({ w, board, update, open, add, said, say, saveState, readOnly, s
 
   return <ActionsContext.Provider value={stable}><LiveContext.Provider value={live}>
     <div ref={area} className="bd-canvas" data-far={zoom < 0.45 || undefined} data-out={zoom < 0.7 || undefined} data-round={round ? "" : undefined} style={{ "--z": zoom } as CSSProperties}
+      onPointerDownCapture={(e) => { pressed.current = { id: (e.target as Element).closest<HTMLElement>(".react-flow__node")?.dataset.id ?? "", at: Date.now() }; }}
       onPointerUp={(e) => { if (e.button === 0 && !(e.target as Element).closest(".bd-composer, .bd-panel, .bd-bar")) { const more = e.metaKey || e.ctrlKey; setTimeout(() => takeSelection(more)); } }}
       onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); for (const f of [...e.dataTransfer.files].slice(0, 10)) void addFile(f); }}>
       <ReactFlow nodes={nodes} edges={[]} nodeTypes={nodeTypes as never} onNodesChange={onNodesChange} minZoom={0.08} maxZoom={2.5} onInit={begin}

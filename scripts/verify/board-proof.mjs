@@ -1,11 +1,13 @@
 // Browser proof of the study board, on made-up boards in isolated in-memory Chrome contexts.
 // Serves the source on its own port with a stand-in for the AI helpers, so nothing is sent anywhere.
 // Run: node scripts/verify/board-proof.mjs [part ...]   Parts run side by side.
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
 import { expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { spawn } from "node:child_process";
-import { mkdir } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join as path } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const port = Number(process.env.LUMEN_PROOF_PORT || 5193), origin = `http://127.0.0.1:${port}`, OUT = process.env.LUMEN_PROOF_OUT || "work/proof-output/board";
@@ -13,7 +15,8 @@ if (port === 5173) throw new Error("Refusing to use the real-data origin port 51
 await mkdir(OUT, { recursive: true });
 const server = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], { stdio: "ignore", env: { ...process.env, VITE_FRONT: "board" } });
 for (let i = 0; i < 60; i++) { try { if ((await fetch(origin)).ok) break; } catch { /* not up yet */ } await sleep(200); }
-const browser = await chromium.launch({ headless: true, channel: "chrome" });
+// LUMEN_PROOF_BROWSER=webkit runs the same parts, with a real mouse and keys, in the engine the Mac app uses.
+const safari = process.env.LUMEN_PROOF_BROWSER === "webkit", browser = safari ? await webkit.launch({ headless: true }) : await chromium.launch({ headless: true, channel: "chrome" });
 
 /** Stand-ins that answer at once. `lumenAsked` keeps exactly what each was sent. */
 const helpers = () => {
@@ -39,16 +42,19 @@ const helpers = () => {
   };
 };
 async function open(width = 1440, height = 900, shared) {
-  const context = await browser.newContext({ viewport: { width, height } }), page = await context.newPage(), problems = [];
+  // WebKit stores no files in a private window, so there each page gets a throwaway profile of its own.
+  const dir = safari && await mkdtemp(path(tmpdir(), "lumen-board-proof-"));
+  const context = dir ? await webkit.launchPersistentContext(dir, { headless: true, viewport: { width, height } }) : await browser.newContext({ viewport: { width, height } }), page = await context.newPage(), problems = [];
   if (shared) await join(page, shared);
   page.setDefaultTimeout(6000);
-  page.on("pageerror", (e) => problems.push(e.message));
+  // WebKit reports it when a card is measured twice in one frame. It means "measured again next frame", not a fault.
+  page.on("pageerror", (e) => { if (!/^ResizeObserver loop/.test(e.message)) problems.push(e.message); });
   page.on("console", (m) => { if (m.type() === "error") problems.push(m.text()); });
   await page.addInitScript(helpers);
   await page.goto(origin);
   await expect(page.locator(".react-flow__node")).toHaveCount(4);
   await page.waitForTimeout(400);
-  return { page, problems, done: async () => { expect(problems).toEqual([]); await context.close(); } };
+  return { page, problems, done: async () => { expect(problems).toEqual([]); await context.close(); if (dir) await rm(dir, { recursive: true, force: true }); } };
 }
 /** Gives a page a shared folder that lives here, the way two computers see one folder through a service that copies it. */
 async function join(page, files) {
@@ -88,6 +94,12 @@ async function pointAt(page, id, words, nth = 0, key) {
   await page.mouse.move(b.x1 + 1, b.y1); await page.mouse.down(); await page.mouse.move((b.x1 + b.x2) / 2, b.y2, { steps: 3 }); await page.mouse.move(b.x2 - 1, b.y2, { steps: 3 }); await page.mouse.up();
   if (key) await page.keyboard.up(key);
   await expect(page.locator(".bd-composer")).toBeVisible();
+}
+/** Puts a made-up picture on the board through the Picture button. */
+async function addPicture(page) {
+  const data = await page.evaluate(() => { const c = document.createElement("canvas"); c.width = 400; c.height = 200; c.getContext("2d").fillRect(0, 0, 200, 200); return c.toDataURL("image/png").split(",")[1]; });
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Picture", exact: true }).click()]);
+  await chooser.setFiles({ name: "page.png", mimeType: "image/png", buffer: Buffer.from(data, "base64") });
 }
 const saved = async (page) => { await page.waitForTimeout(500); await expect(page.locator(".bd-saved")).toHaveText(""); };
 const turnOnAI = async (page) => { await page.locator(".bd-ai").click(); await page.getByRole("button", { name: "Turn on AI" }).click(); await page.keyboard.press("Escape"); await expect(page.locator(".bd-ai")).toHaveText("AI: full"); };
@@ -237,7 +249,7 @@ const parts = {
     // A new question and a picture on one computer turn up on the other.
     await pointAt(mac.page, "train", "睡着"); await mac.page.getByRole("button", { name: "Hide it" }).click();
     await expect(mac.page.locator('.bd-card[data-kind="question"]')).toHaveCount(2); await mac.page.keyboard.press("Escape");
-    await mac.page.evaluate(async () => { const c = new OffscreenCanvas(400, 200); c.getContext("2d").fillRect(0, 0, 200, 200); const f = new File([await c.convertToBlob()], "page.png", { type: "image/png" }), d = new DataTransfer(); d.items.add(f); window.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d })); });
+    await addPicture(mac.page);
     await expect(mac.page.locator(".bd-picture img")).toBeVisible(); await saved(mac.page);
     await share(mac.page); await expect.poll(() => files.size).toBeGreaterThanOrEqual(4);
     await share(pc.page); await expect(pc.page.getByText("In step with 1 other computer.")).toBeVisible();
@@ -279,7 +291,7 @@ const parts = {
     // Paste a long text and a picture.
     await page.evaluate(() => { const d = new DataTransfer(); d.setData("text/plain", "A pasted text.\n\n" + "It has some length. ".repeat(20)); window.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d })); });
     await expect(page.locator('.bd-card[data-kind="reading"]').last()).toContainText("A pasted text.");
-    await page.evaluate(async () => { const c = new OffscreenCanvas(400, 200); c.getContext("2d").fillRect(0, 0, 200, 200); const f = new File([await c.convertToBlob()], "page.png", { type: "image/png" }), d = new DataTransfer(); d.items.add(f); window.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d })); });
+    await addPicture(page);
     await expect(page.locator(".bd-picture img")).toBeVisible();
     await saved(page); await page.reload(); await expect(page.locator(".bd-picture img")).toBeVisible();
     // A new note takes typing at once, also words with an n in them, and one left empty goes away without a trace.
@@ -300,7 +312,7 @@ const parts = {
     const scan = async (name) => { const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze(); expect(r.violations.map((v) => `${name}: ${v.id} ${v.nodes.map((n) => n.target.join(" ")).slice(0, 3).join(" | ")}`)).toEqual([]); };
     await scan("board");
     await pointAt(page, "train", "睡着"); await scan("composer"); await page.keyboard.press("Escape");
-    await page.locator(".bd-ai").click(); await scan("AI panel"); await page.keyboard.press("Escape");
+    await page.locator(".bd-ai").click(); await page.waitForTimeout(300); await scan("AI panel"); await page.keyboard.press("Escape");
     await page.locator(".bd-name").click(); await scan("boards");
     await done();
     const small = await open(390, 800); await small.page.screenshot({ path: `${OUT}/8-phone.png` });
