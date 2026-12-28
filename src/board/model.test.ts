@@ -61,6 +61,18 @@ describe("taking a step back", () => {
   });
 });
 
+describe("taking several steps back", () => {
+  it("walks back through edits of the same words, and forward again", () => {
+    let now = changeCards(newBoard("B", "maca"), [note("a", "0")], "maca");
+    const steps = ["1", "2", "3"].map((text) => { const before = now; now = changeCards(now, [{ id: "a", set: { text } }], "maca"); return { board: now.id, before, after: now, says: "" }; });
+    const forward = [];
+    for (const step of steps.reverse()) { const before = now; now = takeBackStep(now, step, "maca"); forward.push({ board: now.id, before, after: now, says: "" }); }
+    expect(now.cards[0].text).toBe("0");
+    for (const step of forward.reverse()) now = takeBackStep(now, step, "maca");
+    expect(now.cards[0].text).toBe("3");
+  });
+});
+
 describe("boards in storage and backups", () => {
   const picture = "data:image/png;base64,iVBORw0KGgo=";
   const board = changeCards(newBoard("Reading", "maca", "feedback"), [note("n", "hello"), { id: "p", kind: "picture", set: { place, picture: { src: picture, width: 10, height: 10, alt: "A page" } } }], "maca");

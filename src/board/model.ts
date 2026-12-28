@@ -140,7 +140,7 @@ export function mergeBoards(a: Board, b: Board): Board {
 
 // ---- Undo ----
 export interface Step { board: string; before: Board; after: Board; says: string }
-/** Puts back what a step changed, field by field. Anything changed again since then is left as it is now. */
+/** Puts back what a step changed, field by field. Anything that reads differently now than the step left it stays. */
 export function takeBackStep(now: Board, step: Step, device: string): Board {
   const was = new Map(step.before.cards.map((c) => [c.id, c])), is = new Map(now.cards.map((c) => [c.id, c]));
   const changes: CardChange[] = [];
@@ -150,12 +150,12 @@ export function takeBackStep(now: Board, step: Step, device: string): Board {
     if (!before) { if (!current.gone) changes.push({ id: after.id, set: { gone: true } }); continue; }
     const set: Partial<CardFields> = {};
     for (const f of FIELD_NAMES)
-      if (before.at[f] !== after.at[f] && current.at[f] === after.at[f]) (set as Record<string, unknown>)[f] = before[f];
+      if (before.at[f] !== after.at[f] && same(current[f], after[f])) (set as Record<string, unknown>)[f] = before[f];
     if (Object.keys(set).length) changes.push({ id: after.id, set });
   }
   let next = changeCards(now, changes, device);
   const top: Partial<BoardFields> = {};
-  for (const f of BOARD_FIELDS) if (step.before.at[f] !== step.after.at[f] && now.at[f] === step.after.at[f]) (top as Record<string, unknown>)[f] = step.before[f];
+  for (const f of BOARD_FIELDS) if (step.before.at[f] !== step.after.at[f] && now[f] === step.after[f]) (top as Record<string, unknown>)[f] = step.before[f];
   if (Object.keys(top).length) next = changeBoard(next, top, device);
   return next;
 }
