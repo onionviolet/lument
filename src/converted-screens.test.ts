@@ -1,8 +1,11 @@
 // Fails when a screen that was moved to the single saving place goes back to handing over a whole library.
 import { readdirSync, readFileSync } from "node:fs";
+import { sep } from "node:path";
 import { expect, it } from "vitest";
 
-const files = readdirSync("src", { recursive: true, encoding: "utf8" }).filter((f) => /\.tsx?$/.test(f) && !/\.test\./.test(f)).map((f) => [f, readFileSync("src/" + f, "utf8")] as const);
+const files = readdirSync("src", { recursive: true, encoding: "utf8" })
+  .filter((f) => /\.tsx?$/.test(f) && !/\.test\./.test(f))
+  .map((f) => [f.split(sep).join("/"), readFileSync("src/" + f, "utf8")] as const);
 it("only the workspace hook, storage and the one-time move to the desktop app can save a library", () => {
   const callers = files.filter(([, text]) => /import\s*\{[^}]*\b(save|loadOrSeed)\b[^}]*\}\s*from\s*"[./]*\/(db|storage)"/.test(text) || /\{[^}]*\bsave\b[^}]*\}\s*=\s*await import\("\.\/db"\)/.test(text)).map(([f]) => f).sort();
   expect(callers).toEqual(["tauri-desktop.ts", "useWorkspace.ts"]);
