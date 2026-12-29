@@ -1,3 +1,4 @@
+import { shuffled } from "./shuffle";
 import type { ChoiceFormat, ChoiceItem, RunPart } from "./assessment";
 import { buildMock, historyOf, keepCases, MOCK_MAX, pool, type Built, type Placed, type Rng } from "./emt";
 import { isKnown, type ExamPart, type ExamProfile } from "./exam-profile";
@@ -65,14 +66,6 @@ export function linkedToCollected(w: Workspace, q: ChoiceItem): boolean {
   return !!guide?.revisions.some((r) => r.sheet.questions.some((x) => x.id === ref.itemId && x.collected === true));
 }
 
-const shuffled = <T,>(xs: T[], rng: Rng): T[] => {
-  const a = [...xs];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-};
 
 // The reviewed questions a non-EMT profile can draw from: its course's questions (or all
 // reviewed questions when it has no course), minus any linked to a collected guide item.

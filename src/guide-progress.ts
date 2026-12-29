@@ -1,3 +1,4 @@
+import { localDay } from "./calendar";
 import { currentAttempts, currentRevision, guideLock, itemStanding, itemView, policyFor, progressFor, sectionStanding, type SectionStanding, type StudyGuide } from "./guide";
 import type { Workspace } from "./model";
 
@@ -49,8 +50,7 @@ export function guideRows(w: Workspace): GuideRow[] {
  *  a return is a spaced retry rather than the same sitting. Practicing other items does not hide it.
  *  The row's misses and dates cover only those items. A guide locked by an exam window is left out. */
 export function guideReturns(w: Workspace, now: number): GuideRow[] {
-  const d = new Date(now);
-  const dayStart = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const dayStart = localDay(now);
   return guideRows(w).flatMap((r) => {
     const due = r.misses.filter((m) => m.last < dayStart);
     return due.length && !guideLock(w, r.guide, now) ? [{ ...r, missed: due.length, firstMissed: due[0].id, last: Math.max(...due.map((m) => m.last)), misses: due }] : [];

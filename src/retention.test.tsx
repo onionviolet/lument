@@ -13,6 +13,19 @@ const a = (cardId: string, daysAgo: number, correct: boolean | null, extra: Part
 });
 
 describe("card retention", () => {
+  it.each([2, 10])("uses local midnight at the seven-day boundary, month %i", (month) => {
+    const start = new Date(2026, month, month === 2 ? 6 : 1);
+    const now = new Date(2026, month, start.getDate() + 6, 15).getTime();
+    const midnight = start.getTime();
+    const reviews = [
+      a("before", 0, true, { time: midnight - 3 * DAY }),
+      a("before", 0, false, { time: midnight - 1 }),
+      a("inside", 0, true, { time: midnight - 3 * DAY }),
+      a("inside", 0, true, { time: midnight }),
+    ];
+    expect(retentionTable(reviews, now)[0].all).toEqual({ right: 1, total: 1 });
+  });
+
   it("counts only answers that return on a later day, split young and mature", () => {
     const attempts = [
       a("c1", 40, true), a("c1", 40, false), a("c1", 10, true), // same-day repeat dropped; 30-day gap: mature

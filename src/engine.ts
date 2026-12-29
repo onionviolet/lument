@@ -1,3 +1,5 @@
+import { shuffled } from "./shuffle";
+export { shuffled };
 import {
   id,
   type Card,
@@ -59,15 +61,6 @@ export const accepted = (c: Card, input: string, o: Options) =>
   [answer(c, o), ...alternatives(c, o)].some(
     (a) => sameAnswer(a, input, o),
   );
-// Fisher–Yates on a copy. `random` is injectable so tests can pin the order.
-export function shuffled<T>(a: readonly T[], random = Math.random): T[] {
-  const out = [...a];
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [out[i], out[j]] = [out[j], out[i]];
-  }
-  return out;
-}
 // An unsubmitted set test hides definitions, so leaving it needs submit or an explicit abandon.
 export const lockedSetTest = (s?: Session) =>
   !!s && s.mode === "Test" && !s.done && s.questions.length > 0;

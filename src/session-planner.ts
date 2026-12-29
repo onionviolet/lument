@@ -1,3 +1,4 @@
+import { calendarDaysBetween } from "./calendar";
 import { historyOf, pool } from "./emt";
 import { isKnown, profileWindow, type ExamProfile } from "./exam-profile";
 import { guideRows } from "./guide-progress";
@@ -32,7 +33,6 @@ export interface SkippedProfile {
   canEdit: boolean;
 }
 
-const day = (t: number) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
 const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 
 export function planSessions(w: Workspace, now: number): PlannedSession[] {
@@ -71,7 +71,7 @@ function evaluate(w: Workspace, now: number): { plans: PlannedSession[]; skipped
     if (!missed && !unseen && !guideMisses) { skip(profile, "nothing-owed", "nothing missed or untried right now.", false); continue; }
     const knownPoints = profile.parts.filter((p) => isKnown(p.points)).map((p) => (p.points as { value: number }).value);
     const points = knownPoints.length ? knownPoints.reduce((a, b) => a + b, 0) : undefined;
-    const daysLeft = Math.round((day(win.start) - day(now)) / 86_400_000);
+    const daysLeft = calendarDaysBetween(now, win.start);
     const when = daysLeft <= 0 ? "later today" : daysLeft === 1 ? "tomorrow" : `in ${daysLeft} days`;
     const owed = [
       missed && plural(missed, "missed question"),
