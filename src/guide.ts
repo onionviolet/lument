@@ -1,3 +1,5 @@
+import { contentHash } from "./source-hash";
+export { contentHash };
 // Shared guide layer (docs/STUDY-GUIDES-AND-EXAM-REHEARSAL.md, GL1-GL5 and a
 // minimal GL6 diff). A study guide is a study sheet kept with every revision it
 // was imported as. Attempts pin the revision they were made on and name where
@@ -108,15 +110,6 @@ export const policyFor = (w: Workspace, g: StudyGuide): CoursePolicy =>
 export const progressFor = (w: Workspace, g: StudyGuide): GuideProgress =>
   w.guideProgress?.find((p) => p.id === g.id) ?? { id: g.id, tryFirst: false, revealed: {}, resolved: {}, widgets: {}, updated: 0 };
 
-// FNV-1a plus length, like the Itembank source hash: stable and synchronous.
-export function contentHash(text: string) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  return h.toString(16).padStart(8, "0") + "-" + text.length.toString(16);
-}
 
 // ---------- validation the studio core cannot do (it does not import the app) ----------
 const allChecks = (q: SheetQuestion): CheckSpec[] => [q.check, ...(q.readings ?? []).map((r) => r.check)].filter((c): c is CheckSpec => !!c);

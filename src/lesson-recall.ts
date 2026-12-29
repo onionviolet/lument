@@ -1,3 +1,4 @@
+import { localDay } from "./calendar";
 import type { SavedStudyFile, StudyFileRevision } from "./study-files";
 import type { Workspace } from "./model";
 
@@ -15,8 +16,7 @@ export type Recall = {
 };
 
 export function nextMorning(time: number) {
-  const d = new Date(time);
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
+  return localDay(time, 1);
 }
 
 export function validRecall(value: unknown, revisions: Set<string>) {

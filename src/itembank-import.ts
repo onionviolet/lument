@@ -1,3 +1,5 @@
+import { contentHash as bankHash } from "./source-hash";
+export { bankHash };
 import { FORMATS } from "./formats";
 import {
   validateItem,
@@ -35,15 +37,6 @@ const FORMAT: Record<string, ChoiceFormat> = {
   fill: "cloze",
 };
 
-// Small, synchronous and stable. It names a source revision; it is not a security hash.
-export function bankHash(text: string) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  return h.toString(16).padStart(8, "0") + "-" + text.length.toString(16);
-}
 
 const START = /^Q(\d+)\.[ \t]+/;
 const FIELD =

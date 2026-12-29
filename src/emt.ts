@@ -1,3 +1,4 @@
+import { shuffled as shuffle } from "./shuffle";
 import { indexedQuestionReview, matchingQuestionAttempts, practiceRecord, matchesPracticeHistory, type PracticeHistory } from "./quiz-history";
 import { FORMATS, formatsWhere } from "./formats";
 import type { Workspace } from "./model";
@@ -250,14 +251,6 @@ export function keepCases(w: Workspace, items: Placed[]): Placed[] {
     }
   }
   return out;
-}
-function shuffle<T>(xs: T[], rng: Rng): T[] {
-  const a = [...xs];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
 }
 // Largest-remainder quotas, then redistribution of what a thin group cannot supply.
 export function quotas(
