@@ -98,7 +98,18 @@ const boxOf = (page, id, words, nth = 0) => page.evaluate(([id, words, nth]) => 
   return { x1: a.left, y1: a.top + a.height / 2, x2: z.right, y2: z.top + z.height / 2 };
 }, [id, words, nth]);
 async function pointAt(page, id, words, nth = 0, key) {
-  const b = await boxOf(page, id, words, nth);
+  // Switching back to a printed page can move the text under the pointer.
+  // Start the drag only when the same words occupy the same screen coordinates.
+  let b = await boxOf(page, id, words, nth);
+  if (await page.locator(`[data-card-pages="${id}"]`).count()) {
+    await page.evaluate(async () => { await document.fonts.ready; });
+    await expect.poll(async () => {
+      const previous = b;
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+      b = await boxOf(page, id, words, nth);
+      return Object.keys(b).every((key) => b[key] === previous[key]);
+    }).toBe(true);
+  }
   if (key) await page.keyboard.down(key);
   await page.mouse.move(b.x1 + 1, b.y1); await page.mouse.down(); await page.mouse.move((b.x1 + b.x2) / 2, b.y2, { steps: 3 }); await page.mouse.move(b.x2 - 1, b.y2, { steps: 3 }); await page.mouse.up();
   if (key) await page.keyboard.up(key);
@@ -473,7 +484,7 @@ const parts = {
     expect(await small.page.locator('.bd-bar[data-at="bottom"]').evaluate((bar) => { const r = bar.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && bar.scrollWidth <= bar.clientWidth && [...bar.querySelectorAll("button, b")].every((x) => x.getBoundingClientRect().right <= r.right); })).toBe(true);
     // Nor do the two bars at the top cover each other, with a long name, AI on and a save under way.
     await options(small.page); await small.page.getByRole("button", { name: /river project/ }).click(); await small.page.locator(".bd-ai").click(); await small.page.getByRole("button", { name: "Turn on AI" }).click(); await small.page.keyboard.press("Escape"); await expect(small.page.locator(".bd-ai")).toHaveText("AI: feedback only");
-    await small.page.keyboard.press("n"); await small.page.keyboard.type("On the phone."); 
+    await small.page.keyboard.press("n"); await small.page.keyboard.type("On the phone.");
     const [left, right] = await Promise.all([".trail [data-last]", ".bd-top"].map((x) => small.page.locator(x).boundingBox())); await small.page.screenshot({ path: `${OUT}/13-phone-saving.png` }); expect(left.x + left.width).toBeLessThanOrEqual(right.x);
     // On the phone the pen is left by its button, and Today is in reach with the pen on.
     await small.page.keyboard.press("Escape"); const pen = small.page.getByRole("button", { name: "Pen", exact: true }); await pen.click(); await small.page.getByRole("button", { name: "Done" }).click(); await expect(small.page.locator(".bd-pen-sheet")).toHaveCount(0); await pen.click();
