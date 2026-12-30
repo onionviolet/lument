@@ -8,7 +8,7 @@ Goal, his words (Dec 8, question-card answer in claude:06e13e58): "Study systems
 
 **Accepted Dec 11, 2026.** Asked "Accept the recommended defaults for both, Lumen D1 to D5 and Forge CD1 to CD5?" (relayed by coordinator session local_a843fec2), he answered: "For Lumen we can let them work by themselves". D1 to D5 below are accepted with their defaults. The parked items stay parked.
 
-Look at [the before and after sheet](assets/desk-proto-2026-12-11/compare-1280.png) first. These five replace the Dec 8 proposal's K1 to K6.
+Look at [the before and after sheet](../../assets/desk-proto-2026-12-11/compare-1280.png) first. These five replace the Dec 8 proposal's K1 to K6.
 
 | # | Decision | Default if you say yes | If you pick otherwise |
 |---|---|---|---|
@@ -60,7 +60,7 @@ Same task, same synthetic stage 3 fixture: from guide item Q2, drill the questio
 | Where you land after | Q2 via Q2's miss link, scrolled to the top (y 0 versus 242 before). With no miss on Q2, there is no link back. | Q2, same position (276 px before and after; 240 px at 390×844) |
 | Detour | The collection tile opens Library's "Make questions" authoring page | None |
 
-Captures: [compare sheet](assets/desk-proto-2026-12-11/compare-1280.png), and `before-*` and `after-*` at 1280 and 390 in the same folder. Fairness: this guide course is the incumbent's weakest route, since it has no drill-from-item action. On the routes you use (EMT question types, Mandarin starred words), the Dec 8 receipt records one click back to the same position, so there the difference is in place versus away and back, and the desk is untested on them. Limits: browser only on synthetic data; the drill stub runs choice questions and saves nothing; wide formats (category sort, tables, hotspot) in a 380 px panel are untested; the installed Mac route is open. On phone the sheet leaves about 100 px of the spot visible during a drill.
+Captures: [compare sheet](../../assets/desk-proto-2026-12-11/compare-1280.png), and `before-*` and `after-*` at 1280 and 390 in the same folder. Fairness: this guide course is the incumbent's weakest route, since it has no drill-from-item action. On the routes you use (EMT question types, Mandarin starred words), the Dec 8 receipt records one click back to the same position, so there the difference is in place versus away and back, and the desk is untested on them. Limits: browser only on synthetic data; the drill stub runs choice questions and saves nothing; wide formats (category sort, tables, hotspot) in a 380 px panel are untested; the installed Mac route is open. On phone the sheet leaves about 100 px of the spot visible during a drill.
 
 ## Coverage map
 

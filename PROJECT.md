@@ -1,10 +1,10 @@
 # Lumen project state
 
-Lumen turns material into practice. A learner can read a passage, try a question, check the answer against its source and return later. Quick sets work without a course, an account or AI. The [product brief](ONE-SHOT-PROMPT.md) names the original requirements. The [coverage map](docs/ROADMAP-COVERAGE-2026-12-11.md#roadmap) owns the sequence.
+Lumen turns material into practice. A learner can read a passage, try a question, check the answer against its source and return later. Quick sets work without a course, an account or AI. The [direction](ROADMAP.md) owns what comes next.
 
 ## Authorization
 
-On December 11, 2026, Weibao accepted the defaults for D1 through D5: "For Lumen we can let them work by themselves". [Decision record](docs/ROADMAP-COVERAGE-2026-12-11.md#decisions-for-weibao-ranked)
+On December 11, 2026, Weibao accepted the defaults for D1 through D5: "For Lumen we can let them work by themselves". [Decision record](docs/archive/2026-12/ROADMAP-COVERAGE-2026-12-11.md#decisions-for-weibao-ranked)
 
 | Decision | What it covers |
 | --- | --- |
@@ -20,7 +20,7 @@ Push, publication, paid providers, global installation and real learner-data mig
 
 | Capability | What is available | Evidence |
 | --- | --- | --- |
-| Installed Mac app | The Dec 8 Tauri build at `work/desktop-packages/Lumen-Tauri/Lumen.app` includes explore, drill and return. Its executable hash is `29ea9294…c48`. The matching reader-practice changes are on `main`. | [Installed binary comparison, F1](docs/ROADMAP-COVERAGE-2026-12-11.md#where-it-stands), then `d53fac3` |
+| Installed Mac app | The Dec 8 Tauri build at `work/desktop-packages/Lumen-Tauri/Lumen.app` includes explore, drill and return. Its executable hash is `29ea9294…c48`. The matching reader-practice changes are on `main`. | [Installed binary comparison, F1](docs/archive/2026-12/ROADMAP-COVERAGE-2026-12-11.md#where-it-stands), then `d53fac3` |
 | Courses and Today | Today resumes unfinished work and shows readings and due practice. A course opens its guide or overview and links readings, sets and question collections. Objectives and prerequisite links use a note-backed graph. | [Today](src/TodayPage.tsx), [course home](src/CourseHome.tsx), [graph](src/course-graph.ts) |
 | Cards | Quick sets support six study modes, Learn rounds, due review and image labels. Anki text export uses stable card IDs and skips image cards. | [Study modes](src/Study.tsx), [Anki export](src/anki-export.ts) |
 | Questions | The runner supports 19 formats, immediate practice feedback, deferred test feedback and resume. Review includes missed items, source return and rubric marking. The type explorer lets learners compare examples, practice a matching type and return to the example. | [Formats](src/formats.ts), [runner](src/QuizRunner.tsx), [explorer](src/QuestionTypeExplorer.tsx) |
@@ -36,7 +36,7 @@ Push, publication, paid providers, global installation and real learner-data mig
 
 Run `npm test`. For a production build use `npm run build`. For the browser flows use `npm run proof`, which includes the build and runs on synthetic data. Keep the learner browser origin at `http://127.0.0.1:5173/`. Use a separate profile for native proofs and keep the proof feature out of learner packages. [Verification guide](docs/AGENT_VERIFICATION.md)
 
-The coverage map's F2 records 1,296 tests passed, 9 skipped, 58/58 EMT browser checks and zero axe violations on `a266338`, before the reader-practice source landed. The Mac Pinyin Return check, a screen-reader pass, learner usability feedback and independent clinical review of EMT content remain open. [Dated evidence](docs/ROADMAP-COVERAGE-2026-12-11.md#where-it-stands)
+The coverage map's F2 records 1,296 tests passed, 9 skipped, 58/58 EMT browser checks and zero axe violations on `a266338`, before the reader-practice source landed. The Mac Pinyin Return check, a screen-reader pass, learner usability feedback and independent clinical review of EMT content remain open. [Dated evidence](docs/archive/2026-12/ROADMAP-COVERAGE-2026-12-11.md#where-it-stands)
 
 The full course graph, general artifact workbench, Anki import and scheduling bridge, and voice teach-back remain open. The exam-window default for take-homes, review authority for imported draft keys and the default quiz's blueprint-tag requirement remain owner questions. The [roadmap](ROADMAP.md) keeps the product constraints and proposals.
 

@@ -4,7 +4,7 @@
 
 **Short version.** Lumen's foundation fits its goal: one-question runner, source citations, local saves, backups and resume. Five areas fight the goal, and four get redesign options below. The biggest structural call: **make the interactive guide the home of a course that has one, not the home of the app.** Today stays the app's entry and points into guide sections. Quick sets keep working with no course or guide.
 
-Read for this pass: the product contract in `PROJECT.md`, `ROADMAP.md` (product outcome), `ONE-SHOT-PROMPT.md` and its three briefs, [UI feel rules](UI-FEEL-RULES.md), [teaching guidance](TEACHING-GUIDANCE.md) and the [study guide and Exam Rehearsal plan](STUDY-GUIDES-AND-EXAM-REHEARSAL.md). I also read three earlier local navigation audits (November 1, November 23 and December 1, 2026). The December 1 audit proposes a course-first sidebar and is waiting on the owner's choice. This pass builds on that proposal and doesn't redo it.
+Read for this pass: the product contract in `PROJECT.md`, `ROADMAP.md` (product outcome), `ONE-SHOT-PROMPT.md` and its three briefs, [UI feel rules](../../UI-FEEL-RULES.md), [teaching guidance](../../TEACHING-GUIDANCE.md) and the [study guide and Exam Rehearsal plan](../../STUDY-GUIDES-AND-EXAM-REHEARSAL.md). I also read three earlier local navigation audits (November 1, November 23 and December 1, 2026). The December 1 audit proposes a course-first sidebar and is waiting on the owner's choice. This pass builds on that proposal and doesn't redo it.
 
 ## How the walk was run
 
@@ -99,7 +99,7 @@ What A-O2 changes:
 
 ## Prototype
 
-[`assets/reimagine-2026-12-04/prototype.html`](assets/reimagine-2026-12-04/prototype.html) is a standalone page. GitHub shows it as source, so open the file from a local checkout in a browser. It uses the parchment tokens copied from `src/style.css` and only the synthetic counting-demo sheet content. All behavior is simulated, and the page says so. It covers A-O2, B-O3 through sections, and C-O1 with C-O2:
+[`assets/reimagine-2026-12-04/prototype.html`](../../assets/reimagine-2026-12-04/prototype.html) is a standalone page. GitHub shows it as source, so open the file from a local checkout in a browser. It uses the parchment tokens copied from `src/style.css` and only the synthetic counting-demo sheet content. All behavior is simulated, and the page says so. It covers A-O2, B-O3 through sections, and C-O1 with C-O2:
 
 - **Today:** a ranked Next-up list where each row says why it's there. The first row opens a guide section.
 - **Course › Guide:** an outline with section states, then explanation first. The "Idea, Spot it, Move, Trap" lesson comes before the items. A wrong answer opens the worked steps. "New numbers" makes a fresh variant. A disputed item shows both readings and stays out of scoring. Known sections start collapsed. "Weak spots" gathers missed and shaky items.
@@ -107,9 +107,9 @@ What A-O2 changes:
 
 | Now | Prototype |
 |---|---|
-| ![Today on first launch](assets/reimagine-2026-12-04/now-first-launch.png) | ![Next-up list](assets/reimagine-2026-12-04/proto-today.png) |
-| ![Learning studio with a closed study sheet box](assets/reimagine-2026-12-04/now-learning-studio.png) | ![Guide section after a miss](assets/reimagine-2026-12-04/proto-guide-miss.png) |
-| ![Quiz hub with the EMT target](assets/reimagine-2026-12-04/now-quiz-hub-emt-target.png) | ![Practice starts and rehearsal](assets/reimagine-2026-12-04/proto-practice.png) |
+| ![Today on first launch](../../assets/reimagine-2026-12-04/now-first-launch.png) | ![Next-up list](../../assets/reimagine-2026-12-04/proto-today.png) |
+| ![Learning studio with a closed study sheet box](../../assets/reimagine-2026-12-04/now-learning-studio.png) | ![Guide section after a miss](../../assets/reimagine-2026-12-04/proto-guide-miss.png) |
+| ![Quiz hub with the EMT target](../../assets/reimagine-2026-12-04/now-quiz-hub-emt-target.png) | ![Practice starts and rehearsal](../../assets/reimagine-2026-12-04/proto-practice.png) |
 
 The same comparison at 1280×860 showed that:
 

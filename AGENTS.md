@@ -1,6 +1,6 @@
 # Lumen project instructions
 
-The current project owner is `PROJECT.md`. Read it before substantial work. Use the relevant decision and open check for a bounded change. Only for the full requested implementation, read and execute `ONE-SHOT-PROMPT.md` together with the three original briefs named there.
+Read `ROADMAP.md` for the direction and the current task, then `PROJECT.md` for what works today. The October build prompts are archived in `docs/archive/2026-12/` and are not instructions.
 
 This repo contains the existing Lumen foundation. Preserve working studying, source provenance, portable data and history. Use dated verification as bounded evidence, then verify changed behavior. Do not consult the old Itembank repo or provider memories for product direction without later user instruction.
 
