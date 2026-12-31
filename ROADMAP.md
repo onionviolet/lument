@@ -14,6 +14,8 @@
 
 > Everything lives under something else so that its easy to know where the user is? (December 28)
 
+> Rather than creating the stuff, we can create the stuff we could needed like the mando study stuff (December 21)
+
 > I want to explore the variations first, drill when I feel ready, then come back to the same spot. (December 7)
 
 > more of a file based app with instructions and stuff for ai to drive and create and put in ccontent? kind of like a learning harness app (December 8)
@@ -28,12 +30,12 @@
 
 | Step | You can | It fails if |
 |---|---|---|
-| **1. A real lesson, then a return the next day** | Study something you need on a board, come back tomorrow and pick up where you left off | You need help, or don't want to come back |
+| **1. A real lesson, then a return the next day** | Study something you need on a board, come back tomorrow and pick up where you left off | You need help, it is slower to useful practice than asking a chat, or you don't want to come back |
 | 2. A second computer | Change something on one computer and find it on the other | Anything is overwritten |
 | 3. Learn from your own game | Follow one OOPS button through its code and test a guess tomorrow | You don't care if you were right |
 | 4. Hand it over, 1.0 | A classmate installs it and studies | They need help or lose data |
 
-**Current task: step 1.** The board, the new frame and the December 28 list are built on local `main`. Nobody has studied a real class with them yet. The plan for step 2 and a phone is [written, not built](PROJECT.md#the-list-of-december-28), and waits for Weibao.
+**Current task: step 1.** The board, the new frame and the December 28 list are built on `main`. Nobody has studied a real class with them yet. The plan for step 2 and a phone is [written, not built](PROJECT.md#the-list-of-december-28), and waits for Weibao.
 
 ## Limits that stay
 
@@ -50,7 +52,7 @@
 |---|---|
 | A place to draft applications, with every question in its place and AI feedback | Unclear. Asked December 25. A separate writing app now covers part of it |
 | Hover a Mandarin word, then meet its sentence again tomorrow | Partly built. The reader has hover and starred words |
-| "improve the vocab hover flow? mando ocr reader?" | Hover is built. Reading words from a picture is not |
+| "improve the vocab hover flow? mando ocr reader?" | Hover is built. Reading words from a picture is built on the Mac, and nobody has tried it on real study material |
 | "make it more of a recognition type of learning and include each case and question type?" | Partly built, for EMT question types. A "name the method" drill was never merged |
 | Drag a linked list's arrows and watch each move write its line of code | Claude's proposal, not built |
 | A study sheet whose easy rows fold away | Claude's proposal, not built |
