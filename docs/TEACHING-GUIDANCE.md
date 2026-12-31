@@ -1,6 +1,8 @@
 # Teaching guidance and worked explanation structure
 
-Accepted user requirements, October 21, 2026. This document owns the requested teaching style and explanation structure for Lumen lessons, study explanations, worked examples and reviewed practice rationales. It refines the existing product briefs and AI09 pedagogical preferences. It records requirements, not an implemented prompt, renderer or runtime guarantee. The later T1-T5 authorization in `PROJECT.md` permits the bounded worked-example extension; the broader implementation hold remains in effect.
+*Notes an agent wrote from Weibao's October and November requests. The numbered steps (T), rules (R) and review gates (G) are the agent's own structure, not something he approved line by line. Use what helps a lesson and skip the rest.*
+
+**What he asked for:** teach first, show the question with its explanation, use plain words, and work every step so each number has a reason.
 
 ## Teach before asking for an answer
 
@@ -68,7 +70,7 @@ There are four choices for the first flip, then three unflipped positions, then 
 
 ## Requirement-first explanation for property and proof questions
 
-Accepted user requirements, November 17, 2026, from a graph-theory review sheet. They extend T1-T5 to questions that ask whether an object has a property (bipartite, tree, planar, Eulerian, Hamiltonian, matching, proper coloring) or ask for a definition, witness or proof. They record requirements, not an implemented renderer. The implementation hold in `PROJECT.md` still applies.
+An agent's notes from a graph-theory review sheet, November 17, 2026. They extend T1-T5 to questions that ask whether an object has a property (bipartite, tree, planar, Eulerian, Hamiltonian, matching, proper coloring) or ask for a definition, witness or proof.
 
 **R1 Show the requirement beside the question and the answer.** Put the conditions where the learner can see them while working, not only inside the revealed answer. Use three labeled parts:
 
@@ -128,4 +130,4 @@ Review a representative explanation against these five gates:
 4. **G7** The learner receives a complete model before optional participation; one clear main method suffices unless the task asks for more.
 5. **G8** Source and scope labels are accurate, and displayed explanations are not recorded as independent learning evidence.
 
-These are content-review examples and acceptance requirements. No automated teaching-quality validator or application preference was added by saving them.
+These are examples for reviewing a lesson. No automated teaching-quality validator or application preference was added by saving them.

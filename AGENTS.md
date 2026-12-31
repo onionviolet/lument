@@ -6,7 +6,7 @@ This repo contains the existing Lumen foundation. Preserve working studying, sou
 
 User instructions and personal preferences take precedence. No commit, push, publication, paid-provider enablement or global installation is authorized merely by work in this repo. Keep real learner data, credentials, browser profiles, caches and backups out of Git. Use isolated synthetic fixtures for verification.
 
-For lesson, tutoring or worked-explanation work, read `docs/TEACHING-GUIDANCE.md`. It owns the accepted question-first, intuitive, fully worked structure and method-selection guidance. It records requirements; follow the current implementation hold in `PROJECT.md`.
+For lessons and worked explanations, teach the idea with a full example before asking for an answer. `docs/TEACHING-GUIDANCE.md` has Claude's longer notes on that. They are suggestions, and Weibao's words win.
 
 ## Verify
 
